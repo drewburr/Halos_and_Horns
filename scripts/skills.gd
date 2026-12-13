@@ -13,7 +13,7 @@ const SKILLS := {
 	"cherub": {"team": "angel", "label": "Alarm Cherub", "cooldown": 10.0,
 		"desc": "Throw a cherub that stays for 9 seconds. It hovers there tooting its little horn; if a demon comes close it blasts the horn and shows its detection bubble. Hit it with a blessing to send it flying off to check further away."},
 	"vacuum": {"team": "angel", "label": "Vacuum Orb", "cooldown": 8.0,
-		"desc": "Throw into a pile of props: a vortex that sucks for 3 seconds, dragging props in and yanking any hidden demon back to its middle again and again, draining Hatred. Caught demons can't use skills until 2 seconds after it ends."},
+		"desc": "Throw into a pile of props: a vortex that sucks for 2.5 seconds, dragging props in and yanking any hidden demon back to its middle again and again, draining Hatred. Caught demons can't use skills until 2 seconds after it ends."},
 	"leap": {"team": "angel", "label": "Leap of Faith", "cooldown": 3.0,
 		"desc": "Having it picked makes all your jumps MUCH higher, and you steer hard in the air. Press its key while you're in the air to Cloud Stomp: slam straight down wherever you are and hurt every demon around where you land (most in the middle). The higher you came down from, the harder it hits, the wider it reaches and the louder it lands; from less than 3 m it does nothing."},
 	"scripture": {"team": "angel", "label": "Holy Scripture", "cooldown": 7.0,   # (nerfed Nov 25: was 5)
@@ -32,7 +32,7 @@ const SKILLS := {
 	"teleport": {"team": "demon", "label": "Teleport", "cooldown": 12.5, "hatred": 60.0,
 		"desc": "Blink to where your crosshair points, up to 20 m away (further than that: as far as you can go that way). Very expensive."},
 	"fire": {"team": "demon", "label": "Hellfire", "cooldown": 2.0, "hatred": 35.0,
-		"desc": "Fling a fireball from your hands; where it lands, fire burns for 6 seconds and splashes out into a few more pools around it. Angels caught in it are slowed, stagger about, can barely see straight and their blessings burn away. Costs Hatred, and the fireball shows where it came from."},
+		"desc": "Fling a fireball from your hands; where it lands, fire burns for 6 seconds and splashes out into a few more pools around it. Angels caught in it are slowed, stagger about and can barely see straight. Costs Hatred, and the fireball shows where it came from."},
 	"fear": {"team": "demon", "label": "Fear", "cooldown": 7.5, "hatred": 55.0,
 		"desc": "Let out a hellish shriek. Every angel within 10 m who can see you panics for 2 seconds: they run off in a blind scatter, away from you, and their aim shakes all over the place (they can still throw, swing and use skills, good luck hitting anything)."},
 	"possess": {"team": "demon", "label": "Possess", "cooldown": 1.5,
@@ -80,17 +80,19 @@ const DASH_HIT_REACH := 1.5       # how near your chest must pass to a demon's m
 const DASH_HIT_TIME := 0.65       # seconds after the dash starts in which it can land
 const DASH_PUSH := 3.0            # ...and how far it knocks the demon on
 const STOMP_SPEED := 30.0
-const STOMP_RADIUS := 6.0        # everything within this of where you land gets hurt (from an ordinary leap)...
+const STOMP_RADIUS := 5.0        # everything within this of where you land gets hurt (from an ordinary leap; Dec 13, "a bit too large": was 6)...
 # (Ted, Nov 28: "the further the fall, the more damage, louder noise, and bigger radius of effect", and "you
 # should have to be at a minimum height before it does any damage at all, so the angel can't just hop stomp".
 # Damage and noise already grew with the drop; the reach was fixed and any hop counted. First guesses.)
 const STOMP_MIN_DROP := 3.0       # come down less than this and it hurts nobody
-const STOMP_MIN_RADIUS := 3.5     # the reach from the lowest drop that counts...
-const STOMP_MAX_RADIUS := 9.0     # ...and from STOMP_FULL_HEIGHT or higher
+const STOMP_MIN_RADIUS := 3.0     # the reach from the lowest drop that counts... (Dec 13: was 3.5)
+const STOMP_MAX_RADIUS := 7.5     # ...and from STOMP_FULL_HEIGHT or higher (Dec 13: was 9)
 const STOMP_DAMAGE := 25          # ...this much right in the middle, from an ordinary leap
 const STOMP_MIN_DAMAGE := 5       # ...at least this much at the very edge
 const STOMP_BASE_HEIGHT := 5.0    # an ordinary leap comes down from about this high
 const STOMP_FULL_HEIGHT := 15.0   # from this high up (or more): double damage
+const STOMP_PUSH := 2.0           # m it shoves the demons it hurts (moved from main.gd for the Custom rules)
+const STOMP_STUN := 1.0           # s they can't use skills ("STUNNED!")
 const LEAPER_JUMP := 12.0         # every jump with Holy Leap picked (normal: 5.6; Ted, Nov 18: "MUCH higher")
 const LEAPER_AIR_ACCEL := 40.0    # ...and steering in the air (normal: 12)
 # Hatred for naughtiness (handed out by the host)
@@ -113,11 +115,15 @@ const FIRE_SPLASH_MIN := 2.5      # Hellfire splashes into extra pools (how many
 const FIRE_SPLASH_MAX := 5.0
 const FIRE_SPLASH_HOP := 0.5      # ...each blob takes this long to hop there
 const FIRE_SLOW := 0.6            # angels in fire move at 60% speed
-const FIRE_BLESSING_BURN := 45.0  # blessing stamina burned per second while standing in fire
+const FIRE_BLESSING_BURN := 45.0  # blessing stamina burned per second while burning: only with the Custom rule "Hellfire
+                                  # drains Blessing" on (Ted, Dec 13: off as standard; the Hatred and slowing stay)
 const CHERUB_BURN_TIME := 1.5     # an Alarm Cherub left in Hellfire this long burns up (playtest, Nov 26; first guess)
-const VACUUM_RADIUS := 5.5         # reach when it bursts open (Nov 18: 6 "does very little", then 8; Ted, Nov 26: about 2/3-3/4 of 8)
-const VACUUM_RADIUS_END := 2.0     # ...shrinking to this by the end while the suction gets stronger (Ted, Nov 24)
-const VACUUM_TIME := 3.0           # the vortex keeps sucking this long (was a single tug at impact)
+# (Ted, Dec 13: "Vacuum ball is op": reach, pull and time each a notch down; first guesses)
+const VACUUM_RADIUS := 4.5         # reach when it bursts open (Nov 18: 6 "does very little", then 8; Ted, Nov 26: about 2/3-3/4 of 8; Dec 13: was 5.5)
+const VACUUM_RADIUS_END := 1.75    # ...shrinking to this by the end while the suction gets stronger (Ted, Nov 24; Dec 13: was 2)
+const VACUUM_TIME := 2.5           # the vortex keeps sucking this long (was a single tug at impact; Dec 13: was 3)
+const VACUUM_PULL := 0.45          # share of the way to its middle each yank pulls a demon... (Dec 13: was 0.55)
+const VACUUM_PULL_GROW := 0.35     # ...plus this much more by the end, as it tightens (Dec 13: was 0.4)
 const VACUUM_PULSE := 0.4          # how often it yanks every demon in range toward its middle
 const VACUUM_HATRED_DRAIN := 40.0  # the first time it catches a demon...
 const VACUUM_PULSE_DRAIN := 5.0    # ...and every yank after that
@@ -130,25 +136,86 @@ const MELEE_COOLDOWN := 0.6
 # Cloud Stomp: how much it hurts a demon this far (sideways) from where it landed,
 # after coming down from this high up.
 static func stomp_damage(dist: float, drop: float) -> int:
-	if drop < STOMP_MIN_DROP:
+	if drop < stomp_min_drop():
 		return 0   # (a hop: no stomp)
 	var radius := stomp_radius(drop)
 	if dist > radius:
 		return 0
 	var near := 1.0 - dist / radius
-	var high := 1.0 + clampf((drop - STOMP_BASE_HEIGHT) / (STOMP_FULL_HEIGHT - STOMP_BASE_HEIGHT), 0.0, 1.0)
+	var high := 1.0 + clampf((drop - STOMP_BASE_HEIGHT) / (STOMP_FULL_HEIGHT - STOMP_BASE_HEIGHT), 0.0, 1.0) * GameRules.f("stomp_damage_grow")
 	return roundi(maxi(STOMP_MIN_DAMAGE, roundi(STOMP_DAMAGE * near * high)) * GameRules.f("stomp_damage"))
 
 
 # The numbers the Custom rules change (each is the constant above as standard).
-# How far a stomp reaches, coming down from this high (an ordinary leap if not said).
-static func stomp_radius(drop := STOMP_BASE_HEIGHT) -> float:
+# The stomp's reach from this high, before its size rule: STOMP_RADIUS from an ordinary leap, growing (or shrinking)
+# with the drop as tuned, 'grow' times as much (0: the same from any height; Ted, Dec 13).
+static func _stomp_reach(drop: float, grow: float) -> float:
 	var r := STOMP_RADIUS
 	if drop < STOMP_BASE_HEIGHT:
 		r = lerpf(STOMP_MIN_RADIUS, STOMP_RADIUS, clampf((drop - STOMP_MIN_DROP) / (STOMP_BASE_HEIGHT - STOMP_MIN_DROP), 0.0, 1.0))
 	else:
 		r = lerpf(STOMP_RADIUS, STOMP_MAX_RADIUS, clampf((drop - STOMP_BASE_HEIGHT) / (STOMP_FULL_HEIGHT - STOMP_BASE_HEIGHT), 0.0, 1.0))
-	return r * GameRules.f("stomp_radius")
+	return maxf(STOMP_RADIUS + (r - STOMP_RADIUS) * grow, 0.5)
+
+
+# How far a stomp hurts, coming down from this high (an ordinary leap if not said).
+static func stomp_radius(drop := STOMP_BASE_HEIGHT) -> float:
+	return _stomp_reach(drop, GameRules.f("stomp_radius_grow")) * GameRules.f("stomp_radius")
+
+
+# How far it bumps props (a little past where it hurts, as standard).
+static func stomp_prop_radius(drop := STOMP_BASE_HEIGHT) -> float:
+	return _stomp_reach(drop, GameRules.f("stomp_props_grow")) * 1.2 * GameRules.f("stomp_props")
+
+
+# How loud it lands (dB on top of the landing sound): louder from higher up; the reach rule moves how far off
+# it's heard (x2: as loud twice as far away).
+static func stomp_sound_db(drop: float) -> float:
+	var k := clampf(drop / STOMP_FULL_HEIGHT, 0.0, 1.0)
+	return 1.0 + 5.0 * k * GameRules.f("stomp_sound_grow") + linear_to_db(GameRules.f("stomp_sound"))
+
+
+static func stomp_min_drop() -> float:
+	return GameRules.f("stomp_min_drop")
+
+
+static func stomp_push() -> float:
+	return STOMP_PUSH * GameRules.f("stomp_push")
+
+
+static func stomp_stun() -> float:
+	return STOMP_STUN * GameRules.f("stomp_stun")
+
+
+static func dash_damage() -> int:
+	return roundi(DASH_DAMAGE * GameRules.f("dash_damage"))
+
+
+static func dash_push() -> float:
+	return DASH_PUSH * GameRules.f("dash_push")
+
+
+static func smite_lockout() -> float:
+	return SMITE_LOCKOUT * GameRules.f("smite_lock")
+
+
+# Hatred a demon earns each second an angel stands in its fire (Ted, Dec 13: "the hatred surge... is still good").
+static func fire_hatred() -> float:
+	return NAUGHTY_FIRE_PER_SEC * GameRules.f("fire_hatred")
+
+
+# Blessing stamina burned per second while burning: none unless the Custom rule is on (Ted, Dec 13).
+static func fire_blessing_burn() -> float:
+	return FIRE_BLESSING_BURN * GameRules.f("fire_drain_rate") if GameRules.on("fire_drain") else 0.0
+
+
+static func vacuum_time() -> float:
+	return VACUUM_TIME * GameRules.f("vacuum_time")
+
+
+# Share of the way to the middle one yank pulls a demon, 'power' 0 (just opened) .. 1 (the end).
+static func vacuum_pull(power: float) -> float:
+	return clampf((VACUUM_PULL + VACUUM_PULL_GROW * power) * GameRules.f("vacuum_pull"), 0.0, 0.98)
 
 
 static func teleport_range() -> float:

@@ -960,6 +960,8 @@ static func _build(role: String, outfit: Dictionary, height: float) -> Node3D:
 		wings = SaraSet.call_piece(role, "wings", [outfit["skin"]])   # (hers come with her upper body)
 	if wings == null:
 		wings = _wings(role, outfit["skin"])
+		if role == "angel":
+			WingMotion.glow_guard(wings, base)   # (no light or glint may flash the bloom off a beating wing: Ted, Dec 13)
 	_mount_wings(sk, base, wings)
 	rig.setup(base.find_children("*", "AnimationPlayer", true, false)[0], wings, role)
 	return rig
@@ -1045,6 +1047,8 @@ static func _build_tall(rig: Node3D, base: Node3D, sk: Skeleton3D, role: String,
 	var wing_skin = skin_col if str(outfit["skin"]).begins_with(OWN_SKIN) else outfit["skin"]
 	var wings: Node3D = PieceCache.node("wings|%s|%s" % [up.resource_path, wing_skin], PieceCache.source_hash(up.resource_path),
 			func(): return up.wings(wing_skin), up)
+	if role == "angel" and not up.resource_path.contains("/sara/"):
+		WingMotion.glow_guard(wings, base)   # (no light or glint may flash the bloom off a beating wing: Ted, Dec 13)
 	_mount_wings(sk, base, wings)
 	rig.tall = true
 	rig.tall_body = ps["lower"]   # (its crouch: the legs and what hangs over them)
@@ -2024,7 +2028,9 @@ void fragment() {
 	vec3 r2 = cross(NORMAL, dpx);
 	float det = dot(dpx, r1);
 	vec3 grad = sign(det) * (dFdx(height) * r1 + dFdy(height) * r2);
-	NORMAL = normalize(abs(det) * NORMAL - grad);
+	// (a wing turned edge-on as it beats: det goes to nothing and the bent normal could point anywhere, or be zero)
+	vec3 bent = abs(det) * NORMAL - grad;
+	NORMAL = dot(bent, bent) > 1e-24 && abs(det) > 1e-12 ? normalize(bent) : NORMAL;
 }
 """
 

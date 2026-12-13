@@ -8,6 +8,7 @@
 # The face: warm rosy skin; wide-awake, mischievous green eyes with slim demon pupils, a bold black winged liner over
 # warm bronze lids; honey-brown brows, her left one cocked high (the "oh, really?"), her right flat and low; a lopsided
 # smirk in bright red lipstick, her left corner pulled well up; small pointed ears with gold hoops.
+# Her glasses (Dec 13, Ted: "forgot that Jess wears glasses"): vintage tortoiseshell frames, _glasses_mesh / _lens_mesh.
 # The hair (Dec 11, Ted: "her super long blonde hair is one of her defining features"): big blonde, swept back off her
 # face with a lift over the crown (ONE smooth shell over the head, its strands drawn by the shader from the crown), tucked
 # behind her ears, and one long continuous fall from the crown down her back to the small of it (_fall_mesh).
@@ -18,7 +19,7 @@
 # head goes (hidden with the body in a disguise).
 # Her crown (horns) is the body script's: horn_roots() says where they grow through her hair.
 #
-#   add(sk, role, palette)  face, ears, neck, hair, earrings and the fire (palette overrides PALETTE keys)
+#   add(sk, role, palette)  face, ears, neck, hair, earrings, glasses and the fire (palette overrides PALETTE keys)
 #   hull()                  head and hair points above y 1.97 in head-bone space (crowns fit to it; not the ponytail)
 #   horn_roots()            [root, direction] per side (model space): where her own horns grow
 #   fire_material()         the fire's shared material (fx_warmup.gd draws it once)
@@ -56,6 +57,7 @@ const PALETTE := {
 	"brows": "#7a5532", "lashes": "#0b0508", "lids": "#9a5a44",
 	"lips": "#d4122c", "lips_dark": "#6e0616", "blush": "#e2545a",
 	"gold": "#e6bb5a", "scrunchie": "#b0101e", "scrunchie_dark": "#4a0410",
+	"frame": "#b06a22", "frame_dark": "#3a1b0c", "frame_light": "#e3a452",   # (her glasses: honey tortoiseshell)
 }
 
 # Part ids (CUSTOM0.w)
@@ -63,7 +65,8 @@ const P_SKIN := 0.0      # COLOR.a 1 the head (grown), 0.9 an ear (grown), 0.5 t
 const P_HAIR := 1.0      # the smooth shell over her head
 const P_PONY := 2.0      # the long hair down her back (model space; UV.x across it, UV.y down it)
 const P_SCRUNCH := 3.0   # (unused since Dec 11: the scrunchie went with the ponytail)
-const P_GOLD := 4.0      # the hoops
+const P_GOLD := 4.0      # the hoops, the glasses' pins and rivets
+const P_FRAME := 5.0     # the glasses' frames (COLOR.a 1 the rims and bridge, 0.6 the temples and nose pads)
 
 const EYE := Vector2(0.0398, 0.0056)    # an eye's middle from DC (x out from the nose)
 const EYE_W := 0.0258                    # an eye's half width
@@ -100,6 +103,10 @@ static func add(sk: Skeleton3D, role: String, palette := {}) -> void:
 	WF.put_skin(sk, "JessHead_Skin", _skin_mesh(), one)
 	K.put(sk, "JessHead_Neck", _neck_mesh(), material(false, palette, true))
 	K.put(sk, "JessHead_Hair", _hair_mesh(), one)
+	# her glasses (Dec 13): tortoiseshell frames in the head's shader, the lenses see-through and casting no shadow
+	K.put(sk, "JessHead_Glasses", _glasses_mesh(), one)
+	var lens := K.put(sk, "JessHead_Lenses", _lens_mesh(), lens_material())
+	lens.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	K.put(sk, "JessHead_Fall", _fall_mesh(), material(true, palette))
 	# the fire: rigid on the head bone (as K.hang), its node keeps its own clock (FireClock)
 	var att := BoneAttachment3D.new()
@@ -594,6 +601,189 @@ static func _hoop(b, s: float) -> void:
 		return q - rr * R)
 
 
+# ---------------- her glasses (design space, grown) ----------------
+# (Ted, Dec 13: "Jess wears glasses ... a nice, complementing pair".) Thrift-store vintage: soft rounded-square
+# frames, a little upswept at the outer top corners, broad along the brow and slim below, in honey tortoiseshell
+# (her hair's gold and her brows' brown in one), a tiny gold pin at each outer corner and a gold rivet at each hinge
+# (her hoops), clear lenses with a faint warm edge so her eyes still read. Nose pads on the sides of her nose bridge;
+# the temples run back over her hair at the temples and tuck in behind her ears. All on the head bone.
+
+const GL_C := Vector2(0.0405, 0.0032)   # a lens's middle (from DC; x her left)
+const GL_A := 0.0256                     # its half width
+const GL_B := 0.0176                     # its half height
+const GL_K := 2.6                        # the frames' curve back toward the temples
+
+
+# A lens's rim, t 0..1 round it from its outer side, up over the top: Vector2 in the face plane from DC.
+static func _gl_rim(s: float, t: float) -> Vector2:
+	var th := TAU * t
+	var c := absf(cos(th))
+	var sn := absf(sin(th))
+	var e := 1.0 / pow(pow(c / GL_A, 2.7) + pow(sn / GL_B, 2.7), 1.0 / 2.7)
+	var lift := 0.17 * exp(-pow((th - 0.7) / 0.4, 2.0))           # (the outer top corner swept up a little)
+	var nose := -0.12 * exp(-pow((th - 3.95) / 0.42, 2.0))         # (the inner lower corner cut back off her nose)
+	var r := e * (1.0 + lift + nose)
+	return Vector2((GL_C.x + cos(th) * r) * s, GL_C.y + sin(th) * r)
+
+
+# The frames' surface: z (from DC) at x across the face; fitted so the rims clear her brows, lashes, cheeks and nose.
+static func _gl_z(x: float) -> float:
+	if not _cache.has("gl_z0"):
+		var z0 := -INF
+		for s: float in [-1.0, 1.0]:
+			for i in 36:
+				var p := _gl_rim(s, float(i) / 36.0)
+				z0 = maxf(z0, _face_z(p.x, p.y) + 0.0078 + GL_K * p.x * p.x)
+				for k in [0.35, 0.7]:
+					var q := Vector2(GL_C.x * s, GL_C.y).lerp(p, k)
+					z0 = maxf(z0, _face_z(q.x, q.y) + 0.0085 + GL_K * q.x * q.x)
+		z0 = maxf(z0, _face_z(0.0, 0.006) + 0.0045)
+		_cache["gl_z0"] = z0
+	return float(_cache["gl_z0"]) - GL_K * x * x
+
+
+static func _gl3(s: float, t: float, dz := 0.0) -> Vector3:
+	var p := _gl_rim(s, t)
+	return DC + Vector3(p.x, p.y, _gl_z(p.x) + dz)
+
+
+static func _gl_n(p: Vector3) -> Vector3:
+	return Vector3(2.0 * GL_K * (p.x - DC.x), 0.0, 1.0).normalized()
+
+
+static func _glasses_mesh() -> ArrayMesh:
+	if _cache.has("glasses"):
+		return _cache["glasses"]
+	var b := K.Bag.new()
+	b.use(K.HEAD)
+	var nseg := 52
+	for s: float in [-1.0, 1.0]:
+		var cen := DC + Vector3(GL_C.x * s, GL_C.y, _gl_z(GL_C.x * s))
+		# the rim: a flattened tube round the lens, broad along the top (a soft brow line), slim under the eye
+		b.group()
+		b.paint(Color(1, 1, 1, 1), P_FRAME)
+		var rings := []
+		for i in nseg:
+			var t := float(i) / nseg
+			var p := _gl3(s, t)
+			var tg := (_gl3(s, t + 0.004) - _gl3(s, t - 0.004)).normalized()
+			var nz := _gl_n(p)
+			var nr := tg.cross(nz).normalized()
+			if nr.dot(p - cen) < 0.0:
+				nr = -nr
+			var th := TAU * t
+			var top := smoothstep(-0.15, 0.75, sin(th))
+			var wr := 0.0019 + 0.0019 * top
+			var dz := 0.0019 + 0.0006 * top
+			var ring := []
+			for j in 8:
+				var an := TAU * j / 8.0
+				ring.append(p + nr * (cos(an) * wr + wr * 0.5) + nz * sin(an) * dz)
+			rings.append(ring)
+		rings.append(rings[0])
+		b.tube(rings, false)
+		# a gold pin at the outer top corner (the old-style rivets through the front)
+		b.group()
+		b.paint(Color(1, 1, 1, 1), P_GOLD)
+		var pin := _gl3(s, 0.115, 0.0022)
+		pin += (pin - cen).normalized() * 0.0017
+		b.blob(pin, 3, 6, func(d: Vector3) -> Vector3: return d * Vector3(0.0011, 0.0011, 0.0007))
+		# the nose pad: a little oval on the side of her nose bridge, on an arm from the rim's inner side
+		b.group()
+		b.paint(Color(1, 1, 1, 0.6), P_FRAME)
+		var px := 0.0078 * s
+		var py := -0.0035
+		var pz := _face_z(px, py)
+		var pn := Vector3((_face_z(px - 0.001 * s, py) - _face_z(px + 0.001 * s, py)) / 0.002 * s, 0.0, 1.0).normalized()
+		var pad := DC + Vector3(px, py, pz) + pn * 0.0012
+		var ax := Vector3(0, 1, 0)
+		var aw := ax.cross(pn).normalized()
+		b.blob(pad, 4, 8, func(d: Vector3) -> Vector3: return aw * d.x * 0.0024 + ax * d.y * 0.0040 + pn * d.z * 0.0009)
+		var r0 := _gl3(s, 0.47, -0.0012)
+		var arm := K.spline([r0, r0.lerp(pad, 0.5) + Vector3(0, 0.0012, 0.0012), pad + pn * 0.0007], 8)
+		b.round_tube(arm, Vector3.FORWARD, 5, func(_t: float) -> float: return 0.0006, true)
+		# the hinge and the temple: from the rim's outer side straight back over her hair at the temple, over the root
+		# of her ear and tucked down behind it
+		b.group()
+		b.paint(Color(1, 1, 1, 0.6), P_FRAME)
+		var h0 := _gl3(s, 0.03)
+		var hinge := h0 + Vector3(0.003 * s, 0.0, -0.0045)
+		var temple := [h0 + Vector3(-0.001 * s, 0.0, 0.0), hinge]
+		var dirs := [Vector3(0.94 * s, 0.1, 0.05), Vector3(0.97 * s, 0.09, -0.18), Vector3(0.96 * s, 0.08, -0.3),
+				Vector3(0.9 * s, 0.03, -0.44), Vector3(0.8 * s, -0.09, -0.58)]
+		var lifts := [0.0045, 0.0033, 0.0023, 0.0019, 0.0016]
+		for k in dirs.size():
+			temple.append(_over(dirs[k], lifts[k]))
+		var path := K.spline(temple, 20)
+		var pc := path.size()
+		b.sweep(path, Vector3.UP, 6, func(i: int, j: int) -> Vector2:
+			var t := float(i) / (pc - 1)
+			var an := TAU * j / 6.0
+			var hgt := lerpf(0.0034, 0.0018, smoothstep(0.0, 0.3, t))
+			return Vector2(cos(an) * 0.0012, sin(an) * hgt), true)
+		# the hinge: a gold rivet
+		b.group()
+		b.paint(Color(1, 1, 1, 1), P_GOLD)
+		var hn := Vector3(s, 0.0, 0.2).normalized()
+		b.blob(hinge + hn * 0.0012, 4, 8, func(d: Vector3) -> Vector3: return d * 0.0015)
+	# the bridge: a keyhole arch over her nose from one rim's inner top to the other's
+	b.group()
+	b.paint(Color(1, 1, 1, 1), P_FRAME)
+	var bl := _gl3(-1.0, 0.39)
+	var br := _gl3(1.0, 0.39)
+	var mid := DC + Vector3(0.0, maxf(bl.y, br.y) - DC.y + 0.0016, _gl_z(0.0) + 0.0012)
+	var bpath := K.spline([bl, (bl + mid) * 0.5 + Vector3(0, 0.0016, 0.0004), mid, (br + mid) * 0.5 + Vector3(0, 0.0016, 0.0004), br], 12)
+	b.round_tube(bpath, Vector3.FORWARD, 6, func(_t: float) -> float: return 0.0017, true)
+	_grow(b, 0)
+	_cache["glasses"] = b.commit()
+	return _cache["glasses"]
+
+
+# The lenses: clear, a faint warm tint toward their edges and a soft sheen across them (their own see-through material).
+static func _lens_mesh() -> ArrayMesh:
+	if _cache.has("lens"):
+		return _cache["lens"]
+	var b := K.Bag.new()
+	b.use(K.HEAD)
+	b.paint(Color(1, 1, 1), 0.0)
+	for s: float in [-1.0, 1.0]:
+		b.group()
+		var c := DC + Vector3(GL_C.x * s, GL_C.y, _gl_z(GL_C.x * s) + 0.0004)
+		var ci := b.add(c, Vector2(c.x - DC.x, c.y - DC.y))
+		var n := 40
+		var ids := []
+		for i in n:
+			var p := _gl3(s, float(i) / n, -0.0002)
+			ids.append(b.add(p, Vector2(p.x - DC.x, p.y - DC.y)))
+		for i in n:
+			b.tri(ci, ids[i], ids[(i + 1) % n], Vector3.BACK)
+	_grow(b, 0)
+	_cache["lens"] = b.commit()
+	return _cache["lens"]
+
+
+static func lens_material() -> ShaderMaterial:
+	return K.material("jess_lens", LENS_SHADER, {})
+
+
+const LENS_SHADER := """
+shader_type spatial;
+render_mode blend_mix, cull_disabled, depth_draw_never, diffuse_burley, specular_schlick_ggx;
+void fragment() {
+	vec3 n = normalize(NORMAL);
+	float fres = pow(1.0 - clamp(abs(dot(n, normalize(VIEW))), 0.0, 1.0), 3.0);
+	// a soft diagonal sheen across each lens, and a faint warm edge where the glass is thickest
+	float streak = exp(-pow((UV.x * 0.8 + UV.y * 1.6 - 0.03 * sign(UV.x)) / 0.006, 2.0));
+	float edge = smoothstep(0.012, 0.026, length((UV - vec2(0.0405 * sign(UV.x), 0.0032)) * vec2(1.0, 1.4)));
+	ALBEDO = mix(vec3(0.92, 0.9, 0.86), vec3(0.95, 0.76, 0.5), edge * 0.5);
+	ROUGHNESS = 0.05;
+	SPECULAR = 0.9;
+	ALPHA = clamp(0.04 + 0.07 * edge + 0.3 * fres + 0.14 * streak, 0.0, 0.5);
+	EMISSION = vec3(0.1, 0.1, 0.11) * streak;
+}
+"""
+
+
 # ---------------- the fire: snorted out of her nostrils (or puffed from her mouth) every 6-12 s ----------------
 
 # Where each jet starts and the way it goes (model space, grown): her left nostril, her right, her mouth.
@@ -825,6 +1015,7 @@ uniform vec3 hair_col; uniform vec3 hair_dark_col; uniform vec3 hair_light_col;
 uniform vec3 eyes_col; uniform vec3 eyes_ring_col; uniform vec3 amber_col; uniform vec3 brows_col; uniform vec3 lashes_col;
 uniform vec3 lids_col; uniform vec3 lips_col; uniform vec3 lips_dark_col; uniform vec3 blush_col;
 uniform vec3 gold_col; uniform vec3 scrunchie_col; uniform vec3 scrunchie_dark_col;
+uniform vec3 frame_col; uniform vec3 frame_dark_col; uniform vec3 frame_light_col;
 varying vec3 rp;
 varying float part;
 varying vec4 vcol;
@@ -1221,12 +1412,24 @@ void fragment() {
 		spec = 0.2;
 		rim = 0.35;
 		back = scrunchie_col * 0.2;
-	} else {
-		// the hoops: polished gold
+	} else if (part < 4.5) {
+		// the hoops (and the glasses' pins and rivets): polished gold
 		c = gold_col * (0.75 + 0.45 * fres);
 		metal = 0.6;
 		rough = 0.22;
 		spec = 0.7;
+	} else {
+		// her glasses: honey tortoiseshell, glossy; dark brown mottles drifting through clear amber, lit from within
+		float m = n3(rp * vec3(85.0, 150.0, 85.0)) * 0.6 + n3(rp * vec3(240.0, 400.0, 240.0) + 3.0) * 0.4;
+		float spot = 1.0 - smoothstep(0.4, 0.66, m);
+		c = mix(frame_col, frame_dark_col, spot * 0.9);
+		c = mix(c, frame_light_col, smoothstep(0.7, 0.86, m) * 0.55);
+		c *= vcol.a > 0.8 ? 1.0 : 0.92;
+		c = mix(c, frame_light_col * 1.1, fres * 0.25);
+		rough = 0.14;
+		spec = 0.6;
+		rim = 0.15;
+		back = frame_col * (1.0 - spot) * 0.35;
 	}
 	ALBEDO = pow(clamp(c, 0.0, 1.0), vec3(2.2));
 	ROUGHNESS = clamp(rough, 0.05, 1.0);

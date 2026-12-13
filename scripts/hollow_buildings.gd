@@ -464,11 +464,15 @@ void fragment() {
 			vec2 id = floor(q);
 			vec2 f = fract(q);
 			float e = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) * 0.52;
-			float joint = 1.0 - smoothstep(0.003, 0.009, e);
-			float dk = mod(id.x + id.y, 2.0);
+			// (Ted, Dec 13: "the church entryway floor flickers really badly" on the title, seen through the door at a
+			// grazing angle from 20 m. The joints, the fine veins and at last the checker itself get far thinner than a
+			// pixel there and shimmered as the camera drifted: each fades to its average as it does.)
+			float px = max(length(fwidth(q)), 0.0001);   // (how many tiles one pixel spans)
+			float joint = (1.0 - smoothstep(0.003, 0.009, e)) * clamp(0.025 / px - 0.25, 0.0, 1.0);
+			float dk = mix(mod(id.x + id.y, 2.0), 0.5, smoothstep(0.2, 0.6, px));
 			vec2 w = uv + h21(id) * 13.0;
-			float vein = 1.0 - smoothstep(0.0, 0.06, abs(vn(w * 2.3 + vn(w * 5.0) * 0.9) - 0.5));
-			float fine = 1.0 - smoothstep(0.0, 0.03, abs(vn(w * 7.0 + 11.0 + vn(w * 15.0) * 0.6) - 0.5));
+			float vein = (1.0 - smoothstep(0.0, 0.06, abs(vn(w * 2.3 + vn(w * 5.0) * 0.9) - 0.5))) * clamp(0.12 / px - 0.3, 0.0, 1.0);
+			float fine = (1.0 - smoothstep(0.0, 0.03, abs(vn(w * 7.0 + 11.0 + vn(w * 15.0) * 0.6) - 0.5))) * clamp(0.04 / px - 0.3, 0.0, 1.0);
 			vec3 pale = base * (1.02 + 0.08 * vn(w * 3.0));
 			vec3 dark = base * vec3(0.3, 0.28, 0.33) * (0.9 + 0.3 * vn(w * 3.0));
 			vec3 tc = mix(pale, dark, dk);

@@ -2421,9 +2421,11 @@ func _sync_rules_ui() -> void:
 	for k in _rules_inputs:
 		var w: Control = _rules_inputs[k]
 		if w is SpinBox:
-			(w as SpinBox).set_value_no_signal(rules_custom[k])
+			(w as SpinBox).set_value_no_signal(rules_custom.get(k, GameRules.RULES[k][6]))
 		elif w is OptionButton:
-			(w as OptionButton).select(int(rules_custom[k]))
+			(w as OptionButton).select(int(rules_custom.get(k, GameRules.RULES[k][6])))
+		elif w is CheckBox and GameRules.RULES.has(k):   # (an on/off rule, Dec 13)
+			(w as CheckBox).set_pressed_no_signal(bool(rules_custom.get(k, GameRules.RULES[k][6])))
 		elif w is CheckBox:
 			(w as CheckBox).set_pressed_no_signal(rules_custom["powerups"][k])
 
@@ -2463,7 +2465,7 @@ func _build_rules_panel() -> void:
 	title.add_theme_font_size_override("font_size", 22)
 	box.add_child(title)
 	var note := Label.new()
-	note.text = "Used when the rules are set to Custom (in the lobby, or for practice). Online, the host's rules count. " 			+ "Hover over a rule to see what it does. x1 is the game as standard."
+	note.text = "Used when the rules are set to Custom (in the lobby, or for practice). Online, the host's rules count. " 			+ "Hover over a rule to see what it does. x1 is the game as standard. On the skill tabs, click a skill to open it."
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.custom_minimum_size.x = 540
 	box.add_child(note)
@@ -2499,13 +2501,30 @@ func _build_rules_panel() -> void:
 		var r: Array = GameRules.RULES[k]
 		var gkey: String = r[0] + "/" + r[1]
 		if not grids.has(gkey):
-			var head := Label.new()
-			head.text = r[1]
-			head.add_theme_color_override("font_color", Color(1.0, 0.85, 0.45))
-			pages[r[0]].add_child(head)
 			var grid := GridContainer.new()
 			grid.columns = 2
 			grid.add_theme_constant_override("h_separation", 14)
+			if r[0] in ["skills", "dskills"]:
+				# Dec 13: each skill folds open (closed at first), so the long skill tabs stay usable
+				var fold := Button.new()
+				fold.flat = true
+				fold.toggle_mode = true
+				fold.alignment = HORIZONTAL_ALIGNMENT_LEFT
+				fold.text = "+  " + r[1]
+				fold.tooltip_text = "Click to show or hide this skill's rules."
+				for c in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+					fold.add_theme_color_override(c, Color(1.0, 0.85, 0.45))
+				var sec: String = r[1]
+				fold.toggled.connect(func(open):
+					grid.visible = open
+					fold.text = ("-  " if open else "+  ") + sec)
+				grid.visible = false
+				pages[r[0]].add_child(fold)
+			else:
+				var head := Label.new()
+				head.text = r[1]
+				head.add_theme_color_override("font_color", Color(1.0, 0.85, 0.45))
+				pages[r[0]].add_child(head)
 			pages[r[0]].add_child(grid)
 			grids[gkey] = grid
 		var lbl := Label.new()
@@ -2526,6 +2545,18 @@ func _build_rules_panel() -> void:
 				_sync_rules_ui())
 			grids[gkey].add_child(ob)
 			_rules_inputs[k] = ob
+			continue
+		if GameRules.is_check(k):   # an on/off rule (Dec 13: "Hellfire drains Blessing")
+			var ck := CheckBox.new()
+			ck.text = "On"
+			ck.tooltip_text = r[8]
+			ck.custom_minimum_size.x = 190
+			ck.toggled.connect(func(on):
+				rules_custom[k] = on
+				rules_use_custom = true
+				_sync_rules_ui())
+			grids[gkey].add_child(ck)
+			_rules_inputs[k] = ck
 			continue
 		var sb := SpinBox.new()
 		sb.min_value = r[3]
@@ -2555,7 +2586,7 @@ func _build_rules_panel() -> void:
 		if tab == "powerups":
 			rules_custom["powerups"] = std["powerups"]
 		_sync_rules_ui())
-	_button(row, "Reset everything", func():
+	_button(row, "Reset all to standard", func():
 		rules_custom = GameRules.standard()
 		_sync_rules_ui())
 	_button(box, "Done", _close_rules)
@@ -3299,13 +3330,13 @@ func _tick_dashes() -> void:
 			var mid: Vector3 = d.global_position + Vector3.UP * 0.5
 			if chest.distance_to(mid) > Skills.DASH_HIT_REACH:
 				continue
-			if d.take_hit(roundi(Skills.DASH_DAMAGE * GameRules.f("melee_damage")), user):
+			if d.take_hit(Skills.dash_damage(), user):   # (its own Custom rule since Dec 13; was melee's)
 				if user.has_method("confirm_hit"):
 					user.confirm_hit()
 				demon_hit_fx(mid)
 				var away := Vector3(mid.x - chest.x, 0.0, mid.z - chest.z)
 				away = away.normalized() if away.length() > 0.1 else Vector3.FORWARD
-				_affect_demon(d, ground_below(d.global_position + away * Skills.DASH_PUSH + Vector3.UP * 1.0, [d] + props + demon_targets()), 0.0, 0.0, "PUNCHED!")
+				_affect_demon(d, ground_below(d.global_position + away * Skills.dash_push() + Vector3.UP * 1.0, [d] + props + demon_targets()), 0.0, 0.0, "PUNCHED!")
 				print("[decider] flying dash punched a demon")
 			_dash_watch.remove_at(k)
 			break
@@ -4062,7 +4093,7 @@ func authority_skill(user: Node3D, user_key: int, id: String, origin: Vector3, d
 					# ...and the shockwave shoves them outward.
 					var out := Vector3(off.x, 0.0, off.z)
 					out = out.normalized() if out.length() > 0.1 else Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU)
-					_affect_demon(d, ground_below(d.global_position + out * STOMP_PUSH + Vector3.UP * 1.0, [d] + props + demon_targets()), 0.0, STOMP_STUN, "STUNNED!")
+					_affect_demon(d, ground_below(d.global_position + out * Skills.stomp_push() + Vector3.UP * 1.0, [d] + props + demon_targets()), 0.0, Skills.stomp_stun(), "STUNNED!")
 			if hurt > 0 and user.has_method("confirm_hit"):
 				user.confirm_hit()
 			broadcast_fx("stomp", [origin, drop])
@@ -4189,7 +4220,7 @@ func _smite(user: Node3D, at: Vector3) -> void:
 			var out := Vector3(off.x, 0.0, off.z)
 			out = out.normalized() if out.length() > 0.1 else Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU)
 			_affect_demon(d, ground_below(d.global_position + out * Skills.SMITE_PUSH + Vector3.UP * 1.0), 0.0,
-				Skills.SMITE_LOCKOUT, "SMITTEN!")
+				Skills.smite_lockout(), "SMITTEN!")
 	if hurt > 0 and is_instance_valid(user) and user.has_method("confirm_hit"):
 		user.confirm_hit()
 	broadcast_fx("smite", [at])
@@ -4360,7 +4391,7 @@ func _vacuum_pulse(center: Vector3, seen: Dictionary, n: int, id: int, was: bool
 		return false
 	var t := n * Skills.VACUUM_PULSE
 	var reach := Vortex.radius_at(t)
-	var pull := 0.55 + 0.4 * Vortex.power_at(t)   # share of the way to the middle, per yank
+	var pull := Skills.vacuum_pull(Vortex.power_at(t))   # share of the way to the middle, per yank
 	var caught := false
 	var i := 0
 	for d in demon_targets():
@@ -4375,12 +4406,12 @@ func _vacuum_pulse(center: Vector3, seen: Dictionary, n: int, id: int, was: bool
 			var first := not seen.has(d)
 			seen[d] = true
 			_affect_demon(d, to, (Skills.VACUUM_HATRED_DRAIN if first else Skills.VACUUM_PULSE_DRAIN) * GameRules.f("vacuum_drain"),
-				Skills.VACUUM_TIME - t + Skills.VACUUM_LOCKOUT * GameRules.f("vacuum_lock"), "VACUUMED!")
+				Skills.vacuum_time() - t + Skills.VACUUM_LOCKOUT * GameRules.f("vacuum_lock"), "VACUUMED!")
 		i += 1
 	_vacuum_minions(center, reach)
 	if n > 0 and caught != was:
 		broadcast_fx("vortex_caught", [id, caught])
-	if (n + 1) * Skills.VACUUM_PULSE < Skills.VACUUM_TIME - 0.05:
+	if (n + 1) * Skills.VACUUM_PULSE < Skills.vacuum_time() - 0.05:
 		get_tree().create_timer(Skills.VACUUM_PULSE).timeout.connect(func(): _vacuum_pulse(center, seen, n + 1, id, caught))
 	return caught
 
@@ -4671,7 +4702,7 @@ func _check_naughty(delta: float) -> void:
 		for a in angel_nodes():
 			var off: Vector3 = a.global_position - f["pos"]
 			if Vector2(off.x, off.z).length() <= f.get("r", Skills.FIRE_RADIUS) and off.y > -0.5 and off.y < 1.5:
-				award_hatred(f["owner"], Skills.NAUGHTY_FIRE_PER_SEC * 0.5, "an angel is roasting in your fire")
+				award_hatred(f["owner"], Skills.fire_hatred() * 0.5, "an angel is roasting in your fire")
 
 
 # Decider: is this spot inside a burning Hellfire pool?
@@ -4921,12 +4952,12 @@ func fx(kind: String, args: Array) -> void:
 			Effects.smoke(_fx_parent(), args[0] + Vector3.UP * 0.4, Color(0.3, 0.06, 0.1), 1.0)
 		"stomp":
 			var drop: float = float(args[1]) if args.size() > 1 else Skills.STOMP_BASE_HEIGHT
-			if drop < Skills.STOMP_MIN_DROP:
+			if drop < Skills.stomp_min_drop():
 				# too low to count (Ted, Nov 28: no hop-stomping): a scuff of dust and a dull thud
 				Effects.dust(_fx_parent(), args[0], 0.8, 8)
 				_play_at(StompSounds.landing(0.0), args[0], 1.25, -8.0)
 				if role == "angel" and is_instance_valid(player) and player.global_position.distance_to(args[0]) < 1.5 and state != State.ENDED:
-					_toast("Too low to stomp: come down %d m or more." % roundi(Skills.STOMP_MIN_DROP), 1.5)
+					_toast("Too low to stomp: come down %d m or more." % roundi(Skills.stomp_min_drop()), 1.5)
 			else:
 				# the higher it came from, the wider the ring, the harder the shove and shake, the bigger the bang
 				var reach := Skills.stomp_radius(drop)
@@ -4937,10 +4968,11 @@ func fx(kind: String, args: Array) -> void:
 					Effects.puff(_fx_parent(), args[0] + Vector3(cos(a), 0.3, sin(a)) * reach * 0.8, Color(1.0, 0.97, 0.8, 0.6), 1.6)
 				Effects.puff(_fx_parent(), args[0] + Vector3.UP * 0.6, Color(1.0, 0.95, 0.7, 0.6), 2.0)
 				Effects.dust(_fx_parent(), args[0], reach * 0.5, 24)
-				_blast_props(args[0], reach * 1.2, 5.0 + 5.0 * k)
+				if Skills.stomp_prop_radius(drop) > 0.1:   # (prop bump reach: its own Custom rules, Dec 13)
+					_blast_props(args[0], Skills.stomp_prop_radius(drop), 5.0 + 5.0 * k)
 				_shake_near(args[0], 0.3 + 0.5 * k, 12.0 + 14.0 * k)
 				# a superhero landing (Sara, Nov 25: the timpani wasn't it): bigger drops land deeper and longer
-				_play_at(StompSounds.landing(k), args[0], 1.0, 1.0 + 5.0 * k)
+				_play_at(StompSounds.landing(k), args[0], 1.0, Skills.stomp_sound_db(drop))
 		"smite":
 			_smite_fx(args[0])
 		"word":

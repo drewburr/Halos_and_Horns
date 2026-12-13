@@ -193,6 +193,43 @@ static func neck_skin_r(y: float) -> float:
 	return maxf(K.curve(NECK, y), neck_base_r(y) if y < 1.94 else 0.0)
 
 
+# The fullness at the front of his trousers (Dec 13, Ted: the men's trousers looked empty at the fly, "there needs to
+# be something to fill the void"). Clothed only (bridge > 0: every man's trousers, his torso's fitted cloth, and
+# anything laid over it with torso_out; bare skin, bridge 0, has none, so the monsters, the starter bodies and the
+# furred men are unchanged): a soft rounded volume low between the thighs, standing a few millimetres proud of the
+# thighs' front line, rounding under into the crotch and easing up into a flat fly; the cloth drawn over it makes two
+# shallow folds each side that run up and out toward the hips. No outline, nothing more. Forward (z) by (y, x).
+const BULGE := [[0.955, 0.012], [0.963, 0.019], [0.972, 0.026], [0.985, 0.031], [1.0, 0.0285], [1.02, 0.0195],
+		[1.045, 0.011], [1.075, 0.0047], [1.11, 0.0005], [1.13, 0.0]]
+const BULGE_W := [[0.955, 0.036], [0.985, 0.042], [1.02, 0.048], [1.07, 0.056], [1.13, 0.06]]
+# the folds: [x0, y0, x1, y1, depth] (his left; mirrored), each a soft ridge fading in and out along its length
+const BULGE_FOLDS := [[0.026, 1.03, 0.105, 1.082, 0.002], [0.034, 1.006, 0.1, 1.038, 0.0015]]
+static func _bulge(y: float, x: float) -> float:
+	var ax := absf(x)
+	var w := K.curve(BULGE_W, y)
+	var u := ax / w
+	var z := K.curve(BULGE, y) * exp(-u * u)
+	for f: Array in BULGE_FOLDS:
+		var a := Vector2(f[0], f[1])
+		var d := Vector2(float(f[2]) - a.x, float(f[3]) - a.y)
+		var t := clampf((Vector2(ax, y) - a).dot(d) / d.length_squared(), 0.0, 1.0)
+		var dist := (Vector2(ax, y) - (a + d * t)).length()
+		z += float(f[4]) * sin(PI * t) * g(dist, 0.0055)
+	return z
+
+
+# The angle round the torso of point j of n (torso_point's a; j 0 his back, n / 2 his front). Clothed lower rings
+# (fine) gather their points in toward his front middle, for the bulge and its folds (fading out up to the belt).
+const FINE_C := 0.4
+const FINE_S := 0.09
+static func _ring_a(j: int, n: int, y: float, fine: bool) -> float:
+	var t := float(j) / n - 0.5
+	if fine:
+		var k := FINE_C * smoothstep(1.17, 1.09, y)
+		t -= k * t * exp(-(t / FINE_S) * (t / FINE_S))
+	return TAU * t + PI * 0.5
+
+
 # A smooth max (the fillet's): max(a, b) once they differ by k or more, rounded between.
 static func _smax(a: float, b: float, k: float) -> float:
 	var h := clampf(0.5 + 0.5 * (a - b) / k, 0.0, 1.0)
@@ -229,6 +266,8 @@ static func _torso_raw(y: float, a: float, bridge: float) -> Vector3:
 	if s > 0.0:
 		z += _front(y, x, bridge) * smoothstep(0.0, 0.6, s)
 		z += _collarbones(y, absf(x)) * smoothstep(0.2, 0.7, s)
+		if y < 1.13 and bridge > 0.0:
+			z += _bulge(y, x) * minf(bridge, 1.0) * smoothstep(0.0, 0.6, s)
 	else:
 		z += 0.007 * g(x, 0.026) * smoothstep(1.2, 1.35, y) * smoothstep(1.86, 1.7, y) * (-s)   # the spine's groove
 		z -= 0.011 * g(y - 1.7, 0.075) * g(absf(x) - 0.085, 0.045) * (-s)                       # shoulder blades
@@ -286,8 +325,8 @@ static func torso_ring(y: float, n: int, d := 0.0, bridge := 0.0) -> Array:
 
 
 # The heights the torso's rings sit at: closer together where it curves most (shoulders, pectorals, the bottom).
-static func torso_ys(y0 := CROTCH_Y, y1 := TOP_Y) -> Array:
-	var key := "ys_%.3f_%.3f" % [y0, y1]
+static func torso_ys(y0 := CROTCH_Y, y1 := TOP_Y, fine := false) -> Array:
+	var key := "ys_%.3f_%.3f%s" % [y0, y1, "f" if fine else ""]
 	if _cache.has(key):
 		return _cache[key]
 	var out := [y0]
@@ -298,6 +337,8 @@ static func torso_ys(y0 := CROTCH_Y, y1 := TOP_Y) -> Array:
 		step = minf(step, lerpf(0.022, 0.011, g(y - 1.6, 0.05)))       # the pectorals' lower edge
 		step = minf(step, lerpf(0.022, 0.009, g(y - 0.97, 0.03)))      # the bottom closing
 		step = minf(step, lerpf(0.022, 0.0065, g(y - 0.99, 0.028)))    # the buttocks' round under, the gluteal fold
+		if fine:
+			step = minf(step, lerpf(0.022, 0.0095, g(y - 1.04, 0.05)))   # clothed: the fly's folds (_bulge)
 		y = minf(y + step, y1)
 		out.append(y)
 	if out[-1] < y1:
@@ -310,14 +351,17 @@ static func torso_ys(y0 := CROTCH_Y, y1 := TOP_Y) -> Array:
 # hair (ROOT_DIP) inside its true surface under each arm's root (see F.torso).
 static func torso(b, segs := 48, bridge := 0.0, d := 0.0, y0 := CROTCH_Y, y1 := TOP_Y, caps := true) -> void:
 	var rings := []
-	_mark(b, ["t", b.v.size(), torso_ys(y0, y1), segs, bridge])
-	for y: float in torso_ys(y0, y1):
-		if d != 0.0:
-			rings.append(torso_ring(y, segs, d, bridge))
-			continue
+	var fine := bridge > 0.0 and y0 < 1.12
+	_mark(b, ["t", b.v.size(), torso_ys(y0, y1, fine), segs, bridge, fine])
+	for y: float in torso_ys(y0, y1, fine):
 		var ring := []
+		if d != 0.0:
+			for s in segs:
+				ring.append(torso_out(y, _ring_a(s, segs, y, fine), d, bridge))
+			rings.append(ring)
+			continue
 		for s in segs:
-			var a := TAU * s / segs - PI * 0.5
+			var a := _ring_a(s, segs, y, fine)
 			var p := torso_point(y, a, bridge)
 			var k := _root_dip(y, a)
 			if k > 0.0:
@@ -579,9 +623,10 @@ static func true_normals(b, m: ArrayMesh) -> ArrayMesh:
 		var n_round: int = e[3]
 		if e[0] == "t":
 			var bridge: float = e[4]
+			var fine: bool = e.size() > 5 and e[5]
 			for i in list.size():
 				for j in n_round:
-					var a := TAU * j / n_round - PI * 0.5
+					var a := _ring_a(j, n_round, list[i], fine)
 					var n := torso_normal(list[i], a, bridge)
 					# just under where the sheath dives into the head's neck the torso takes the neck's own normal
 					var to_neck := smoothstep(1.905, 1.94, float(list[i]))

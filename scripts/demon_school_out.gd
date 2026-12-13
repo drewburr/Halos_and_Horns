@@ -49,8 +49,15 @@ static func build(b, look: int, _HB) -> void:
 				var hh: float = float(bx[3]) * 0.5
 				var e := Vector3(hw, hh, 0.025) if int(at[0]) == 0 else Vector3(0.025, hh, hw)
 				b.solid(c - e, c + e)
-	# the belfry over its base
-	b.cbox(Vector3(0, BELFRY_Y + 0.9, 0), Vector3(1.4, 1.8, 1.4))
+	# the belfry over its base: the stage to under its cornice, then the spire as it is drawn (Dec 13, Ted stuck up
+	# here: the old 1.8 m box stood 0.6 m up inside the spire, a ledge nobody could see; the spire is too steep to
+	# stand on, so whatever lands on it slides off)
+	b.cbox(Vector3(0, BELFRY_Y + 0.54, 0), Vector3(1.4, 1.08, 1.4))
+	var spire := ConvexPolygonShape3D.new()
+	var s0 := BELFRY_Y + 1.08
+	spire.points = PackedVector3Array([Vector3(-0.81, s0, -0.81), Vector3(0.81, s0, -0.81), Vector3(0.81, s0, 0.81),
+			Vector3(-0.81, s0, 0.81), Vector3(0, BELFRY_Y + 2.63, 0)])
+	b.shapes.append([spire, Transform3D.IDENTITY])
 
 
 # ---------------------------------------------------------------- helpers

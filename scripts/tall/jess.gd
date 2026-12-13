@@ -8,7 +8,7 @@
 #     nostrils (now and then a puff out of her mouth) and a wisp of smoke curls up after (all in the head's shader);
 #   - a cropped red leather moto jacket worn open: wide lapels with silver studs at their points, a stand-up collar at
 #     the back of her neck, a silver zip down its left front edge, zipped cuffs, seams across the yoke;
-#   - under it a cropped black tee printed with nonsense in our own wonky lettering ("I SMELL / PURPLE"), a sliver of
+#   - under it a cropped black tee printed in our own wonky lettering ("OH / SCRIBBLE / FORKS!"; Dec 13), a sliver of
 #     her middle showing between it and her jeans;
 #   - ripped skinny jeans (torn across both knees and up one thigh, black fishnet over her skin in the tears, frayed
 #     white threads across them), a black belt studded in silver with a buckle;
@@ -1180,7 +1180,20 @@ float open_x(float y) {
 float neck_line(float x) { return NL_Y0 + (NECK_Y - NL_Y0) * pow(min(abs(x) / NL_W, 1.0), NL_P); }
 
 // Our own wonky capitals in a cell 0.6 wide, 1 high (p from its lower left): the distance to the strokes.
-// 0 I, 1 S, 2 M, 3 E, 4 L, 5 P, 6 U, 7 R
+// 0 I, 1 S, 2 M, 3 E, 4 L, 5 P, 6 U, 7 R, 8 O, 9 H, 10 C, 11 B, 12 F, 13 K, 14 !
+// (an O and a C: a wobbly oval drawn as a run of strokes, from angle a0 to a1)
+float oval_d(vec2 p, float a0, float a1) {
+	float d = 1e9;
+	vec2 prev = vec2(0.3 + 0.3 * cos(a0), 0.5 + 0.5 * sin(a0));
+	for (int k = 1; k <= 14; k++) {
+		float a = mix(a0, a1, float(k) / 14.0);
+		vec2 q = vec2(0.3 + (0.3 + 0.015 * sin(a * 3.0)) * cos(a), 0.5 + 0.5 * sin(a));
+		d = min(d, seg_d(p, prev, q));
+		prev = q;
+	}
+	return d;
+}
+
 float glyph(vec2 p, int ch) {
 	float d = 1e9;
 	if (ch == 0) {
@@ -1218,6 +1231,36 @@ float glyph(vec2 p, int ch) {
 		d = min(d, seg_d(p, vec2(0.56, 0.62), vec2(0.4, 0.5)));
 		d = min(d, seg_d(p, vec2(0.4, 0.5), vec2(0.01, 0.5)));
 		if (ch == 7) { d = min(d, seg_d(p, vec2(0.3, 0.5), vec2(0.62, 0.0))); }
+	} else if (ch == 8) {
+		d = oval_d(p, 0.0, 6.2832);
+	} else if (ch == 9) {
+		d = min(d, seg_d(p, vec2(0.02, 0.0), vec2(0.0, 1.0)));
+		d = min(d, seg_d(p, vec2(0.58, 0.0), vec2(0.6, 1.0)));
+		d = min(d, seg_d(p, vec2(0.01, 0.48), vec2(0.59, 0.53)));
+	} else if (ch == 10) {
+		d = oval_d(p, 0.75, 5.6);
+	} else if (ch == 11) {
+		d = min(d, seg_d(p, vec2(0.0, 0.0), vec2(0.02, 1.0)));
+		d = min(d, seg_d(p, vec2(0.02, 1.0), vec2(0.4, 1.0)));
+		d = min(d, seg_d(p, vec2(0.4, 1.0), vec2(0.54, 0.88)));
+		d = min(d, seg_d(p, vec2(0.54, 0.88), vec2(0.52, 0.64)));
+		d = min(d, seg_d(p, vec2(0.52, 0.64), vec2(0.38, 0.53)));
+		d = min(d, seg_d(p, vec2(0.38, 0.53), vec2(0.01, 0.52)));
+		d = min(d, seg_d(p, vec2(0.38, 0.53), vec2(0.58, 0.4)));
+		d = min(d, seg_d(p, vec2(0.58, 0.4), vec2(0.6, 0.14)));
+		d = min(d, seg_d(p, vec2(0.6, 0.14), vec2(0.44, 0.0)));
+		d = min(d, seg_d(p, vec2(0.44, 0.0), vec2(0.0, 0.0)));
+	} else if (ch == 12) {
+		d = min(d, seg_d(p, vec2(0.02, 0.0), vec2(0.0, 1.0)));
+		d = min(d, seg_d(p, vec2(0.0, 1.0), vec2(0.58, 1.02)));
+		d = min(d, seg_d(p, vec2(0.01, 0.52), vec2(0.44, 0.54)));
+	} else if (ch == 13) {
+		d = min(d, seg_d(p, vec2(0.02, 0.0), vec2(0.0, 1.0)));
+		d = min(d, seg_d(p, vec2(0.58, 1.0), vec2(0.02, 0.4)));
+		d = min(d, seg_d(p, vec2(0.22, 0.6), vec2(0.62, 0.0)));
+	} else if (ch == 14) {
+		d = min(d, seg_d(p, vec2(0.3, 1.0), vec2(0.27, 0.32)));
+		d = min(d, length(p - vec2(0.26, 0.05)) - 0.04);
 	} else {
 		d = min(d, seg_d(p, vec2(0.0, 1.0), vec2(0.0, 0.26)));
 		d = min(d, seg_d(p, vec2(0.0, 0.26), vec2(0.12, 0.04)));
@@ -1229,21 +1272,22 @@ float glyph(vec2 p, int ch) {
 	return d;
 }
 
-// The print: "I SMELL" over "PURPLE", each letter a little off its line and tilted, the ink cracked and worn.
+// The print (Dec 13, the other note-writer: "Oh scribbleforks!"): "OH" over "SCRIBBLE" over "FORKS!", each letter a
+// little off its line and tilted, the ink cracked and worn. (Was "I SMELL" over "PURPLE".)
 float print_ink(vec2 q) {
 	float h = 0.0175;
 	float pitch = 0.0172;
 	float ink = 0.0;
-	int l1[7] = int[7](0, -1, 1, 2, 3, 4, 4);
-	int l2[6] = int[6](5, 6, 7, 5, 4, 3);
-	for (int row = 0; row < 2; row++) {
-		int n = row == 0 ? 7 : 6;
-		float y0 = row == 0 ? 1.766 : 1.738;
-		for (int i = 0; i < 7; i++) {
+	int txt[24] = int[24](8, 9, -1, -1, -1, -1, -1, -1,  1, 10, 7, 0, 11, 11, 4, 3,  12, 8, 7, 13, 1, 14, -1, -1);
+	int cnt[3] = int[3](2, 8, 6);
+	for (int row = 0; row < 3; row++) {
+		int n = cnt[row];
+		float y0 = 1.770 - float(row) * 0.028;
+		for (int i = 0; i < 8; i++) {
 			if (i >= n) { break; }
-			int ch = row == 0 ? l1[i] : l2[i];
+			int ch = txt[row * 8 + i];
 			if (ch < 0) { continue; }
-			float seed = float(row * 7 + i);
+			float seed = float(row * 8 + i);
 			float x0 = (float(i) - float(n) * 0.5) * pitch + 0.0025;
 			float tilt = (h3(vec3(seed, 3.0, 1.0)) - 0.5) * 0.22;
 			float bob = (h3(vec3(seed, 5.0, 2.0)) - 0.5) * 0.0028;

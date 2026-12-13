@@ -1382,7 +1382,7 @@ func c_hit_claim(seq: int, eid: int, point: Vector3) -> void:
 			why = "missed the minion"
 		else:
 			entry["used"] = true
-			if minion_hit(_minion_owner(eid), null, Projectile.DAMAGE):
+			if minion_hit(_minion_owner(eid), null, Projectile.blessing_damage()):
 				rec["hits"] += 1
 				s_hit_confirm.rpc_id(id)
 			return
@@ -1403,7 +1403,7 @@ func c_hit_claim(seq: int, eid: int, point: Vector3) -> void:
 		return
 	entry["used"] = true
 	print("[host] %s's hit claim on %s accepted" % [rec["name"], peers[target]["name"]])
-	if damage_player(target, Projectile.DAMAGE, id):
+	if damage_player(target, Projectile.blessing_damage(), id):
 		rec["hits"] += 1
 		s_hit_confirm.rpc_id(id)
 

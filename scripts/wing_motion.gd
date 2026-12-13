@@ -114,6 +114,132 @@ static func tag(mesh: Mesh, desc: Dictionary) -> Mesh:
 	return mesh
 
 
+# ================================================================ the glow guard
+
+# Ted, Dec 13: "sometimes, angel wings briefly flash when they flap, only sometimes". Two causes, both measured on hidden
+# renders of every angel with the round's glow (threshold 0.95):
+#  1. The body's own little lights: the halo's OmniLight (characters.gd _crown, 1.4 m reach) and the lanterns, crowns
+#     and glows many skins carry. A wing beating up past one passes within a hand's width of it, and a light that close
+#     lit the feathers to 6-15x the threshold for a few frames (the default angel 6.7x, the bare-headed Mage 14.7x).
+#  2. Gloss and glow in the feathers' own shaders (gilded edges at roughness 0.3, ice at 0.08, sparkles, glowing tips):
+#     the sun's highlight swept past the camera as the wing turned (the Glass Saint 82x, Winter 85x).
+# glow_guard() runs on every angel's wings as the body is put together (characters.gd), whatever skin built them:
+# the wings go on their own render layer, which every light in that body leaves out (the sun and the map's lamps still
+# light them), and each feather material gets a copy of its shader with a few lines added at the end of fragment() that
+# keep the gloss soft enough, the metal low enough and any glow modest enough that no angle can flare. Colours and
+# patterns are untouched. (The owner-only set's wings are left exactly as they are.)
+const WING_LAYER := 1 << 13        # (render layer 14: only wings use it; cameras see every layer)
+const GUARD_ROUGH := 0.62          # the glossiest a feather may be (a highlight this broad never flares)
+const GUARD_METAL := 0.2
+const GUARD_SPEC := 0.35
+const GUARD_EMIT := 0.5            # the brightest glow (luminance) a feather may give off by itself
+const GUARD_CODE := """
+	// (wing_motion.gd glow_guard: no highlight or glow on a wing may flare past the bloom threshold, Dec 13)
+	ROUGHNESS = max(ROUGHNESS, %.3f);
+	METALLIC = min(METALLIC, %.3f);
+	SPECULAR = min(SPECULAR, %.3f);
+	EMISSION *= min(1.0, %.3f / max(dot(EMISSION, vec3(0.2126, 0.7152, 0.0722)), 0.0001));
+""" % [GUARD_ROUGH, GUARD_METAL, GUARD_SPEC, GUARD_EMIT]
+static var guard_on := true        # (scratch tools turn it off to compare)
+static var _guard_shaders := {}    # original shader code -> its guarded Shader
+
+
+static func glow_guard(wings: Node, body: Node = null) -> void:
+	if wings == null or not guard_on:
+		return
+	for g: Node in wings.find_children("*", "GeometryInstance3D", true, false):
+		var gi := g as GeometryInstance3D
+		gi.layers = WING_LAYER
+		if gi.material_override:
+			gi.material_override = _guarded(gi.material_override)
+		if gi.material_overlay:
+			gi.material_overlay = _guarded(gi.material_overlay)
+		if gi is MeshInstance3D and (gi as MeshInstance3D).mesh != null:
+			var mi := gi as MeshInstance3D
+			for s in mi.mesh.get_surface_count():
+				var m: Material = mi.get_surface_override_material(s)
+				if m == null:
+					m = mi.mesh.surface_get_material(s)
+				if m != null:
+					mi.set_surface_override_material(s, _guarded(m))
+		elif gi is MultiMeshInstance3D and gi.material_override == null:
+			var mm := (gi as MultiMeshInstance3D).multimesh
+			if mm != null and mm.mesh != null and mm.mesh.get_surface_count() == 1 and mm.mesh.surface_get_material(0) != null:
+				gi.material_override = _guarded(mm.mesh.surface_get_material(0))
+	for root: Node in [wings, body]:
+		if root != null:
+			for l: Node in root.find_children("*", "Light3D", true, false):
+				if not (l is DirectionalLight3D):
+					(l as Light3D).light_cull_mask &= ~WING_LAYER
+
+
+# The guarded twin of a material (kept on the original as a meta, so each is made once).
+static func _guarded(m: Material) -> Material:
+	if m == null or m.has_meta("glow_guard"):
+		return m
+	if m.has_meta("glow_guarded"):
+		return m.get_meta("glow_guarded")
+	var out: Material = m
+	if m is ShaderMaterial and (m as ShaderMaterial).shader != null:
+		var sm := m as ShaderMaterial
+		var code := sm.shader.code
+		if not _guard_shaders.has(code):
+			var gs: Shader = null
+			var gc := _guard_code(code)
+			if gc != "":
+				gs = Shader.new()
+				gs.code = gc
+			_guard_shaders[code] = gs
+		var gsh: Shader = _guard_shaders[code]
+		if gsh != null:
+			var nm := ShaderMaterial.new()
+			nm.shader = gsh
+			for u: Dictionary in sm.shader.get_shader_uniform_list():
+				var v = sm.get_shader_parameter(u["name"])
+				if v != null:
+					nm.set_shader_parameter(u["name"], v)
+			nm.render_priority = sm.render_priority
+			nm.next_pass = _guarded(sm.next_pass) if sm.next_pass else null
+			out = nm
+	elif m is BaseMaterial3D:
+		var bm := (m as BaseMaterial3D).duplicate() as BaseMaterial3D
+		bm.roughness = maxf(bm.roughness, GUARD_ROUGH)
+		bm.metallic = minf(bm.metallic, GUARD_METAL)
+		bm.metallic_specular = minf(bm.metallic_specular, GUARD_SPEC)
+		if bm.emission_enabled:
+			var e := bm.emission * bm.emission_energy_multiplier
+			var lum := e.get_luminance()
+			if lum > GUARD_EMIT:
+				bm.emission_energy_multiplier *= GUARD_EMIT / lum
+		out = bm
+	if out != m:
+		out.set_meta("glow_guard", true)
+		m.set_meta("glow_guarded", out)
+	return out
+
+
+# The shader with GUARD_CODE at the end of its fragment() ("" if it has none, or isn't a lit spatial shader).
+static func _guard_code(code: String) -> String:
+	if not code.contains("shader_type spatial") or code.contains("unshaded"):
+		return ""
+	var at := code.find("void fragment()")
+	if at < 0:
+		return ""
+	var open := code.find("{", at)
+	if open < 0:
+		return ""
+	var depth := 0
+	for i in range(open, code.length()):
+		var c := code[i]
+		if c == "{":
+			depth += 1
+		elif c == "}":
+			depth -= 1
+			if depth == 0:
+				return code.substr(0, i) + GUARD_CODE + code.substr(i)
+	return ""
+
+
 func _init(rig_node: Node, wings_node: Node3D) -> void:
 	rig = rig_node
 	_rng.seed = rig_node.get_instance_id() if rig_node else 1

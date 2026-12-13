@@ -14,9 +14,13 @@ extends RefCounted
 
 const POWERUP_KINDS := ["sense", "quick_throw", "quick_skills", "quick_run", "fast_hatred", "fire_burst", "heal", "vanish"]
 
-const TABS := [["general", "General"], ["demons", "Demons"], ["angels", "Angels"], ["skills", "Skills"], ["powerups", "Power-ups"]]
+# Dec 13 (Ted: "I want that to be very customizable... damage, radius, cooldowns, how long effects remain"): the
+# skills got their own two tabs, every skill a fold-open section (main.gd), and many more numbers each.
+const TABS := [["general", "General"], ["demons", "Demons"], ["angels", "Angels"], ["skills", "Angel skills"],
+		["dskills", "Demon skills"], ["powerups", "Power-ups"]]
 
-# How a number shows: "x" a multiplier (x1 = standard), "s" seconds, "m" metres, "n" a plain count.
+# How a number shows: "x" a multiplier (x1 = standard), "s" seconds, "m" metres, "n" a plain count,
+# "check" an on/off box (standard: RULES[k][6], true or false).
 # key -> [tab, section, label, min, max, step, standard, unit, help]
 # A "choice" rule's min/max/step are unused: its standard is an index into CHOICES[key].
 const RULES := {
@@ -40,7 +44,8 @@ const RULES := {
 	"demon_pitch": ["demons", "Voice", "Voice pitch", 0.6, 1.6, 0.05, 1.0, "x", "Demons' taunts, higher or deeper (x0.7: a big deep voice)."],
 	"still_taunt": ["demons", "Voice", "Forced taunt after sitting still", 10.0, 120.0, 5.0, 30.0, "s", "A demon that doesn't move for this long during the hunt taunts anyway, and again every time this passes."],
 	# ---------------- Angels ----------------
-	"damage": ["angels", "Blessings", "Blessing damage", 0.25, 3.0, 0.25, 1.0, "x", "How much every angel hit on a demon does (blessings, skills, melee)."],
+	"damage": ["angels", "Blessings", "All angel damage", 0.25, 3.0, 0.25, 1.0, "x", "How much every angel hit on a demon does (blessings, skills, melee), on top of each one's own damage rule."],
+	"blessing_damage": ["angels", "Blessings", "Blessing damage", 0.0, 3.0, 0.25, 1.0, "x", "How much a thrown blessing hurts a demon (x1: 25, four hits catch a demon)."],
 	"throw_cost": ["angels", "Blessings", "Stamina per throw", 0.25, 3.0, 0.25, 1.0, "x", "How much blessing stamina each throw uses (x1: 10 throws from full)."],
 	"throw_regen": ["angels", "Blessings", "Throwing stamina refill", 0.25, 4.0, 0.25, 1.0, "x", "How fast blessing stamina comes back."],
 	"throw_speed": ["angels", "Blessings", "Blessing speed", 0.4, 2.0, 0.1, 1.0, "x", "How fast thrown blessings fly."],
@@ -53,21 +58,35 @@ const RULES := {
 	# ---------------- Skills (angels) ----------------
 	"cd_dash": ["skills", "Flying Dash", "Cooldown", 0.25, 3.0, 0.25, 1.0, "x", "Time before it can be used again."],
 	"dash_speed": ["skills", "Flying Dash", "Dash speed", 0.5, 2.0, 0.1, 1.0, "x", "How fast (and so how far) the dash goes."],
+	"dash_damage": ["skills", "Flying Dash", "Punch damage", 0.0, 3.0, 0.25, 1.0, "x", "How much it hurts a demon you dash into (x1: 20)."],
+	"dash_push": ["skills", "Flying Dash", "Punch knock-back", 0.0, 3.0, 0.25, 1.0, "x", "How far the punch knocks the demon on (x1: 3 m)."],
 	"cd_cherub": ["skills", "Alarm Cherub", "Cooldown", 0.25, 3.0, 0.25, 1.0, "x", "Time before it can be used again."],
 	"cherub_radius": ["skills", "Alarm Cherub", "Detection range", 0.5, 2.5, 0.1, 1.0, "x", "How close a demon has to be to set it off (x1: 6 m)."],
 	"cherub_time": ["skills", "Alarm Cherub", "Lasts", 0.5, 3.0, 0.25, 1.0, "x", "How long it stays (x1: 9 s)."],
 	"cd_vacuum": ["skills", "Vacuum Orb", "Cooldown", 0.25, 3.0, 0.25, 1.0, "x", "Time before it can be used again."],
-	"vacuum_radius": ["skills", "Vacuum Orb", "Reach", 0.5, 2.0, 0.1, 1.0, "x", "How far the vortex sucks from (x1: 5.5 m, shrinking to 2 m)."],
+	"vacuum_radius": ["skills", "Vacuum Orb", "Reach", 0.5, 2.0, 0.1, 1.0, "x", "How far the vortex sucks from (x1: 4.5 m, shrinking to 1.75 m)."],
+	"vacuum_time": ["skills", "Vacuum Orb", "Sucks for", 0.4, 3.0, 0.1, 1.0, "x", "How long the vortex keeps sucking (x1: 2.5 s)."],
+	"vacuum_pull": ["skills", "Vacuum Orb", "Pull strength", 0.25, 2.0, 0.05, 1.0, "x", "How hard it drags demons (and props) to its middle (x1: each yank pulls a demon 45-80% of the way)."],
 	"vacuum_drain": ["skills", "Vacuum Orb", "Hatred drained", 0.0, 3.0, 0.25, 1.0, "x", "How much Hatred it drains from a caught demon."],
 	"vacuum_lock": ["skills", "Vacuum Orb", "Skill lock afterwards", 0.0, 3.0, 0.25, 1.0, "x", "How long a vacuumed demon can't use skills or fly after it lets go (x1: 2 s)."],
 	"cd_leap": ["skills", "Leap of Faith", "Stomp cooldown", 0.25, 3.0, 0.25, 1.0, "x", "Time before Cloud Stomp can be used again."],
 	"leap_jump": ["skills", "Leap of Faith", "Jump height", 0.5, 1.6, 0.05, 1.0, "x", "How high Leap of Faith jumps go."],
-	"stomp_damage": ["skills", "Leap of Faith", "Cloud Stomp damage", 0.0, 3.0, 0.25, 1.0, "x", "How much Cloud Stomp hurts."],
-	"stomp_radius": ["skills", "Leap of Faith", "Cloud Stomp reach", 0.5, 2.0, 0.1, 1.0, "x", "How far from where you land Cloud Stomp hurts (x1: 6 m)."],
+	"stomp_min_drop": ["skills", "Leap of Faith", "Cloud Stomp lowest drop", 0.0, 10.0, 0.5, 3.0, "m", "Come down from less than this and the stomp does nothing (no hop-stomping)."],
+	"stomp_damage": ["skills", "Leap of Faith", "Cloud Stomp damage", 0.0, 3.0, 0.25, 1.0, "x", "How much Cloud Stomp hurts (x1: 25 in the middle from an ordinary leap)."],
+	"stomp_damage_grow": ["skills", "Leap of Faith", "...damage growth with height", 0.0, 3.0, 0.25, 1.0, "x", "How much more it hurts from higher up (x1: double from 15 m; 0: the same from any height)."],
+	"stomp_radius": ["skills", "Leap of Faith", "Cloud Stomp damage reach", 0.5, 2.0, 0.1, 1.0, "x", "How far from where you land Cloud Stomp hurts (x1: 5 m from an ordinary leap)."],
+	"stomp_radius_grow": ["skills", "Leap of Faith", "...reach growth with height", 0.0, 3.0, 0.25, 1.0, "x", "How much the damage reach grows from higher up (x1: 3 m from the lowest drop, 7.5 m from 15 m; 0: always 5 m)."],
+	"stomp_props": ["skills", "Leap of Faith", "Prop bump reach", 0.0, 2.5, 0.1, 1.0, "x", "How far the landing bumps props (x1: a little past the damage reach; 0: no bumping)."],
+	"stomp_props_grow": ["skills", "Leap of Faith", "...prop reach growth with height", 0.0, 3.0, 0.25, 1.0, "x", "How much the prop bump reach grows from higher up."],
+	"stomp_sound": ["skills", "Leap of Faith", "Landing sound reach", 0.25, 2.5, 0.25, 1.0, "x", "How far off the landing is heard (x2: as loud twice as far away)."],
+	"stomp_sound_grow": ["skills", "Leap of Faith", "...sound growth with height", 0.0, 3.0, 0.25, 1.0, "x", "How much louder it lands from higher up."],
+	"stomp_push": ["skills", "Leap of Faith", "Cloud Stomp knock-back", 0.0, 3.0, 0.25, 1.0, "x", "How far it shoves the demons it hurts (x1: 2 m)."],
+	"stomp_stun": ["skills", "Leap of Faith", "Cloud Stomp skill lock", 0.0, 3.0, 0.25, 1.0, "x", "How long the demons it hurts can't use skills or fly (x1: 1 s)."],
 	"cd_scripture": ["skills", "Holy Scripture", "Cooldown", 0.25, 3.0, 0.25, 1.0, "x", "Time before it can be used again."],
 	"scripture_damage": ["skills", "Holy Scripture", "Direct hit damage", 0.0, 3.0, 0.25, 1.0, "x", "How much the book hurts a demon it hits."],
 	"smite_damage": ["skills", "Holy Scripture", "Smite damage", 0.0, 3.0, 0.25, 1.0, "x", "How much the blast where it lands hurts."],
 	"smite_radius": ["skills", "Holy Scripture", "Smite reach", 0.5, 2.5, 0.1, 1.0, "x", "How far the blast reaches (x1: 4 m)."],
+	"smite_lock": ["skills", "Holy Scripture", "Smite skill lock", 0.0, 3.0, 0.25, 1.0, "x", "How long smitten demons can't use skills or fly (x1: 1.5 s)."],
 	"cd_word": ["skills", "Holy Word", "Cooldown", 0.25, 3.0, 0.25, 1.0, "x", "Time before it can be used again."],
 	"word_range": ["skills", "Holy Word", "Range", 0.5, 2.0, 0.1, 1.0, "x", "How far the shout reaches (x1: 45 m)."],
 	"word_stun": ["skills", "Holy Word", "Stun", 0.0, 4.0, 0.25, 1.0, "x", "How long a struck demon is frozen (x1: half a second)."],
@@ -76,27 +95,30 @@ const RULES := {
 	"kick_push": ["skills", "Holy Kick", "Push", 0.25, 3.0, 0.25, 1.0, "x", "How far a kicked demon flies (x1: 7 m)."],
 	"melee_damage": ["skills", "Melee (F)", "Damage", 0.0, 3.0, 0.25, 1.0, "x", "How much an angel's melee swing hurts (x1: three hits catch a demon)."],
 	# ---------------- Skills (demons) ----------------
-	"cd_minion": ["skills", "Minion", "Cooldown", 0.25, 3.0, 0.25, 1.0, "x", "Time before it can be used again."],
-	"hc_minion": ["skills", "Minion", "Hatred cost", 0.0, 3.0, 0.25, 1.0, "x", "How much Hatred it costs."],
-	"minion_time": ["skills", "Minion", "Lasts", 0.25, 3.0, 0.25, 1.0, "x", "How long a minion lasts (x1: 20 s)."],
-	"minion_health": ["skills", "Minion", "Health", 0.25, 4.0, 0.25, 1.0, "x", "How many hits a minion takes."],
-	"cd_teleport": ["skills", "Teleport", "Cooldown", 0.25, 3.0, 0.25, 1.0, "x", "Time before it can be used again."],
-	"hc_teleport": ["skills", "Teleport", "Hatred cost", 0.0, 3.0, 0.25, 1.0, "x", "How much Hatred it costs."],
-	"teleport_range": ["skills", "Teleport", "Range", 0.5, 2.0, 0.1, 1.0, "x", "How far you can blink (x1: 20 m)."],
-	"cd_fire": ["skills", "Hellfire", "Cooldown", 0.25, 3.0, 0.25, 1.0, "x", "Time before it can be used again."],
-	"hc_fire": ["skills", "Hellfire", "Hatred cost", 0.0, 3.0, 0.25, 1.0, "x", "How much Hatred it costs."],
-	"fire_radius": ["skills", "Hellfire", "Pool size", 0.5, 2.0, 0.1, 1.0, "x", "How wide each pool of fire is (x1: 1.8 m from the middle to the edge)."],
-	"fire_time": ["skills", "Hellfire", "Fire lasts", 0.25, 3.0, 0.25, 1.0, "x", "How long the fire burns (x1: 6 s)."],
-	"splashes": ["skills", "Hellfire", "Extra splash pools", 0, 8, 1, 3, "n", "How many extra pools of fire a Hellfire splashes into around where it lands."],
-	"splash_size": ["skills", "Hellfire", "Splash pool size", 0.25, 2.0, 0.25, 1.0, "x", "How big each extra splash pool is, next to the main one."],
-	"splash_time": ["skills", "Hellfire", "Splash pools last", 0.25, 2.0, 0.25, 1.0, "x", "How long the extra splash pools burn, next to the main one."],
-	"fire_linger": ["skills", "Hellfire", "Burning after stepping out", 0.0, 3.0, 0.25, 1.0, "x", "How long an angel keeps burning after leaving the fire (x1: 2 s)."],
-	"fire_slow": ["skills", "Hellfire", "Slowing", 0.0, 2.0, 0.25, 1.0, "x", "How much fire slows angels (x1: down to 60% speed; 0: not at all)."],
-	"cd_fear": ["skills", "Fear", "Cooldown", 0.25, 3.0, 0.25, 1.0, "x", "Time before it can be used again."],
-	"hc_fear": ["skills", "Fear", "Hatred cost", 0.0, 3.0, 0.25, 1.0, "x", "How much Hatred it costs."],
-	"fear_radius": ["skills", "Fear", "Reach", 0.5, 2.5, 0.1, 1.0, "x", "How close angels have to be to panic (x1: 10 m)."],
-	"fear_time": ["skills", "Fear", "Panic lasts", 0.25, 3.0, 0.25, 1.0, "x", "How long angels panic (x1: 2 s)."],
-	"cd_possess": ["skills", "Possess", "Cooldown", 0.25, 3.0, 0.25, 1.0, "x", "Time before it can be used again."],
+	"cd_minion": ["dskills", "Minion", "Cooldown", 0.25, 3.0, 0.25, 1.0, "x", "Time before it can be used again."],
+	"hc_minion": ["dskills", "Minion", "Hatred cost", 0.0, 3.0, 0.25, 1.0, "x", "How much Hatred it costs."],
+	"minion_time": ["dskills", "Minion", "Lasts", 0.25, 3.0, 0.25, 1.0, "x", "How long a minion lasts (x1: 20 s)."],
+	"minion_health": ["dskills", "Minion", "Health", 0.25, 4.0, 0.25, 1.0, "x", "How many hits a minion takes."],
+	"cd_teleport": ["dskills", "Teleport", "Cooldown", 0.25, 3.0, 0.25, 1.0, "x", "Time before it can be used again."],
+	"hc_teleport": ["dskills", "Teleport", "Hatred cost", 0.0, 3.0, 0.25, 1.0, "x", "How much Hatred it costs."],
+	"teleport_range": ["dskills", "Teleport", "Range", 0.5, 2.0, 0.1, 1.0, "x", "How far you can blink (x1: 20 m)."],
+	"cd_fire": ["dskills", "Hellfire", "Cooldown", 0.25, 3.0, 0.25, 1.0, "x", "Time before it can be used again."],
+	"hc_fire": ["dskills", "Hellfire", "Hatred cost", 0.0, 3.0, 0.25, 1.0, "x", "How much Hatred it costs."],
+	"fire_radius": ["dskills", "Hellfire", "Pool size", 0.5, 2.0, 0.1, 1.0, "x", "How wide each pool of fire is (x1: 1.8 m from the middle to the edge)."],
+	"fire_time": ["dskills", "Hellfire", "Fire lasts", 0.25, 3.0, 0.25, 1.0, "x", "How long the fire burns (x1: 6 s)."],
+	"splashes": ["dskills", "Hellfire", "Extra splash pools", 0, 8, 1, 3, "n", "How many extra pools of fire a Hellfire splashes into around where it lands."],
+	"splash_size": ["dskills", "Hellfire", "Splash pool size", 0.25, 2.0, 0.25, 1.0, "x", "How big each extra splash pool is, next to the main one."],
+	"splash_time": ["dskills", "Hellfire", "Splash pools last", 0.25, 2.0, 0.25, 1.0, "x", "How long the extra splash pools burn, next to the main one."],
+	"fire_linger": ["dskills", "Hellfire", "Burning after stepping out", 0.0, 3.0, 0.25, 1.0, "x", "How long an angel keeps burning after leaving the fire (x1: 2 s)."],
+	"fire_slow": ["dskills", "Hellfire", "Slowing", 0.0, 2.0, 0.25, 1.0, "x", "How much fire slows angels (x1: down to 60% speed; 0: not at all)."],
+	"fire_hatred": ["dskills", "Hellfire", "Hatred from roasting angels", 0.0, 4.0, 0.25, 1.0, "x", "How much Hatred the demon earns while angels stand in its fire (x1: 4 a second per angel)."],
+	"fire_drain": ["dskills", "Hellfire", "Hellfire drains Blessing", 0, 0, 0, false, "check", "Angels burning in Hellfire lose blessing stamina too (off as standard)."],
+	"fire_drain_rate": ["dskills", "Hellfire", "...Blessing drained", 0.25, 3.0, 0.25, 1.0, "x", "How fast it drains when that's on (x1: 45 a second, a full bar in about 2 s)."],
+	"cd_fear": ["dskills", "Fear", "Cooldown", 0.25, 3.0, 0.25, 1.0, "x", "Time before it can be used again."],
+	"hc_fear": ["dskills", "Fear", "Hatred cost", 0.0, 3.0, 0.25, 1.0, "x", "How much Hatred it costs."],
+	"fear_radius": ["dskills", "Fear", "Reach", 0.5, 2.5, 0.1, 1.0, "x", "How close angels have to be to panic (x1: 10 m)."],
+	"fear_time": ["dskills", "Fear", "Panic lasts", 0.25, 3.0, 0.25, 1.0, "x", "How long angels panic (x1: 2 s)."],
+	"cd_possess": ["dskills", "Possess", "Cooldown", 0.25, 3.0, 0.25, 1.0, "x", "Time before it can be used again."],
 	# ---------------- Power-ups ----------------
 	"pu_rate": ["powerups", "All power-ups", "How often they turn up", 0.25, 3.0, 0.25, 1.0, "x", "x2: twice as often (demon drops and the angels' help both)."],
 	"pu_life": ["powerups", "All power-ups", "Lying around for", 0.25, 3.0, 0.25, 1.0, "x", "How long a pickup nobody takes stays before it disappears (x1: 40 s)."],
@@ -140,6 +162,10 @@ static func is_count(key: String) -> bool:
 	return RULES[key][7] == "n"
 
 
+static func is_check(key: String) -> bool:
+	return RULES[key][7] == "check"
+
+
 # Anything from a file or the network: every value in range, every power-up a true/false, nothing extra.
 static func clean(d) -> Dictionary:
 	var out := standard()
@@ -147,8 +173,14 @@ static func clean(d) -> Dictionary:
 		return out
 	for k in RULES:
 		var v = d.get(k)
-		if typeof(v) != TYPE_INT and typeof(v) != TYPE_FLOAT:
+		if is_check(k):
+			if typeof(v) == TYPE_BOOL:
+				out[k] = v
+			elif typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT:
+				out[k] = float(v) != 0.0
 			continue
+		if typeof(v) != TYPE_INT and typeof(v) != TYPE_FLOAT:
+			continue   # (missing, e.g. a rule newer than the saved settings: standard)
 		var r: Array = RULES[k]
 		if is_choice(k):
 			out[k] = clampi(int(v), 0, CHOICES[k].size() - 1)
@@ -166,6 +198,11 @@ static func clean(d) -> Dictionary:
 
 static func f(key: String) -> float:
 	return float(current.get(key, RULES[key][6]))
+
+
+# An on/off rule.
+static func on(key: String) -> bool:
+	return bool(current.get(key, RULES[key][6]))
 
 
 static func splashes() -> int:
@@ -218,6 +255,8 @@ static func show_value(key: String, v) -> String:
 	match unit:
 		"choice":
 			return str(CHOICES[key][clampi(int(v), 0, CHOICES[key].size() - 1)][1])
+		"check":
+			return "on" if bool(v) else "off"
 		"x":
 			return "x%s" % str(v)
 		"s":
@@ -236,7 +275,8 @@ static func summary(d: Dictionary) -> String:
 	for k in RULES:
 		if d[k] != RULES[k][6]:
 			var sec: String = RULES[k][1]
-			var name: String = RULES[k][2] if RULES[k][0] in ["general"] or sec in ["Body", "Movement", "Hatred", "Flying", "Voice", "Blessings", "All power-ups"] else "%s %s" % [sec, RULES[k][2].to_lower()]
+			var label: String = RULES[k][2].trim_prefix("...")   # ("...damage growth with height": Leap of Faith's)
+			var name: String = label if RULES[k][0] in ["general"] or is_check(k) or sec in ["Body", "Movement", "Hatred", "Flying", "Voice", "Blessings", "All power-ups"] else "%s %s" % [sec, label.to_lower()]
 			if RULES[k][0] == "demons":
 				name = "Demon " + name.to_lower()
 			elif RULES[k][0] == "angels" and k != "damage":

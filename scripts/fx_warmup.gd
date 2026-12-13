@@ -237,6 +237,11 @@ static func shaders(camera: Camera3D) -> void:
 		camera.add_child(w)
 		w.position = Vector3(0, 0, -0.3)
 		dots.append(w)
+	# (Dec 13: the demon's transformation poof, transform_fx.gd, on its MultiMesh as in a game)
+	var poof: Node3D = load("res://scripts/transform_fx.gd").warm_node()
+	camera.add_child(poof)
+	poof.position = Vector3(0, 0, -0.3)
+	dots.append(poof)
 	var tree := camera.get_tree()
 	for i in 4:
 		await tree.process_frame

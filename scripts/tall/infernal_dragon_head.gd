@@ -2,7 +2,8 @@
 # Dragon/Phoenix combo?"), his crown, and the one shader every part of him is painted with. An ORIGINAL design (the SDXL
 # pictures in tools/previews/concepts/beasts/dragon_demon_* were mood only): a dragon-man from the pit, menacing but a
 # game character, a cheeky glint in him, not gore.
-#   - a dragon's head on a thick scaled neck: a domed, armoured skull, a long snout with a ridge down its bridge and
+#   - a dragon's head held up and forward on a long, serpentine, scaled neck (Dec 13: belly plates down its front, small
+#     spines down its back; neck_mesh(), HEAD_OFF): a domed, armoured skull, a long snout with a ridge down its bridge and
 #     flared nostrils that glow and breathe embers, heavy brow ridges slanting down over molten eyes (slit pupils, a
 #     slow blink), a row of ivory teeth hanging over the lower jaw with two long fangs, spikes swept back off the cheeks;
 #   - the muzzle (rebuilt Dec 10, Ted's T9: "a little too flat, especially the lower jaw... more like a crocodile's"):
@@ -16,6 +17,8 @@
 # paints everything from the rest position (CUSTOM0.xyz), part id (CUSTOM0.w), the rest normal (CUSTOM1.xyz, finish()),
 # COLOR and the UVs: scales from an integer-hash cell lattice (never the sin hash), the ventral plates and the molten
 # seams between them, ember cracks, horn and claw, eye, teeth, mouth. Colours are written as seen and turned linear once.
+#   - his colours follow the Wardrobe's skin colour (Dec 13, Ted: "add skin-color options to the Infernal Dragon"):
+#     palette_for(); his own (PALETTE "skin", the hide) and "" leave him as drawn.
 extends RefCounted
 
 const K = preload("res://scripts/tall/tall_kit.gd")
@@ -32,7 +35,16 @@ const PALETTE := {
 	"eye": "#ff8a10", "eye_hot": "#fff1a8",
 	"tooth": "#eadfc4", "mouth": "#3e070a", "gum": "#7a1a1e",
 	"frill": "#7a1216",
+	# (Dec 13, Ted: "add skin-color options to the Infernal Dragon"): his own colour on the Wardrobe's Skin tab, the hide
+	"skin": "#94201e",
 }
+# The colours a Wardrobe skin colour recolours (palette_for); the rest (horns, claws, embers, eyes, teeth, mouth) stay.
+const SKIN_KEYS := ["hide", "hide_dark", "hide_rim", "belly", "belly_dark", "frill"]
+
+# The head lifted and brought forward on his long neck (Dec 13: "it currently has no neck"). The head's meshes are built
+# where they always were and moved by this (their rest position in CUSTOM0, which the shader paints from, stays as
+# built: the scales, eyes, nostrils and mouth are painted exactly as before).
+const HEAD_OFF := Vector3(0.0, 0.12, 0.1)
 
 # Part ids (CUSTOM0.w)
 const P_HIDE := 0.0        # scaled hide (body, limbs, neck, tail); the front of the torso and neck: the ventral plates
@@ -85,7 +97,21 @@ static func add(sk: Skeleton3D, mat: ShaderMaterial, with_mouth: bool) -> void:
 	var jaw := K.hang(sk, "head", "DragonJaw", jaw_mesh(), mat).get_child(0) as MeshInstance3D
 	K.hang(sk, "head", "DragonMouthWeb", web_mesh(), mat)
 	if with_mouth:
-		MouthRig.hinge_jaw(sk, jaw, HINGE, JAW_OPEN)
+		MouthRig.hinge_jaw(sk, jaw, HINGE + HEAD_OFF, JAW_OPEN)
+
+
+# A head mesh moved by HEAD_OFF (its vertices only: CUSTOM0, the rest position the shader paints from, stays).
+static func _moved(m: ArrayMesh) -> ArrayMesh:
+	var arr := m.surface_get_arrays(0)
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	for i in v.size():
+		v[i] += HEAD_OFF
+	arr[Mesh.ARRAY_VERTEX] = v
+	var out := ArrayMesh.new()
+	# (every head mesh comes through finish(): CUSTOM0 and CUSTOM1 as floats)
+	var fmt := (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, fmt)
+	return out
 
 
 # The skin at each corner of the mouth: a fan about the hinge from the upper jaw's line down to where the lower jaw's
@@ -120,7 +146,7 @@ static func web_mesh() -> ArrayMesh:
 			b.group()
 			var out := Vector3(s, 0, 0) if face == 0 else Vector3(-s, 0, 0)
 			b.grid(rows, func(_p: Vector3) -> Vector3: return out)
-	_cache["web"] = finish(b.commit_rigid())
+	_cache["web"] = _moved(finish(b.commit_rigid()))
 	return _cache["web"]
 
 
@@ -133,7 +159,7 @@ static func hull() -> PackedVector3Array:
 		var z := lerpf(Z_BACK + 0.02, 0.12, float(i) / 24.0)
 		for j in 13:
 			var a := PI * float(j) / 12.0
-			out.append(to_bone * head_point(z, a))
+			out.append(to_bone * (head_point(z, a) + HEAD_OFF))
 	_cache["hull"] = out
 	return out
 
@@ -403,7 +429,7 @@ static func head_mesh() -> ArrayMesh:
 			var dir := Vector3(0.55 * s, 0.12 + 0.12 * k, -1.0)
 			spike(b, root, dir, 0.055 - 0.008 * k, 0.012 - 0.0015 * k, Vector3(0.1 * s, 0.25, 0.0), 6, 5)
 	_upper_teeth(b)
-	_cache["head"] = finish(b.commit())
+	_cache["head"] = _moved(finish(b.commit()))
 	return _cache["head"]
 
 
@@ -547,36 +573,110 @@ static func jaw_mesh() -> ArrayMesh:
 	for s: float in [-1.0, 1.0]:
 		var root := jaw_point(0.22, -PI * 0.5 + 0.35 * s) + Vector3(0, 0.003, 0)
 		spike(b, root, Vector3(0.25 * s, -0.7, -1.0), 0.03, 0.007, Vector3(0, 0.3, 0), 6, 4)
-	_cache["jaw"] = finish(b.commit_rigid())
+	_cache["jaw"] = _moved(finish(b.commit_rigid()))
 	return _cache["jaw"]
 
 
-# ---------------- the neck (the figure's: its foot slips into the torso's sheath), thick and strong ----------------
+# ---------------- the neck: a dragon's, long, scaled and serpentine ----------------
+# (Dec 13, the note with the picture: "it currently has no neck". The head is lifted and brought forward by HEAD_OFF on a
+# longer neck: the old short neck's rings (its foot in the torso's sheath, its top tucked into the skull and clear of the
+# mouth) are kept, and the stretch between is carried up by the lift, bowed back a little low down and swept forward into
+# the skull (an S), a little slimmer through the middle; belly plates down its front (the shader's), a ridge of small
+# spines down its back. Skinned like the old one at its foot (the figure's rule), easing wholly onto the head where it
+# meets the skull, so it follows the head bone smoothly.)
+
+# How far the head's lift has carried the old neck's ring at height y0 (0 at its foot .. 1 where it meets the skull).
+static func _lift(y0: float) -> float:
+	return smoothstep(1.93, 2.005, y0)
+
+
+# The old neck's point at height y0, angle a round it (rest, on the figure, before bulk()).
+static func _neck_raw(y0: float, a: float) -> Vector3:
+	var r := K.curve(M.NECK, y0) + 0.026 * smoothstep(1.86, 1.94, y0) * (1.0 - smoothstep(1.985, 2.045, y0))
+	# its top goes up under the back of the jaw and into the skull: the throat ends behind the mouth (the front pulled
+	# back and flattened), so nothing of the neck stands in the mouth when the jaw drops
+	var up := smoothstep(1.94, 2.0, y0)
+	var kf := lerpf(1.0, 0.15, up) if sin(a) > 0.0 else 1.0
+	return Vector3(cos(a) * r, y0, sin(a) * r * 1.08 * kf + _neck_zc0(y0))
+
+
+static func _neck_zc0(y0: float) -> float:
+	return M.neck_zc(y0) + 0.02 * smoothstep(1.92, 2.04, y0) - 0.03 * smoothstep(1.94, 2.0, y0)
+
+
+# Where the ring at y0 moves: up and forward with the head, bowed back through its lower middle (the S).
+static func _neck_shift(y0: float) -> Vector3:
+	var w := _lift(y0)
+	return Vector3(0.0, HEAD_OFF.y * w, HEAD_OFF.z * smoothstep(0.3, 1.0, w) - 0.022 * sin(PI * w))
+
+
+# A point of the neck at y0, angle a: [where it is on him, where it was on the old neck (for its skin weights)].
+static func _neck_point(y0: float, a: float) -> Array:
+	var p0 := bulk(_neck_raw(y0, a))
+	var c0 := bulk(Vector3(0.0, y0, _neck_zc0(y0)))
+	var w := _lift(y0)
+	# slimmer through the stretch; deeper front to back where it slopes, so it keeps its girth across the slope
+	var e := 0.004
+	var dz0 := (bulk(Vector3(0.0, y0 + e, _neck_zc0(y0 + e))).z - bulk(Vector3(0.0, y0 - e, _neck_zc0(y0 - e))).z) / (2.0 * e)
+	var d1 := _neck_shift(y0 + e) - _neck_shift(y0 - e)
+	var slope := (dz0 * 2.0 * e + d1.z) / (2.0 * e + d1.y)
+	var zk := sqrt(1.0 + slope * slope) / sqrt(1.0 + dz0 * dz0)
+	var kr := 1.0 - 0.17 * sin(PI * w)
+	var rel := p0 - c0
+	return [c0 + _neck_shift(y0) + Vector3(rel.x * kr, rel.y, rel.z * kr * zk), p0]
+
 
 static func neck_mesh() -> ArrayMesh:
 	if _cache.has("neck"):
 		return _cache["neck"]
 	var b := K.Bag.new()
-	b.use(M.rule())
+	var wmap := {}
+	b.use(func(p: Vector3) -> Dictionary: return wmap.get(p, {"head": 1.0}))
 	b.paint(Color(0, 0, 0, 1), P_HIDE)
+	var ys := spread(26, 1.84, 2.045, func(y: float) -> float: return 1.0 + 3.5 * g(y - 1.965, 0.035))
 	var rings := []
-	for i in 16:
-		var y := lerpf(1.84, 2.045, float(i) / 15.0)
+	var olds := []
+	for y0: float in ys:
 		var ring := []
-		for j in 32:
-			var a := TAU * j / 32.0
-			var r := K.curve(M.NECK, y) + 0.026 * smoothstep(1.86, 1.94, y) * (1.0 - smoothstep(1.985, 2.045, y))
-			# its top goes up under the back of the jaw and into the skull: the throat ends behind the mouth (the
-			# front pulled back and flattened), so nothing of the neck stands in the mouth when the jaw drops
-			var up := smoothstep(1.94, 2.0, y)
-			var zc := M.neck_zc(y) + 0.02 * smoothstep(1.92, 2.04, y) - 0.03 * up
-			var kf := lerpf(1.0, 0.15, up) if sin(a) > 0.0 else 1.0
-			ring.append(bulk(Vector3(cos(a) * r, y, sin(a) * r * 1.08 * kf + zc)))
+		var old := []
+		for j in 30:
+			var q := _neck_point(y0, TAU * j / 30.0)
+			ring.append(q[0])
+			old.append(q[1])
 		rings.append(ring)
+		olds.append(old)
 	b.group()
+	var base: int = b.v.size()
 	b.tube(rings, false)
+	for i in ys.size():
+		for j in 30:
+			wmap[b.v[base + i * 30 + j]] = _neck_weights(olds[i][j], ys[i])
+	# a ridge of small spines down the back of the neck, raking down, smaller toward the skull
+	b.paint(Color(0, 0, 0, 0.3), P_SPIKE)
+	var n := 6
+	for k in n:
+		var u := float(k) / (n - 1)
+		var y0 := lerpf(1.925, 2.02, u)
+		var q := _neck_point(y0, -PI * 0.5)
+		var root: Vector3 = (q[0] as Vector3) + Vector3(0.0, 0.0, 0.006)
+		var s0: int = b.v.size()
+		spike(b, root, Vector3(0.0, -0.3 + 0.25 * u, -1.0), lerpf(0.05, 0.032, u), lerpf(0.015, 0.011, u), Vector3(0, -0.25, 0), 6, 4, 0.45)
+		var wr := _neck_weights(q[1], y0)
+		for v in range(s0, b.v.size()):
+			wmap[b.v[v]] = wr
 	_cache["neck"] = finish(b.commit())
 	return _cache["neck"]
+
+
+# The old neck's skin weights at its point p0 (the figure's rule), eased wholly onto the head toward the skull.
+static func _neck_weights(p0: Vector3, y0: float) -> Dictionary:
+	var w: Dictionary = M.body_weights(p0)
+	var t := smoothstep(1.97, 2.02, y0)
+	var out := {}
+	for k in w:
+		out[k] = float(w[k]) * (1.0 - t)
+	out["head"] = float(out.get("head", 0.0)) + t
+	return out
 
 
 # ---------------- his build: the men's figure (M) made a dragon's ----------------
@@ -691,7 +791,14 @@ static func crown(hull_pts: PackedVector3Array, mat: Material) -> Node3D:
 		hs = maxf(hs, absf(p.x))
 	var k := hs / hs0 if hs0 > 0.0 and hs > 0.0 else 1.0
 	mi.scale = Vector3.ONE * k
-	mi.position = Vector3(0, top - top0 * k, 0) if top > -INF else Vector3.ZERO
+	# (the mesh is built on his lifted head, HEAD_OFF: on his own head it stands as built; on any other it sits where it
+	# always did, set on that head's top, not HEAD_OFF.z in front of it)
+	var mine := hull_pts.size() == own.size() and not own.is_empty() and hull_pts[0].is_equal_approx(own[0]) \
+			and hull_pts[own.size() - 1].is_equal_approx(own[own.size() - 1])
+	if mine:
+		mi.position = Vector3.ZERO
+	else:
+		mi.position = Vector3(0, top - top0 * k, -HEAD_OFF.z * k) if top > -INF else -HEAD_OFF
 	n.add_child(mi)
 	return n
 
@@ -711,7 +818,7 @@ static func crown_mesh() -> ArrayMesh:
 		var small := [Vector3(0.058, 2.112, 0.016), Vector3(0.077, 2.12, -0.0), Vector3(0.1, 2.123, -0.055), Vector3(0.122, 2.13, -0.11), Vector3(0.132, 2.145, -0.16)]
 		_horn(b, small, s, 0.017, 28, to_bone, 16)
 		_frill(b, s, to_bone)
-	_cache["crown"] = finish(b.commit_rigid())
+	_cache["crown"] = _moved(finish(b.commit_rigid()))
 	return _cache["crown"]
 
 
@@ -790,11 +897,47 @@ static func _frill(b, s: float, to_bone: Transform3D) -> void:
 
 # ---------------- the material ----------------
 
-static func material(two_sided := false) -> ShaderMaterial:
+static func material(two_sided := false, skin_hex := "") -> ShaderMaterial:
 	var params := {}
-	for k in PALETTE:
-		params[k + "_col"] = Color(PALETTE[k])
+	var pal := palette_for(skin_hex)
+	for k in pal:
+		params[k + "_col"] = Color(pal[k])
 	return K.material("infernal_dragon" + ("2" if two_sided else ""), ("shader_type spatial;\nrender_mode diffuse_burley%s;\n" % (", cull_disabled" if two_sided else "")) + _code(), params)
+
+
+# Whether a Wardrobe skin colour changes his look ("" and his own colour don't).
+static func recolours(skin_hex: String) -> bool:
+	return skin_hex != "" and Color.html_is_valid(skin_hex) and not Color(skin_hex).is_equal_approx(Color(PALETTE["skin"]))
+
+
+# His colours for a Wardrobe skin colour (Dec 13, Ted: "add skin-color options to the Infernal Dragon"): the hide takes
+# the colour, and each of SKIN_KEYS keeps the turn of hue, the share of saturation and of brightness it has from his own
+# crimson hide (the dark between the scales, the bright scale rims, the warmer belly plates, the frill and wing
+# membrane), so a coal, ash, green or violet dragon is shaded as the crimson one is. Horns, claws, teeth, eyes, mouth and
+# the fire in him stay as they are. "" or his own colour: PALETTE as it is (his default look). A very pale colour is
+# deepened a little (a pale-pink or bone dragon read as unscaled rubber).
+static func palette_for(skin_hex: String) -> Dictionary:
+	var pal := {}
+	for k in PALETTE:
+		if k != "skin":
+			pal[k] = PALETTE[k]
+	if not recolours(skin_hex):
+		return pal
+	var t := Color(skin_hex)
+	var tv := t.v - 0.35 * maxf(t.v - 0.62, 0.0)
+	# (a grey has only its brightness to tell it apart: ash came out as dark as coal under the scales' shading)
+	tv *= 1.0 + 0.35 * (1.0 - smoothstep(0.1, 0.3, t.s))
+	var h0 := Color(PALETTE["hide"])
+	for k in SKIN_KEYS:
+		var c0 := Color(PALETTE[k])
+		var h := wrapf(t.h + wrapf(c0.h - h0.h, -0.5, 0.5), 0.0, 1.0)
+		if k.begins_with("belly"):
+			# (the belly plates warm toward amber whatever the hide, as his are: not the hide's hue turned on round)
+			h = wrapf(h + wrapf(0.07 - h, -0.5, 0.5) * 0.35, 0.0, 1.0)
+		var s := clampf(t.s * c0.s / h0.s, 0.0, 1.0)
+		var v := clampf(tv * c0.v / h0.v, 0.0, 1.0)
+		pal[k] = "#" + Color.from_hsv(h, s, v).to_html(false)
+	return pal
 
 
 # A material of one body's own, the same shader and values (the mouth's glow brightens on it alone).
@@ -941,7 +1084,7 @@ void fragment() {
 		// the ventral plates: down the front of his torso and neck, and under his jaw
 		float bw = head ? 0.034 : mix(mix(0.075, 0.115, smoothstep(1.2, 1.62, rp.y)) * smoothstep(0.95, 1.08, rp.y), 0.06, smoothstep(1.76, 1.92, rp.y));
 		float front = head ? smoothstep(-0.45, -0.75, rn.y) * step(0.0, rp.z) * step(rp.y, 2.04) * (1.0 - smoothstep(0.2, 0.5, vc.r))
-				: smoothstep(0.35, 0.65, rn.z) * step(1.0, rp.y) * step(rp.y, 2.06) * step(abs(rp.x), 0.3);
+				: smoothstep(0.35, 0.65, rn.z) * step(1.0, rp.y) * step(rp.y, 2.24) * step(abs(rp.x), 0.3);
 		float bm = front * (1.0 - smoothstep(bw * 0.85, bw, abs(rp.x)));
 		if (bm > 0.001) {
 			// (the body's rows: one continuous count down him, closer together up the neck, the change on a seam)

@@ -49,9 +49,10 @@ static var _cache := {}
 
 # ---------------- the pieces Characters asks for ----------------
 
-static func add(sk: Skeleton3D, slot: String, role: String, _skin_hex: String) -> void:
+static func add(sk: Skeleton3D, slot: String, role: String, skin_hex: String) -> void:
 	var tail := Sway.ensure_bones(sk)   # (before the first K.put makes the skin)
-	var m := IDH.material()
+	# (Dec 13, Ted: skin-colour options: the Wardrobe's colour recolours his hide, IDH.palette_for; "" is his own)
+	var m := IDH.material(false, skin_hex)
 	match slot:
 		"head":
 			var hm := m
@@ -61,6 +62,12 @@ static func add(sk: Skeleton3D, slot: String, role: String, _skin_hex: String) -
 				hm = IDH.own(m)
 				MouthRig.mouth_material(sk, hm)
 			IDH.add(sk, hm, mouth)
+			if IDH.recolours(skin_hex) and sk.get_node_or_null("DragonCrownTint") == null:
+				# (his crown is built without the skin colour: this gives his horns' frill the same colours once it's on)
+				var ct := CrownTint.new()
+				ct.name = "DragonCrownTint"
+				ct.skin = skin_hex
+				sk.add_child(ct)
 		"upper":
 			K.put(sk, "Dragon_Body", _upper_mesh(), m)
 			K.put(sk, "Dragon_Armour", _armour_mesh(), m)
@@ -693,10 +700,37 @@ class Sway extends SkeletonModifier3D:
 const WING_ROOT := Vector3(0.1, 1.7, -0.19)
 const WING_SCALE := 1.12
 
-static func wings(_skin := "") -> Node3D:
+# The dragon horns' frill in the Wardrobe's skin colour (the crown is built without it, and after his head): once he is
+# in the tree, every "DragonHorns" on his skeleton is drawn with his recoloured material.
+class CrownTint extends Node:
+	const H = preload("res://scripts/tall/infernal_dragon_head.gd")
+	var skin := ""
+
+	func _ready() -> void:
+		_tint.call_deferred()
+
+	func _tint() -> void:
+		var sk := get_parent()
+		if sk == null or skin == "":
+			return
+		for n in sk.find_children("DragonHorns", "", true, false):
+			for mi in n.find_children("*", "MeshInstance3D", true, false):
+				(mi as MeshInstance3D).material_override = H.material(false, skin)
+
+
+# A wing skin as the Wardrobe sends it (a skin id, or an outfit's own colour as its hex) -> a colour hex, or "".
+static func _wing_hex(skin: String) -> String:
+	if skin == "" or skin == "natural":
+		return ""
+	if skin.begins_with("#"):
+		return skin
+	return str(load("res://scripts/characters.gd").skin_hex_of(skin))
+
+
+static func wings(skin := "") -> Node3D:
 	var n := Node3D.new()
 	n.name = "Wings"
-	var mats := wing_materials()
+	var mats := wing_materials(_wing_hex(skin))
 	for side: float in [-1.0, 1.0]:
 		var wing := Node3D.new()
 		wing.name = "L" if side < 0 else "R"
@@ -881,16 +915,18 @@ static func _rib(st: SurfaceTool, pts: Array, radii: Array, m: Vector3, side: fl
 				st.add_vertex(p)
 
 
-static func wing_materials() -> Array:
-	if not _cache.has("wing_mats"):
+static func wing_materials(skin_hex := "") -> Array:
+	var pal := IDH.palette_for(skin_hex)
+	var key := "wing_mats" + str(pal["hide"])
+	if not _cache.has(key):
 		var params := {}
-		for k in PALETTE:
-			params[k + "_col"] = Color(PALETTE[k])
+		for k in pal:
+			params[k + "_col"] = Color(pal[k])
 		var code := "shader_type spatial;\nrender_mode diffuse_burley, cull_disabled;\n" + WING_SHADER
 		var a := K.material("infernal_dragon_wing", code, params.merged({"ribs": false}))
 		var b := K.material("infernal_dragon_wing", code, params.merged({"ribs": true}))
-		_cache["wing_mats"] = [a, b]
-	return _cache["wing_mats"]
+		_cache[key] = [a, b]
+	return _cache[key]
 
 
 # The wings. The membrane: dark crimson leather, near black at the bones and along the trailing edge, branching veins of

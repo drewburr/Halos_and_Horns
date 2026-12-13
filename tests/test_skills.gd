@@ -760,13 +760,13 @@ func _run() -> void:
 	# Cloud Stomp damage: most in the middle, more from higher up (to a limit), none past the edge.
 	check(Skills.stomp_damage(0.0, 5.0) == 25 and Skills.stomp_damage(0.0, 15.0) == 50 and Skills.stomp_damage(0.0, 40.0) == 50,
 			"Cloud Stomp: 25 in the middle from a normal leap, double from high up, no more than that")
-	check(Skills.stomp_damage(3.0, 5.0) < 25 and Skills.stomp_damage(3.0, 5.0) > Skills.stomp_damage(5.5, 5.0) and Skills.stomp_damage(5.9, 5.0) == 5 and Skills.stomp_damage(6.5, 5.0) == 0,
+	check(Skills.stomp_damage(3.0, 5.0) < 25 and Skills.stomp_damage(3.0, 5.0) > Skills.stomp_damage(4.5, 5.0) and Skills.stomp_damage(4.9, 5.0) == 5 and Skills.stomp_damage(5.5, 5.0) == 0,
 			"...less further out, a little at the edge, nothing past it")
 	check(Skills.stomp_damage(0.0, Skills.STOMP_MIN_DROP - 0.5) == 0 and Skills.stomp_damage(0.0, Skills.STOMP_MIN_DROP + 0.2) > 0,
 			"...and none at all from a hop (under %.0f m)" % Skills.STOMP_MIN_DROP)
-	check(is_equal_approx(Skills.stomp_radius(3.0), 3.5) and is_equal_approx(Skills.stomp_radius(5.0), 6.0) and is_equal_approx(Skills.stomp_radius(15.0), 9.0)
-			and Skills.stomp_damage(8.0, 15.0) > 0 and Skills.stomp_damage(8.0, 5.0) == 0,
-			"...and it reaches further the higher it came from (3.5 m, 6 m, 9 m)")
+	check(is_equal_approx(Skills.stomp_radius(3.0), 3.0) and is_equal_approx(Skills.stomp_radius(5.0), 5.0) and is_equal_approx(Skills.stomp_radius(15.0), 7.5)
+			and Skills.stomp_damage(7.0, 15.0) > 0 and Skills.stomp_damage(7.0, 5.0) == 0,
+			"...and it reaches further the higher it came from (3 m, 5 m, 7.5 m)")
 	# Holy Leap picked: ordinary jumps go higher.
 	var jump_peaks := []
 	for lo in [["cherub", "vacuum"], ["cherub", "leap"]]:
@@ -973,7 +973,7 @@ func _run() -> void:
 	await frames(45)
 	check(player.burning > 0.0, "standing in Hellfire sets an angel burning")
 	check(main.heat_rect.visible, "...the whole view swims with heat")
-	check(player.throw_stamina < player.THROW_STAMINA_MAX - 15.0, "...which burns away blessing stamina")
+	check(player.throw_stamina >= player.THROW_STAMINA_MAX - 1.0, "...but leaves blessing stamina alone (Ted, Dec 13)")
 	# Walking straight ahead while on fire: you lurch about.
 	player.rotation = Vector3.ZERO
 	var walk0: Vector3 = player.global_position

@@ -17,6 +17,7 @@ const BlessingSounds = preload("res://scripts/blessing_sounds.gd")
 const Sfx = preload("res://scripts/sfx.gd")
 
 const DAMAGE := 25
+const GameRules = preload("res://scripts/game_rules.gd")
 const LIFETIME := 3.0
 const BOOK_RADIUS := 0.25
 const PAD_BOUNCE_SPEED := 15.0   # same as a bouncy flings a player (bouncy.gd)
@@ -27,7 +28,7 @@ var kind := ""                      # its blessing type (blessings.gd), or "book
 var velocity := Vector3.ZERO
 var shooter: CollisionObject3D
 var visual_only := false
-var damage := DAMAGE
+var damage := blessing_damage()   # (books and orbs set their own)
 var gravity := 4.0
 var size := 0.12
 var book := false                # Holy Scripture: a spinning book instead of a glowing ball
@@ -45,6 +46,11 @@ static var prop_hit: Callable
 # ...and for anything thrown hitting the map itself (a building's window breaks).
 static var world_hit: Callable
 var _life := LIFETIME
+
+
+# What a thrown blessing does to a demon (the Custom rule "Blessing damage"; host decides, Dec 13).
+static func blessing_damage() -> int:
+	return roundi(DAMAGE * GameRules.f("blessing_damage"))
 
 
 func _ready() -> void:

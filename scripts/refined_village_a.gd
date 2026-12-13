@@ -1522,7 +1522,7 @@ static func _home_a(root: Node3D, id: String) -> void:
 		_prism(st, [Vector2(-0.42, cz0 + 0.12), Vector2(0.42, cz0 + 0.12), Vector2(0.42, cz1), Vector2(-0.42, cz1)], 2.4, 5.18, foot, false)
 		_prism(st, [Vector2(-0.5, cz0 + 0.04), Vector2(0.5, cz0 + 0.04), Vector2(0.5, cz1 - 0.0), Vector2(-0.5, cz1 - 0.0)], 5.18, 5.3, Color(0.6, 0.58, 0.55, DRESSED))
 		for px: float in [-0.18, 0.18]:
-			P.lathe(_s(k, "paint"), [[0.0, 5.3, Color(0.5, 0.3, 0.2)], [0.12, 5.3], [0.1, 5.5], [0.12, 5.54], [0.12, 5.58], [0.08, 5.58], [0.07, 5.4]], Vector3(px, 0, (cz0 + cz1) * 0.5 - 0.1), 10)
+			_pot(st, Vector3(px, 5.3, (cz0 + cz1) * 0.5 - 0.1), 0.28)
 		# the chimney's flashing where it meets the slates
 		)
 
@@ -1625,12 +1625,25 @@ static func _home_b(root: Node3D, id: String) -> void:
 		for sx: float in [-1.0, 1.0]:
 			_sheet(st, [Vector3(CX + sx * 0.8, 4.0, cz0), Vector3(CX + sx * 0.5, 4.4, cz0), Vector3(CX + sx * 0.5, 4.4, Z0 + 0.02), Vector3(CX + sx * 0.8, 4.0, Z0 + 0.02)], 0.03, dr, Vector3(sx, 1, 0))
 		_sheet(st, [Vector3(CX - 0.8, 4.0, cz0), Vector3(CX + 0.8, 4.0, cz0), Vector3(CX + 0.5, 4.4, cz0 + 0.0), Vector3(CX - 0.5, 4.4, cz0)], 0.03, dr, Vector3(0, 0, -1))
-		_prism(st, [Vector2(CX - 0.5, cz0 + 0.08), Vector2(CX + 0.5, cz0 + 0.08), Vector2(CX + 0.5, Z0 + 0.02), Vector2(CX - 0.5, Z0 + 0.02)], 4.0, 7.36, rub, false)
+		# (Dec 13, Ted: the top "flickers madly when you move perspective": the stack's own top lay in the cap's top
+		# plane, two stones fighting. The stack now stops under the cap, which closes it.)
+		_prism(st, [Vector2(CX - 0.5, cz0 + 0.08), Vector2(CX + 0.5, cz0 + 0.08), Vector2(CX + 0.5, Z0 + 0.02), Vector2(CX - 0.5, Z0 + 0.02)], 4.0, 7.24, rub, false, false)
 		_prism(st, [Vector2(CX - 0.58, cz0 + 0.0), Vector2(CX + 0.58, cz0 + 0.0), Vector2(CX + 0.58, Z0 + 0.1), Vector2(CX - 0.58, Z0 + 0.1)], 7.24, 7.36, dr)
 		for px: float in [-0.2, 0.2]:
-			P.lathe(_s(k, "paint"), [[0.0, 7.36, Color(0.52, 0.3, 0.2)], [0.12, 7.36], [0.1, 7.6], [0.12, 7.64], [0.12, 7.68], [0.08, 7.68], [0.07, 7.45]], Vector3(CX + px, 0, (cz0 + Z0) * 0.5), 10)
+			_pot(st, Vector3(CX + px, 7.36, (cz0 + Z0) * 0.5), 0.32)
 		# a water butt by the side wall
 		_cask(k, Vector3(2.32, 0.45, -1.4), Vector3.UP, 0.9, 0.3, 0.27, 16, OAK.lightened(0.05), 41.0, [0.1, 0.5, 0.9]))
+
+
+# A chimney pot standing on a cap at `foot`, h tall (Dec 13, Ted: the pots "need to be textured to match the rest of
+# the building"; they were flat painted clay). Drawn in the building's stone, dressed finish, in weathered terracotta,
+# so it takes the cap's grain, chips, streaks and moss; sooted at the rim and inside, where a sooty floor closes it.
+# No disc on the cap (it lay in the cap's top plane).
+static func _pot(st: SurfaceTool, foot: Vector3, h: float) -> void:
+	var clay := Color(0.5, 0.37, 0.3, DRESSED)
+	var soot := Color(0.12, 0.1, 0.09, DRESSED)
+	P.lathe(st, [[0.13, 0.0, clay.darkened(0.12)], [0.12, 0.05, clay], [0.1, h - 0.08], [0.12, h - 0.04], [0.12, h, clay.darkened(0.3)],
+			[0.08, h, soot], [0.07, h - 0.2], [0.0, h - 0.2]], foot, 12)
 
 
 # A buttress against a wall: foot = where its middle meets the wall at the ground, `out` away from the wall; w wide,

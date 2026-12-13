@@ -1175,6 +1175,13 @@ static func puff(parent: Node, pos: Vector3, color: Color, size: float = 1.0) ->
 	burst(parent, pos, mote, int(4 + 4 * size), 1.4 + size * 1.2, 0.5)
 
 
+# A demon changing into a prop or back (Ted, Dec 13: the old puff was "a very basic boring sphere"): smoke wound round
+# it, a pop, embers, a puff ring on the ground, a faint sigil and a little horned cloud (scripts/transform_fx.gd).
+# `feet` = where it stands, `height` = how tall the thing changing is (m), `width` 0 = from the height.
+static func transform_poof(parent: Node, feet: Vector3, height := 1.1, width := 0.0) -> void:
+	load("res://scripts/transform_fx.gd").poof(parent, feet, height, width, quality)
+
+
 # A flying demon's flames (Ted, Nov 18): hellfire licking down from under it and trailing behind as it goes.
 # Continuous: switch it on and off with `emitting`. Add it as a child of the flier, at its feet.
 # (It's a CPUParticles3D only so the players' code keeps working; it never draws or emits anything itself:

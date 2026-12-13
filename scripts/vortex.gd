@@ -17,7 +17,7 @@ const VacuumSounds = preload("res://scripts/vacuum_sounds.gd")
 
 const CORE_H := 1.1        # the core floats this high above where the orb hit
 const OUTRO := 0.4         # after VACUUM_TIME: the core collapses with a flash
-const T := Skills.VACUUM_TIME
+const GameRules = preload("res://scripts/game_rules.gd")
 
 var caught := false        # set before adding to the tree (the state at the start)
 var ground_y := NAN        # world height of the ground under the centre (main.gd sets it)
@@ -42,21 +42,26 @@ static var _meshes := {}
 
 # ---------- the maths every screen shares ----------
 
+# How long it sucks (Skills.VACUUM_TIME as standard; the Custom rules, the same on every screen, can change it).
+static func _dur() -> float:
+	return Skills.vacuum_time()
+
+
 # The reach at time t.
 static func radius_at(t: float) -> float:
-	var k := clampf(t / T, 0.0, 1.0)
+	var k := clampf(t / _dur(), 0.0, 1.0)
 	return Skills.vacuum_radius() - (Skills.vacuum_radius() - Skills.vacuum_radius_end()) * pow(k, 1.6)
 
 
 # How hard it sucks, 0 (just opened) .. 1 (the end).
 static func power_at(t: float) -> float:
-	return clampf(t / T, 0.0, 1.0)
+	return clampf(t / _dur(), 0.0, 1.0)
 
 
 # Total suction so far: a jolt when it bursts open, then stronger and stronger.
 static func _suction(t: float) -> float:
-	var k := clampf(t / T, 0.0, 1.0)
-	return 0.25 * (1.0 - exp(-t / 0.2)) + 2.4 * pow(k, 2.5)
+	var k := clampf(t / _dur(), 0.0, 1.0)
+	return (0.25 * (1.0 - exp(-t / 0.2)) + 2.4 * pow(k, 2.5)) * GameRules.f("vacuum_pull")
 
 
 # Distance from the centre at time t of a prop that started rho0 away (nearer = yanked harder).
@@ -71,8 +76,8 @@ static func _rho(rho0: float, t: float) -> float:
 static func release_time(rho0: float) -> float:
 	var prev := 0.0
 	var t := 0.0
-	while t < T:
-		t = minf(t + 0.05, T)
+	while t < _dur():
+		t = minf(t + 0.05, _dur())
 		if _rho(rho0, t) >= radius_at(t):
 			var lo := prev
 			var hi := t
@@ -84,7 +89,7 @@ static func release_time(rho0: float) -> float:
 					lo = mid
 			return lo
 		prev = t
-	return T
+	return _dur()
 
 
 # Where a prop that started at flat offset `start` (from the centre, y = 0) is at time t: spiralling in.
@@ -120,7 +125,7 @@ func pull(props_in_reach: Array) -> void:
 # Where pull() will leave a prop at the end (for anyone joining later).
 static func final_position(center: Vector3, start: Vector3) -> Vector3:
 	var flat := Vector3(start.x - center.x, 0.0, start.z - center.z)
-	return Vector3(center.x, start.y, center.z) + prop_offset(flat, T, release_time(flat.length()))
+	return Vector3(center.x, start.y, center.z) + prop_offset(flat, _dur(), release_time(flat.length()))
 
 
 func _ready() -> void:
@@ -233,20 +238,20 @@ func _process(delta: float) -> void:
 	_heat = move_toward(_heat, 1.0 if caught else 0.0, delta * 5.0)
 	_travel += delta * (0.55 + 1.1 * power_at(_age)) * (1.0 + 0.9 * _heat)
 	_update(delta)
-	if _age >= T and not _closed:
+	if _age >= _dur() and not _closed:
 		_closed = true
 		_finish_props()
 		_sound(VacuumSounds.close(), 0.0, true)
-	if _age >= T + OUTRO + 1.2:   # (a moment longer, so the close sound plays out)
+	if _age >= _dur() + OUTRO + 1.2:   # (a moment longer, so the close sound plays out)
 		queue_free()
 
 
 func _update(delta: float) -> void:
-	var t := minf(_age, T)
+	var t := minf(_age, _dur())
 	var pw := power_at(t)
 	var r := radius_at(t)
 	# 0..1 over the outro: the core collapses, a flash, then gone.
-	var out := clampf((_age - T) / OUTRO, 0.0, 1.0)
+	var out := clampf((_age - _dur()) / OUTRO, 0.0, 1.0)
 	var open := clampf(_age / 0.25, 0.0, 1.0)
 	var fade := open * (1.0 - out)
 	# (Where the ground is: main.gd sets ground_y and our position right after adding us.)
@@ -323,7 +328,7 @@ func _let_go(p: Array) -> void:
 
 
 func _finish_props() -> void:
-	_move_props(T)
+	_move_props(_dur())
 	for p in _pulls:
 		if p[0] != null:
 			_let_go(p)

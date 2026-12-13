@@ -730,7 +730,7 @@ func _physics_process(delta: float) -> void:
 		_stomping = false
 	if burning > 0.0:
 		burning -= delta
-		throw_stamina = maxf(throw_stamina - Skills.FIRE_BLESSING_BURN * delta, 0.0)
+		throw_stamina = maxf(throw_stamina - Skills.fire_blessing_burn() * delta, 0.0)   # (0 unless the Custom rule is on: Ted, Dec 13)
 
 	_update_prop_pose(delta, (test_input.get("run", false) if not test_input.is_empty() else Input.is_action_pressed("run")) and controls_ok())
 	_update_head_bob(delta, current.length())
@@ -1864,7 +1864,7 @@ func force_possess(type_name: String) -> void:
 	_leave_possessed()
 	possessed_type = type_name
 	_apply_form()
-	Effects.puff(get_parent(), global_position + Vector3.UP * 0.5, Color(0.8, 0.1, 0.1, 0.8))
+	Effects.transform_poof(get_parent(), global_position, maxf(PropLib.height(type_name), Bodies.height_for(role)))
 	form_changed.emit()
 
 
@@ -1877,7 +1877,7 @@ func unpossess() -> void:
 	_leave_possessed()
 	possessed_type = ""
 	_apply_form()
-	Effects.puff(get_parent(), global_position + Vector3.UP * 0.8, Color(0.8, 0.1, 0.1, 0.8))
+	Effects.transform_poof(get_parent(), global_position, Bodies.height_for(role))
 	form_changed.emit()
 
 

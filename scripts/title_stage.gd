@@ -9,6 +9,7 @@ const HollowBuildings = preload("res://scripts/hollow_buildings.gd")
 const GroundBlock = preload("res://scripts/ground_block.gd")
 const Backdrop = preload("res://scripts/backdrop.gd")
 const PropLib = preload("res://scripts/prop_library.gd")
+const Effects = preload("res://scripts/effects.gd")
 
 var still := false                  # a still picture (make_splash): no drifting, no gags
 var angel: Node3D
@@ -17,7 +18,6 @@ var cam: Camera3D
 var _ember: OmniLight3D
 var _pumpkin: Node3D
 var _prop_rng := RandomNumberGenerator.new()
-var _puff: MeshInstance3D
 var _t := 0.0
 var _gag_at := 9.0
 var _demon_away := false           # hiding as the pumpkin
@@ -27,6 +27,18 @@ var _look_at := Vector3(2.0, 2.9, -6.0)
 
 const ANGEL_SPOT := Vector3(-1.5, 0, 5.4)
 const DEMON_SPOT := Vector3(1.6, 0, 5.7)
+# Where the ground's top is (Ted, Dec 13: everyone on the title "walking in deep dirt - their feet and ankles mostly all
+# get trimmed off", and "the church entryway floor flickers really badly"). The ground blocks used to sit ON y = 0, so
+# their tops were 10 cm up: the bodies stood in them to the ankle, and the grass's top was exactly level with the
+# chapel's porch floor and doorstep (both 0.1 high), two faces in one plane fighting at every distance. Now the path's
+# top is y = 0 (where the bodies stand), the grass and cinders 1.5 cm lower, and the buildings sit on that.
+const PATH_TOP := 0.0
+const LAND_TOP := -0.015
+const PATH_HALF := 2.5               # the earth path runs along z, x within this
+const CHAPEL_AT := Vector3(-13.5, LAND_TOP, -13)
+const CHAPEL_YAW := 32.0
+const DEN_AT := Vector3(13.5, LAND_TOP, -13)
+const DEN_YAW := -32.0
 
 const SKY_SHADER := """
 shader_type sky;
@@ -117,21 +129,6 @@ func _ready() -> void:
 		_pumpkin = PropLib.make_visual("pumpkin")
 		_pumpkin.visible = false
 		add_child(_pumpkin)
-		_puff = MeshInstance3D.new()
-		var sp := SphereMesh.new()
-		sp.radial_segments = 16   # (never Godot's default detail: CLAUDE.md, performance)
-		sp.rings = 8
-		_puff.mesh = sp
-		var mat := StandardMaterial3D.new()
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.albedo_color = Color(0.55, 0.32, 0.5, 0.0)
-		mat.emission_enabled = true
-		mat.emission = Color(0.9, 0.25, 0.1)
-		mat.emission_energy_multiplier = 0.6
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_puff.material_override = mat
-		_puff.visible = false
-		add_child(_puff)
 
 
 # The set itself (ground, hills, chapel, Den), a piece per frame or two, so the loading screen keeps moving while it's
@@ -145,10 +142,11 @@ func build_set() -> void:
 	var bm := StandardMaterial3D.new()
 	bm.albedo_color = Color(0.3, 0.36, 0.24)
 	base.material_override = bm
-	base.position.y = -0.02
+	base.position.y = LAND_TOP - 0.2   # (under the blocks' bottoms: never level with any face)
 	add_child(base)
-	for g in [["grass", Vector3(-30, 0, -20), Vector3(60, 0.1, 80)], ["hell_cinders", Vector3(30, 0, -20), Vector3(60, 0.1, 80)],
-			["earth", Vector3(0, 0.005, -10), Vector3(5, 0.1, 60)]]:
+	# (a block's position is its bottom: each is 0.1 thick, set so its top is PATH_TOP / LAND_TOP)
+	for g in [["grass", Vector3(-30, LAND_TOP - 0.1, -20), Vector3(60, 0.1, 80)], ["hell_cinders", Vector3(30, LAND_TOP - 0.1, -20), Vector3(60, 0.1, 80)],
+			["earth", Vector3(0, PATH_TOP - 0.1, -10), Vector3(PATH_HALF * 2.0, 0.1, 60)]]:
 		var gb := GroundBlock.make(g[0], g[2])
 		gb.position = g[1]
 		add_child(gb)
@@ -156,18 +154,50 @@ func build_set() -> void:
 	add_child(Backdrop.make("hills", 40.0, "splash", 0.0))
 	await _beat("backdrop")
 	var chapel := HollowBuildings.make("chapel", 0)
-	chapel.position = Vector3(-13.5, 0, -13)
-	chapel.rotation_degrees.y = 32
+	chapel.position = CHAPEL_AT
+	chapel.rotation_degrees.y = CHAPEL_YAW
 	add_child(chapel)
 	await _beat("chapel")
 	var den := HollowBuildings.make("den", 0)
-	den.position = Vector3(13.5, 0, -13)
-	den.rotation_degrees.y = -32
+	den.position = DEN_AT
+	den.rotation_degrees.y = DEN_YAW
 	add_child(den)
 	await _beat("den")
 
 
 var _beat_ms := 0
+
+
+# A point in a building's own frame (x across, z out of its front door) on the stage, and back.
+static func from_chapel(x: float, z: float) -> Vector3:
+	return CHAPEL_AT + Basis(Vector3.UP, deg_to_rad(CHAPEL_YAW)) * Vector3(x, 0.0, z)
+
+
+static func from_den(x: float, z: float) -> Vector3:
+	return DEN_AT + Basis(Vector3.UP, deg_to_rad(DEN_YAW)) * Vector3(x, 0.0, z)
+
+
+static func in_chapel(p: Vector3) -> Vector3:
+	return Basis(Vector3.UP, deg_to_rad(-CHAPEL_YAW)) * (p - CHAPEL_AT)
+
+
+static func in_den(p: Vector3) -> Vector3:
+	return Basis(Vector3.UP, deg_to_rad(-DEN_YAW)) * (p - DEN_AT)
+
+
+# How high the walkable top is here (for the chase: out of the chapel's door, over the porch and step, along the path or
+# the grass, up into the Den), eased over a few centimetres at each edge so a body steps rather than pops.
+static func ground_y(p: Vector3) -> float:
+	var h := lerpf(PATH_TOP, LAND_TOP, smoothstep(PATH_HALF - 0.1, PATH_HALF + 0.1, absf(p.x)))
+	var c := in_chapel(p)
+	if absf(c.x) < 3.6 and c.z > -6.5 and c.z < 7.3:   # (floor 0.15, porch and doorstep 0.1, then the ground)
+		var floor_y := CHAPEL_AT.y + HollowBuildings.FLOOR
+		h = lerpf(floor_y, CHAPEL_AT.y + 0.1, smoothstep(5.9, 6.1, c.z))
+		h = lerpf(h, LAND_TOP, smoothstep(7.0, 7.2, c.z))
+	var d := in_den(p)
+	if absf(d.x) < 4.1 and d.z > -5.5 and d.z < 5.3:
+		h = lerpf(DEN_AT.y + HollowBuildings.FLOOR, h, smoothstep(4.85, 5.15, d.z))
+	return h
 
 
 func _beat(what: String) -> void:
@@ -215,7 +245,8 @@ func _process(delta: float) -> void:
 		angel.visible = _built(angel)
 	if is_instance_valid(demon):
 		demon.visible = _built(demon) and not _demon_away
-	_ember.light_energy = 3.0 + 0.6 * sin(_t * 7.0) * sin(_t * 3.3)
+	# (a slow, gentle breath: every part of it under 1 Hz. It was +-0.6 at up to ~1.6 Hz: flicker is a safety issue)
+	_ember.light_energy = 3.0 + 0.35 * sin(_t * 2.2) * sin(_t * 1.3)
 	if _t >= _gag_at and is_instance_valid(demon) and _built(demon):
 		_gag_at = _t + 16.0
 		_disguise()
@@ -231,15 +262,7 @@ func _act(body: Node3D, names: Array) -> void:
 
 
 func _poof(at: Vector3) -> void:
-	_puff.position = at + Vector3(0, 0.7, 0)
-	_puff.scale = Vector3.ONE * 0.2
-	_puff.visible = true
-	var mat: StandardMaterial3D = _puff.material_override
-	mat.albedo_color.a = 0.85
-	var tw := create_tween().set_parallel()
-	tw.tween_property(_puff, "scale", Vector3.ONE * 1.9, 0.45).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
-	tw.tween_property(mat, "albedo_color:a", 0.0, 0.5)
-	tw.chain().tween_callback(func(): _puff.visible = false)
+	Effects.transform_poof(self, at, 1.1)
 
 
 # The demon hides as a pumpkin, wiggles, and pops back out; the angel cheers when it's found.
