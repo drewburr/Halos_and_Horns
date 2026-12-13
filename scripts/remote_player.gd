@@ -29,9 +29,8 @@ var _visual: Node3D
 var _shape: CollisionShape3D
 var _nameplate: Label3D
 var _voice: AudioStreamPlayer3D
-var _wings: AudioStreamPlayer3D   # flying: wing beats everyone around can hear
+var _wings: Node3D   # flying: fly_sound.gd, the take-off burst and the roaring loop everyone around can hear
 var _flames: CPUParticles3D        # ...and hellfire licking out from under it
-static var _wing_loop: AudioStreamWAV
 var _has_state := false
 # Smooth movement: we show other players a tenth of a second in the past, sliding
 # between the last two positions we got, instead of chasing the newest one (which
@@ -95,14 +94,8 @@ func set_flying(on: bool) -> void:
 	if is_instance_valid(_old_visual) and _old_visual.get("flying") != null:
 		_old_visual.flying = on
 	if on and _wings == null:
-		if _wing_loop == null:
-			_wing_loop = Sfx.fly_loop()
-		_wings = AudioStreamPlayer3D.new()
-		_wings.bus = Sfx.BUS
-		_wings.stream = _wing_loop
-		_wings.unit_size = 10.0       # (first guess) loud enough to hear across a room
-		_wings.max_distance = 60.0
-		_wings.volume_db = 3.0
+		_wings = load("res://scripts/fly_sound.gd").new()
+		_wings.call("setup", true)    # (3D: unit size 10, heard to 60 m, as the old wing loop)
 		add_child(_wings)
 		_flames = Effects.fly_flames()
 		add_child(_flames)
@@ -111,10 +104,7 @@ func set_flying(on: bool) -> void:
 	if _flames:
 		_flames.emitting = on
 	if _wings:
-		if on and not _wings.playing:
-			_wings.play()
-		elif not on and _wings.playing:
-			_wings.stop()
+		_wings.set("on", on)   # (a burst on take-off, the loop fading in and out: fly_sound.gd)
 
 
 # Which power-up's aura to show ("" for none). Never anything while it's vanished.

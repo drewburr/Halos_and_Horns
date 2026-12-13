@@ -1,7 +1,8 @@
 # The Cathedral Gargoyle's head (the Stained-glass Saint / Cathedral Gargoyle pair, Dec 7 night), and the stone shader
 # every part of him is painted with. An ORIGINAL design (the SDXL concepts in tools/previews/concepts/saint/gargoyle_*
 # were mood only): a weathered limestone gargoyle come to life, cheeky and lovable rather than scary.
-#   - a broad, squat frog-like head: flat-topped cranium, wide jowls, round cheeks pushed up by the grin;
+#   - a broad, squat frog-like head: a domed cranium (Dec 13, Ted: "a little taller": CRANIUM_LIFT; it was flat on
+#     top), wide jowls, round cheeks pushed up by the grin;
 #   - a huge cheeky grin from cheek to cheek, its corners curling up, full of blunt stone TEETH (real geometry, two
 #     rows, a little fang either side); standing about the jaw drops now and then (scripts/mouth_rig.gd sets
 #     `mouth_open` on his own material copy: the vertex shader turns the face below the grin and the lower teeth);
@@ -56,6 +57,9 @@ const MOUTH_H := 0.016         # the slot's half height at the middle
 const MOUTH_D := 0.03          # how deep the slot is cut
 const NOSE_Y := -0.014
 const EAR_ROOT := Vector3(0.142, 0.022, -0.022)
+# (Dec 13, Ted and another note-writer: "flattened"): the crown raised this much over the brow, the horns with it
+const CRANIUM_LIFT := 0.045
+const HORN_UP := 0.03
 
 static var _cache := {}
 
@@ -190,7 +194,7 @@ static func _base_r(d: Vector3) -> Vector3:
 	var back := smoothstep(0.1, -0.7, d.z)
 	# a low, flat-topped cranium, narrowing a little over the temples; the back of the head round
 	p.y *= 0.82 if d.y > 0.0 else 1.0
-	p.y *= 1.0 - 0.12 * smoothstep(0.5, 0.95, d.y)
+	p.y *= 1.0 - 0.04 * smoothstep(0.5, 0.95, d.y)
 	p.x *= 1.0 - 0.08 * smoothstep(0.15, 0.8, d.y)
 	p.z *= 1.0 - 0.1 * back
 	# a frog's broad jaw: the lower head wider than the cranium, a flat underside, a soft U of a chin
@@ -224,6 +228,8 @@ static func _base_r(d: Vector3) -> Vector3:
 		# the chin: broad, soft, under a thick lower lip
 		z += 0.018 * g2(x, y + 0.104, 0.075, 0.02)
 		p.z += z * f
+	# (Dec 13: the cranium raised above the brow, a dome instead of a flat top; the face below it unchanged)
+	p.y += CRANIUM_LIFT * smoothstep(0.62, 1.0, d.y)
 	return p
 
 
@@ -504,7 +510,7 @@ static func horn_mesh() -> ArrayMesh:
 				Vector3(0.2, 0.092, -0.002)]
 		var pts := []
 		for q: Vector3 in rel:
-			pts.append(HEAD_C + Vector3(q.x * side, q.y, q.z))
+			pts.append(HEAD_C + Vector3(q.x * side, q.y + HORN_UP, q.z))
 		var path := K.spline(pts, 48)
 		var cnt := path.size()
 		b.group()

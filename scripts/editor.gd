@@ -456,6 +456,7 @@ func _make_node(p: Dictionary, i: int) -> Node3D:
 			n.add_child(gbn)
 		"building":
 			var hbn := HollowBuildings.make(p["kind"], int(p.get("look", 0)), p.get("sign"))   # (the shop's own name)
+			HollowBuildings.Plants.pickable(hbn)   # (walk-through plants can still be clicked here)
 			var ukey := "%s|%d" % [p["kind"], int(p.get("look", 0))]
 			if not _unit_sizes.has(ukey):
 				_unit_sizes[ukey] = _box_in(hbn).size   # (before it's resized: its size in meters at scale 1)
@@ -5556,6 +5557,16 @@ var _cell_pick: OptionButton
 var _brush_slider: HSlider
 var _brush_label: Label
 var _brush_shape: OptionButton
+var _blend_sides := []   # [CheckBox, GroundBlock.SIDE_*] (Ted, Dec 13: edges blended or straight, side by side)
+
+
+# The ticks read back into the piece's "straight" (a bit per side NOT ticked; 0, every side blending, is left out).
+func _set_blend_sides() -> void:
+	var mask := 0
+	for e: Array in _blend_sides:
+		if not (e[0] as CheckBox).button_pressed:
+			mask |= int(e[1])
+	set_value(selected, "straight", mask, "ground-straight")
 
 
 func _is_shapable(p: Dictionary) -> bool:
@@ -5589,6 +5600,21 @@ func _build_shape_row() -> void:
 	_smooth_spin.value_changed.connect(func(v): set_value(selected, "smooth", v, "ground-smooth"))
 	l1.add_child(_smooth_spin)
 	_shape_row.add_child(l1)
+	# (Ted, Dec 13: "we want one, or more, edges of the ground to be straight and one or more that we want to blend
+	# into the adjacent ground texture": a tick per side, ticked = blends; GroundBlock.straight_of)
+	var le := HBoxContainer.new()
+	_label(le, "Blend edges")
+	_blend_sides.clear()
+	for sd in [["N", GroundBlock.SIDE_N, "its back (-z)"], ["E", GroundBlock.SIDE_E, "its right (+x)"], ["S", GroundBlock.SIDE_S, "its front (+z)"], ["W", GroundBlock.SIDE_W, "its left (-x)"]]:
+		var cb := CheckBox.new()
+		cb.text = sd[0]
+		cb.button_pressed = true
+		cb.focus_mode = Control.FOCUS_NONE
+		cb.tooltip_text = "The block's %s side, %s (the sides turn with the block). Ticked: that edge blends into the ground next to it (and breaks up with a Ragged edge or Smooth). Unticked: a clean, straight edge there." % [sd[0], sd[2]]
+		cb.toggled.connect(func(_on): _set_blend_sides())
+		le.add_child(cb)
+		_blend_sides.append([cb, sd[1]])
+	_shape_row.add_child(le)
 	var l2 := HBoxContainer.new()
 	_paint_btn = _small_button(l2, "Paint squares", func(): _set_paint("" if _paint_mode == "paint" else "paint"))
 	_paint_btn.toggle_mode = true
@@ -5652,6 +5678,9 @@ func _sync_shape_row(p: Dictionary) -> void:
 		return
 	_edge_spin.set_value_no_signal(float(p.get("edge", 0.0)))
 	_smooth_spin.set_value_no_signal(float(p.get("smooth", 0.0)))
+	var straight := GroundBlock.straight_of(p)
+	for e: Array in _blend_sides:
+		(e[0] as CheckBox).set_pressed_no_signal(straight & int(e[1]) == 0)
 	if p.has("cells"):
 		_paint_cell = float(p.get("cell", 1.0))
 		_cell_pick.select(CELL_SIZES.find(_paint_cell) if CELL_SIZES.has(_paint_cell) else CELL_SIZES.find(1.0))

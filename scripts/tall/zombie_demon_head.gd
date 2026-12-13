@@ -1,18 +1,16 @@
 # The Zombie Demon's head, jaw, neck and ears, and his crown (zombie_demon.gd is the body, the wings and the one shader
 # that paints them all). From Ted's picture (Dec 9, tools/previews/concepts/dec9/zombie.png, an idea, not a model):
-# a skull for a face on a rotting green head, glowing eyes, a fanged grin hanging open, horns cracked with embers.
-# Goofy-spooky, never gory:
-#   - the skull: a big carved skull (the tall skeleton's way of building one: rows of a table-shaped cranium with the
-#     face's features pushed into it) made a demon's: a scowling brow ridge low over the middle (the sockets clipped
-#     by it), his LEFT socket and eye a size bigger than the right (a goofy stare), sharp cheekbones over gaunt hollow
-#     cheeks, an upside-down-heart nose hole, the upper jaw pushed forward a little into a snarl, a row of pointed
-#     teeth with two long fangs and one tooth missing. The front is bone, the back of the head green zombie skin (the
-#     shader draws the ragged line between: the face is a bone mask the skin has rotted off);
-#   - a little bone skull worn on his forehead, three small bone spikes each side of the scalp behind the horns;
-#   - long pointed ears of the same green skin, swept back, the left one with a bite taken out of it;
-#   - the jaw: its own rigid piece on the head bone, hanging a little open at rest (a zombie's gape) and hinged under
-#     the ears (scripts/mouth_rig.gd drops it further now and then standing about): lower fangs, a purple tongue, and a
-#     string of green drool from the corner of the lip (goofy);
+# a rotting green head, glowing eyes, a grin hanging open, horns cracked with embers. Dec 13, Ted's second picture
+# (.ted_notes/running/2026-12-13/x7n6uv3cne1f.png: "more similar to" it; an idea, nothing copied): the face is his
+# green skin now, not a bone mask. Goofy-spooky, never gory:
+#   - the head: a big gaunt skull shape (the tall skeleton's way of building one: rows of a table-shaped cranium with
+#     the face's features pushed into it), all green skin: a bald scalp with a few sores, a low brow over sunken
+#     sockets bruised plum round two glowing eyes (one size), sharp cheekbones over hollow cheeks, an upside-down-heart
+#     nose hole, a lipless grin of big blunt crooked teeth (one missing);
+#   - big pointed ears of the same green skin standing out from the sides, their tips rising;
+#   - the jaw: its own rigid piece on the head bone, green skin, hanging a little open at rest (a zombie's gape) and
+#     hinged under the ears (scripts/mouth_rig.gd drops it further now and then standing about): blunt lower teeth
+#     (one missing), a purple tongue, and a string of green drool from the corner of the lip (goofy);
 #   - the neck: the men's figure's (tall_figure_m.gd, so the torso's sheath fits round it), green skin; the shader
 #     sews a ring of stitches round it (his head was sewn back on);
 #   - the crown "horns_zombie": two big horns from the top of the skull, up and out, their tips hooking in toward each
@@ -53,7 +51,7 @@ const SK_N := [[1.99, 0.8], [2.02, 0.7], [2.05, 0.66], [2.08, 0.72], [2.11, 0.86
 
 const SOCKET := Vector2(0.056, 2.162)     # the right socket's middle (tables); his left one is BIG times the size
 const SOCKET_R := 0.036
-const BIG := 1.14
+const BIG := 1.0                       # (Dec 13: both eyes one size, as in Ted's picture)
 const SOCKET_DEPTH := 0.056
 const EYE_R := 0.0185
 const NOSE_Y := 2.074
@@ -176,7 +174,7 @@ static func _nose(ax: float, y: float) -> float:
 
 # The brow's line over the socket at |x| (tables): lower toward the middle, a scowl.
 static func brow_y(ax: float, big: float) -> float:
-	return SOCKET.y + SOCKET_R * big * 0.9 - 0.36 * maxf(0.078 - ax, 0.0)
+	return SOCKET.y + SOCKET_R * big * 0.9 - 0.08 * maxf(0.078 - ax, 0.0)
 
 
 # The face's features carved into a point of the skull: [moved point, shade (1 lit .. 0 deep)].
@@ -278,8 +276,7 @@ static func head_mesh() -> ArrayMesh:
 		var ec := eye_c(sx)
 		var er := EYE_R * big * SK
 		b.blob(ec, 7, 12, func(dd: Vector3) -> Vector3: return dd * Vector3(er, er * 1.05, er * 0.6))
-	_forehead_skull(b)
-	_scalp_spikes(b)
+	# (Dec 13: no little forehead skull and no scalp spikes: his bald green scalp, as in Ted's picture)
 	_ears(b)
 	_cache["head"] = b.commit()
 	return _cache["head"]
@@ -292,24 +289,23 @@ static func eye_c(sx: float) -> Vector3:
 	return xf(Vector3(SOCKET.x * sx, SOCKET.y - 0.002, front - SOCKET_DEPTH * (0.92 + 0.08 * big) + 0.013 * big))
 
 
-# Pointed teeth along the mouth's curve (upper on the skull, lower on the jaw), two long fangs among them; one upper
-# tooth missing. Their roots are buried in the bone.
+# Big, blunt, crooked teeth along the mouth's curve (upper on the skull, lower on the jaw), bared in a lipless grin
+# (Dec 13, Ted's picture: no fangs); a gap where one upper and one lower tooth are missing. Roots buried in the head.
 static func _teeth(b, upper: bool) -> void:
-	var n := 10 if upper else 8
+	var n := 9 if upper else 7
 	for i in n:
-		if upper and i == 6:
+		if (upper and i == 5) or (not upper and i == 2):
 			continue
-		var x := (i - (n - 1) * 0.5) * (0.0126 if upper else 0.0136)
-		var fang := (i == 2 or i == 7) if upper else (i == 1 or i == 6)
+		var x := (i - (n - 1) * 0.5) * (0.0162 if upper else 0.0166)
 		var z := (0.126 if upper else 0.114) - 2.3 * x * x + ZC + (0.004 if upper else 0.0)
-		var len := (0.042 if fang else 0.017 + 0.004 * sin(i * 2.7)) * (1.0 if upper else 0.85)
-		var r0 := 0.0074 if fang else 0.0056
+		var len := (0.027 + 0.006 * sin(i * 2.7 + 0.4)) * (1.0 if upper else 0.8)
+		var r0 := 0.0076 + 0.0008 * sin(i * 1.9) - 0.0014 * smoothstep(0.03, 0.06, absf(x))
 		var dir := Vector3(0.0, -1.0 if upper else 1.0, 0.0)
 		var root := Vector3(x, TEETH_Y + (0.01 if upper else -0.022), z)
-		var lean := Vector3(-x * 0.25, 0.0, 0.18 if upper else -0.05)
+		var lean := Vector3(-x * 0.25 + 0.06 * sin(i * 3.3), 0.0, 0.12 if upper else -0.05)
 		var pts := [xf(root), xf(root + dir * len * 0.5 + lean * len * 0.3), xf(root + dir * len + lean * len)]
 		b.paint(Color(1, 1, 1, 0.5), P_TOOTH)
-		cone(b, pts, Vector3.BACK, r0 * SK, 7, 6, 0.78)
+		cone(b, pts, Vector3.BACK, r0 * SK, 8, 6, 0.62, 0.72)
 
 
 # A little bone skull worn on his forehead, between the horns (from the picture).
@@ -359,25 +355,23 @@ static func _scalp_spikes(b) -> void:
 					0.0115 - 0.0015 * k, 7, 6)
 
 
-# Long pointed ears of his green skin, swept back and a little up, cupped toward the front; the left one bitten.
+# Big pointed ears of his green skin standing out from the sides of his head, their tips rising (Dec 13, Ted's
+# picture: they were swept back), cupped toward the front.
 static func _ears(b) -> void:
 	for sx: float in [-1.0, 1.0]:
 		var root := xf(_skull_pt(2.13, PI * 0.5 - 1.62) if sx > 0.0 else _skull_pt(2.13, PI * 0.5 + 1.62))
 		root += Vector3(-0.006 * sx, 0.0, 0.0)
-		var pts := [root, root + Vector3(0.05 * sx, 0.022, -0.022), root + Vector3(0.1 * sx, 0.052, -0.052),
-				root + Vector3(0.14 * sx, 0.086, -0.082)]
+		var pts := [root, root + Vector3(0.055 * sx, 0.01, -0.01), root + Vector3(0.105 * sx, 0.032, -0.02),
+				root + Vector3(0.15 * sx, 0.066, -0.03)]
 		var path := K.spline(pts, 16)
 		var cnt := path.size()
-		var face := Vector3(0.35 * sx, 0.0, 1.0).normalized()
+		var face := Vector3(0.2 * sx, 0.0, 1.0).normalized()
 		b.paint(Color(0.5, 0.5, 0.5, 0.42), P_SKIN)
 		b.group()
 		b.sweep(path, face, 12, func(i: int, j: int) -> Vector2:
 			var t := float(i) / (cnt - 1)
 			var a := TAU * j / 12.0
-			var w := 0.036 * pow(1.0 - t, 0.75) * (0.55 + 0.45 * smoothstep(0.0, 0.2, t)) + 0.0012
-			# (the bite: a notch out of the left ear's upper edge)
-			if sx > 0.0 and cos(a) * sx > 0.0:
-				w *= 1.0 - 0.55 * g(t - 0.5, 0.05) * smoothstep(0.2, 0.8, cos(a) * sx)
+			var w := 0.042 * pow(1.0 - t, 0.75) * (0.55 + 0.45 * smoothstep(0.0, 0.2, t)) + 0.0012
 			var th := 0.0075 * (1.0 - 0.6 * t) + 0.0012
 			var cup := -0.009 * (1.0 - t) * (1.0 - cos(a) * cos(a))
 			return Vector2(cos(a) * w, sin(a) * th + cup), true)
@@ -413,7 +407,7 @@ static func jaw_mesh() -> ArrayMesh:
 		return _cache["jaw"]
 	var b := K.Bag.new()
 	b.use(["head"])
-	b.paint(Color(1, 1, 1, 0.5), P_BONE)
+	b.paint(Color(0.5, 0.5, 0.5, 0.42), P_SKIN)    # (Dec 13: his green skin, the face no longer a bone mask)
 	var half := [Vector3(0.081, 2.074, -0.024), Vector3(0.087, 2.05, -0.016), Vector3(0.088, 2.026, -0.002),
 			Vector3(0.084, 2.003, 0.042), Vector3(0.07, 1.99, 0.086), Vector3(0.042, 1.982, 0.106), Vector3(0.0, 1.978, 0.112)]
 	var pts := []

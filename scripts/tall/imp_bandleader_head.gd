@@ -879,7 +879,7 @@ $CONSTS
 const float JAW_TURN = 0.16;
 const vec3 JAW_PIVOT = vec3(0.0, -0.035, -0.05);
 const vec3 TAIL_ROOT = vec3(0.0, 1.13, -0.16);
-const float BELT_Y = 1.215;
+const float BELT_Y = 1.385;
 
 float grin_y(float x) { return MOUTH_Y + MOUTH_K * x * x; }
 float grin_h(float x) { return MOUTH_H * pow(max(1.0 - (x / MOUTH_W) * (x / MOUTH_W), 0.0), 0.6); }
@@ -1171,7 +1171,7 @@ void fragment() {
 		if (vcol.a > 0.9) {
 			// the coat's front comes down past the belt to a shallow point, cut away over his hips to the tails
 			float ff = smoothstep(-0.03, 0.05, rp.z);
-			float hem = BELT_Y - 0.004 - ff * (0.022 + 0.07 * pw(1.0 - smoothstep(0.0, 0.17, ax), 1.4));
+			float hem = BELT_Y - 0.004 - ff * (0.006 + 0.016 * pw(1.0 - smoothstep(0.0, 0.17, ax), 1.4));
 			if (rp.y < hem && ax < 0.4) {
 				// his black trousers: a fly with its stitched J, a soft shade into the crotch, the gold stripe up each side
 				c = mix(black_hi_col, black_col, 0.6 + 0.4 * n3(rp * 30.0)) * (0.9 + 0.1 * aa(n3(rp * 400.0), rp.y * 400.0));
@@ -1181,10 +1181,10 @@ void fragment() {
 				float fr = step(0.0, rp.z);
 				c *= 1.0 - 0.55 * band(rp.x, 0.0009) * fr * step(0.985, rp.y);
 				float dj = rp.y > 1.0 ? abs(rp.x - 0.021) : abs(length(vec2(rp.x, rp.y - 1.0)) - 0.021);
-				c *= 1.0 - 0.4 * band(dj, 0.0007) * fr * step(0.0, rp.x) * step(rp.y, hem - 0.004);
-				c *= 1.0 + 0.12 * fr * step(0.0, rp.x) * step(rp.x, 0.021) * step(1.0, rp.y);
+				c *= 1.0 - 0.4 * band(dj, 0.0007) * fr * step(0.0, rp.x) * step(rp.y, min(hem - 0.004, 1.2));
+				c *= 1.0 + 0.12 * fr * step(0.0, rp.x) * step(rp.x, 0.021) * step(1.0, rp.y) * step(rp.y, 1.2);
 				c *= 1.0 - 0.18 * smoothstep(1.05, 0.955, rp.y) * exp(-pw(rp.x / 0.04, 2.0)) * fr;
-				float xc = 0.127;
+				float xc = 0.08;
 				float a2 = atan(rp.z, ax - xc);
 				float r2 = length(vec2(rp.z, ax - xc));
 				float st = band(a2 * r2 - 0.0055, 0.0018) + band(a2 * r2 + 0.0055, 0.0018);

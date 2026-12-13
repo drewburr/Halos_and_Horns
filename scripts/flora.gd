@@ -933,16 +933,19 @@ static func shrub() -> ArrayMesh:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 8
 		b.sway = 1.0
-		for i in 120:
+		# (Dec 13, "make sure the leaves are attached... perform this same inspection and update on all greenery":
+		# 120 big shoots stood out off the heart like a fringe. Now 300 small ones, each rooted just inside the heart
+		# and lying close along it, out a little, and the heart's own drawn leaves are finer.)
+		for i in 300:
 			var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.3, 1), rng.randf_range(-1, 1)).normalized()
 			var tang := dir.cross(Vector3.UP if absf(dir.y) < 0.95 else Vector3.RIGHT).normalized().rotated(dir, rng.randf() * TAU)
 			var t := rng.randf_range(0.65, 1.1)
-			b.leaf(dir * rng.randf_range(0.62, 0.82), (dir * rng.randf_range(0.5, 0.9) + tang).normalized(), dir, rng.randf_range(0.5, 0.75), 0.5, 4, Color(t, t, t), Color(t * 1.2, t * 1.25, t), 1)
+			b.leaf(dir * rng.randf_range(0.8, 0.9), (tang + dir * rng.randf_range(0.2, 0.5)).normalized(), dir, rng.randf_range(0.28, 0.42), 0.3, 4, Color(t, t, t), Color(t * 1.2, t * 1.25, t), 1)
 		var m := b.mesh()
 		m.surface_set_material(0, material())
-		var heart: ArrayMesh = CP._clumps([[Vector3.ZERO, 0.92]], Color(0.55, 0.6, 0.5), 3, 10, 6)
+		var heart: ArrayMesh = CP._clumps([[Vector3.ZERO, 0.92]], Color(0.55, 0.6, 0.5), 3, 12, 7)
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, heart.surface_get_arrays(0))
-		m.surface_set_material(1, CP.clump_mat(0.4, true))
+		m.surface_set_material(1, CP.clump_mat(0.22, true))
 		_cache["shrub"] = m
 	return _cache["shrub"]
 

@@ -1,0 +1,425 @@
+# The swing oak (a map builder's note, Dec 13: "Add a big oak type tree with at least one branch that would be ideal
+# to tie a rope swing from."). A broad, old, spreading oak: a short massive trunk on buttress roots, three great limbs
+# climbing out and up into a wide crown, and one long, thick, nearly level limb reaching out along +x, its middle at
+# SWING_Y (3.5 m) at SWING_X (2.8 m) from the trunk, clear of leaves underneath: a rope swing's branch.
+#   swing_oak        the tree (Playground's "Rope swing", look "Branch at 3.5 m", fits under it at SWING_X)
+#   swing_oak_rope   the same tree with a rope swing already tied on: two ropes round the limb, a plank seat
+#                    swaying gently from the clock (Playground.Sway), looks only (nothing to sit on: Ted's rule that
+#                    nothing looks usable unless it works is met by it being a plain swinging seat, not a ride)
+# Looks are the leafy trees' eight seasons (Trees.LOOKS: summer ... winter bare), leaves from the same kit as the
+# other trees (ClassicProps: dark clumps, leafy shoots rooted inside them), so it sits with them on a map.
+# Bark is its own shader: deep oak fissures between long corky plates, lichen, moss on the tops of limbs and up the
+# north... well, the +z side of the foot (BARK_SHADER). Collision: the trunk, the swing limb (capsules all along it,
+# so you can stand on it), the first stretch of each great limb, and the leafy crown (ClassicProps.crown_collider)
+# over the trunk side only, so nothing invisible hangs over the swing.
+# About 25,000 triangles (STRUCTURE_TRIANGLES is 40,000). Origin: the foot of the trunk, the swing limb toward +x.
+extends RefCounted
+
+const Flora = preload("res://scripts/flora.gd")
+const ClassicProps = preload("res://scripts/classic_props.gd")
+
+const KINDS := {"swing_oak": "Big oak (a branch for a rope swing)", "swing_oak_rope": "Big oak with a rope swing"}
+const SIZE := Vector3(11.6, 9.2, 10.4)
+const SWING_X := 2.8
+const SWING_Y := 3.5
+const SEAT_Y := 0.55
+
+const BARK_SHADER := """
+shader_type spatial;
+render_mode diffuse_burley;
+uniform vec3 bark = vec3(0.4, 0.35, 0.3);       // as seen: the plates
+uniform vec3 crack = vec3(0.11, 0.09, 0.08);     // deep in the fissures
+uniform vec3 lichen = vec3(0.6, 0.64, 0.5);
+uniform vec3 moss = vec3(0.3, 0.42, 0.12);
+varying vec3 wn;
+varying vec3 wp;
+uint hsh(uint x) { x ^= x >> 16u; x *= 0x7feb352du; x ^= x >> 15u; x *= 0x846ca68bu; x ^= x >> 16u; return x; }
+float hi(vec2 p) { ivec2 q = ivec2(floor(p)); return float(hsh(uint(q.x + 4096) * 7919u + hsh(uint(q.y + 4096)))) / 4294967295.0; }
+// value noise, repeating every `per` in x (round a branch: no seam)
+float vn(vec2 p, float per) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	float x0 = mod(i.x, per);
+	float x1 = mod(i.x + 1.0, per);
+	return mix(mix(hi(vec2(x0, i.y)), hi(vec2(x1, i.y)), f.x), mix(hi(vec2(x0, i.y + 1.0)), hi(vec2(x1, i.y + 1.0)), f.x), f.y);
+}
+// the bark's height at (round, along): 1 on a plate, 0 deep in a fissure
+float bh(vec2 uv, float per) {
+	float w = vn(vec2(uv.x * 1.0, uv.y * 1.7), per) * 0.9 + vn(vec2(uv.x * 2.0, uv.y * 4.1) + 7.0, per * 2.0) * 0.3;
+	float r = uv.x + w;
+	float d = abs(fract(r) - 0.5) * 2.0;             // 0 in a fissure, 1 down a plate's middle
+	float plate = smoothstep(0.05, 0.42, d);
+	float cell = floor(r);
+	float b = fract(uv.y * 2.6 + hi(vec2(mod(cell, per), 3.0)) * 7.0 + vn(vec2(r * 3.0, uv.y * 2.0), per * 3.0) * 0.5);
+	float brk = smoothstep(0.0, 0.07, b) * smoothstep(1.0, 0.93, b);
+	return plate * mix(0.55, 1.0, brk) * (0.86 + 0.14 * vn(uv * vec2(6.0, 9.0), per * 6.0));
+}
+void vertex() {
+	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	float per = max(UV2.x, 1.0);
+	vec2 uv = vec2(UV.x, UV.y * 1.0 / max(UV2.y * 6.28 / per, 0.02));   // (along, in plate widths)
+	float h = bh(uv, per);
+	float e = 0.02;
+	float hx = bh(uv + vec2(e, 0.0), per);
+	float hy = bh(uv + vec2(0.0, e), per);
+	vec3 col = mix(crack, bark * (0.85 + 0.3 * vn(uv * vec2(0.7, 0.4) + 40.0, per)), smoothstep(0.0, 0.6, h));
+	col *= 0.9 + 0.2 * vn(uv * vec2(3.0, 5.0) + 11.0, per * 3.0);
+	// lichen in pale blotches on the plates; moss on whatever faces up, and thick round the foot
+	float li = smoothstep(0.62, 0.8, vn(uv * vec2(0.9, 0.6) + 23.0, per)) * smoothstep(0.4, 0.8, h);
+	col = mix(col, lichen * (0.85 + 0.3 * vn(uv * 9.0, per * 9.0)), li * 0.7);
+	float up = smoothstep(0.35, 0.85, wn.y) * smoothstep(0.35, 0.65, vn(uv * vec2(1.3, 0.9) + 51.0, per));
+	float foot = 0.7 * smoothstep(0.6, 0.0, wp.y - (MODEL_MATRIX[3].y)) * smoothstep(0.3, 0.7, vn(uv * vec2(1.1, 0.8) + 77.0, per) + 0.2 * h);
+	float mo = clamp(max(up, foot) * smoothstep(0.1, 0.5, h + 0.2), 0.0, 1.0);
+	col = mix(col, moss * (0.75 + 0.45 * vn(uv * 7.0 + 3.0, per * 7.0)), mo);
+	ALBEDO = pow(col, vec3(2.2));
+	ROUGHNESS = 0.95;
+	SPECULAR = 0.2;
+	NORMAL_MAP = normalize(vec3((h - hx) * 6.0, (h - hy) * 6.0, 1.0)) * 0.5 + 0.5;
+	NORMAL_MAP_DEPTH = 1.0 - mo * 0.6;
+	AO = 0.45 + 0.55 * smoothstep(0.0, 0.5, h);
+	AO_LIGHT_AFFECT = 0.4;
+}
+"""
+
+static var _cache := {}
+
+
+static func has(kind: String) -> bool:
+	return KINDS.has(kind)
+
+
+static func size(_kind: String) -> Vector3:
+	return SIZE
+
+
+# The tree as a "building" kind (HollowBuildings / Trees route here); look = Trees.LOOKS (0 summer .. 7 winter).
+static func make(kind: String, look := 0) -> Node3D:
+	look = clampi(look, 0, 7)
+	var T: GDScript = load("res://scripts/trees.gd")
+	var g := _grow()
+	var root := Node3D.new()
+	root.name = "Tree"
+	var bark := MeshInstance3D.new()
+	bark.name = "Bark"
+	bark.mesh = g["bark"]
+	bark.material_override = _bark_mat()
+	root.add_child(bark)
+	var main: Array = g["crown"]      # leafy clumps over the trunk side (the crown collider is made of these)
+	var reach: Array = g["reach"]     # the swing limb's own, out past the swing
+	var thin := look == 3 or look == 7
+	if not thin:
+		var cl := MeshInstance3D.new()
+		cl.name = "Clumps"
+		cl.mesh = _clumps(look, main + reach)
+		cl.material_override = ClassicProps.clump_mat()
+		root.add_child(cl)
+	var leaves: Array = T.LEAVES[look]
+	if look != 7:
+		var spots_main := main
+		var spots_reach := reach
+		var per := 82
+		if look == 3:   # (late autumn: what is left hangs in bunches at the branch ends)
+			spots_main = (g["tips"] as Array).map(func(s: Array) -> Array: return [s[0], float(s[1]) * 0.4])
+			spots_reach = []
+			per = 14
+		ClassicProps._foliage(root, "swing_oak_%d" % look, spots_main, spots_main.size() * per, 0.5, leaves, 611 + look * 7, "spray")
+		var crown := ClassicProps.crown_collider(root, root)   # (before the swing limb's leaves: none over the swing)
+		if crown != null:
+			root.set_meta("crown_shape", crown)
+		if not spots_reach.is_empty():
+			var outer := Node3D.new()
+			outer.name = "ReachLeaves"
+			root.add_child(outer)
+			ClassicProps._foliage(outer, "swing_oak_reach_%d" % look, spots_reach, spots_reach.size() * per, 0.5, leaves, 733 + look * 7, "spray")
+	if look == 1:
+		ClassicProps._foliage(root, "swing_oak_bloom", main + reach, (main.size() + reach.size()) * 40, 0.22, [Color(1.0, 0.86, 0.9), Color(1.0, 0.97, 0.97)], 919, "petal")
+	if look in T.AUTUMN:
+		T._fallen(root, "swing_oak_%d" % look, 5.0, int(25.0 * (22.0 if look == 3 else 14.0)), 0.17, leaves, "leaf")
+	if kind == "swing_oak_rope":
+		_rope_swing(root)
+	_collide(root, g)
+	return root
+
+
+# ---------------------------------------------------------------- growing
+
+# The bark (one mesh) and the leafy clumps: {bark, crown: [[centre, radius]...], reach: [...], tips: [...], bones}.
+static func _grow() -> Dictionary:
+	if _cache.has("grow"):
+		return _cache["grow"]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 19369
+	var st := {"v": PackedVector3Array(), "n": PackedVector3Array(), "t": PackedFloat32Array(), "uv": PackedVector2Array(), "uv2": PackedVector2Array(), "ix": PackedInt32Array()}
+	var crown := []
+	var reach := []
+	var tips := []
+	var bones := []   # [from, to, radius]: what you bump into
+	# the trunk: short and massive, flaring at the foot, leaning a touch away from the swing limb
+	var tp := []
+	var tr := []
+	for k in 13:
+		var t := float(k) / 12.0
+		tp.append(Vector3(-0.14 * t * t + 0.03 * sin(t * 4.0), t * 3.5 - 0.2, 0.05 * sin(t * 3.0)))
+		tr.append(lerpf(0.6, 0.45, t) + 0.3 * pow(1.0 - t, 5.0))
+	_tube(st, tp, tr, 22)
+	bones.append([Vector3(0, 0, 0), Vector3(-0.12, 3.2, 0.04), 0.55])
+	# root flares: short and fat, running out and down into the ground
+	for k in 7:
+		var a := TAU * k / 7.0 + rng.randf_range(-0.2, 0.2)
+		var d := Vector3(cos(a), 0, sin(a))
+		var l := rng.randf_range(0.5, 0.85)
+		_tube(st, [d * 0.25 + Vector3.UP * 0.7, d * 0.6 + Vector3.UP * 0.28, d * (0.6 + l * 0.6) + Vector3.UP * 0.04, d * (0.65 + l) + Vector3.DOWN * 0.12],
+				[0.3, 0.24, 0.14, 0.08], 10)
+	# THE swing limb: out along +x, nearly level, its middle at SWING_Y over SWING_X, rising gently to its end
+	var sp := []
+	var sr := []
+	for k in 11:
+		var x := -0.1 + 6.2 * float(k) / 10.0
+		var y := _limb_y(x)
+		sp.append(Vector3(x, y, 0.06 * sin(x * 0.9) + 0.012 * x * x))
+		sr.append(_limb_r(x))
+	_tube(st, sp, sr, 16)
+	for k in 10:
+		if (sp[k] as Vector3).x > 0.35:
+			bones.append([sp[k], sp[k + 1], maxf(float(sr[k + 1]), 0.09)])
+	# off the swing limb, past the swing: boughs climbing up into the canopy, and its own end turning up
+	for at: float in [3.8, 4.8]:
+		var base := Vector3(at, _limb_y(at), 0.06 * sin(at * 0.9) + 0.012 * at * at)
+		var side := 1.0 if at < 4.5 else -1.0
+		_limb(st, rng, base, Vector3(0.25, 0.9, side * 0.4).normalized(), 2.3, _limb_r(at) * 0.6, 1, reach, tips, [])
+	var end: Vector3 = sp[10]
+	_limb(st, rng, end - Vector3(0.1, 0, 0), Vector3(0.6, 0.8, 0.1).normalized(), 1.8, float(sr[10]), 1, reach, tips, [])
+	# great limbs climbing out and up into a broad crown (one steep one over the swing side), forking twice
+	var top: Vector3 = tp[12]
+	var limbs := [[PI * 0.6, 0.85, 4.4, 0.3], [PI * 1.0, 0.75, 4.8, 0.32], [PI * 1.4, 0.85, 4.5, 0.3], [PI * 0.15, 1.9, 3.6, 0.24]]
+	for e: Array in limbs:
+		var a: float = e[0]
+		var d := Vector3(cos(a), 0, sin(a))
+		var start: Vector3 = top.lerp(tp[10], rng.randf()) - d * 0.15
+		_limb(st, rng, start, (d + Vector3.UP * float(e[1])).normalized(), e[2], e[3], 2, crown, tips, bones)
+	# fill out one broad dome, so it reads as one crown, not a bunch of balls; over the swing side only high up
+	# (nothing comes down near the rope: under the canopy it is clear to about 5 m there)
+	for k in 30:
+		var y := 1.0 - 2.0 * (k + 0.5) / 30.0
+		var ring := sqrt(maxf(0.0, 1.0 - y * y))
+		var a := k * 2.39996
+		var c := Vector3(0.6, 7.2, 0.0) + Vector3(cos(a) * ring * 5.0, y * 1.5, sin(a) * ring * 4.4) * rng.randf_range(0.62, 0.9)
+		if c.x > 1.2 and c.y < 6.4:
+			c.y = 6.4 + (6.4 - c.y) * 0.3
+		crown.append([c, rng.randf_range(1.1, 1.45)])
+	# (a clump far out on the +x side belongs to the swing limb's reach: the crown collider leaves those out)
+	var keep := []
+	for s: Array in crown:
+		if (s[0] as Vector3).x > 1.6:
+			reach.append(s)
+		else:
+			keep.append(s)
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = st["v"]
+	arr[Mesh.ARRAY_NORMAL] = st["n"]
+	arr[Mesh.ARRAY_TANGENT] = st["t"]
+	arr[Mesh.ARRAY_TEX_UV] = st["uv"]
+	arr[Mesh.ARRAY_TEX_UV2] = st["uv2"]
+	arr[Mesh.ARRAY_INDEX] = st["ix"]
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var out := {"bark": m, "crown": keep, "reach": reach, "tips": tips, "bones": bones}
+	_cache["grow"] = out
+	return out
+
+
+# The swing limb's height and girth along x (m).
+static func _limb_y(x: float) -> float:
+	return 2.77 + 0.45 * (1.0 - exp(-x * 1.25)) + 0.06 * x + 0.016 * x * x
+static func _limb_r(x: float) -> float:
+	return lerpf(0.33, 0.085, clampf(x / 6.1, 0.0, 1.0)) + 0.08 * exp(-x * 2.5)
+
+
+# A limb: a gently bending tube from `base`, forking `forks` times; its ends get leafy clumps (into `into`).
+static func _limb(st: Dictionary, rng: RandomNumberGenerator, base: Vector3, dir: Vector3, len: float, r: float, forks: int,
+		into: Array, tips: Array, bones: Array) -> void:
+	var pts := []
+	var rad := []
+	var p := base
+	var d := dir
+	for k in 7:
+		pts.append(p)
+		rad.append(r * lerpf(1.0, 0.6, k / 6.0))
+		d = (d + Vector3(rng.randf_range(-0.14, 0.14), rng.randf_range(-0.04, 0.1), rng.randf_range(-0.14, 0.14))).normalized()
+		p += d * len / 6.0
+	_tube(st, pts, rad, maxi(6, int(r * 50.0)))
+	if not bones.is_empty() or forks == 2:
+		if r > 0.15:   # (the first stretch of a great limb is solid)
+			bones.append([pts[1], pts[4], r * 0.8])
+	var tip: Vector3 = pts[6]
+	if forks > 0:
+		for s in [-1.0, 1.0]:
+			var side: Vector3 = d.cross(Vector3.UP).normalized() * s
+			_limb(st, rng, tip - d * 0.05, (d + side * rng.randf_range(0.45, 0.75) + Vector3.UP * 0.2).normalized(), len * rng.randf_range(0.55, 0.68), r * 0.55, forks - 1, into, tips, bones)
+	else:
+		into.append([tip + Vector3.UP * 0.3, rng.randf_range(1.0, 1.3)])
+		tips.append([tip, 1.0])
+
+
+# A tube of bark round `pts` (ring radii `radii`), `sides` round: UV.x = round in plate widths, UV.y = metres along,
+# UV2 = (plates round it, its radius at the foot), a tangent round it (the shader's fissures run along it).
+static func _tube(st: Dictionary, pts: Array, radii: Array, sides: int) -> void:
+	var n := pts.size()
+	var plates := maxf(4.0, roundf(TAU * float(radii[0]) / 0.1))
+	# (packed arrays are values: take them out, add to them, put them back)
+	var vv: PackedVector3Array = st["v"]
+	var nv: PackedVector3Array = st["n"]
+	var tv: PackedFloat32Array = st["t"]
+	var uv: PackedVector2Array = st["uv"]
+	var uv2: PackedVector2Array = st["uv2"]
+	var ix: PackedInt32Array = st["ix"]
+	var first := vv.size()
+	var side := Vector3.RIGHT
+	var along := 0.0
+	for i in n:
+		var t: Vector3
+		if i == 0:
+			t = ((pts[1] as Vector3) - (pts[0] as Vector3)).normalized()
+		elif i == n - 1:
+			t = ((pts[i] as Vector3) - (pts[i - 1] as Vector3)).normalized()
+		else:
+			t = ((pts[i + 1] as Vector3) - (pts[i - 1] as Vector3)).normalized()
+		side = side - t * side.dot(t)
+		if side.length() < 0.01:
+			side = t.cross(Vector3.FORWARD if absf(t.z) < 0.9 else Vector3.UP)
+		side = side.normalized()
+		var up := t.cross(side)
+		if i > 0:
+			along += (pts[i] as Vector3).distance_to(pts[i - 1])
+		var r: float = radii[i]
+		for j in sides + 1:
+			var a := TAU * j / sides
+			var dd := side * cos(a) + up * sin(a)
+			var wob := 1.0 + 0.05 * sin(a * 3.0 + i * 1.1) + 0.03 * sin(a * 7.0 - i * 0.7)
+			vv.append((pts[i] as Vector3) + dd * r * wob)
+			nv.append(dd)
+			var tg := (-side * sin(a) + up * cos(a)).normalized()
+			tv.append_array([tg.x, tg.y, tg.z, 1.0])
+			uv.append(Vector2(float(j) / sides * plates, along))
+			uv2.append(Vector2(plates, float(radii[0])))
+	for i in n - 1:
+		for j in sides:
+			var a := first + i * (sides + 1) + j
+			var b := a + 1
+			var c := a + sides + 1
+			var d := c + 1
+			for tri in [[a, b, d], [a, d, c]]:
+				var p0: Vector3 = vv[tri[0]]
+				var p1: Vector3 = vv[tri[1]]
+				var p2: Vector3 = vv[tri[2]]
+				if (p1 - p0).cross(p2 - p0).dot(nv[tri[0]] + nv[tri[1]] + nv[tri[2]]) > 0.0:
+					ix.append_array([tri[0], tri[2], tri[1]])
+				else:
+					ix.append_array([tri[0], tri[1], tri[2]])
+	st["v"] = vv
+	st["n"] = nv
+	st["t"] = tv
+	st["uv"] = uv
+	st["uv2"] = uv2
+	st["ix"] = ix
+
+
+static func _bark_mat() -> ShaderMaterial:
+	if not _cache.has("bark_mat"):
+		var sh := Shader.new()
+		sh.code = BARK_SHADER
+		var m := ShaderMaterial.new()
+		m.shader = sh
+		_cache["bark_mat"] = m
+	return _cache["bark_mat"]
+
+
+static func _clumps(look: int, spots: Array) -> ArrayMesh:
+	var key := "clumps_%d" % look
+	if not _cache.has(key):
+		var T: GDScript = load("res://scripts/trees.gd")
+		_cache[key] = ClassicProps._clumps(spots.map(func(s: Array) -> Array: return [s[0], float(s[1]) * 0.86]), T.CLUMP[look], 7 + look, 10, 5)
+	return _cache[key]
+
+
+# ---------------------------------------------------------------- collision
+
+static func _collide(root: Node3D, g: Dictionary) -> void:
+	var body := StaticBody3D.new()
+	body.name = "Solid"
+	body.collision_layer = 1
+	for bn: Array in g["bones"]:
+		var a: Vector3 = bn[0]
+		var b: Vector3 = bn[1]
+		var r: float = bn[2]
+		var cs := CollisionShape3D.new()
+		var cap := CapsuleShape3D.new()
+		cap.radius = r
+		cap.height = maxf(a.distance_to(b) + r * 2.0, r * 2.0 + 0.01)
+		cs.shape = cap
+		var y := (b - a).normalized()
+		var x := y.cross(Vector3.FORWARD if absf(y.z) < 0.9 else Vector3.RIGHT).normalized()
+		cs.transform = Transform3D(Basis(x, y, x.cross(y)), (a + b) * 0.5)
+		body.add_child(cs)
+	if root.has_meta("crown_shape"):
+		body.add_child(root.get_meta("crown_shape"))
+		root.remove_meta("crown_shape")
+	root.add_child(body)
+
+
+# ---------------------------------------------------------------- the rope swing (swing_oak_rope)
+
+# Two ropes, each wound three times round the limb and knotted under it, down to a plank seat at SEAT_Y. The seat
+# and the ropes below the knots swing together (Playground.Sway: from the clock, the same on every screen).
+static func _rope_swing(root: Node3D) -> void:
+	var PG: GDScript = load("res://scripts/playground.gd")
+	var rope_c := Color(0.78, 0.68, 0.48)
+	var tie := Flora.cached("swing_oak_ties", func(b: Flora.Bag) -> void:
+		b.sway = 0.0
+		for hx: float in [-0.22, 0.22]:
+			var x := SWING_X + hx
+			var c := Vector3(x, _limb_y(x), 0.06 * sin(x * 0.9) + 0.012 * x * x)
+			var r := _limb_r(x) * 1.05 + 0.016
+			for w in 3:
+				var pts := []
+				for k in 15:
+					var a := TAU * k / 14.0
+					pts.append(c + Vector3((w - 1) * 0.034 + 0.01 * sin(a), cos(a) * r, sin(a) * r))
+				b.tube(pts, pts.map(func(_p: Vector3) -> float: return 0.016), rope_c, 6, 6, Color(-1, 0, 0), false, false)
+			b.ball(c - Vector3(0, r + 0.02, 0), Vector3(0.034, 0.03, 0.034), rope_c.darkened(0.08), 7, 4, 6))
+	var mi := MeshInstance3D.new()
+	mi.name = "RopeTies"
+	mi.mesh = tie
+	mi.material_override = Flora.material()
+	root.add_child(mi)
+	# what swings: hung from the knots
+	var knot_y := _limb_y(SWING_X) - _limb_r(SWING_X) * 1.05 - 0.05
+	var drop := knot_y - SEAT_Y
+	var pivot := Node3D.new()
+	pivot.name = "SwingSeat"
+	pivot.position = Vector3(SWING_X, knot_y, 0.06 * sin(SWING_X * 0.9) + 0.012 * SWING_X * SWING_X)
+	var seat := Flora.cached("swing_oak_seat", func(b: Flora.Bag) -> void:
+		b.sway = 0.0
+		for hx: float in [-1.0, 1.0]:
+			var a := Vector3(hx * 0.22, 0.0, 0)
+			var lo := Vector3(hx * 0.27, -drop + 0.05, 0)
+			b.tube([a, a.lerp(lo, 0.5) + Vector3(0, 0, 0.004), lo], [0.015, 0.015, 0.015], rope_c, 6, 6)
+			b.ball(lo - Vector3(0, 0.07, 0), Vector3(0.026, 0.024, 0.026), rope_c.darkened(0.1), 6, 3, 6)
+		# the plank: a thick board with eased edges, the ropes through holes near its ends
+		var FG: GDScript = load("res://scripts/flora_garden.gd")
+		FG.box(b, Vector3(-0.34, -drop - 0.0225, 0), Vector3(0.34, -drop - 0.0225, 0), 0.2, 0.045, Color(0.6, 0.44, 0.3), 31, Vector3.BACK))
+	var smi := MeshInstance3D.new()
+	smi.name = "Seat"
+	smi.mesh = seat
+	smi.material_override = Flora.material()
+	pivot.add_child(smi)
+	var sway: Node3D = PG.Sway.new()
+	sway.name = "Sway"
+	sway.pivots.append([pivot, 0.06, 0.0, PG._period(drop)])
+	root.add_child(sway)
+	root.add_child(pivot)

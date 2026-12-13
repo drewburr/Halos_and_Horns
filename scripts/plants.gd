@@ -20,6 +20,11 @@ const SPECS := {
 	"flowers_tulips": ["Tulips", 0.28, 0.5],
 	"fern": ["Fern", 0.45, 0.55],
 }
+# Walked through, not bumped into (Ted, Dec 13: "All cindergrass and most hell garden varieties should not have hit
+# boxes, things like trees and large bushes should still have hit boxes"): grasses, small plants and flowers. A
+# GROWING entry says so with "walk": true; these three are the classic ones. Their shape is kept for Creative to
+# click ("pick_only": on no layer in a game; editor.gd puts it back on layer 1 with pickable()).
+const WALK := ["flowers_daisies", "flowers_tulips", "fern"]
 
 
 static func _book(kind: String) -> Dictionary:
@@ -61,6 +66,17 @@ static func size(kind: String) -> Vector3:
 	return Vector3(s.x * 2.0, s.y, s.x * 2.0)
 
 
+static func walk_through(kind: String) -> bool:
+	return kind in WALK or bool(_book(kind).get("walk", false))
+
+
+# Creative: a walk-through plant's shape back on layer 1, so it can be clicked and selected.
+static func pickable(n: Node) -> void:
+	for b in n.find_children("*", "StaticBody3D", true, false):
+		if (b as Node).has_meta("pick_only"):
+			(b as StaticBody3D).collision_layer = 1
+
+
 static func make(kind: String) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Plant"
@@ -70,6 +86,10 @@ static func make(kind: String) -> Node3D:
 	var e := _book(kind)
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
+	if walk_through(kind):   # (nothing bumps into it in a game: no layer, no mask)
+		body.collision_layer = 0
+		body.collision_mask = 0
+		body.set_meta("pick_only", true)
 	if e.has("boxes"):   # (several boxes: the rose arch's two sides, nothing under its top)
 		for bx: Array in e["boxes"]:
 			var bcs := CollisionShape3D.new()

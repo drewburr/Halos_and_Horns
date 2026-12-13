@@ -14,12 +14,12 @@ const Flora = preload("res://scripts/flora.gd")
 const FloraGarden = preload("res://scripts/flora_garden.gd")
 
 const GROWING := {
-	"divine_lilies": {"label": "Glowing lilies (heavenly)", "radius": 0.32, "height": 0.82},
+	"divine_lilies": {"label": "Glowing lilies (heavenly)", "radius": 0.32, "height": 0.82, "walk": true},
 	"divine_gilded_bush": {"label": "Gilded bush (golden leaves)", "radius": 0.55, "height": 1.0},
 	"divine_cloud_blossom": {"label": "Cloud-blossom tree", "radius": 1.05, "height": 2.6, "hit": [0.12, 2.0]},
-	"divine_halo_flowers": {"label": "Halo flowers", "radius": 0.3, "height": 0.7},
-	"divine_feather_fern": {"label": "Angel-feather fern", "radius": 0.5, "height": 0.7},
-	"divine_starbells": {"label": "Starbells", "radius": 0.35, "height": 0.6},
+	"divine_halo_flowers": {"label": "Halo flowers", "radius": 0.3, "height": 0.7, "walk": true},
+	"divine_feather_fern": {"label": "Angel-feather fern", "radius": 0.5, "height": 0.7, "walk": true},
+	"divine_starbells": {"label": "Starbells", "radius": 0.35, "height": 0.6, "walk": true},
 }
 
 const GOLD := Color(1.0, 0.8, 0.32)

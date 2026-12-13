@@ -1,16 +1,18 @@
 # The Earth Elemental's head, neck and crown, and the one shader that paints all of him (elemental_earth.gd is the
 # body and the wings). Dec 8 night, the four Elementals; concepts tools/previews/concepts/beasts/elem_earth_* (mood
 # only). NOT the Magma Golem: no lava, no basalt. A rooted, overgrown forest-and-stone demon.
-#   - the head: a skull of old, weathered wood (bleached grey-tan, the grain running front to back), a long-ish
-#     muzzle like a stag's skull but a face that reads as a skull from the front: a heavy brow over two deep sockets
-#     with amber eyes glowing in them, cheekbones, a dark nose hole, wooden peg teeth (crooked, one missing); the
-#     lower jaw is its own rigid piece on the head bone, hinged (scripts/mouth_rig.gd drops it now and then standing
-#     about) and the mouth glows amber inside as it opens (sap-light, not fire). Moss and lichen on the crown.
+#   - the head (rebuilt Dec 13 to Ted's picture, .ted_notes/running/2026-12-13/71g8hkkedgrk.png: "fit better with the
+#     rest of the body"): an upright demon's skull carved out of the body's own bark (the grain running up the face and
+#     back over the crown), a heavy scowling brow over two deep sockets with amber eyes glowing in them, cheekbones
+#     over hollow cheeks, an upside-down-heart nose hole, a grin of long crooked wooden teeth with the mouth glowing a
+#     gentle sap-amber between them (well under the glow threshold); roots of bark sweeping up off the brow over his
+#     crown and short spiky wooden tendrils flaring up like flames. The lower jaw is its own rigid piece on the head
+#     bone, hinged (scripts/mouth_rig.gd drops it now and then standing about; the glow brightens as it opens).
 #   - the neck: the figure's (tall_figure_m.gd's NECK, so the torso's sheath fits round it), barked, with root cords
 #     running up it into the skull.
-#   - the crown "antlers_earth": great branching antlers of bone-pale wood, moss on their tops, a little mushroom
+#   - the crown "antlers_earth": great branching antlers of weathered wood, moss on their tops, a little mushroom
 #     sprouting from the right one, bracket fungi on the left, and a beetle climbing it (whimsy).
-# Model space at rest (tall_kit.gd), rings lofted along z as infernal_dragon_head.gd's are.
+# Model space at rest (tall_kit.gd): the skull lofted in rows up y (as zombie_demon_head.gd's), the antlers along z.
 extends RefCounted
 
 const K = preload("res://scripts/tall/tall_kit.gd")
@@ -21,8 +23,8 @@ const MouthRig = preload("res://scripts/mouth_rig.gd")
 const PALETTE := {
 	"bark": "#7a6b58", "bark_dark": "#2a2119", "bark_light": "#b5a890", "root": "#8a7a64",
 	"moss": "#3f5c1c", "moss_light": "#86a23a", "lichen": "#b9c2a4", "lichen_warm": "#d8892a",
-	"stone": "#8b8880", "stone_dark": "#45433f", "skull": "#a49a86", "skull_dark": "#2a2219",
-	"eye": "#ffae2a", "eye_hot": "#fff1b8", "claw": "#20150e", "antler": "#cfc3a8", "tooth": "#c2b08a",
+	"stone": "#8b8880", "stone_dark": "#45433f", "skull": "#86705a", "skull_dark": "#22170f",
+	"eye": "#ffae2a", "eye_hot": "#fff1b8", "claw": "#20150e", "antler": "#a08a6c", "tooth": "#c2b08a",
 	"mouth": "#1a0f08", "beetle": "#1f8a5a", "beetle2": "#3a2aa8", "cap_spot": "#f1e4c4",
 }
 
@@ -41,35 +43,36 @@ const P_CLAW := 9.0        # thorn claws (UV2.x along to the tip)
 const P_ANTLER := 10.0
 const P_BEETLE := 11.0
 const P_LEAF := 12.0       # a sapling's leaves (COLOR.rgb)
-
-const Z_BACK := -0.12
-const Z_TIP := 0.215
-const HINGE := Vector3(0.0, 2.055, -0.05)
+# (Dec 13, Ted's picture: the head rebuilt to fit the body: a demon's skull carved out of the body's own dark bark,
+# upright and facing forward, the grain sweeping up off the brow and over the crown, roots and spiky wooden tendrils
+# flaring up from it like flames; the old pale stag-skull muzzle is gone.) Built upright: TILT is 0 and tilt() only
+# kept for the shader's untilt.
+const TILT := 0.0
+const PIVOT := Vector3(0.0, 2.16, 0.0)
+const HINGE := Vector3(0.0, 2.072, -0.04)
 const JAW_OPEN := 0.3
-# the whole skull (and jaw) is built level, then tipped nose-down about PIVOT by TILT: a long face hanging forward
-const TILT := 0.3
-const PIVOT := Vector3(0.0, 2.12, -0.02)
-const E := 2.3                 # the section's squareness
-
-# the skull in profile and plan: [z, y] top, [z, y] underside, [z, half width]. A stag's skull more than a dog's: a
-# rounded brain-case, the brow at its widest, then a sharp step in to a long, narrow, bony muzzle (the step is where
-# the sockets sit, so they look forward)
-const TOP := [[-0.12, 2.15], [-0.09, 2.205], [-0.05, 2.236], [-0.01, 2.245], [0.03, 2.238], [0.06, 2.218], [0.09, 2.192],
-		[0.13, 2.166], [0.17, 2.142], [0.215, 2.12]]
-const BOT := [[-0.12, 2.1], [-0.09, 2.056], [-0.04, 2.04], [0.02, 2.044], [0.08, 2.053], [0.14, 2.064], [0.215, 2.077]]
-const WID := [[-0.12, 0.056], [-0.09, 0.088], [-0.04, 0.1], [0.0, 0.104], [0.035, 0.103], [0.06, 0.094], [0.085, 0.066],
-		[0.11, 0.052], [0.15, 0.043], [0.185, 0.035], [0.215, 0.028]]
-const EYE_Z := 0.07
-const EYE_A := 0.42            # round the section (0 his left side, PI/2 the top)
-const EYE_R := 0.0095
-const NOSE_Z := 0.158          # the middle of the two nasal slits
-
-# the lower jaw: [z, y] its underside, [z, half width]; its top tucked up inside the skull's underside (a skull's
-# overbite: no seam along the side)
-const JAW_Z0 := -0.08
-const JAW_Z1 := 0.2
-const JAW_BOT := [[-0.08, 2.015], [-0.04, 1.99], [0.02, 1.985], [0.08, 1.99], [0.14, 2.002], [0.2, 2.02]]
-const JAW_W := [[-0.08, 0.07], [-0.02, 0.072], [0.04, 0.058], [0.1, 0.041], [0.15, 0.033], [0.2, 0.028]]
+const ZC := 0.0
+const SK_BOT := 2.03
+const SK_TOP := 2.318
+# the skull in rows up y: [y, half width], [y, how far the face comes forward], [y, how far the back goes back] (from
+# ZC), [y, how much narrower the face is than the skull's width there] (a skull's: the brain-case widest, the face
+# narrowing below the cheekbones to the upper teeth)
+const SK_W := [[2.03, 0.0], [2.032, 0.03], [2.04, 0.054], [2.06, 0.07], [2.09, 0.083], [2.12, 0.097], [2.16, 0.105],
+		[2.2, 0.108], [2.24, 0.104], [2.27, 0.094], [2.29, 0.079], [2.303, 0.06], [2.312, 0.04], [2.318, 0.0]]
+const SK_ZF := [[2.03, 0.0], [2.032, 0.058], [2.04, 0.092], [2.06, 0.108], [2.09, 0.115], [2.13, 0.12], [2.17, 0.119],
+		[2.21, 0.112], [2.25, 0.098], [2.28, 0.079], [2.3, 0.056], [2.312, 0.034], [2.318, 0.0]]
+const SK_ZB := [[2.03, 0.0], [2.032, 0.04], [2.04, 0.068], [2.06, 0.09], [2.1, 0.11], [2.15, 0.122], [2.2, 0.125],
+		[2.24, 0.119], [2.27, 0.105], [2.29, 0.086], [2.303, 0.062], [2.312, 0.038], [2.318, 0.0]]
+const SK_N := [[2.03, 0.66], [2.07, 0.66], [2.1, 0.76], [2.13, 0.92], [2.15, 1.0], [2.32, 1.0]]
+const SOCKET := Vector2(0.043, 2.166)     # the left socket's middle (face x, y)
+const SOCKET_R := 0.026
+const SOCKET_DEPTH := 0.04
+const EYE_R := 0.0105
+const NOSE_Y := 2.098                      # the nose hole's lower point
+const TEETH_Y := 2.07                      # where the upper teeth come out of the face
+# the lower jaw: one half of its U, hinge to chin (mirrored), and its depth and thickness
+const JAW_HALF := [Vector3(0.079, 2.074, -0.036), Vector3(0.086, 2.05, -0.022), Vector3(0.085, 2.026, 0.008),
+		Vector3(0.076, 2.002, 0.052), Vector3(0.056, 1.99, 0.084), Vector3(0.029, 1.985, 0.099), Vector3(0.0, 1.983, 0.103)]
 
 static var _cache := {}
 
@@ -89,11 +92,11 @@ static func hull() -> PackedVector3Array:
 		return _cache["hull"]
 	var out := PackedVector3Array()
 	var to_bone := K.space("head")
-	for i in 25:
-		var z := lerpf(Z_BACK + 0.02, 0.1, float(i) / 24.0)
-		for j in 13:
-			var a := PI * float(j) / 12.0
-			out.append(to_bone * tilt(head_point(z, a)))
+	for i in 8:
+		var y := lerpf(2.13, SK_TOP - 0.004, float(i) / 7.0)
+		for j in 24:
+			out.append(to_bone * _skull_pt(y, TAU * j / 24.0))
+	out.append(to_bone * Vector3(0.0, SK_TOP, ZC))
 	_cache["hull"] = out
 	return out
 
@@ -330,94 +333,124 @@ static func mushroom(b, base: Vector3, up: Vector3, h: float, rs: float, rc: flo
 
 
 # ---------------- the skull ----------------
+# ---------------- the skull ----------------
 
-# How round the ends are: the ring at z shrinks toward its middle near the back of the skull and the muzzle's tip.
-static func _end_k(z: float) -> float:
-	var tb := clampf((z - Z_BACK) / 0.055, 0.0, 1.0)
-	var tf := clampf((Z_TIP - z) / 0.03, 0.0, 1.0)
-	return sqrt(maxf(1.0 - (1.0 - tb) * (1.0 - tb), 0.0)) * sqrt(maxf(1.0 - (1.0 - tf) * (1.0 - tf), 0.0))
+static func _sp(x: float, e: float) -> float:
+	return signf(x) * pow(absf(x), e)
 
 
-# The plain skull (no features) at z, angle a round its section (0 his left, PI/2 the top).
-static func _base(z: float, a: float) -> Vector3:
-	var t := _c(TOP, z)
-	var bo := _c(BOT, z)
-	var w := _c(WID, z)
+# Its surface before the features, at height y and angle a round it (0 his left, PI/2 his front).
+static func _skull_pt(y: float, a: float) -> Vector3:
+	var w := _c(SK_W, y)
+	var zf := _c(SK_ZF, y)
+	var zb := _c(SK_ZB, y)
 	var c := cos(a)
 	var s := sin(a)
-	var e := E if s > 0.0 else 3.6
-	var x := signf(c) * pow(absf(c), 2.0 / e) * w
-	var cy := (t + bo) * 0.5
-	var y := cy + signf(s) * pow(absf(s), 2.0 / e) * (t - bo) * 0.5
-	var k := _end_k(z)
-	return Vector3(x * k, cy + (y - cy) * k, z)
+	var e := 2.25
+	var x := _sp(c, 2.0 / e) * w
+	if s > 0.0:
+		x *= lerpf(1.0, _c(SK_N, y), s * s)
+	return Vector3(x, y, _sp(s, 2.0 / e) * (zf if s > 0.0 else zb) + ZC)
 
 
-static func _base_n(z: float, a: float) -> Vector3:
-	var da := _base(z, a + 0.01) - _base(z, a - 0.01)
-	var dz := _base(minf(z + 0.003, Z_TIP), a) - _base(maxf(z - 0.003, Z_BACK), a)
-	var n := da.cross(dz).normalized()
-	var p := _base(z, a)
-	var cen := Vector3(0.0, (_c(TOP, z) + _c(BOT, z)) * 0.5, z)
-	if n.dot(p - cen) < 0.0:
-		n = -n
-	return n
+# How far forward the plain face is at (x, y): found along its row.
+static func _front(x: float, y: float) -> float:
+	var lo := 0.0
+	var hi := PI * 0.5
+	for i in 24:
+		var mid := (lo + hi) * 0.5
+		if _skull_pt(y, mid).x > absf(x):
+			lo = mid
+		else:
+			hi = mid
+	return _skull_pt(y, (lo + hi) * 0.5).z
 
 
-# The left eye socket's middle (on the plain skull) and its normal.
-static func eye_spot() -> Array:
-	if not _cache.has("eye_spot"):
-		_cache["eye_spot"] = [_base(EYE_Z, EYE_A), _base_n(EYE_Z, EYE_A)]
-	return _cache["eye_spot"]
+# The brow's line over a socket at |x|: dipping toward the middle (a scowl), rising at the temples.
+static func brow_y(ax: float) -> float:
+	return SOCKET.y + SOCKET_R * 0.95 - 0.42 * maxf(0.05 - ax, 0.0) + 0.12 * maxf(ax - 0.06, 0.0)
+
+
+# The nose hole: an upside-down heart (1 inside, soft-edged), at face point (|x|, y).
+static func _nose(ax: float, y: float) -> float:
+	var u := (y - NOSE_Y) / 0.036
+	var halfw := 0.0165 * pow(clampf(u, 0.0, 1.0), 0.55) * (1.0 - 0.35 * smoothstep(0.82, 1.05, u))
+	var m := smoothstep(halfw + 0.0035, halfw - 0.0035, ax) * smoothstep(-0.06, 0.1, u) * smoothstep(1.1, 0.9, u)
+	return m * (1.0 - smoothstep(0.75, 1.0, u) * exp(-pow(ax / 0.005, 2.0)))
+
+
+# The face carved into a point of the plain skull: [moved point, how deep in shadow (0 .. 1), how much is mouth].
+static func _features(p: Vector3) -> Array:
+	var fw := smoothstep(0.02, 0.075, p.z)
+	var ax := absf(p.x)
+	var sx := signf(p.x) if p.x != 0.0 else 1.0
+	var q := p
+	var deep := 0.0
+	var yb := brow_y(ax)
+	# the sockets: deep bowls under the brow, their tops clipped by it
+	var d := Vector2((ax - SOCKET.x) / SOCKET_R, (p.y - SOCKET.y) / (SOCKET_R * 0.92))
+	var bowl := smoothstep(1.15, 0.5, d.length())
+	bowl = bowl * bowl * (3.0 - 2.0 * bowl) * smoothstep(yb + 0.006, yb - 0.008, p.y)
+	q.z -= SOCKET_DEPTH * bowl * fw
+	deep = maxf(deep, 0.85 * bowl * fw)
+	# a heavy brow ridge along that line, a knot over the bridge of the nose
+	var ridge := exp(-pow((p.y - yb - 0.006) / 0.013, 2.0)) * smoothstep(0.115, 0.075, ax)
+	q.z += 0.021 * ridge * fw
+	q.z += 0.008 * g(ax, 0.013) * g(p.y - yb - 0.012, 0.013) * fw
+	# the nose hole
+	var nose := _nose(ax, p.y)
+	q.z -= 0.02 * nose * fw
+	deep = maxf(deep, 0.8 * nose * fw)
+	# cheekbones standing out over hollow cheeks; hollow temples behind the sockets
+	var cheek := g(ax - 0.072, 0.021) * g(p.y - 2.122, 0.015)
+	q.x += sx * 0.013 * cheek
+	q.z += 0.01 * cheek * fw
+	var side := smoothstep(0.045, 0.085, ax)
+	q.x -= sx * 0.01 * g(p.y - 2.088, 0.016) * smoothstep(-0.03, 0.03, p.z) * side
+	q.x -= sx * 0.008 * g(p.y - 2.19, 0.028) * g(p.z - 0.03, 0.035) * side
+	# the upper jaw under the nose set back a little, so the teeth stand proud of it
+	q.z -= 0.009 * smoothstep(TEETH_Y + 0.014, TEETH_Y + 0.002, p.y) * fw
+	# knots and burls in the wood (not over the sockets or the nose)
+	q += (q - Vector3(0.0, 2.17, ZC)).normalized() * ((vn(p * 38.0 + Vector3(3, 1, 2)) - 0.5) * 0.004) * (1.0 - bowl) * (1.0 - nose)
+	# under the teeth: the inside of his mouth (dark, glowing: seen between the teeth and when the jaw drops)
+	var mouth := 0.0
+	if p.z > -0.02:
+		mouth = smoothstep(TEETH_Y + 0.004, TEETH_Y - 0.01, p.y)
+	return [q, clampf(deep, 0.0, 1.0), mouth]
+
+
+# A surface point of the face (features carved) at face (x, y), and its outward direction.
+static func face_point(x: float, y: float) -> Array:
+	var p: Vector3 = _features(Vector3(x, y, _front(x, y)))[0]
+	return [p, (p - Vector3(0.0, 2.17, ZC)).normalized()]
 
 
 # Where the eye glows (the left one; the right mirrors it): deep in its socket.
 static func eye_c() -> Vector3:
-	var e := eye_spot()
-	return (e[0] as Vector3) - (e[1] as Vector3) * 0.028
+	return Vector3(SOCKET.x, SOCKET.y - 0.003, _front(SOCKET.x, SOCKET.y) - SOCKET_DEPTH * 0.82)
 
 
-# The nasal slits' line (the left one): x across at z (they close in toward the muzzle's tip).
-static func slit_x(z: float) -> float:
-	return lerpf(0.021, 0.011, clampf((z - 0.125) / 0.065, 0.0, 1.0))
-
-
-static func nose_c() -> Vector3:
-	return _base(NOSE_Z, PI * 0.5)
-
-
-# The features, outward along the plain skull's normal at p (metres).
-static func _feat(p: Vector3) -> float:
-	var ax := absf(p.x)
-	var e := eye_spot()
-	var ec: Vector3 = e[0]
-	var q := Vector3(ax, p.y, p.z) - ec
-	var f := 0.0
-	# the sockets: deep hollows, wider than tall, slanting down toward the muzzle (a scowl)
-	var qs := Vector3(q.x, q.y + 0.22 * q.z, q.z)
-	var sd := Vector3(qs.x / 0.03, qs.y / 0.021, qs.z / 0.03).length()
-	f -= 0.04 * exp(-sd * sd * 1.3)
-	# the brow ridge over them, overhanging, lower at its inner (front) end
-	f += 0.017 * g(qs.y - 0.024, 0.0085) * g(q.z + 0.004, 0.032) * g(q.x + 0.004, 0.036)
-	# the cheekbone under each socket, running back as an arch toward the hinge
-	f += 0.009 * g(qs.y + 0.025, 0.008) * g(q.x + 0.004, 0.034) * smoothstep(-0.1, -0.04, q.z) * smoothstep(0.03, 0.0, q.z)
-	# hollow temples behind the sockets
-	f -= 0.008 * g(ax - 0.095, 0.022) * g(p.y - 2.17, 0.025) * g(p.z + 0.015, 0.028)
-	# a low crest along the top of the brain-case, knotted between the brows
-	f += 0.005 * g(p.x, 0.011) * smoothstep(-0.1, -0.05, p.z) * smoothstep(0.07, 0.03, p.z) * smoothstep(2.2, 2.235, p.y)
-	# a keel down the middle of the muzzle, the nasal slits either side of it
-	var cy := (_c(TOP, p.z) + _c(BOT, p.z)) * 0.5
-	var up := smoothstep(cy + 0.005, cy + 0.03, p.y)
-	f += 0.006 * g(p.x, 0.0075) * smoothstep(0.08, 0.12, p.z) * smoothstep(0.215, 0.19, p.z) * up
-	f -= 0.011 * g(ax - slit_x(p.z), 0.0048) * smoothstep(0.12, 0.135, p.z) * smoothstep(0.195, 0.18, p.z) * up
-	# knots and burls in the old wood (not over the sockets)
-	f += (0.005 * (vn(p * 38.0 + Vector3(3, 1, 2)) - 0.5) + 0.0025 * (vn(p * 95.0) - 0.5)) * smoothstep(0.6, 1.6, sd)
-	return f
-
-
-static func head_point(z: float, a: float) -> Vector3:
-	var p := _base(z, a)
-	return p + _base_n(z, a) * _feat(p) * _end_k(z)
+# A point on the plain cranium the way `dir` points from its middle (for laying things on it).
+static func cranium_point(dir: Vector3) -> Vector3:
+	var c := Vector3(0.0, 2.17, ZC)
+	var lo := 0.0
+	var hi := 0.3
+	for i in 22:
+		var mid := (lo + hi) * 0.5
+		var p := c + dir * mid
+		if p.y >= SK_TOP or p.y <= SK_BOT:
+			hi = mid
+			continue
+		var w := _c(SK_W, p.y)
+		var zz := _c(SK_ZF, p.y) if p.z > ZC else _c(SK_ZB, p.y)
+		var zn := absf(p.z - ZC) / maxf(zz, 1e-4)
+		if p.z > ZC:
+			w *= lerpf(1.0, _c(SK_N, p.y), clampf(zn * zn, 0.0, 1.0))
+		if pow(absf(p.x) / maxf(w, 1e-4), 2.25) + pow(zn, 2.25) < 1.0:
+			lo = mid
+		else:
+			hi = mid
+	return c + dir * lo
 
 
 static func head_mesh() -> ArrayMesh:
@@ -425,119 +458,151 @@ static func head_mesh() -> ArrayMesh:
 		return _cache["head"]
 	var b := K.Bag.new()
 	b.use(["head"])
-	b.paint(Color.WHITE, P_SKULL)
-	var zs := spread(52, Z_BACK, Z_TIP, func(z: float) -> float:
-		return 1.0 + 1.6 * g(z - Z_TIP, 0.03) + 1.2 * g(z - Z_BACK, 0.04) + 1.0 * g(z - EYE_Z, 0.035) + 0.6 * g(z - NOSE_Z, 0.02))
-	var na := 56
-	var ang := []
-	for j in na:
-		ang.append(TAU * float(j) / na - PI * 0.5)
+	b.paint(axis_col(Vector3.UP), P_SKULL)
+	var ys := spread(64, SK_BOT, SK_TOP, func(y: float) -> float:
+		return 1.0 + 1.4 * g(y - SOCKET.y, 0.04) + 1.4 * g(y - 2.1, 0.035) + 1.2 * g(y - TEETH_Y, 0.02) \
+				+ 2.0 * g(y - SK_BOT, 0.01) + 2.0 * g(y - SK_TOP, 0.012))
+	var cols := 58
 	var rings := []
-	for z: float in zs:
+	var u2 := []
+	for y: float in ys:
 		var ring := []
-		for j in na:
-			ring.append(head_point(z, ang[j]))
+		var row := []
+		for j in cols:
+			var u := -1.0 + 2.0 * j / cols
+			var f := _features(_skull_pt(y, PI * 0.5 + PI * signf(u) * pow(absf(u), 1.5)))
+			ring.append(f[0])
+			row.append(Vector2(f[2], f[1]))
 		rings.append(ring)
+		u2.append(row)
 	b.group()
-	loft(b, rings, func(_i: int, _j: int) -> Color: return axis_col(Vector3(0, 0.15, 1)),
-			func(i: int, j: int) -> Vector2:
-				# the palate (inside the mouth, under the skull between the teeth)
-				var s := sin(ang[j])
-				return Vector2(smoothstep(-0.55, -0.85, s) * smoothstep(-0.01, 0.03, float(zs[i])), 0.0))
+	loft(b, rings, func(_i: int, _j: int) -> Color: return axis_col(Vector3.UP),
+			func(i: int, j: int) -> Vector2: return u2[i][j])
+	# the inside of his mouth behind the teeth: dark, glowing sap-amber (gently)
+	var base: int = b.v.size()
+	b.paint(axis_col(Vector3.UP), P_SKULL)
+	b.group()
+	b.blob(Vector3(0.0, 2.052, 0.02), 7, 14, func(dd: Vector3) -> Vector3: return dd * Vector3(0.052, 0.024, 0.05))
+	for i in range(base, b.v.size()):
+		b.uv2[i] = Vector2(1.0, 0.0)
 	# the eyes: amber orbs deep in the sockets
 	b.paint(Color.WHITE, P_EYE)
 	for s: float in [-1.0, 1.0]:
 		var c := eye_c()
 		c.x *= s
 		b.group()
-		b.blob(c, 8, 12, func(d: Vector3) -> Vector3: return d * Vector3(EYE_R, EYE_R * 0.85, EYE_R * 0.8))
+		b.blob(c, 8, 12, func(dd: Vector3) -> Vector3: return dd * Vector3(EYE_R, EYE_R * 0.85, EYE_R * 0.8))
 	_upper_teeth(b)
-	for i in b.v.size():
-		b.v[i] = tilt(b.v[i])
+	_strands(b)
 	_cache["head"] = finish(b.commit())
 	return _cache["head"]
 
 
-# Wooden peg teeth: three short cheek pegs a side tucked up behind the jaw (seen when it drops), and a long thorn of a
-# fang a side hanging outside the lower jaw, the left one chipped.
+# Long wooden teeth bared in a skull's grin, crooked, one chipped short; the lower row (on the jaw) stands between them.
 static func _upper_teeth(b) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7321
-	for s: float in [-1.0, 1.0]:
-		for k in 3:
-			var z := lerpf(0.02, 0.09, k / 2.0) + rng.randf_range(-0.006, 0.006)
-			var root := Vector3(_c(WID, z) * 0.6 * s, _c(BOT, z) + 0.008, z)
-			var tip := root + Vector3(rng.randf_range(-0.002, 0.002), -0.016 * rng.randf_range(0.8, 1.15), rng.randf_range(-0.002, 0.003))
-			branch(b, [root, root.lerp(tip, 0.5), tip], 3, 6, func(t: float) -> float: return 0.0058 * (1.0 - 0.35 * t * t) * sqrt(maxf(1.0 - pow(t, 6.0), 0.05)), P_TOOTH, 0.45)
-		var fz := 0.142
-		var root := Vector3(_c(WID, fz) * 0.98 * s, _c(BOT, fz) + 0.01, fz)
-		var len := 0.036 if s < 0.0 else 0.029
-		var pts := [root, root + Vector3(0.003 * s, -len * 0.5, 0.001), root + Vector3(0.0055 * s, -len, -0.004)]
-		branch(b, pts, 6, 7, func(t: float) -> float: return 0.0062 * (1.0 - 0.75 * pow(t, 1.4)) * sqrt(maxf(1.0 - pow(t, 8.0), 0.12)), P_TOOTH, 0.6)
+	for i in 8:
+		var x := (i - 3.5) * 0.0128
+		var ax := absf(x)
+		var z := _front(x, TEETH_Y) - 0.0115 - 1.6 * x * x
+		var root := Vector3(x, TEETH_Y + 0.012, z)
+		var len := (0.027 - 0.006 * smoothstep(0.02, 0.045, ax)) * rng.randf_range(0.88, 1.08) * (0.6 if i == 2 else 1.0)
+		var tip := root + Vector3(rng.randf_range(-0.0015, 0.0015) - x * 0.06, -len, rng.randf_range(-0.001, 0.002))
+		branch(b, [root, root.lerp(tip, 0.5), tip], 4, 6, func(t: float) -> float:
+			return (0.0054 - 0.001 * smoothstep(0.02, 0.045, ax)) * (1.0 - 0.45 * t * t) * sqrt(maxf(1.0 - pow(t, 6.0), 0.12)), P_TOOTH, 0.45)
+
+
+# Roots of his bark laid over the skull, starting at the brow and the bridge of the nose and sweeping up and back over
+# his crown, fanning out (the grain of the picture flowing up off the face), and short spiky wooden tendrils flaring
+# up off the brow and the crown like flames.
+static func _strands(b) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9150
+	for k in 11:
+		var u := (k - 5) / 5.0                       # -1 his right .. 1 his left
+		var x0 := u * 0.06
+		var y0 := brow_y(absf(x0)) + 0.016 + 0.006 * absf(u)
+		var pts := []
+		for s in 9:
+			var t := float(s) / 8.0
+			# from the brow up over the top and down the back, fanning out toward the sides
+			var th := lerpf(0.32, 2.3, t)                       # 0 straight ahead .. PI/2 straight up .. over the back
+			var ph := u * (0.32 + 0.55 * t) + 0.06 * sin(t * 7.0 + k)
+			var dir := Vector3(sin(ph), sin(th) * cos(ph), cos(th) * cos(ph))
+			if s == 0:
+				dir = (Vector3(x0, y0, _front(x0, y0)) - Vector3(0.0, 2.17, ZC)).normalized()
+			var p := cranium_point(dir.normalized())
+			pts.append(p + (p - Vector3(0.0, 2.17, ZC)).normalized() * 0.0015)
+		var r0 := rng.randf_range(0.0042, 0.0058)
+		var cut := rng.randf_range(0.62, 1.0)
+		branch(b, pts.slice(0, maxi(3, int(9 * cut))), 20, 6, func(t: float) -> float:
+			return r0 * (0.55 + 0.45 * sin(PI * clampf(t * 1.6, 0.0, 1.0))) * (1.0 - 0.6 * t), P_ROOT, 0.45 + 0.04 * (k % 3))
+	# the tendrils: [where (th, ph as above), how long, how it curls]
+	var tend := [[0.95, 0.0, 0.07, -0.4], [1.05, 0.42, 0.06, 0.5], [1.05, -0.42, 0.058, -0.5], [1.3, 0.78, 0.055, 0.7],
+			[1.3, -0.78, 0.052, -0.7], [1.55, 0.25, 0.05, 0.3], [1.55, -0.25, 0.047, -0.3], [1.15, 1.05, 0.045, 0.9],
+			[1.15, -1.05, 0.045, -0.9]]
+	for e in tend:
+		var th: float = e[0]
+		var ph: float = e[1]
+		var len: float = e[2]
+		var curl: float = e[3]
+		var dir := Vector3(sin(ph), sin(th) * cos(ph), cos(th) * cos(ph)).normalized()
+		var root := cranium_point(dir)
+		var n := (root - Vector3(0.0, 2.17, ZC)).normalized()
+		var out := (n + Vector3(0.0, 1.3, -0.35)).normalized()
+		var sideways := Vector3(signf(ph) if ph != 0.0 else 0.0, 0.0, 0.0)
+		var p1 := root + out * len * 0.45 + sideways * len * 0.12
+		var p2 := root + out * len * 0.85 + sideways * len * 0.3 * absf(curl) + Vector3(0.0, 0.0, -len * 0.25)
+		var p3 := p2 + (Vector3(sideways.x * 0.6, 0.4, 0.2) * curl * signf(curl)).normalized() * len * 0.25
+		var r0 := 0.0075 * (len / 0.06)
+		branch(b, [root - n * 0.006, p1, p2, p3], 16, 7, func(t: float) -> float:
+			return r0 * (1.0 - 0.92 * pow(t, 0.9)) + 0.0004, P_ROOT, 0.5)
 
 
 # ---------------- the lower jaw (rigid on the head bone; hinged by MouthRig) ----------------
-
-static func jaw_point(z: float, a: float) -> Vector3:
-	var top := _c(BOT, z) + 0.006
-	var bot := _c(JAW_BOT, z)
-	var w := _c(JAW_W, z)
-	var c := cos(a)
-	var s := sin(a)
-	var e := 5.0 if s > 0.0 else 3.0
-	var x := signf(c) * pow(absf(c), 2.0 / e) * w
-	var y := top + 0.004 * pow(absf(s), 2.0 / e) if s > 0.0 else top - (top - bot) * pow(absf(s), 2.0 / e)
-	# the floor of the mouth sunk between the tooth rows
-	var xn := absf(x) / maxf(w, 0.001)
-	y -= 0.012 * smoothstep(0.2, 0.6, s) * smoothstep(0.0, 0.05, z) * smoothstep(0.18, 0.15, z) * (1.0 - smoothstep(0.55, 0.8, xn))
-	# a soft U at the chin, a knob under it, a ridge along the lower edge
-	y -= 0.005 * g(z - 0.16, 0.025) * smoothstep(0.0, -0.6, s) * g(x, 0.025)
-	x += signf(x) * 0.0035 * g(s + 0.55, 0.25) * smoothstep(0.0, 0.1, z)
-	var p := Vector3(x, y, z)
-	p += Vector3(signf(x) * 0.3, -0.6, 0.0).normalized() * 0.004 * (vn(p * 40.0 + Vector3(7, 0, 0)) - 0.5) * smoothstep(0.2, -0.3, s)
-	var tb := clampf((z - JAW_Z0) / 0.03, 0.0, 1.0)
-	var tf := clampf((JAW_Z1 - z) / 0.025, 0.0, 1.0)
-	var k := sqrt(maxf(1.0 - (1.0 - tb) * (1.0 - tb), 0.0)) * sqrt(maxf(1.0 - (1.0 - tf) * (1.0 - tf), 0.0))
-	var cy := (top + bot) * 0.5
-	return Vector3(p.x * k, cy + (p.y - cy) * k, z)
-
 
 static func jaw_mesh() -> ArrayMesh:
 	if _cache.has("jaw"):
 		return _cache["jaw"]
 	var b := K.Bag.new()
 	b.use(["head"])
-	b.paint(Color.WHITE, P_SKULL)
-	var zs := spread(32, JAW_Z0, JAW_Z1, func(z: float) -> float: return 1.0 + 1.2 * g(z - JAW_Z1, 0.03) + 0.8 * g(z - JAW_Z0, 0.03))
-	var na := 36
-	var ang := []
-	for j in na:
-		ang.append(TAU * float(j) / na - PI * 0.5)
-	var rings := []
-	for z: float in zs:
-		var ring := []
-		for j in na:
-			ring.append(jaw_point(z, ang[j]))
-		rings.append(ring)
+	b.paint(axis_col(Vector3.UP), P_SKULL)
+	var pts := []
+	for p: Vector3 in JAW_HALF:
+		pts.append(p)
+	for i in range(JAW_HALF.size() - 2, -1, -1):
+		var p: Vector3 = JAW_HALF[i]
+		pts.append(Vector3(-p.x, p.y, p.z))
+	var path := K.spline(pts, 44)
+	var cnt := path.size()
 	b.group()
-	loft(b, rings, func(_i: int, _j: int) -> Color: return axis_col(Vector3(0, -0.1, 1)),
-			func(i: int, j: int) -> Vector2:
-				var s := sin(ang[j])
-				return Vector2(smoothstep(0.45, 0.85, s) * smoothstep(0.98, 0.8, absf(cos(ang[j]))) * smoothstep(-0.03, 0.01, float(zs[i])) * smoothstep(0.19, 0.155, float(zs[i])), 0.0))
-	# lower pegs along its top edge (behind the upper row when shut)
+	b.sweep(path, Vector3.BACK, 12, func(i: int, j: int) -> Vector2:
+		var t := absf(float(i) / (cnt - 1) * 2.0 - 1.0)
+		var a := TAU * j / 12.0
+		var th := K.curve([[0.0, 0.015], [0.4, 0.014], [0.8, 0.011], [1.0, 0.0105]], t)
+		var h := K.curve([[0.0, 0.025], [0.3, 0.024], [0.6, 0.025], [0.85, 0.024], [1.0, 0.018]], t)
+		return Vector2(_sp(cos(a), 0.7) * th, _sp(sin(a), 0.7) * h))
+	for i in b.uv2.size():
+		b.uv2[i] = Vector2.ZERO        # (the jaw itself is wood, not the inside of his mouth)
+	# the floor of his mouth, dark and glowing, filling the jaw's bowl
+	var base: int = b.v.size()
+	b.group()
+	b.blob(Vector3(0.0, 2.01, 0.035), 7, 12, func(dd: Vector3) -> Vector3: return dd * Vector3(0.068, 0.018, 0.06))
+	for i in range(base, b.v.size()):
+		b.uv2[i] = Vector2(1.0, 0.0)
+	# the lower teeth along its top edge, between the upper ones when shut
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7333
-	for s: float in [-1.0, 1.0]:
-		for k in 4:
-			var u := float(k) / 3.0
-			var z := lerpf(0.03, 0.12, u) + rng.randf_range(-0.005, 0.005)
-			var w := _c(JAW_W, z) * 0.6
-			var root := Vector3(w * s, _c(BOT, z) - 0.009, z)
-			var len := lerpf(0.009, 0.011, u) * rng.randf_range(0.8, 1.2)
-			var tip := root + Vector3(rng.randf_range(-0.002, 0.002), len, rng.randf_range(-0.002, 0.002))
-			branch(b, [root, root.lerp(tip, 0.5), tip], 3, 6, func(t: float) -> float: return 0.0052 * (1.0 - 0.3 * t * t) * sqrt(maxf(1.0 - pow(t, 6.0), 0.05)), P_TOOTH, 0.45)
-	for i in b.v.size():
-		b.v[i] = tilt(b.v[i])
+	for i in 7:
+		var x := (i - 3.0) * 0.0128
+		var ax := absf(x)
+		var z := 0.093 - 1.9 * x * x
+		var root := Vector3(x, 2.012, z)
+		var len := (0.03 - 0.006 * smoothstep(0.02, 0.04, ax)) * rng.randf_range(0.88, 1.1) * (0.7 if i == 5 else 1.0)
+		var tip := root + Vector3(rng.randf_range(-0.0015, 0.0015), len, rng.randf_range(-0.002, 0.001))
+		branch(b, [root, root.lerp(tip, 0.5), tip], 4, 6, func(t: float) -> float:
+			return 0.0048 * (1.0 - 0.45 * t * t) * sqrt(maxf(1.0 - pow(t, 6.0), 0.12)), P_TOOTH, 0.45)
 	_cache["jaw"] = finish(b.commit_rigid())
 	return _cache["jaw"]
 
@@ -617,6 +682,8 @@ static func crown(hull_pts: PackedVector3Array, mat: Material) -> Node3D:
 
 # the left beam, as if on the level skull (model space at rest; the right mirrors it, with its own wobble); the
 # whole antler moves with the skull's top when it is tipped (CROWN_SHIFT)
+# (Dec 13: up onto the rebuilt skull's taller crown)
+const CROWN_SHIFT := Vector3(0.0, 0.05, 0.0)
 const BEAM := [Vector3(0.046, 2.215, -0.012), Vector3(0.09, 2.285, -0.04), Vector3(0.16, 2.355, -0.075), Vector3(0.235, 2.44, -0.08),
 		Vector3(0.285, 2.54, -0.05), Vector3(0.29, 2.63, 0.005), Vector3(0.262, 2.69, 0.055)]
 
@@ -632,7 +699,7 @@ static func beam_point(side: float, t: float) -> Vector3:
 	var f := clampf(t, 0.0, 1.0) * (path.size() - 1)
 	var i := mini(int(f), path.size() - 2)
 	var p: Vector3 = (path[i] as Vector3).lerp(path[i + 1], f - i)
-	var shift := tilt(BEAM[0]) - (BEAM[0] as Vector3)
+	var shift := tilt(BEAM[0]) - (BEAM[0] as Vector3) + CROWN_SHIFT
 	return _wob(side, Vector3(p.x * side, p.y, p.z), t) + shift
 
 
@@ -979,14 +1046,12 @@ void fragment() {
 		vec3 ln = untilt(rn + HEADC) - HEADC;
 		float fis;
 		if (skull) {
-			// the skull's grain: lines counted round its long axis, so they run forward along the muzzle and back over
-			// the brain-case, closing in toward the muzzle's tip (the seam where the count wraps is underneath)
-			vec3 lq = lv - vec3(0.0, 2.14 - 0.17 * max(lv.z, 0.0), 0.0);
-			float ang = atan(lq.x, lq.y);
+			// (Dec 13) the grain counted round his upright middle, so it runs straight up the face and the sides of his
+			// skull and closes in to his crown (faded there), as the picture's wood flows up off the brow
+			float ang = atan(lv.x, lv.z - 0.005);
 			float wp = (n3(lv * 8.0) - 0.5) * 0.7 + (n3(lv * 22.0 + vec3(2.0)) - 0.5) * 0.35;
-			h = grain(ang / 6.2831853 * 24.0 + wp, lv.z, 1.4, fis);
-			// (faded where the count closes in on the axis: the muzzle's tip and the back of the brain-case)
-			float fade = smoothstep(0.07, 0.14, lv.z) + smoothstep(-0.07, -0.11, lv.z);
+			h = grain(ang / 6.2831853 * 44.0 + wp, lv.y, 1.4, fis);
+			float fade = smoothstep(2.272, 2.312, lv.y);
 			fis *= 1.0 - fade;
 			h = mix(h, 0.62, fade);
 		} else {
@@ -1001,32 +1066,25 @@ void fragment() {
 		float vr = n3(rp * 3.5 + vec3(2.0, 7.0, 1.0)) * 0.7 + n3(rp * 11.0) * 0.3;
 		c = base * tone * (0.88 + 0.2 * vr);
 		// weathered pale on the ridges, dark down the furrows, moss creeping along the furrows in places
-		c = mix(c, skull ? vec3(0.8, 0.77, 0.7) : bark_light_col, smoothstep(0.45, 1.0, h) * (skull ? 0.06 : 0.3));
-		c = mix(c, dark, fis * (skull ? 0.36 : (antler ? 0.35 : 0.62)));
-		if (skull) {
-			// weathered: a soft blotchy bleaching, a little darker where it was sheltered
-			c *= 0.86 + 0.22 * n3(lv * 28.0 + vec3(4.0)) * (0.7 + 0.3 * n3(lv * 90.0)) + 0.06 * smoothstep(0.2, 0.8, ln.y);
-		}
+		c = mix(c, bark_light_col, smoothstep(0.45, 1.0, h) * (skull ? 0.22 : 0.3));
+		c = mix(c, dark, fis * (skull ? 0.55 : (antler ? 0.35 : 0.62)));
 		float crev = smoothstep(0.5, 0.72, n3(rp * 7.0 + vec3(9.0, 2.0, 4.0))) * (skull || antler ? 0.25 : 1.0);
 		c = mix(c, moss_col * 0.6, fis * crev * 0.85);
 		bk = skull ? 0.0009 : (antler ? 0.0012 : 0.0038);
 		float mamt = skull ? -0.3 : (antler ? -0.1 : (root ? -0.06 : 0.03));
 		if (skull) {
-			// soot deep in the sockets, lit amber by the eyes; the nasal slits dark; the mouth's inside dark, glowing as
-			// it opens
+			// soot deep in the sockets, lit amber by the eyes; the sockets and the nose hole dark (UV2.y); the mouth's
+			// inside dark, glowing a gentle sap-amber between his teeth, brighter as the jaw drops (well under glow)
 			vec3 ea = vec3(abs(lv.x), lv.y, lv.z);
 			float de = length((ea - EYE_L) * vec3(1.0, 1.25, 1.0));
 			float sock = 1.0 - smoothstep(0.014, 0.034, de);
 			c = mix(c, skull_dark_col * 0.3, sock);
 			emit += lin(eye_col) * pow(1.0 - smoothstep(0.008, 0.032, de), 2.0) * 0.45;
-			float sx = mix(0.021, 0.011, clamp((lv.z - 0.125) / 0.065, 0.0, 1.0));
-			float sl = (1.0 - smoothstep(0.0022, 0.0042, abs(ea.x - sx))) * smoothstep(0.128, 0.138, lv.z) * smoothstep(0.19, 0.18, lv.z)
-					* smoothstep(0.2, 0.5, ln.y);
-			c = mix(c, skull_dark_col * 0.2, sl);
+			c = mix(c, skull_dark_col * 0.25, uv2v.y);
 			float mo = uv2v.x;
-			c = mix(c, mouth_col, mo);
-			emit += lin(eye_col) * mo * mouth_open * 0.9 * (0.75 + 0.25 * sin(TIME * 2.3));
-			bk *= 1.0 - max(mo, sock);
+			c = mix(c, mouth_col * 0.6, mo);   // (Dec 13: a soft ember in his mouth, well under the glow threshold)
+			emit += lin(eye_col) * mo * (0.16 + 0.5 * mouth_open) * (0.85 + 0.15 * sin(TIME * 1.9));
+			bk *= 1.0 - max(max(mo, sock), uv2v.y);
 			// moss on the back of the brain-case
 			mamt += 0.35 * smoothstep(-0.02, -0.08, lv.z - (lv.y - 2.2) * 0.3);
 		}

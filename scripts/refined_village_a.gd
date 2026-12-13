@@ -6,11 +6,13 @@
 #   medieval/building_castle_blue       a stepped hexagonal keep, four turrets, terraces you can stand on
 #   medieval/building_church_blue       a stone chapel with a west tower and broach spire
 #   medieval/building_tavern_blue       "the great tun": a timber-framed alehouse under a giant cask, a lean-to
-#   medieval/building_market_blue       a two-storey shop, roof terrace and pavilion, striped awning, produce
+#   medieval/building_market_blue       a two-storey shop, roof terrace and pavilion, striped awning, produce bins
+#                                       (village_produce.gd), a ladder you can climb
 #   medieval/building_home_A_blue       a framed cottage with a gable stack
 #   medieval/building_home_B_blue       a jettied house on a stone undercroft, front steps, a dormer
 #   medieval/building_barracks_blue     a square stone barracks with four towers
-#   medieval/building_blacksmith_blue   a smithy and its beehive furnace, anvil, bellows, quench tub
+#   medieval/building_blacksmith_blue   a smithy and its beehive furnace, coal fire, great bellows, anvil, quench trough,
+#                                       coal bunker, weapon rack (village_smithy.gd)
 #   medieval/building_archeryrange_blue an octagonal tower with a jettied timber top, its annex, targets
 #   medieval/building_well_blue         a stone well-head under a shingled roof, windlass and bucket
 #   medieval/tent                       a striped canvas pavilion on four poles
@@ -28,6 +30,8 @@ const CP = preload("res://scripts/classic_props.gd")
 const P = preload("res://scripts/kitchen_parts.gd")
 const G = preload("res://scripts/stone_glsl.gd")
 const WoodGrain = preload("res://scripts/wood_grain.gd")
+const Smithy = preload("res://scripts/village_smithy.gd")   # (the blacksmith's coals, bellows, trough and rack)
+const Produce = preload("res://scripts/village_produce.gd") # (the market's bins)
 
 const BUILDERS := {
 	"medieval/tent": "_tent",
@@ -443,7 +447,11 @@ static func _mat(m: String) -> Material:
 	if _mats.has(m):
 		return _mats[m]
 	var out: Material
-	if m == "beer":
+	if m.begins_with("arm:"):   # (the armoury's own swords on the blacksmith's rack, in its own materials)
+		out = load("res://scripts/armoury.gd")._mat(m.get_slice(":", 1))
+	elif m == "coal":
+		out = Smithy.coal_mat()
+	elif m == "beer":
 		var bsh := Shader.new()
 		bsh.code = BEER_SHADER
 		var bm := ShaderMaterial.new()
@@ -470,6 +478,7 @@ static func _mat(m: String) -> Material:
 			"gold": out = RM._paint(Color.WHITE, 0.3, 0.7)
 			"rope": out = RM._paint(Color.WHITE, 0.95, 0.0)
 			"glow": out = RM._glow(Color(1.0, 0.45, 0.12), 3.0)
+			"fruit": out = RM._paint(Color.WHITE, 0.5, 0.0)
 			"water":
 				var w := StandardMaterial3D.new()
 				w.vertex_color_use_as_albedo = true
@@ -515,8 +524,8 @@ static func _build(root: Node3D, id: String, make: Callable) -> void:
 		return _finish(k))
 	for e: Array in made:
 		var mi := RM._put(root, e[1], _mat(e[0]))
-		mi.name = str(e[0]).capitalize()
-		if e[0] in ["glass", "water", "glow", "gold", "beer"]:
+		mi.name = str(e[0]).replace(":", "_").capitalize()
+		if e[0] in ["glass", "water", "glow", "gold", "beer", "coal", "fruit"] or str(e[0]).begins_with("arm:"):
 			mi.set_meta("no_grime", true)
 		if e[0] == "beer":   # (the tavern's trickle and puddle: walked through)
 			mi.set_meta("no_collide", true)
@@ -1278,8 +1287,8 @@ static func _bucket(k: Dictionary, at: Vector3, r: float, h: float, seed: float,
 	P.tube(_s(k, "iron"), bail, 0.006, IRON, 5)
 
 
-# A crate: boards round a frame, open at the top, `fill` heaped with produce of that colour.
-static func _crate(k: Dictionary, c: Vector3, s: Vector3, yaw: float, seed: float, fill := Color(-1, 0, 0), rng: RandomNumberGenerator = null) -> void:
+# A crate: boards round a frame, open at the top, heaped with produce of `kind` (village_produce.gd KINDS) if given.
+static func _crate(k: Dictionary, c: Vector3, s: Vector3, yaw: float, seed: float, kind := "", rng: RandomNumberGenerator = null) -> void:
 	var b := Basis(Vector3.UP, yaw)
 	var x := b.x
 	var z := b.z
@@ -1300,19 +1309,13 @@ static func _crate(k: Dictionary, c: Vector3, s: Vector3, yaw: float, seed: floa
 			var trim := 0.0 if side < 2 else t * 2.0
 			_beam(k, p - along * (span * 0.5 - trim), p + along * (span * 0.5 - trim), s.y / boards - 0.012, t, outw, col.darkened(0.05 * i), seed + side * 3 + i)
 	# corner posts inside (hidden under a heap of produce)
-	for cx: float in ([] if fill.r >= 0.0 else [-1.0, 1.0]):
+	for cx: float in ([] if kind != "" else [-1.0, 1.0]):
 		for cz: float in [-1.0, 1.0]:
 			var p := base + x * cx * (s.x * 0.5 - t - 0.025) + z * cz * (s.z * 0.5 - t - 0.025)
 			_beam(k, p + Vector3.UP * 0.01, p + Vector3.UP * (s.y - 0.01), 0.05, 0.05, x, col.darkened(0.12), seed + cx * 5 + cz)
-	if fill.r >= 0.0 and rng != null:
-		var pr := _s(k, "paint")
-		# a heap under, the fruit showing on top of it
-		P.blob(pr, base + Vector3.UP * (s.y * 0.45), Vector3(s.x * 0.44, s.y * 0.22, s.z * 0.44), fill.darkened(0.35), 0.1, seed, Color(-1, 0, 0), 4)
-		var n := int(s.x * s.z * 26.0)
-		for i in n:
-			var p := base + x * rng.randf_range(-0.4, 0.4) * (s.x - 0.12) + z * rng.randf_range(-0.4, 0.4) * (s.z - 0.12) + Vector3.UP * (s.y * 0.68 + rng.randf_range(0.0, 0.06))
-			var rad := rng.randf_range(0.045, 0.06)
-			P.blob(pr, p, Vector3(rad, rad * 0.95, rad), fill.darkened(rng.randf_range(0.0, 0.2)).lerp(Color(0.8, 0.6, 0.2), rng.randf_range(0.0, 0.15)), 0.05, rng.randf() * 6.0, Color(-1, 0, 0), 4)
+	if kind != "" and rng != null:
+		# (Dec 13, Ted: "the 'food' in the bins looks like shit. It's all just playdough": real produce, heaped)
+		Produce.fill(_s(k, "fruit"), base + Vector3.UP * t, b, Vector2(s.x - t * 2.0 - 0.01, s.z - t * 2.0 - 0.01), s.y - t, kind, rng)
 
 
 # A sack of grain or flour, slumped.
@@ -1509,9 +1512,14 @@ static func _home_a(root: Node3D, id: String) -> void:
 		var EAVE := 2.27
 		var YE := YW + (YR - YW) * (1.0 - EAVE / X1) * 0.0
 		var slope := (YR - YW) / X1
+		# (Dec 13, Ted: "the wall clips through the roof here": the roof's TOP ran through the wall plates' tops, so the
+		# side walls' plates stood up through the slates halfway down the slope. The roof now sits LIFT higher, the plates
+		# inside its thickness, and the gables reach up under it.)
+		var LIFT := 0.17
+		YR += LIFT
 		YE = YR - slope * EAVE
-		_gable(k, _side(Vector3(X0, YW, Z1), Vector3.RIGHT), W, YR - YW - 0.12, LIME, 0.2, 5, Vector2(0.55, 0.6))
-		_gable(k, _side(Vector3(X1, YW, Z0), Vector3.LEFT), W, YR - YW - 0.12, LIME, 0.3, 6)
+		_gable(k, _side(Vector3(X0, YW, Z1), Vector3.RIGHT), W, YR - YW - 0.2, LIME, 0.2, 5, Vector2(0.55, 0.6))
+		_gable(k, _side(Vector3(X1, YW, Z0), Vector3.LEFT), W, YR - YW - 0.2, LIME, 0.3, 6)
 		_gable_roof(k, "slate", false, Z0 - 0.08, Z1 + 0.38, 0.0, EAVE, YE, YR, 0.1, SLATE, true, 7)
 		# the chimney: a rubble breast against the back gable, weathered back to a stack, a dressed cap and two pots
 		var cz0 := -2.56
@@ -1530,7 +1538,7 @@ static func _home_a(root: Node3D, id: String) -> void:
 # ================================================================ home B
 # A jettied house on a stone undercroft: steps up to the door, ochre-washed panels in an oak frame, the upper floor
 # standing out over the street on its joists, a slate roof (ridge along x) with a dormer, a gable stack at the back,
-# a water butt.
+# no loose barrels or crates (the map's own props go there).
 static func _home_b(root: Node3D, id: String) -> void:
 	_build(root, id, func(k: Dictionary, rng: RandomNumberGenerator) -> void:
 		var st := _s(k, "stone")
@@ -1631,8 +1639,9 @@ static func _home_b(root: Node3D, id: String) -> void:
 		_prism(st, [Vector2(CX - 0.58, cz0 + 0.0), Vector2(CX + 0.58, cz0 + 0.0), Vector2(CX + 0.58, Z0 + 0.1), Vector2(CX - 0.58, Z0 + 0.1)], 7.24, 7.36, dr)
 		for px: float in [-0.2, 0.2]:
 			_pot(st, Vector3(CX + px, 7.36, (cz0 + Z0) * 0.5), 0.32)
-		# a water butt by the side wall
-		_cask(k, Vector3(2.32, 0.45, -1.4), Vector3.UP, 0.9, 0.3, 0.27, 16, OAK.lightened(0.05), 41.0, [0.1, 0.5, 0.9]))
+		# (Dec 13, Ted: "a random barrel clipped into the foundation?": the water butt is gone. Barrels and such are
+		# props the map places by hand.)
+		)
 
 
 # A chimney pot standing on a cap at `foot`, h tall (Dec 13, Ted: the pots "need to be textured to match the rest of
@@ -1686,7 +1695,7 @@ static func _quoins(st: SurfaceTool, at: Vector3, f1: Vector3, f2: Vector3, h: f
 # ================================================================ the church
 # A small parish church: a rubble nave with ashlar quoins and buttresses, a slate roof (ridge along z), two gabled
 # window bays a side, a pointed east window; a square ashlar west tower standing out over the front with the door in
-# it under a gabled hood, a lancet, louvred belfry openings, a corbelled cornice, a bell-cast slate spire, an iron cross.
+# it under a gabled hood, a lancet, louvred belfry openings, a corbelled cornice, a bell-cast slate spire, a gilt winged orb.
 static func _church(root: Node3D, id: String) -> void:
 	_build(root, id, func(k: Dictionary, rng: RandomNumberGenerator) -> void:
 		var st := _s(k, "stone")
@@ -1824,17 +1833,57 @@ static func _church(root: Node3D, id: String) -> void:
 			P.hbox(st, (a + b) * 0.5, Vector3((b - a).length() + 0.1, 0.1, 0.12), dr.darkened(0.05), Basis(dir, Vector3.BACK.cross(dir).normalized(), Vector3.BACK))
 		# a stone step at the door, inside the line of the front
 		P.hbox(st, Vector3(0, 0.07, fz + 0.02), Vector3(1.3, 0.14, 0.2), dr.darkened(0.06))
-		# the spire, the lead cap, the cross
+		# the spire, the lead cap, the winged orb
 		_spire(k, "slate", Vector2(0, TZ), (TH + 0.06) * sqrt(2.0), 4, TOP + 0.2, 8.95, PI * 0.25, SLATE.darkened(0.06), 0.12, 0.09)
 		P.lathe(_s(k, "lead"), [[0.0, 8.5, Color(0.4, 0.41, 0.42)], [0.2, 8.55], [0.24, 8.68], [0.16, 8.86], [0.07, 8.98], [0.04, 9.08], [0.0, 9.1]], Vector3(0, 0, TZ), 12)
-		# a wrought-iron cross on a rod, a gilt ball at its foot
-		var ir := _s(k, "iron")
-		_rod(ir, Vector3(0, 8.9, TZ), Vector3(0, 9.25, TZ), 0.03, IRON, 6)
-		P.lathe(_s(k, "gold"), [[0.0, 9.13, Color(0.75, 0.6, 0.3)], [0.06, 9.15], [0.08, 9.2], [0.06, 9.25], [0.0, 9.27]], Vector3(0, 0, TZ), 12)
-		P.hbox(ir, Vector3(0, 9.56, TZ), Vector3(0.06, 0.62, 0.06), IRON)
-		P.hbox(ir, Vector3(0, 9.66, TZ), Vector3(0.44, 0.06, 0.06), IRON)
-		for e: Vector3 in [Vector3(0, 9.87, TZ), Vector3(0.22, 9.66, TZ), Vector3(-0.22, 9.66, TZ)]:
-			P.hbox(ir, e, Vector3(0.09, 0.09, 0.07), IRON))
+		# (Dec 13, Ted: "has a cross on the pinnacle. Let's change that", his pick: a winged orb.) A gilt orb on an iron
+		# rod, a pair of feathered wings raised from it like a weathervane's topper; as tall as the cross was.
+		_rod(_s(k, "iron"), Vector3(0, 8.9, TZ), Vector3(0, 9.48, TZ), 0.03, IRON, 6)
+		_winged_orb(k, Vector3(0, 9.57, TZ)))
+
+
+# A gilt orb (c its middle, 0.12 round) with a band and a bead, and two feathered wings raised from its sides, swept a
+# little forward: an arm of coverts over seven primaries fanning from down-and-out to up-and-out. Each feather is its
+# own thin plate 7 mm in front of the last (no two in one plane: they'd flicker). Tops out ~0.33 over c.
+static func _winged_orb(k: Dictionary, c: Vector3) -> void:
+	var gd := _s(k, "gold")
+	var gc := Color(0.8, 0.63, 0.3)
+	P.lathe(gd, [[0.0, -0.12, gc], [0.046, -0.112], [0.084, -0.086], [0.108, -0.046], [0.116, 0.0], [0.108, 0.046], [0.084, 0.086], [0.046, 0.112], [0.0, 0.12]], c, 16)
+	P.lathe(gd, [[0.112, -0.02, gc.darkened(0.12)], [0.123, -0.013], [0.123, 0.013], [0.112, 0.02]], c, 18)
+	P.lathe(gd, [[0.0, 0.11, gc], [0.024, 0.122], [0.028, 0.15], [0.012, 0.172], [0.0, 0.176]], c, 10)
+	var bez := func(t: float) -> Vector2:
+		var a := Vector2(0.09, 0.02)
+		var m := Vector2(0.17, 0.17)
+		var b := Vector2(0.34, 0.2)
+		return a.lerp(m, t).lerp(m.lerp(b, t), t)
+	for s: float in [-1.0, 1.0]:
+		var wb := Basis(Vector3.UP, -s * 0.32)
+		var fwd := wb * Vector3.BACK
+		var to3 := func(p: Vector2, layer: float) -> Vector3: return c + wb * Vector3(s * p.x, p.y, 0.0) + fwd * layer
+		for i in 7:
+			var t := i / 6.0
+			var root: Vector2 = bez.call(t)
+			var ang := deg_to_rad(lerpf(-75.0, 50.0, t))
+			var d := Vector2(cos(ang), sin(ang))
+			var p := Vector2(-d.y, d.x)
+			var L := lerpf(0.12, 0.17, t)
+			var w := 0.028
+			var pts := [root - p * 0.012, root - p * w + d * L * 0.35, root - p * w * 0.75 + d * L * 0.8, root + d * L, root + p * w * 0.8 + d * L * 0.8, root + p * w + d * L * 0.35, root + p * 0.012]
+			var layer := (i - 3) * 0.007
+			_sheet(gd, pts.map(func(q: Vector2) -> Vector3: return to3.call(q, layer)), 0.011, gc.darkened(0.04 * (i % 2)), fwd)
+		# the coverts: a curved plate along the arm, in front of the feathers' roots
+		var top := []
+		var bot := []
+		for j in 7:
+			var t := j / 6.0
+			var q: Vector2 = bez.call(t)
+			var tq: Vector2 = (bez.call(minf(t + 0.05, 1.0)) - bez.call(maxf(t - 0.05, 0.0))).normalized()
+			var n := Vector2(-tq.y, tq.x)
+			var half := lerpf(0.04, 0.022, t)
+			top.append(q + n * half)
+			bot.push_front(q - n * half * 1.4)
+		var cov := top + bot
+		_sheet(gd, cov.map(func(q: Vector2) -> Vector3: return to3.call(q, 0.034)), 0.014, gc.lightened(0.05), fwd)
 
 
 # A wide iron band round a cask-shaped body: axis ax through c, from radius r0 at one edge to r1 at the other, w wide,
@@ -2149,8 +2198,10 @@ static func _ladder(k: Dictionary, foot: Vector3, top: Vector3, wide: float, sid
 
 # ================================================================ the market
 # A merchant's shop: a framed and plastered hall on a rubble footing, its shop front under a striped canvas awning, a
-# boarded roof terrace with a pavilion (hipped slate roof, a table) and crates stacked up there, a ladder up the side;
-# produce in crates on trestles in front, a rain tun and a post-and-rail fence on the left, a shingled stall on the right.
+# boarded roof terrace with a pavilion (hipped slate roof, a table), a ladder up the side that climbs (a "ladder"
+# marker, ladders.gd) through a gap in the parapet; produce in crates on trestles in front, a rain tun and a
+# post-and-rail fence on the left, a shingled stall on the right. (Dec 13, Ted: no loose wares, sacks or empty crates:
+# "Equivalent props will always be manually placed".)
 static func _market(root: Node3D, id: String) -> void:
 	_build(root, id, func(k: Dictionary, rng: RandomNumberGenerator) -> void:
 		var st := _s(k, "stone")
@@ -2169,25 +2220,26 @@ static func _market(root: Node3D, id: String) -> void:
 		_framed(k, _side(Vector3(X1, FY, Z0), Vector3.LEFT), W, G, [[1.0, 1.7, 1.0, 1.8, 0, "glass"], [W - 1.7, W - 1.0, 1.0, 1.8, 0, "glass"]], wash, 0.35, 0.5, 82)
 		_framed(k, _side(Vector3(X1, FY, Z1), Vector3.FORWARD), D, G, [[1.6, 2.4, 0.0, 2.05, 0, "door"]], wash, 0.3, 0.5, 83)
 		_framed(k, _side(Vector3(X0, FY, Z0), Vector3.BACK), D, G, [[2.6, 3.3, 1.0, 1.8, 0, "glass"]], wash, 0.35, 0.5, 84)
-		# the counter under the shop window, wares on it, its shutter propped open above as a canopy
+		# the counter under the shop window (bare: the map's props go on it)
 		var cy := FY + 0.75
 		_beam(k, Vector3(X0 + 1.4, cy, Z1 + 0.15), Vector3(X0 + 4.9, cy, Z1 + 0.15), 0.42, 0.06, Vector3.UP, Color(0.5, 0.39, 0.27), 85.0)
 		for x: float in [X0 + 1.6, X0 + 4.7]:
 			_beam(k, Vector3(x, cy - 0.03, Z1 + 0.3), Vector3(x, cy - 0.35, Z1 + 0.02), 0.06, 0.06, Vector3.RIGHT, OAK_D, x)
-		for i in 7:
-			P.blob(_s(k, "paint"), Vector3(X0 + 1.8 + i * 0.45, cy + 0.08, Z1 + 0.12 + rng.randf_range(-0.04, 0.04)), Vector3(0.12, 0.08, 0.1), [Color(0.85, 0.72, 0.4), Color(0.7, 0.5, 0.25), Color(0.92, 0.85, 0.6)][i % 3], 0.1, rng.randf() * 6.0, Color(-1, 0, 0), 6)
 		# the terrace: a boarded floor, a boarded parapet with a rail
 		var UY := FY + G
 		var pl := _s(k, "planks")
 		_prism(pl, [Vector2(X0 - 0.04, Z0 - 0.04), Vector2(X1 + 0.04, Z0 - 0.04), Vector2(X1 + 0.04, Z1 + 0.04), Vector2(X0 - 0.04, Z1 + 0.04)], UY, UY + 0.14, Color(0.42, 0.32, 0.22, 0.8))
 		var PY := UY + 0.14
 		var pt := 0.07
-		var walls := [[Vector2(X0 - 0.04, Z0 - 0.04), Vector2(X1 + 0.04, Z0 - 0.04 + pt)], [Vector2(X0 - 0.04, Z1 + 0.04 - pt), Vector2(X1 + 0.04, Z1 + 0.04)], [Vector2(X0 - 0.04, Z0 - 0.04 + pt), Vector2(X0 - 0.04 + pt, Z1 + 0.04 - pt)], [Vector2(X1 + 0.04 - pt, Z0 - 0.04 + pt), Vector2(X1 + 0.04, Z1 + 0.04 - pt)]]
+		var LZ := -1.0   # (where the ladder comes up: a 1 m gap in the left parapet and its rail)
+		var walls := [[Vector2(X0 - 0.04, Z0 - 0.04), Vector2(X1 + 0.04, Z0 - 0.04 + pt)], [Vector2(X0 - 0.04, Z1 + 0.04 - pt), Vector2(X1 + 0.04, Z1 + 0.04)],
+				[Vector2(X0 - 0.04, Z0 - 0.04 + pt), Vector2(X0 - 0.04 + pt, LZ - 0.5)], [Vector2(X0 - 0.04, LZ + 0.5), Vector2(X0 - 0.04 + pt, Z1 + 0.04 - pt)],
+				[Vector2(X1 + 0.04 - pt, Z0 - 0.04 + pt), Vector2(X1 + 0.04, Z1 + 0.04 - pt)]]
 		for w: Array in walls:
 			var a: Vector2 = w[0]
 			var b: Vector2 = w[1]
 			_prism(pl, [a, Vector2(b.x, a.y), b, Vector2(a.x, b.y)], PY, PY + 0.36, Color(0.45, 0.34, 0.24, 0.8), false)
-		for w: Array in [[Vector3(X0 - 0.06, PY + 0.4, Z0 - 0.02), Vector3(X1 + 0.06, PY + 0.4, Z0 - 0.02)], [Vector3(X0 - 0.06, PY + 0.4, Z1 + 0.02), Vector3(X1 + 0.06, PY + 0.4, Z1 + 0.02)], [Vector3(X0 - 0.02, PY + 0.4, Z0 + 0.04), Vector3(X0 - 0.02, PY + 0.4, Z1 - 0.04)], [Vector3(X1 + 0.02, PY + 0.4, Z0 + 0.04), Vector3(X1 + 0.02, PY + 0.4, Z1 - 0.04)]]:
+		for w: Array in [[Vector3(X0 - 0.06, PY + 0.4, Z0 - 0.02), Vector3(X1 + 0.06, PY + 0.4, Z0 - 0.02)], [Vector3(X0 - 0.06, PY + 0.4, Z1 + 0.02), Vector3(X1 + 0.06, PY + 0.4, Z1 + 0.02)], [Vector3(X0 - 0.02, PY + 0.4, Z0 + 0.04), Vector3(X0 - 0.02, PY + 0.4, LZ - 0.5)], [Vector3(X0 - 0.02, PY + 0.4, LZ + 0.5), Vector3(X0 - 0.02, PY + 0.4, Z1 - 0.04)], [Vector3(X1 + 0.02, PY + 0.4, Z0 + 0.04), Vector3(X1 + 0.02, PY + 0.4, Z1 - 0.04)]]:
 			_beam(k, w[0], w[1], 0.12, 0.08, Vector3.UP, OAK_D, (w[0] as Vector3).x + (w[1] as Vector3).z)
 		# the pavilion
 		var QX0 := -0.6
@@ -2210,10 +2262,6 @@ static func _market(root: Node3D, id: String) -> void:
 			_beam(k, Vector3(bx, PY + 0.44, (QZ0 + QZ1) * 0.5 - 0.9), Vector3(bx, PY + 0.44, (QZ0 + QZ1) * 0.5 + 0.9), 0.28, 0.05, Vector3.UP, Color(0.5, 0.39, 0.27), 88.0 + sx)
 			for e: float in [-0.75, 0.75]:
 				_beam(k, Vector3(bx, PY, (QZ0 + QZ1) * 0.5 + e), Vector3(bx, PY + 0.42, (QZ0 + QZ1) * 0.5 + e), 0.06, 0.2, Vector3.BACK, OAK, e + sx)
-		# crates stacked on the terrace
-		_crate(k, Vector3(-2.1, PY, -3.0), Vector3(1.0, 0.6, 0.8), 0.05, 91.0)
-		_crate(k, Vector3(-2.15, PY + 0.6, -3.0), Vector3(0.9, 0.55, 0.75), -0.08, 92.0)
-		_crate(k, Vector3(-1.2, PY, -2.9), Vector3(0.7, 0.5, 0.6), 0.3, 93.0)
 		# the awning: blue and cream stripes, sagging a little between the wall and a pole-borne rail, a scalloped valance
 		var cv := _s(k, "canvas")
 		var AY0 := 3.18
@@ -2245,7 +2293,7 @@ static func _market(root: Node3D, id: String) -> void:
 			_rod(pl, Vector3(sx * 2.85, 0.0, AZ1 - 0.04), Vector3(sx * 2.85, AY1 + 0.08, AZ1 - 0.04), 0.055, Color(0.5, 0.4, 0.28, 0.8), 8)
 			_rod(_s(k, "iron"), Vector3(sx * 2.85, AY1 + 0.02, AZ1 - 0.04), Vector3(sx * 2.85, AY0 - 0.1, Z1 + 0.04), 0.016, IRON, 5)
 		# produce in front, in crates on trestles
-		var fills := [Color(0.72, 0.12, 0.1), Color(0.78, 0.68, 0.25), Color(0.42, 0.6, 0.22), Color(0.85, 0.45, 0.12), Color(0.6, 0.15, 0.35), Color(0.7, 0.62, 0.38)]
+		var fills := ["apple", "pear", "cabbage", "carrot", "beet", "onion"]
 		var fi := 0
 		for e: Array in [[-1.95, 3.38, 0.1], [0.05, 3.48, -0.04], [2.05, 3.33, -0.12]]:
 			var c := Vector3(e[0], 0, e[1])
@@ -2254,13 +2302,13 @@ static func _market(root: Node3D, id: String) -> void:
 				var b := Basis(Vector3.UP, e[2])
 				_crate(k, c + b * Vector3(s * 0.38, 0.5, 0), Vector3(0.7, 0.26, 0.7), e[2], 96.0 + float(e[0]) + s, fills[fi % fills.size()], rng)
 				fi += 1
-		for i in 4:
-			P.blob(_s(k, "paint"), Vector3(rng.randf_range(-2.5, 2.5), 0.045, rng.randf_range(2.4, 3.9)), Vector3(0.045, 0.043, 0.045), Color(0.72, 0.12, 0.1), 0.05, rng.randf() * 6.0, Color(-1, 0, 0), 5)
 		# the left: a rain tun, a fence, the ladder up to the terrace
 		_cask(k, Vector3(-4.15, 0.95, 1.8), Vector3.UP, 1.9, 0.9, 0.8, 36, Color(0.47, 0.35, 0.24), 97.0, [0.08, 0.3, 0.7, 0.92])
 		_fence(k, Vector3(-5.3, 0, -3.15), Vector3(-5.3, 0, 3.5), 1.4, 98.0)
-		_ladder(k, Vector3(-3.75, 0.0, -1.0), Vector3(-3.1, PY + 0.5, -1.0), 0.48, Vector3.BACK, 99.0)
-		# the stall on the right: four posts, a hipped shingle roof, a counter with cheeses and loaves, sacks
+		# (Dec 13, Ted: "the ladder on the side of the building looks functional, but is not": it climbs now. Its foot as
+		# before, its rails resting on the terrace's edge, its top through the parapet's gap; marker() as ladders.gd's.)
+		_ladder(k, LADDER_FOOT, LADDER_TOP, 0.48, Vector3.BACK, 99.0)
+		# the stall on the right: four posts, a hipped shingle roof, a bare counter (the map's props go on it)
 		var SX0 := 3.1
 		var SX1 := 5.3
 		var SZ0 := -3.05
@@ -2274,16 +2322,34 @@ static func _market(root: Node3D, id: String) -> void:
 			_beam(k, Vector3(px, 2.06, SZ0), Vector3(px, 2.06, SZ1), 0.14, 0.12, Vector3.RIGHT, OAK_D, px)
 		_hip(k, "shakes", SX0 - 0.1, SX1 + 0.1, SZ0 - 0.1, SZ1 + 0.1, 2.25, 3.1, 0.06, Color(0.52, 0.5, 0.46))
 		_trestle(k, Vector3((SX0 + SX1) * 0.5 - 0.2, 0, (SZ0 + SZ1) * 0.5), 2.6, 0.7, 0.85, PI * 0.5, 100.0)
-		for i in 4:
-			var at := Vector3((SX0 + SX1) * 0.5 - 0.2 + rng.randf_range(-0.12, 0.12), 0.87, SZ0 + 0.55 + i * 0.75)
-			P.lathe(_s(k, "paint"), [[0.0, 0.0, Color(0.88, 0.74, 0.4)], [0.17, 0.0], [0.19, 0.06], [0.17, 0.12], [0.0, 0.12]], at, 14)
-			P.blob(_s(k, "paint"), at + Vector3(0.15, 0.06, 0.35), Vector3(0.14, 0.07, 0.09), Color(0.7, 0.48, 0.24), 0.08, rng.randf() * 6.0, Color(-1, 0, 0), 6)
-		_sack(k, Vector3(SX1 - 0.4, 0, SZ1 - 0.5), 0.25, 0.6, Color(0.66, 0.58, 0.44), 1.0)
-		_sack(k, Vector3(SX1 - 0.5, 0, SZ1 - 1.1), 0.24, 0.55, Color(0.62, 0.55, 0.42), 2.0)
-		# crates stacked in front of it
+		# bins stacked in front of it
 		_crate(k, Vector3(3.8, 0, 1.6), Vector3(1.0, 0.62, 0.9), 0.1, 101.0)
-		_crate(k, Vector3(3.8, 0.62, 1.6), Vector3(0.9, 0.55, 0.8), -0.05, 102.0, Color(0.75, 0.6, 0.2), rng)
-		_crate(k, Vector3(4.85, 0, 2.0), Vector3(0.75, 0.5, 0.7), 0.4, 103.0, Color(0.55, 0.65, 0.25), rng))
+		_crate(k, Vector3(3.8, 0.62, 1.6), Vector3(0.9, 0.55, 0.8), -0.05, 102.0, "potato", rng)
+		_crate(k, Vector3(4.85, 0, 2.0), Vector3(0.75, 0.5, 0.7), 0.4, 103.0, "green_apple", rng))
+	_ladder_marker(root, id)
+
+
+const LADDER_FOOT := Vector3(-3.75, 0.0, -1.0)   # (the market's ladder: the line of its rungs; the terrace is at 3.44)
+const LADDER_TOP := Vector3(-2.95, 3.94, -1.0)
+
+
+# The market's ladder climbs: a Marker3D in group "ladder" (what ladders.gd's marker() makes for a ladder piece) along
+# its rungs, the climber's side out to -x, stepping off onto the terrace behind its top. It takes the meshes' fitted
+# transform, so it stays on the rungs (RM._stand moves it with them).
+static func _ladder_marker(root: Node3D, id: String) -> void:
+	var fit := Transform3D.IDENTITY
+	for c in root.get_children():
+		if c is MeshInstance3D:
+			fit = (c as MeshInstance3D).transform
+			break
+	var turn := Basis(Vector3.UP, -PI * 0.5)   # (the marker's +z, its climbing side, to the building's -x)
+	var m := Marker3D.new()
+	m.name = "Ladder"
+	m.transform = fit * Transform3D(turn, Vector3.ZERO)
+	m.set_meta("ladder", {"base": turn.inverse() * LADDER_FOOT, "top": turn.inverse() * LADDER_TOP, "half_w": 0.24, "stand": 0.07,
+			"two": false, "exits": [0.3, 0.55, 0.85, 1.2]})
+	m.add_to_group("ladder")
+	root.add_child(m)
 
 
 # A sword lying in the plane facing `out`: from hilt end a to point b; iron blade, gilt guard and pommel, a leather grip.
@@ -2411,7 +2477,7 @@ static func _barracks(root: Node3D, id: String) -> void:
 # ================================================================ the blacksmith
 # A smithy: a small framed workshop (slate roof, ridge along x) built against a beehive forge of coursed stone, its
 # chimney stack square then round; the forge mouth under a stone hood with the fire in it; in the yard an anvil on an
-# elm stump with a hammer and tongs, a quench tub, a sword on a rack, a pile of bar iron and a heap of coal.
+# elm stump with a hammer and tongs, great bellows, a coal bunker, a stone quench trough, a weapon rack at the side.
 static func _blacksmith(root: Node3D, id: String) -> void:
 	_build(root, id, func(k: Dictionary, rng: RandomNumberGenerator) -> void:
 		var st := _s(k, "stone")
@@ -2440,7 +2506,9 @@ static func _blacksmith(root: Node3D, id: String) -> void:
 		_gable(k, _side(Vector3(X0, YW, Z0), Vector3.BACK), D, YR - YW - 0.12, LIME, 0.4, 115, Vector2(0.5, 0.45))
 		_gable(k, _side(Vector3(X1, YW, Z1), Vector3.FORWARD), D, YR - YW - 0.12, LIME, 0.45, 116)
 		_gable_roof(k, "slate", true, X0 - 0.08, X1 + 0.02, ZC, HALF, YE, YR, 0.09, SLATE, true, 117)
-		# ---- the forge: a round base, a dome, putlog stones standing out of it
+		# ---- the forge: a round base and a dome (Dec 13, Ted: "weird random full bricks kinda just sticking out all
+		# over the place": they were putlog stones, the stubs scaffolding once stood on; at this size they only read as
+		# mistakes, so they're gone and the dome is smooth coursed ashlar)
 		var FC := Vector3(1.72, 0, -1.12)
 		var RB := 2.12
 		var prof := [[RB, 0.0], [RB, 1.25], [RB - 0.12, 1.3], [RB - 0.16, 1.32]]
@@ -2449,16 +2517,6 @@ static func _blacksmith(root: Node3D, id: String) -> void:
 			prof.append([(RB - 0.16) * cos(t), 1.32 + 2.15 * sin(t)])
 		_lathe_uv(k, FC, prof, 40, Color(0.58, 0.56, 0.52, ASHLAR))
 		_lathe_uv(k, FC, [[RB + 0.04, 0.0], [RB + 0.04, 0.3], [RB - 0.01, 0.34]], 40, dr.darkened(0.05))
-		for i in 12:
-			var a := TAU * (i + rng.randf_range(-0.25, 0.25)) / 12.0
-			if absf(wrapf(a - PI * 0.5, -PI, PI)) < 0.5:
-				continue   # (not over the forge mouth)
-			var t := deg_to_rad(rng.randf_range(18.0, 52.0))
-			var rr := (RB - 0.16) * cos(t)
-			var p := FC + Vector3(cos(a) * rr, 1.32 + 2.15 * sin(t), sin(a) * rr)
-			var n := Vector3(cos(a) * cos(t) / (RB - 0.16), sin(t) / 2.15, sin(a) * cos(t) / (RB - 0.16)).normalized()
-			var al := Vector3(-sin(a), 0, cos(a))
-			P.hbox(st, p, Vector3(0.36, 0.2, 0.26), dr.darkened(rng.randf_range(0.0, 0.12)), Basis(al, n.cross(al).normalized(), n))
 		# the stack: square to above the dome, then round with a cap; soot inside
 		var SC := Vector2(1.45, -1.32)
 		var sh := 0.6
@@ -2484,11 +2542,8 @@ static func _blacksmith(root: Node3D, id: String) -> void:
 		for sx: float in [-1.0, 1.0]:
 			_sheet(st, [Vector3(FC.x, MH + 0.45, MZ + 0.04), Vector3(FC.x + sx * 0.84, MH - 0.02, MZ + 0.04), Vector3(FC.x + sx * 0.84, MH - 0.02, MZ - 0.95), Vector3(FC.x, MH + 0.45, MZ - 0.95)], 0.08, dr, Vector3(sx * 0.5, 1, 0))
 		_sill(st, Vector3(MX0, 0, MZ), Vector3.RIGHT, Vector3.UP, mouth, dr, 0.14, 0.12)
-		var gl := _s(k, "glow")
-		for i in 9:
-			P.blob(gl, Vector3(FC.x + rng.randf_range(-0.34, 0.34), 0.78, MZ - 0.3 + rng.randf_range(-0.1, 0.1)), Vector3(0.09, 0.06, 0.08), Color(1, 0.5, 0.15), 0.25, rng.randf() * 6.0, Color(-1, 0, 0), 4)
-		for i in 7:
-			P.blob(_s(k, "paint"), Vector3(FC.x + rng.randf_range(-0.38, 0.38), 0.78, MZ - 0.2 + rng.randf_range(-0.08, 0.08)), Vector3(0.08, 0.05, 0.07), Color(0.08, 0.07, 0.07), 0.3, rng.randf() * 6.0, Color(-1, 0, 0), 4)
+		# the fire (Dec 13, Ted: "just orange blobs"): a bed of real coal on the hearth, embers in its cracks
+		Smithy.coal_bed(k, Vector3(FC.x, 0.78, MZ - 0.25), 0.39, 0.2, 0.1, rng)
 		# ---- the yard: the anvil on its stump
 		var AC := Vector3(-0.15, 0, 3.3)
 		var pl := _s(k, "planks")
@@ -2505,27 +2560,17 @@ static func _blacksmith(root: Node3D, id: String) -> void:
 		P.hbox(ir, AC + Vector3(-0.34, ay + 0.5, 0.0), Vector3(0.07, 0.07, 0.17), ic, Basis(Vector3.UP, -0.4))
 		for s: float in [-1.0, 1.0]:
 			_rod(ir, AC + Vector3(0.4, 0.0, 0.3 + s * 0.02), AC + Vector3(0.25, ay + 0.35, 0.12 + s * 0.03), 0.012, ic, 5)
-		# a quench tub, a rack with a sword, bar iron and coal
-		_cask(k, Vector3(-3.32, 0.35, 1.4), Vector3.UP, 0.7, 0.46, 0.43, 18, Color(0.45, 0.34, 0.24), 118.0, [0.15, 0.85])
-		_poly(_s(k, "water"), _ngon(Vector2(-3.32, 1.4), 0.38, 18).map(func(p: Vector2) -> Vector3: return Vector3(p.x, 0.6, p.y)), Color(0.08, 0.1, 0.1), Vector3.UP)
-		_beam(k, Vector3(-2.05, 0, 1.42), Vector3(-2.05, 1.1, 1.42), 0.09, 0.09, Vector3.BACK, OAK, 119.0)
-		_beam(k, Vector3(-1.25, 0, 1.42), Vector3(-1.25, 1.1, 1.42), 0.09, 0.09, Vector3.BACK, OAK, 120.0)
-		_beam(k, Vector3(-2.12, 0.95, 1.42), Vector3(-1.18, 0.95, 1.42), 0.08, 0.06, Vector3.BACK, OAK_D, 121.0)
-		_sword(k, Vector3(-1.6, 1.32, 1.36), Vector3(-1.68, 0.05, 1.52), Vector3.BACK, 1.0)
-		for i in 7:
-			var row := i / 4
-			var x := 2.75 + (i % 4) * 0.2 + row * 0.1
-			P.hbox(ir, Vector3(x, 0.05 + row * 0.1, 1.6), Vector3(0.12, 0.09, 0.9), Color(0.2, 0.19, 0.19).lightened(rng.randf_range(0.0, 0.1)), Basis(Vector3.UP, rng.randf_range(-0.05, 0.05)))
-		for i in 10:
-			P.blob(_s(k, "paint"), Vector3(3.45 + rng.randf_range(-0.25, 0.25), 0.0, 1.0 + rng.randf_range(-0.25, 0.25)), Vector3(0.13, 0.08, 0.13), Color(0.07, 0.07, 0.07), 0.35, rng.randf() * 6.0, Color(-1, 0, 0), 4)
-		# a leather bellows on the forge's right
-		var bpos := Vector3(FC.x + RB * 0.82, 0.85, FC.z + RB * 0.62)
-		var bb := Basis(Vector3.UP, -0.9)
-		_sheet(pl, [bpos + bb * Vector3(-0.5, 0, -0.28), bpos + bb * Vector3(0.45, 0, -0.08), bpos + bb * Vector3(0.45, 0, 0.08), bpos + bb * Vector3(-0.5, 0, 0.28)], 0.04, Color(0.5, 0.38, 0.27, 0.8))
-		_sheet(pl, [bpos + bb * Vector3(-0.5, 0.3, -0.28), bpos + bb * Vector3(0.45, 0.12, -0.08), bpos + bb * Vector3(0.45, 0.12, 0.08), bpos + bb * Vector3(-0.5, 0.3, 0.28)], 0.04, Color(0.5, 0.38, 0.27, 0.8))
-		P.blob(_s(k, "paint"), bpos + bb * Vector3(-0.05, 0.0, 0), Vector3(0.42, 0.13, 0.2), Color(0.32, 0.22, 0.15), 0.12, 2.0, Color(-1, 0, 0), 5)
-		for s: float in [-1.0, 1.0]:
-			_beam(k, bpos + bb * Vector3(-0.3, -0.85, s * 0.15), bpos + bb * Vector3(-0.3, -0.02, s * 0.15), 0.07, 0.07, bb.x, OAK, s))
+		# (Dec 13, Ted's notes: the old tub, bar-iron "boards", loose coal, flat bellows and the rack in front of the door
+		# are gone.) Great bellows on the forge's right, their pipe into the hearth beside the mouth; a coal bunker in
+		# front of them; a stone quench trough between the forge and the anvil; the weapon rack off to the yard's side.
+		Smithy.bellows(k, Vector3(MX1 + 0.1, 0.64, MZ + 0.2), Vector3(MX1 - 0.18, 0.69, MZ - 0.02), rng)
+		var cb := Vector3(3.3, 0.0, 2.85)
+		for e: Array in [[Vector3(cb.x + 0.46, 0.0, cb.z), Vector3(0.1, 0.42, 0.82)], [Vector3(cb.x, 0.0, cb.z - 0.41), Vector3(0.82, 0.38, 0.1)], [Vector3(cb.x, 0.0, cb.z + 0.41), Vector3(0.82, 0.38, 0.1)]]:
+			var s3: Vector3 = e[1]
+			P.hbox(st, (e[0] as Vector3) + Vector3(0, s3.y * 0.5, 0), s3 + (Vector3(0, 0, 0.004) if s3.x > 0.5 else Vector3.ZERO), dr.darkened(0.08 if s3.x > 0.5 else 0.03))
+		Smithy.coal_heap(k, cb + Vector3(-0.06, 0.0, 0.0), 0.74, 0.7, 0.3, rng)
+		Smithy.trough(k, Vector3(1.05, 0.0, 2.95), 1.15, 0.5, 0.56)
+		Smithy.rack(k, Vector3(-3.3, 0.0, 2.55), rng))
 
 
 # An archery target: a straw boss with a painted face (white, black, blue, red, gold), its face toward nrm, arrows in it.

@@ -35,6 +35,7 @@ const WORDS := [
 	[["band_"], ["Music"]],   # (the instruments: band.gd)
 	[["party_"], ["Party"]],   # (Dec 10: the disco ball prop, disco.gd)
 	[["sandbox_"], ["Playground"]],   # (Dec 10: sandbox toys, sandbox_props.gd)
+	[["swing_oak"], ["Playground"]],   # (Dec 13: the big oak with a branch for a rope swing, swing_oak.gd; "oak" lists it in Plants too)
 	[["cake_", "cupcake", "bread_basket", "pie_cherry", "donut_tower", "stand_mixer", "cheese_grater", "flour_sack", "cakie", "bakery_"], ["Bakery", "Food"]],   # (Dec 3)
 	[["potion_", "bottle_"], ["Apothecary"]],   # (Ted, Dec 9: the Demon Store's jars, vials and tubes, potion_props.gd; the dungeon bottles)
 	[["pteranodon_"], ["Creatures"]],

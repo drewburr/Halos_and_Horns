@@ -38,6 +38,7 @@ const KINDS := {
 	"arch_gate_open": "Arched Gate (open)",
 	# Deciduous trees (Ted's wife, Nov 26): grown in trees.gd, placed like the rest.
 	"oak": "Oak tree",
+	"swing_oak": "Big oak (a branch for a rope swing)", "swing_oak_rope": "Big oak with a rope swing",
 	"birch": "Birch tree",
 	# (Sara, Nov 28, with pictures: more kinds of tree)
 	"maple": "Maple tree",
@@ -105,6 +106,8 @@ const KINDS := {
 	# (Sara, Nov 27: curbs, straight and 90 degree: curbs.gd)
 	"curb": "Curb (straight)",
 	"curb_corner": "Curb (90° corner)",
+	"curb_post": "Curb (square corner)",
+	"curb_inner": "Curb (inside corner)",
 	# (Ted, Nov 29: hooks to hang things on the walls: hooks.gd)
 	"hook_wall": "Wall hook (forged iron)",
 	"hook_coat": "Coat hook (double, brass)",
@@ -146,12 +149,12 @@ const KINDS := {
 	"sand_pile": "Sand pile (resizable)",   # (Dec 11, a map builder's note: sand_pile.gd)
 }
 const GATES := ["gate", "gate_open", "arch_gate", "arch_gate_open"]
-const TREES := ["oak", "birch", "maple", "park_round", "park_oval", "arborvitae", "palm", "evil_tree_small", "evil_tree_med", "evil_tree_large"]
+const TREES := ["oak", "birch", "maple", "park_round", "park_oval", "arborvitae", "palm", "evil_tree_small", "evil_tree_med", "evil_tree_large", "swing_oak", "swing_oak_rope"]
 const SIGNS := ["sign_stop", "sign_yield", "sign_speed", "sign_noentry", "sign_oneway", "sign_noparking",
 		"sign_crossing", "sign_deadend", "sign_railroad", "sign_demons"]
 const RoadSigns = preload("res://scripts/road_signs.gd")
 const Curbs = preload("res://scripts/curbs.gd")
-const CURBS := ["curb", "curb_corner"]
+const CURBS := ["curb", "curb_corner", "curb_post", "curb_inner"]
 const Hooks = preload("res://scripts/hooks.gd")
 const Plants = preload("res://scripts/plants.gd")
 # What grows in the ground (Ted, Dec 2: never a disguise): plants.gd
@@ -186,6 +189,7 @@ static func scalable(kind: String) -> bool:
 	return kind in GATES or kind in TREES or kind in SIGNS or kind in CURBS or kind in HOOKS or kind in PLANTS or kind in WATERFALLS or kind in RIDES \
 		or kind in FOUNTAINS or kind == "picnic_table" or kind in PARTY or kind in SANDPILES
 const Trees = preload("res://scripts/trees.gd")
+const SwingOak = preload("res://scripts/swing_oak.gd")
 const ChapelBell = preload("res://scripts/chapel_bell.gd")
 const DemonDen = preload("res://scripts/demon_den.gd")
 const ChapelButtress = preload("res://scripts/chapel_buttress.gd")
@@ -1020,6 +1024,8 @@ static var _cache := {}
 static func size(kind: String) -> Vector3:
 	if kind in PLANTS:
 		return Plants.size(kind)
+	if kind in SwingOak.KINDS:
+		return SwingOak.size(kind)
 	if kind in TREES:
 		return Trees.size(kind)
 	if kind in SIGNS:
@@ -1049,6 +1055,8 @@ static func size(kind: String) -> Vector3:
 static func make(kind: String, look: int = 0, sign = null) -> Node3D:
 	if kind in PLANTS:
 		return Plants.make(kind)
+	if kind in SwingOak.KINDS:
+		return SwingOak.make(kind, look)
 	if kind in TREES:
 		return Trees.make(kind, look)
 	if kind in SIGNS:

@@ -20,16 +20,16 @@ const Flora = preload("res://scripts/flora.gd")
 const GROWING := {
 	"flowers_roses_climbing": {"label": "Climbing roses (trellis)", "radius": 0.65, "height": 2.1, "box": Vector3(1.32, 2.1, 0.12)},
 	"flowers_rose_bush": {"label": "Rose bush", "radius": 0.5, "height": 0.95},
-	"flowers_wild": {"label": "Wildflowers", "radius": 0.48, "height": 0.66},
-	"flowers_lavender": {"label": "Lavender", "radius": 0.42, "height": 0.64},
+	"flowers_wild": {"label": "Wildflowers", "radius": 0.48, "height": 0.66, "walk": true},
+	"flowers_lavender": {"label": "Lavender", "radius": 0.42, "height": 0.64, "walk": true},
 	"flowers_sunflowers": {"label": "Sunflowers", "radius": 0.45, "height": 2.1, "hit": [0.22, 2.0]},
 	"flowers_hollyhocks": {"label": "Hollyhocks", "radius": 0.4, "height": 1.95, "hit": [0.22, 1.85]},
 	"flowers_bed_round": {"label": "Round flower bed", "radius": 0.86, "height": 0.42, "hit": [0.86, 0.1]},
 	# (Ted, Dec 10, T17: "Please add roses to the list of foliage options")
-	"flowers_roses_red": {"label": "Roses (red)", "radius": 0.34, "height": 0.9, "hit": [0.22, 0.85]},
-	"flowers_roses_pink": {"label": "Roses (pink)", "radius": 0.34, "height": 0.9, "hit": [0.22, 0.85]},
-	"flowers_roses_white": {"label": "Roses (white)", "radius": 0.34, "height": 0.9, "hit": [0.22, 0.85]},
-	"flowers_roses_yellow": {"label": "Roses (yellow)", "radius": 0.34, "height": 0.9, "hit": [0.22, 0.85]},
+	"flowers_roses_red": {"label": "Roses (red)", "radius": 0.34, "height": 0.9, "hit": [0.22, 0.85], "walk": true},
+	"flowers_roses_pink": {"label": "Roses (pink)", "radius": 0.34, "height": 0.9, "hit": [0.22, 0.85], "walk": true},
+	"flowers_roses_white": {"label": "Roses (white)", "radius": 0.34, "height": 0.9, "hit": [0.22, 0.85], "walk": true},
+	"flowers_roses_yellow": {"label": "Roses (yellow)", "radius": 0.34, "height": 0.9, "hit": [0.22, 0.85], "walk": true},
 	"flowers_rose_arch": {"label": "Rose arch (walk under)", "radius": 0.95, "height": 2.7, "box": Vector3(1.9, 2.7, 0.6),
 			"boxes": [[Vector3(-0.8, 0.95, 0), Vector3(0.14, 1.9, 0.52)], [Vector3(0.8, 0.95, 0), Vector3(0.14, 1.9, 0.52)]]},
 }
@@ -49,6 +49,9 @@ static var sun_necks := []   # the sunflowers' necks, where each head turns (fil
 
 
 static func make(kind: String, root: Node3D) -> bool:
+	if kind in ["bush", "bush_flowering"]:   # (plants.gd asks here before classic_props)
+		_garden_bush(root, kind == "bush_flowering")
+		return true
 	if not GROWING.has(kind) and not TYPES.has(kind):
 		return false
 	var mi := MeshInstance3D.new()
@@ -667,11 +670,27 @@ static func _flowers_bed_round(b: Flora.Bag, rng: RandomNumberGenerator) -> void
 	var R := 0.78
 	b.sway = 0.0
 	disc(b, Vector3(0, 0.0, 0), R, 0.08, Color(0.32, 0.22, 0.15), 32, 28)
-	for i in 26:   # the stones round it
-		var a := TAU * i / 26.0 + rng.randf_range(-0.03, 0.03)
+	# The stones round it (Dec 13: "add more and/or smaller rocks for the border. There shouldn't be spaces between
+	# them"): smaller stones laid end to end round the ring, each a little into the next, their lengths evened out
+	# so the last one closes the ring. Each is long along the ring (local z), its own width and height.
+	var ring := R + 0.035
+	var lens := []
+	var total := 0.0
+	while total < TAU * ring:
+		var l := rng.randf_range(0.085, 0.13)
+		lens.append(l)
+		total += l * 0.84   # (how far on the next one starts: they overlap by a sixth)
+	var fit := TAU * ring / total
+	var at_a := rng.randf() * TAU
+	for l: float in lens:
+		var step := l * 0.84 * fit / ring
+		var a := at_a + step * 0.5
+		at_a += step
 		var d := Vector3(cos(a), 0, sin(a))
-		var g := rng.randf_range(0.5, 0.68)
-		b.ball(d * (R + 0.03), Vector3(rng.randf_range(0.085, 0.105), rng.randf_range(0.06, 0.085), rng.randf_range(0.065, 0.08)), Color(g, g * 0.98, g * 0.93), 7, 4, 6, Color(-1, 0, 0), Basis(Vector3.UP, -a), 0.0, 1.0, 0.12)
+		var g := rng.randf_range(0.48, 0.7)
+		var tilt := Basis(Vector3(-sin(a), 0, cos(a)), rng.randf_range(-0.12, 0.12))
+		b.ball(d * (ring + rng.randf_range(-0.008, 0.008)), Vector3(rng.randf_range(0.055, 0.075), rng.randf_range(0.05, 0.075), l * 0.5 * fit),
+				Color(g, g * rng.randf_range(0.95, 1.0), g * rng.randf_range(0.88, 0.95)), 8, 4, 6, Color(-1, 0, 0), tilt * Basis(Vector3.UP, -a), 0.0, 1.0, 0.14)
 	var green := Color(0.23, 0.44, 0.24)
 	var tulip_cols := [Color(0.85, 0.08, 0.12), Color(0.98, 0.75, 0.1), Color(0.95, 0.4, 0.58)]
 	var tc: Color = tulip_cols[rng.randi() % 3]
@@ -698,6 +717,33 @@ static func _flowers_bed_round(b: Flora.Bag, rng: RandomNumberGenerator) -> void
 		var d := Vector3(cos(a), 0, sin(a))
 		b.sway = 0.4
 		b.leaf(d * rng.randf_range(0.6, 0.7) + Vector3(0, 0.02, 0), (d * 0.6 + Vector3.UP).normalized(), d, rng.randf_range(0.08, 0.13), rng.randf_range(0.04, 0.06), 0, green.darkened(0.1), green.lightened(0.15), 2, 0.7, 0.2)
+
+
+# The garden bush and the flowering bush (the "Bush" and "Flowering bush" plants; Dec 13: "increase the granularity
+# and definition of the leaves... make sure the leaves are attached... the same inspection and update on all
+# greenery"). classic_props' bush, finer: the same mound of clumps on woody stems, the clumps' own drawn leaves
+# smaller, and twice the shoots at two thirds the size, each rooted inside its clump (ClassicProps "spray"), so the
+# mound reads as dense small leaves growing out of it rather than big leaves standing off it. Stems reach up into
+# every clump. (Footprint and collision as before: plants.gd SPECS.)
+static func _garden_bush(root: Node3D, flowering: bool) -> void:
+	var CP: GDScript = load("res://scripts/classic_props.gd")
+	var key := "bush_gf" if flowering else "bush_g"   # (a "bush" key: _foliage draws its shoots with flora.gd)
+	var k := 0.85 if flowering else 1.0
+	var spots := [[Vector3(0, 0.48, 0) * k, 0.46 * k], [Vector3(0.3, 0.38, 0.12) * k, 0.33 * k], [Vector3(-0.26, 0.36, 0.2) * k, 0.32 * k],
+			[Vector3(0.05, 0.36, -0.3) * k, 0.33 * k], [Vector3(-0.2, 0.62, -0.1) * k, 0.3 * k], [Vector3(0.18, 0.66, -0.05) * k, 0.28 * k]]
+	var parts: Array = CP._cached(key, func() -> Array:
+		var stems: SurfaceTool = CP._begin()
+		for sp: Array in spots:   # a woody stem from the foot up into the middle of each clump, a twig or two off it
+			var c: Vector3 = sp[0]
+			var mid := Vector3(c.x * 0.45, c.y * 0.4, c.z * 0.45)
+			CP._tube(stems, [Vector3(c.x * 0.08, 0.0, c.z * 0.08), mid, c], [0.028, 0.02, 0.01], Color(0.3, 0.2, 0.12), 5)
+			CP._tube(stems, [mid.lerp(c, 0.4), mid.lerp(c, 0.4) + Vector3(c.z, 0.5, -c.x).normalized() * float(sp[1]) * 0.7], [0.01, 0.005], Color(0.32, 0.22, 0.13), 4)
+		return [CP._clumps(spots.map(func(sp: Array) -> Array: return [sp[0], float(sp[1]) * 0.86]), Color(0.15, 0.31, 0.1) if not flowering else Color(0.14, 0.28, 0.11), 11 if flowering else 5), CP._end(stems, true)])
+	CP._add(root, parts[0], CP.clump_mat(0.26, true))
+	CP._add(root, parts[1], CP._vmat("wood", 0.9))
+	CP._foliage(root, key, spots, 1050 if not flowering else 850, 0.2 * k, [Color(0.17, 0.36, 0.1), Color(0.13, 0.29, 0.08), Color(0.22, 0.42, 0.12), Color(0.3, 0.5, 0.15), Color(0.4, 0.58, 0.2)], 21 if flowering else 17, "spray")
+	if flowering:
+		CP._foliage(root, key + "_bloom", spots, 150, 0.048, [Color(1.0, 0.62, 0.78), Color(1.0, 0.95, 0.96), Color(0.98, 0.45, 0.62)], 33, "blossom")
 
 
 # ---------------------------------------------------------------- props

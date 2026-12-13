@@ -396,6 +396,9 @@ static func clean(raw: Dictionary) -> Dictionary:
 			var smooth := _num(p.get("smooth"), 0.0, GroundBlock.MAX_SMOOTH, 0.0)
 			if smooth > 0.0:
 				c["smooth"] = snappedf(smooth, 0.05)
+			var straight := int(_num(p.get("straight"), 0.0, 15.0, 0.0))   # sides that don't blend (bits N E S W: Ted, Dec 13)
+			if straight > 0:
+				c["straight"] = straight
 			var cells = p.get("cells")
 			if typeof(cells) == TYPE_STRING and cells.length() > 0 and cells.length() <= GroundBlock.MAX_CELLS + 400:
 				var rows: PackedStringArray = cells.split("/")
@@ -458,7 +461,7 @@ static func clean(raw: Dictionary) -> Dictionary:
 			var isz := _vec(p.get("size"), 0.5, 100.0, Vector3(4, 0.06, 4))
 			c["size"] = _arr(Vector3(isz.x, 0.06, isz.z))   # a slippery sheet: always thin
 		elif t in ["bouncy", "bouncy_once", "bouncy_super"]:
-			var pad_look := int(_num(p.get("look"), 0.0, 5.0 if t == "bouncy_super" else 4.0, 0.0))
+			var pad_look := int(_num(p.get("look"), 0.0, {"bouncy": 7.0, "bouncy_once": 8.0, "bouncy_super": 11.0}[t], 0.0))
 			if pad_look > 0:
 				c["look"] = pad_look   # its colour (bouncy.gd SKINS)
 		elif t == "light":

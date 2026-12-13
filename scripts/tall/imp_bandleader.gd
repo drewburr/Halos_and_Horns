@@ -35,7 +35,9 @@ const CROWN := "shako_imp"
 const CROWN_LABEL := "Bandleader's shako"
 const PALETTE := IH.PALETTE
 
-const BELT_Y := 1.215
+# (Dec 13, Ted: "bring the pants higher, it will look more comical": high-waisted trousers up to his natural waist,
+# just under the lowest row of frogging; the jacket stops there in front, its tails hang from it behind)
+const BELT_Y := 1.385
 
 # The hands at the first frame of the tall rig's Idle (probed with a scratch tool, model space): the tuba and the mace are
 # laid out where they hang as he stands, then carried back to the rest pose on their hand bones.

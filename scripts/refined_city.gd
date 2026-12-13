@@ -269,8 +269,13 @@ float boxd(vec2 p, vec2 c, vec2 hs) {
 	return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
 }
 // dashes along the line x = lx, from z0 to z1: half_len long each side of ph + k * per
+// (Sara, Dec 13: "The road tsplit has a yellow dotted line that shouldn't be there". Past the last dash none of the
+// three looked at was in the run, so the distance jumped to 1000 along a line across the T; the paint's smoothing
+// width (fwidth) blew up there and smeared yellow and white into a thin dotted line. k is kept to the dashes that
+// exist, so the distance runs on smoothly to the nearest end dash.)
 float dashz(vec2 p, float lx, float z0, float z1, float half_len, float per, float ph) {
 	float k = floor((p.y - ph) / per + 0.5);
+	k = clamp(k, ceil((z0 - half_len - ph) / per), floor((z1 + half_len - ph) / per));
 	float d = 1000.0;
 	for (int i = -1; i <= 1; i++) {
 		float c = ph + (k + float(i)) * per;
@@ -453,7 +458,7 @@ void fragment() {
 		float gut = 1.0 - smoothstep(0.0, 0.32 + 0.12 * n2(vec2(ka * 2.0, 1.0)), kd);
 		c *= 1.0 - 0.22 * gut * (0.6 + 0.4 * fbm(pw * 3.0));
 		// paint: worn by traffic, missing down in the stone's pits
-		float aa = max(fwidth(dw), fwidth(dy)) * 0.75 + 0.002;
+		float aa = min(max(fwidth(dw), fwidth(dy)) * 0.75, 0.05) + 0.002;   // (capped: see dashz)
 		float mw = 1.0 - smoothstep(-aa, aa, dw);
 		float my = 1.0 - smoothstep(-aa, aa, dy);
 		// (mostly the stone's grain showing through: the paint lies on the tops of the stones, not down in the pits;
@@ -475,7 +480,11 @@ void fragment() {
 			float sx = th < 0.27 ? 1.0 : -1.0;
 			drain(vec2(4.05 - sx * p.x, (p.y - 1.2 * sx) ), c, h, rough);
 		}
-		if (th2 < 0.4 && piece != 1) {
+		// (Sara, Dec 13: "Have the locational placement of manhole covers stay the same, but the frequency that they
+		// show up on pieces be random and less frequent": a cover still sits where it always did on its tile, but only
+		// a random half of those tiles keep one, from the tile's own third die: about one tile in five, was two in five)
+		float th3 = h2(floor(tile / 9.0 + 0.5) + vec2(23.7, 5.3));
+		if (th2 < 0.4 && th3 < 0.45 && piece != 1) {
 			vec2 mc = piece == 4 ? vec2(1.5, -1.6) : (piece == 2 || piece == 3) ? vec2(1.6, 1.5) : vec2(th2 < 0.2 ? 1.35 : -1.35, -2.4 + th2 * 6.0);
 			manhole(p - mc, c, h, rough);
 		}

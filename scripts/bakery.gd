@@ -2,7 +2,7 @@
 # back... display cases with goodies built into the structure... spacious, with cover obstacles... dessert pictures
 # on the walls"). Dec 6, his note 41: "Quirky's Confections", fancy and spiffy top to bottom.
 #
-# A pastel-painted brick shop with a striped canvas awning over a paved forecourt, a granite footing, a cartouche
+# A pastel-painted brick shop with a striped canvas awning over its doorstep, a granite footing, a cartouche
 # sign with cupcakes on the parapet. Out front: a marble floor; a long glass case of little cakes in groups, each
 # with its price card; a till with a cash register made like a layer cake; the back counter under a chalk menu;
 # two shop-window displays sealed behind glass (a tower of cupcakes, a macaron tower and a donut stand); a cake
@@ -196,8 +196,9 @@ static func build(b, look: int, HB) -> void:
 	# floors: marble out front; quarry tiles in the bakery (dress() draws them: this is the floor to stand on)
 	b.ab(HB.CHECKER, Vector3(-hw + T, 0.0, 0.0), Vector3(hw - T, FLOOR, hd - T), Color("#ece6da"))
 	b.solid(Vector3(-hw + T, 0.0, -hd + T), Vector3(hw - T, FLOOR, 0.0))
-	# outside: a paved forecourt and the doorstep on it (the granite footing round the walls is dress()'s)
-	b.ab(HB.PAVED, Vector3(-hw - 0.45, 0.0, hd - 0.06), Vector3(hw + 0.45, 0.05, hd + 1.6), Color("#d8d0c4"))
+	# outside: the doorstep (the granite footing round the walls is dress()'s). (Its owner, Dec 13: "remove the strip
+	# of stone tiles that is right in front of Quirky's Confections. Leave the foundation and building unchanged": the
+	# paved forecourt is gone, the map's own ground shows there.)
 	HB._step(b, DOOR_X, hd, 2.4, Color("#cfc8bc"))
 	# the awning: dress() draws the striped cloth; this is the slope you land on
 	var out := 1.3

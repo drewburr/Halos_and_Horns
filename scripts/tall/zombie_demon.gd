@@ -1,6 +1,7 @@
 # The Zombie Demon (Dec 9: one of Ted's three new demons, so the teams have as many outfits each; his picture,
 # tools/previews/concepts/dec9/zombie.png, is the brief for the look and mood, "just ideas, not necessary models"): a
-# rotting green demon risen from the pit, skull for a face, his ribs showing, a torn loincloth, broken shackles, bat
+# rotting green demon risen from the pit, a gaunt grinning face (green skin since Dec 13; a bone mask before), his
+# ribs showing, a torn loincloth, broken shackles, bat
 # wings torn to rags. Goofy-spooky, never gory: rot is mottled green and plum skin, stitches, patches and clean bone;
 # where he is torn open, hellfire glows inside instead of anything wet.
 #   - his body of its own (Characters.TALL_FIGURE has no entry: his pieces only fit each other), shaped on the tall
@@ -1658,25 +1659,21 @@ void fragment() {
 		c *= 0.4;
 		rough = 0.2;
 	} else if (part < 7.5) {
-		// the head: a bone face on a rotting green head; the line between them ragged, crusted
+		// the head: all his green skin (Dec 13, Ted's picture: no bone mask any more), sunk dark into the sockets and
+		// the nose hole, bruised plum round the eyes, a few rotten sores on the scalp
 		vec3 q = rp - HEAD_C;
-		float yaw = abs(atan(q.x, q.z));
-		float edge = 1.02 + 0.07 * sin(q.y * 70.0 + 1.3) + 0.06 * zig(q.y * 160.0) + 0.1 * (n3(rp * 35.0) - 0.5)
-				+ 0.5 * smoothstep(0.02, -0.12, q.y);
-		float bm = 1.0 - smoothstep(edge - 0.015, edge + 0.015, yaw);
 		float hs;
 		float rs;
-		vec3 sk = skin_at(rp, 0.5, hs, rs);
-		float hb;
-		vec3 bn = bone_at(rp, hb);
+		vec3 sk = skin_at(rp, 0.55, hs, rs);
 		float shade = vc.r;
-		bn *= mix(0.12, 1.0, smoothstep(0.08, 0.95, shade));
-		c = mix(sk, bn, bm);
-		float rim = exp(-pow((yaw - edge - 0.03) / 0.03, 2.0));
-		c = mix(c, rot_col * 0.7, rim * 0.8);
-		h = mix(hs, hb, bm);
-		bk = 0.0012;
-		rough = mix(rs, 0.5, bm);
+		float deep = 1.0 - smoothstep(0.3, 0.95, shade);
+		sk = mix(sk, bruise_col * 0.75, deep * 0.55);
+		sk *= mix(0.16, 1.0, smoothstep(0.08, 0.95, shade));
+		float sore = smoothstep(0.78, 0.86, n3(rp * 30.0 + vec3(2.0, 5.0, 1.0))) * smoothstep(0.03, 0.09, q.y);
+		c = mix(sk, rot_col * 0.8, sore * 0.7);
+		h = hs - 0.3 * sore;
+		bk = 0.001;
+		rough = rs;
 		// below the upper teeth (only ever seen inside his open mouth): the dark of the maw
 		float maw = smoothstep(MOUTH_Y - 0.002, MOUTH_Y - 0.008, rp.y) * smoothstep(-0.02, 0.03, q.z);
 		c = mix(c, mouth_col, maw);

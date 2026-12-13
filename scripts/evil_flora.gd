@@ -15,20 +15,20 @@ const FloraBones = preload("res://scripts/flora_bones.gd")
 
 # What grows in the ground: scenery (plants.gd), never a disguise (Ted, Dec 2). [label, radius, height] as before.
 const GROWING := {
-	"evil_grass": {"shape": "cylinder", "radius": 0.2, "height": 0.34, "label": "Cinder grass", "hp": 35, "speed": 7.5, "mass": 0.3, "cat": "Village & nature"},
+	"evil_grass": {"shape": "cylinder", "radius": 0.2, "height": 0.34, "label": "Cinder grass", "hp": 35, "speed": 7.5, "mass": 0.3, "cat": "Village & nature", "walk": true},
 	# (Ted, Dec 6: "taller cinder grass options")
-	"evil_grass_tall": {"shape": "cylinder", "radius": 0.26, "height": 0.82, "label": "Cinder grass (tall)", "hp": 40, "speed": 7.2, "mass": 0.4, "cat": "Village & nature"},
-	"evil_grass_giant": {"shape": "cylinder", "radius": 0.34, "height": 1.62, "label": "Cinder reeds (giant)", "hp": 50, "speed": 6.8, "mass": 0.6, "cat": "Village & nature"},
-	"evil_fingers": {"shape": "cylinder", "radius": 0.22, "height": 0.36, "label": "Grave fingers", "hp": 40, "speed": 7.5, "mass": 0.4, "cat": "Village & nature"},
-	"evil_weed": {"shape": "cylinder", "radius": 0.32, "height": 0.24, "label": "Barbed creeper", "hp": 40, "speed": 7.2, "mass": 0.4, "cat": "Village & nature"},
-	"evil_eyes": {"shape": "cylinder", "radius": 0.28, "height": 0.56, "label": "Watchers (eyeball flowers)", "hp": 45, "speed": 7.2, "mass": 0.4, "cat": "Village & nature"},
-	"evil_lily": {"shape": "cylinder", "radius": 0.28, "height": 0.52, "label": "Hellfire lilies", "hp": 40, "speed": 7.5, "mass": 0.4, "cat": "Village & nature"},
-	"evil_rose": {"shape": "cylinder", "radius": 0.28, "height": 0.58, "label": "Blood roses", "hp": 45, "speed": 7.2, "mass": 0.5, "cat": "Village & nature"},
-	"evil_snapper": {"shape": "cylinder", "radius": 0.32, "height": 0.62, "label": "Gnashers", "hp": 60, "speed": 6.8, "mass": 0.6, "cat": "Village & nature"},
-	"evil_toadstools": {"shape": "cylinder", "radius": 0.3, "height": 0.4, "label": "Brimstone toadstools", "hp": 45, "speed": 7.0, "mass": 0.5, "cat": "Village & nature"},
-	"evil_ooze": {"shape": "cylinder", "radius": 0.28, "height": 0.46, "label": "Oozing inkcaps", "hp": 45, "speed": 7.0, "mass": 0.5, "cat": "Village & nature"},
-	"evil_puffballs": {"shape": "cylinder", "radius": 0.3, "height": 0.34, "label": "Pustule puffballs", "hp": 45, "speed": 7.0, "mass": 0.5, "cat": "Village & nature"},
-	"evil_bush_small": {"shape": "cylinder", "radius": 0.42, "height": 0.56, "label": "Thornbush (small)", "hp": 70, "speed": 6.0, "mass": 0.9, "round": true, "cat": "Village & nature"},
+	"evil_grass_tall": {"shape": "cylinder", "radius": 0.26, "height": 0.82, "label": "Cinder grass (tall)", "hp": 40, "speed": 7.2, "mass": 0.4, "cat": "Village & nature", "walk": true},
+	"evil_grass_giant": {"shape": "cylinder", "radius": 0.34, "height": 1.62, "label": "Cinder reeds (giant)", "hp": 50, "speed": 6.8, "mass": 0.6, "cat": "Village & nature", "walk": true},
+	"evil_fingers": {"shape": "cylinder", "radius": 0.22, "height": 0.36, "label": "Grave fingers", "hp": 40, "speed": 7.5, "mass": 0.4, "cat": "Village & nature", "walk": true},
+	"evil_weed": {"shape": "cylinder", "radius": 0.32, "height": 0.24, "label": "Barbed creeper", "hp": 40, "speed": 7.2, "mass": 0.4, "cat": "Village & nature", "walk": true},
+	"evil_eyes": {"shape": "cylinder", "radius": 0.28, "height": 0.56, "label": "Watchers (eyeball flowers)", "hp": 45, "speed": 7.2, "mass": 0.4, "cat": "Village & nature", "walk": true},
+	"evil_lily": {"shape": "cylinder", "radius": 0.28, "height": 0.52, "label": "Hellfire lilies", "hp": 40, "speed": 7.5, "mass": 0.4, "cat": "Village & nature", "walk": true},
+	"evil_rose": {"shape": "cylinder", "radius": 0.28, "height": 0.58, "label": "Blood roses", "hp": 45, "speed": 7.2, "mass": 0.5, "cat": "Village & nature", "walk": true},
+	"evil_snapper": {"shape": "cylinder", "radius": 0.32, "height": 0.62, "label": "Gnashers", "hp": 60, "speed": 6.8, "mass": 0.6, "cat": "Village & nature", "walk": true},
+	"evil_toadstools": {"shape": "cylinder", "radius": 0.3, "height": 0.4, "label": "Brimstone toadstools", "hp": 45, "speed": 7.0, "mass": 0.5, "cat": "Village & nature", "walk": true},
+	"evil_ooze": {"shape": "cylinder", "radius": 0.28, "height": 0.46, "label": "Oozing inkcaps", "hp": 45, "speed": 7.0, "mass": 0.5, "cat": "Village & nature", "walk": true},
+	"evil_puffballs": {"shape": "cylinder", "radius": 0.3, "height": 0.34, "label": "Pustule puffballs", "hp": 45, "speed": 7.0, "mass": 0.5, "cat": "Village & nature", "walk": true},
+	"evil_bush_small": {"shape": "cylinder", "radius": 0.42, "height": 0.56, "label": "Thornbush (small)", "hp": 70, "speed": 6.0, "mass": 0.9, "round": true, "cat": "Village & nature", "walk": true},
 	"evil_bush_med": {"shape": "cylinder", "radius": 0.64, "height": 0.98, "label": "Bleeding-heart bush", "hp": 105, "speed": 5.2, "mass": 1.5, "round": true, "cat": "Village & nature"},
 	"evil_bush_large": {"shape": "cylinder", "radius": 0.92, "height": 1.45, "label": "Ember bramble (large)", "hp": 140, "speed": 4.7, "mass": 2.2, "round": true, "cat": "Village & nature"},
 }

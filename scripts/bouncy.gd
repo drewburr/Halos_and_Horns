@@ -18,39 +18,62 @@ const RADIUS := 0.9
 var bouncy_id := 0
 var one_use := false
 var super_bouncy := false
-var skin := 0                     # which colour (SKINS: Ted, Nov 24)
+var skin := 0                     # which look (SKINS: Ted, Nov 24; reworked Dec 13)
 
-# Colours for each kind of pad: [name, base, top, trim/coil]
+# Looks for each kind of pad: [name, base, top, trim/coil, options]. A map stores a pad's look as its place in its
+# list ("look"), so NEW LOOKS GO AT THE END and an old place must stay the same look or the nearest one.
+# Options: wood "gap" (plank width, m), "rough", "band" (the iron band's colour); metal "metal", "rough", "rivet";
+# super "face": "yy" heaven and hell, "heaven", "hell", "ground" (blends into that ground: "ground" = a
+# ground_block.gd kind, or "rock" / "snow" / "soil" for the land's own), "prism" (the rainbow).
 const SKINS := {
-	"wood": [["Oak", Color(0.36, 0.22, 0.12), Color(0.62, 0.42, 0.24), Color(0.45, 0.45, 0.48)],
-		["Dark walnut", Color(0.2, 0.12, 0.07), Color(0.36, 0.22, 0.13), Color(0.4, 0.4, 0.42)],
-		["Birch", Color(0.6, 0.52, 0.4), Color(0.88, 0.8, 0.64), Color(0.5, 0.5, 0.52)],
-		["Painted red", Color(0.3, 0.1, 0.08), Color(0.72, 0.16, 0.12), Color(0.85, 0.75, 0.4)],
-		["Painted blue", Color(0.12, 0.16, 0.3), Color(0.2, 0.38, 0.72), Color(0.9, 0.9, 0.92)]],
-	"metal": [["Steel", Color(0.32, 0.33, 0.36), Color(0.78, 0.8, 0.84), Color(0.7, 0.72, 0.76)],
-		["Brass", Color(0.35, 0.27, 0.12), Color(0.85, 0.66, 0.3), Color(0.9, 0.75, 0.4)],
-		["Copper", Color(0.3, 0.15, 0.1), Color(0.8, 0.45, 0.3), Color(0.55, 0.75, 0.65)],
-		["Black iron", Color(0.12, 0.12, 0.13), Color(0.26, 0.26, 0.28), Color(0.6, 0.18, 0.12)],
-		["Painted green", Color(0.12, 0.25, 0.15), Color(0.3, 0.62, 0.36), Color(0.9, 0.9, 0.85)]],
-	# (Ted, Nov 27: "change the pattern on the Super Bouncy to something like" a heaven-and-hell yin-yang: the first
-	# look now, so new pads and old ones on their first look get it; the others follow it)
-	"super": [["Heaven & Hell", Color(0.12, 0.1, 0.16), Color(0.55, 0.55, 0.6), Color(0.85, 0.86, 0.92)],
-		["Amethyst", Color(0.2, 0.12, 0.35), Color(0.35, 0.2, 0.7), Color(1.0, 0.8, 0.35)],
-		["Emerald", Color(0.06, 0.25, 0.15), Color(0.1, 0.65, 0.4), Color(0.85, 1.0, 0.7)],
-		["Ruby", Color(0.3, 0.05, 0.08), Color(0.75, 0.08, 0.2), Color(1.0, 0.8, 0.35)],
-		["Sapphire", Color(0.06, 0.1, 0.3), Color(0.15, 0.35, 0.9), Color(0.75, 0.9, 1.0)],
-		["Rainbow", Color(0.15, 0.15, 0.2), Color(0.8, 0.3, 0.5), Color(1.0, 1.0, 1.0)]],
+	# (Ted, Dec 13: "For the wooden single-use, can we have a couple different types of wood?")
+	"wood": [["Oak", Color(0.36, 0.22, 0.12), Color(0.62, 0.42, 0.24), Color(0.45, 0.45, 0.48), {}],
+		["Dark walnut", Color(0.2, 0.12, 0.07), Color(0.36, 0.22, 0.13), Color(0.4, 0.4, 0.42), {"gap": 0.29, "rough": 0.6}],
+		["Birch", Color(0.6, 0.52, 0.4), Color(0.88, 0.8, 0.64), Color(0.5, 0.5, 0.52), {"gap": 0.36}],
+		["Painted red", Color(0.3, 0.1, 0.08), Color(0.72, 0.16, 0.12), Color(0.85, 0.75, 0.4), {"rough": 0.55}],
+		["Painted blue", Color(0.12, 0.16, 0.3), Color(0.2, 0.38, 0.72), Color(0.9, 0.9, 0.92), {"rough": 0.55}],
+		["Pine", Color(0.5, 0.36, 0.2), Color(0.86, 0.68, 0.42), Color(0.42, 0.42, 0.45), {"gap": 0.25}],
+		["Weathered grey", Color(0.36, 0.35, 0.33), Color(0.6, 0.59, 0.56), Color(0.5, 0.34, 0.22),
+			{"gap": 0.34, "rough": 0.97, "band": Color(0.42, 0.24, 0.14)}],
+		["Mahogany", Color(0.22, 0.08, 0.05), Color(0.48, 0.17, 0.1), Color(0.75, 0.6, 0.32), {"gap": 0.31, "rough": 0.45}],
+		["Charred", Color(0.07, 0.06, 0.05), Color(0.15, 0.12, 0.1), Color(0.2, 0.19, 0.19), {"gap": 0.3, "rough": 1.0}]],
+	# (Ted, Dec 13: "Maybe the metal permanent one could get a few color options too": each finish its own now,
+	# painted ones painted, not just a tint on the same steel)
+	"metal": [["Steel", Color(0.32, 0.33, 0.36), Color(0.78, 0.8, 0.84), Color(0.7, 0.72, 0.76), {}],
+		["Brass", Color(0.35, 0.27, 0.12), Color(0.85, 0.66, 0.3), Color(0.9, 0.75, 0.4), {"metal": 0.6, "rough": 0.3}],
+		["Copper", Color(0.3, 0.15, 0.1), Color(0.8, 0.45, 0.3), Color(0.55, 0.75, 0.65), {"metal": 0.6, "rough": 0.35}],
+		["Black iron", Color(0.12, 0.12, 0.13), Color(0.26, 0.26, 0.28), Color(0.6, 0.18, 0.12), {"metal": 0.45, "rough": 0.62}],
+		["Painted green", Color(0.12, 0.25, 0.15), Color(0.3, 0.62, 0.36), Color(0.9, 0.9, 0.85),
+			{"metal": 0.1, "rough": 0.5, "rivet": Color(0.62, 0.64, 0.66)}],
+		["Painted red", Color(0.28, 0.07, 0.06), Color(0.74, 0.13, 0.1), Color(0.92, 0.9, 0.85),
+			{"metal": 0.1, "rough": 0.5, "rivet": Color(0.62, 0.64, 0.66)}],
+		["Hazard yellow", Color(0.16, 0.15, 0.14), Color(0.92, 0.72, 0.1), Color(0.14, 0.14, 0.15),
+			{"metal": 0.1, "rough": 0.55, "rivet": Color(0.2, 0.2, 0.21)}],
+		["Rusted iron", Color(0.24, 0.13, 0.08), Color(0.5, 0.27, 0.14), Color(0.36, 0.22, 0.15),
+			{"metal": 0.2, "rough": 0.9, "rivet": Color(0.3, 0.17, 0.1)}]],
+	# (Ted, Nov 27: Heaven & Hell first. Dec 13: "the color options don't work for me because I can't hide them in
+	# terrain. I love the heaven & hell option, but the rest suck": heaven only, hell only, ground you can hide it
+	# in, and a rainbow that looks better. The old looks map onto the nearest: Amethyst (1) is Heaven now, Emerald
+	# (2) grass, Ruby (3) Hell, Sapphire (4) snow, Rainbow (5) the new rainbow.)
+	"super": [["Heaven & Hell", Color(0.12, 0.1, 0.16), Color(0.55, 0.55, 0.6), Color(0.85, 0.86, 0.92), {"face": "yy"}],
+		["Heaven", Color(0.08, 0.08, 0.16), Color(0.3, 0.3, 0.5), Color(0.82, 0.82, 0.95), {"face": "heaven"}],
+		["Blend: grass", Color(0.2, 0.3, 0.12), Color(0.3, 0.45, 0.17), Color(0.16, 0.23, 0.1), {"face": "ground", "ground": "grass"}],
+		["Hell", Color(0.1, 0.05, 0.04), Color(0.5, 0.12, 0.04), Color(0.78, 0.42, 0.2), {"face": "hell"}],
+		["Blend: snow", Color(0.74, 0.76, 0.82), Color(0.9, 0.92, 0.96), Color(0.6, 0.63, 0.7), {"face": "ground", "ground": "snow"}],
+		["Rainbow", Color(0.7, 0.7, 0.76), Color(0.9, 0.9, 0.95), Color(0.92, 0.91, 0.96), {"face": "prism"}],
+		["Blend: dirt", Color(0.28, 0.19, 0.12), Color(0.4, 0.28, 0.18), Color(0.22, 0.15, 0.1), {"face": "ground", "ground": "soil"}],
+		["Blend: stone", Color(0.38, 0.37, 0.35), Color(0.47, 0.46, 0.44), Color(0.3, 0.29, 0.28), {"face": "ground", "ground": "rock"}],
+		["Blend: sand", Color(0.74, 0.64, 0.45), Color(0.86, 0.77, 0.56), Color(0.6, 0.52, 0.36), {"face": "ground", "ground": "sand"}],
+		["Blend: gravel", Color(0.46, 0.45, 0.43), Color(0.58, 0.56, 0.52), Color(0.36, 0.35, 0.33), {"face": "ground", "ground": "gravel"}],
+		["Blend: asphalt", Color(0.28, 0.3, 0.31), Color(0.43, 0.46, 0.48), Color(0.2, 0.21, 0.22), {"face": "ground", "ground": "asphalt"}],
+		["Blend: concrete", Color(0.58, 0.58, 0.56), Color(0.74, 0.73, 0.71), Color(0.46, 0.46, 0.45), {"face": "ground", "ground": "concrete"}]],
 }
 
 
 static func skin_names(kind: String) -> Array:
 	return SKINS[kind].map(func(s): return s[0])
-var _magic: StandardMaterial3D    # the super pad's cushion: its colour drifts
-var _magic_time := 0.0
-var _rainbow := false
-var _hue := 0.74
-var _runes: Node3D
-var _sparkles := []            # [mesh, spot, phase]
+var _mote_time := 0.0
+var _sparkles := []            # [mesh, spot, phase] (the rainbow's motes)
 var on_used: Callable             # main: a one-use bouncy was used
 var _used := false
 var _top: MeshInstance3D
@@ -91,13 +114,18 @@ func velocity() -> float:
 func _build_look() -> void:
 	var kind := "super" if super_bouncy else ("wood" if one_use else "metal")
 	var sk: Array = SKINS[kind][clampi(skin, 0, SKINS[kind].size() - 1)]
-	_rainbow = kind == "super" and sk[0] == "Rainbow"
-	_hue = sk[2].h
+	var opt: Dictionary = sk[4]
+	var face: String = opt.get("face", "")
+	var blend := face == "ground"
 	# The base plate it all sits on
 	var base := _disc(RADIUS, RADIUS, 0.08, 0.04)
-	base.material_override = _surface(sk[1], "wood" if kind == "wood" else "metal")
-	# The coil
+	if blend:
+		base.material_override = _matte(sk[1])
+	else:
+		base.material_override = _surface(sk[1], "wood" if kind == "wood" else "metal")
+	# The coil (matte and earth-coloured on a pad meant to hide)
 	var coil: Color = sk[3]
+	var coil_mat: Material = _matte(coil) if blend else _surface(coil, "metal")
 	for i in 3:
 		var ring := MeshInstance3D.new()
 		var t := TorusMesh.new()
@@ -106,7 +134,7 @@ func _build_look() -> void:
 		t.inner_radius = RADIUS * 0.55
 		t.outer_radius = RADIUS * 0.7
 		ring.mesh = t
-		ring.material_override = _surface(coil, "metal")
+		ring.material_override = coil_mat
 		ring.position.y = 0.1 + i * 0.06
 		add_child(ring)
 	# The top you land on
@@ -116,14 +144,21 @@ func _build_look() -> void:
 			# A round wooden lid: grainy planks with dark gaps, held by an iron band
 			var lid := _surface(sk[2], "wood")
 			lid.uv1_scale = Vector3(2.0, 2.0, 2.0 / 7.0)   # grain running along the planks (the top face)
+			lid.roughness = opt.get("rough", lid.roughness)
 			_top.material_override = lid
-			for i in range(-2, 3):
+			var gap_w: float = opt.get("gap", 0.33)
+			var gap_mat := _plain((sk[2] as Color).darkened(0.65))
+			var j0 := -int(ceil(RADIUS / gap_w))
+			for j in range(j0, -j0 + 1):
+				var x := (j + 0.5) * gap_w
+				if absf(x) > RADIUS - 0.1:
+					continue
 				var gap := MeshInstance3D.new()
 				var b := BoxMesh.new()
-				b.size = Vector3(0.025, 0.01, sqrt(maxf(RADIUS * RADIUS - pow(i * 0.33, 2.0), 0.01)) * 2.0 - 0.06)
+				b.size = Vector3(0.025, 0.01, sqrt(maxf(RADIUS * RADIUS - x * x, 0.01)) * 2.0 - 0.06)
 				gap.mesh = b
-				gap.material_override = _plain((sk[2] as Color).darkened(0.65))
-				gap.position = Vector3(i * 0.33 + 0.165, 0.065, 0)
+				gap.material_override = gap_mat
+				gap.position = Vector3(x, 0.065, 0)
 				_top.add_child(gap)
 			var band := MeshInstance3D.new()
 			var tb := TorusMesh.new()
@@ -132,103 +167,81 @@ func _build_look() -> void:
 			tb.inner_radius = RADIUS - 0.04
 			tb.outer_radius = RADIUS + 0.03
 			band.mesh = tb
-			band.material_override = _surface((sk[3] as Color).darkened(0.45), "metal")
+			band.material_override = _surface(opt.get("band", (sk[3] as Color).darkened(0.45)), "metal")
 			band.scale.y = 0.6
 			_top.add_child(band)
 		"metal":
-			# A riveted steel plate
+			# A riveted plate: bare metal, or painted
 			var plate := _surface(sk[2], "metal")
-			plate.metallic = 0.5   # (fully metal looks black wherever there's little sky to reflect)
+			plate.metallic = opt.get("metal", 0.5)   # (fully metal looks black wherever there's little sky to reflect)
+			plate.roughness = opt.get("rough", plate.roughness)
 			_top.material_override = plate
+			var rivet_mat := _surface(opt.get("rivet", (sk[3] as Color).darkened(0.35)), "metal")
+			var sm := SphereMesh.new()
+			sm.radial_segments = 8   # (Godot's default is 64 x 32: ~4000 triangles each; Nov 26 audit)
+			sm.rings = 4
+			sm.radius = 0.045
+			sm.height = 0.05
 			for i in 8:
 				var rivet := MeshInstance3D.new()
-				var sm := SphereMesh.new()
-				sm.radial_segments = 8   # (Godot's default is 64 x 32: ~4000 triangles each; Nov 26 audit)
-				sm.rings = 4
-				sm.radius = 0.045
-				sm.height = 0.05
 				rivet.mesh = sm
-				rivet.material_override = _surface((sk[3] as Color).darkened(0.35), "metal")
+				rivet.material_override = rivet_mat
 				var a := TAU * i / 8.0
 				rivet.position = Vector3(cos(a), 0, sin(a)) * (RADIUS - 0.12) + Vector3.UP * 0.06
 				_top.add_child(rivet)
-		"super" when sk[0] == "Heaven & Hell":
-			_top.material_override = _yin_yang()
-			var rim2 := MeshInstance3D.new()
-			var tr2 := TorusMesh.new()
-			tr2.rings = 32
-			tr2.ring_segments = 12
-			tr2.inner_radius = RADIUS - 0.05
-			tr2.outer_radius = RADIUS + 0.04
-			rim2.mesh = tr2
-			var silver := StandardMaterial3D.new()
-			silver.albedo_color = sk[3]
-			silver.metallic = 0.9
-			silver.roughness = 0.2
-			rim2.material_override = silver
-			rim2.scale.y = 0.6
-			rim2.position.y = 0.05
-			_top.add_child(rim2)
 		"super":
-			# Magic: glassy, glowing, colour slowly shifting, with sparkles rising off it
-			_magic = StandardMaterial3D.new()
-			_magic.albedo_color = sk[2]
-			_magic.metallic = 0.6
-			_magic.roughness = 0.1
-			_magic.emission_enabled = true
-			_magic.emission = sk[2]
-			_magic.emission_energy_multiplier = 0.7
-			_magic.clearcoat_enabled = true
-			_top.material_override = _magic
-			# A glowing gold rim, and a ring of runes (little glowing stars) slowly turning on top
+			match face:
+				"yy", "heaven", "hell":
+					_top.material_override = _yin_yang(["yy", "heaven", "hell"].find(face))
+				"prism":
+					_top.material_override = _prism()
+				_:
+					_top.material_override = _ground(opt.get("ground", "grass"))
+			# a fine band round the edge: silver, copper, pearl, or (blending) the ground's own darker shade
 			var rim := MeshInstance3D.new()
 			var tr := TorusMesh.new()
-			tr.rings = 32   # (Godot's default 64 x 32 is ~4000 triangles; Nov 26 audit)
+			tr.rings = 32
 			tr.ring_segments = 12
-			tr.inner_radius = RADIUS - 0.06
+			tr.inner_radius = RADIUS - 0.05
 			tr.outer_radius = RADIUS + 0.04
 			rim.mesh = tr
-			rim.material_override = _mat(sk[3], true)
+			if blend:
+				rim.material_override = _matte((sk[2] as Color).darkened(0.2))
+			else:
+				var shine := StandardMaterial3D.new()
+				shine.albedo_color = sk[3]
+				shine.metallic = 0.9 if face != "prism" else 0.5
+				shine.roughness = 0.2
+				if face == "prism":
+					shine.clearcoat_enabled = true
+				rim.material_override = shine
 			rim.scale.y = 0.6
 			rim.position.y = 0.05
 			_top.add_child(rim)
-			_runes = Node3D.new()
-			_runes.position.y = 0.065
-			_top.add_child(_runes)
-			for i in 7:
-				var star := MeshInstance3D.new()
-				var pm := PrismMesh.new()
-				pm.size = Vector3(0.16, 0.16, 0.01)
-				star.mesh = pm
-				star.material_override = _mat(Color(1.0, 0.92, 0.6), true)
-				var a := TAU * i / 7.0
-				star.position = Vector3(cos(a), 0, sin(a)) * RADIUS * 0.6
-				star.rotation = Vector3(-PI / 2, -a, 0)
-				_runes.add_child(star)
-			var core := MeshInstance3D.new()
-			var cc := CylinderMesh.new()
-			cc.top_radius = RADIUS * 0.28
-			cc.bottom_radius = RADIUS * 0.28
-			cc.height = 0.01
-			cc.radial_segments = 24
-			cc.rings = 1
-			core.mesh = cc
-			core.material_override = _mat(Color(1.0, 0.9, 1.0), true)
-			core.position.y = 0.065
-			_top.add_child(core)
-			# Sparkles rising off it, animated by hand (particle systems would use the shared random numbers)
-			var mote := SphereMesh.new()
-			mote.radius = 0.035
-			mote.height = 0.07
-			mote.radial_segments = 6
-			mote.rings = 3
-			mote.material = _mat(Color(1.0, 0.9, 1.0), true)
-			for i in 10:
-				var mi := MeshInstance3D.new()
-				mi.mesh = mote
-				add_child(mi)
-				var a := TAU * i / 10.0
-				_sparkles.append([mi, Vector3(cos(a), 0, sin(a)) * RADIUS * (0.3 + 0.5 * fmod(i * 0.37, 1.0)), fmod(i * 0.618, 1.0)])
+			if face == "prism":
+				# a few pearly motes drifting up off it, animated by hand (particle systems would use the shared
+				# random numbers); slow and soft
+				var mote := SphereMesh.new()
+				mote.radius = 0.03
+				mote.height = 0.06
+				mote.radial_segments = 6
+				mote.rings = 3
+				mote.material = _mat(Color(0.95, 0.93, 1.0), true)
+				for i in 8:
+					var mi := MeshInstance3D.new()
+					mi.mesh = mote
+					add_child(mi)
+					var a := TAU * i / 8.0
+					_sparkles.append([mi, Vector3(cos(a), 0, sin(a)) * RADIUS * (0.3 + 0.5 * fmod(i * 0.37, 1.0)), fmod(i * 0.618, 1.0)])
+
+
+# A plain, dull material (pads that hide: no shine to give them away).
+func _matte(color: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = 0.95
+	m.metallic_specular = 0.3
+	return m
 
 
 # Heaven and hell swirled together as a yin-yang on top of the pad (Ted, Nov 27, with a picture; redone Nov 28 to
@@ -243,6 +256,7 @@ func _build_look() -> void:
 const YIN_YANG := """
 shader_type spatial;
 render_mode cull_back;
+uniform int mode = 0;   // 0 heaven and hell, 1 heaven only, 2 hell only (Dec 13)
 varying vec3 lp;
 float h(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -282,6 +296,7 @@ void fragment() {
 	if (length(p - vec2(0.0, -0.5)) < 0.5) heaven = 0.0;
 	// how far from the S between them (the left half of the top circle, the right half of the bottom one)
 	float seam = min(abs(length(p - vec2(0.0, -0.5)) - 0.5) + step(0.0, p.x) * 9.0, abs(length(p - vec2(0.0, 0.5)) - 0.5) + step(p.x, 0.0) * 9.0);
+	if (mode != 0) { heaven = mode == 1 ? 1.0 : 0.0; seam = 9.0; }   // (one side only: no S, no eyes)
 
 	// ---- the stars ----
 	vec2 q = p * 2.4;
@@ -337,7 +352,7 @@ void fragment() {
 	col += vec3(0.95, 0.8, 1.0) * (0.0035 / (seam + 0.0035)) * 0.35;
 
 	// ---- the two eyes: dark red balls ----
-	for (int k = 0; k < 2; k++) {
+	for (int k = 0; k < (mode == 0 ? 2 : 0); k++) {
 		vec2 ec = vec2(0.0, k == 0 ? -0.5 : 0.5);
 		float d = length(p - ec);
 		float er = 0.14;
@@ -357,7 +372,7 @@ void fragment() {
 		col = mix(col, ball, smoothstep(er, er - 0.012, d));
 	}
 	// a fine metal band round it: silver by the stars, copper by the fire
-	vec3 metal = mix(vec3(0.75, 0.72, 0.92), vec3(0.9, 0.48, 0.2), smoothstep(-0.5, 0.5, p.x));
+	vec3 metal = mix(vec3(0.75, 0.72, 0.92), vec3(0.9, 0.48, 0.2), mode == 0 ? smoothstep(-0.5, 0.5, p.x) : float(mode - 1));
 	float band = smoothstep(0.022, 0.012, abs(r - 1.0));
 	col = mix(col, metal * (0.55 + 0.45 * n2(vec2(atan(p.y, p.x) * 6.0, 2.0))), band);
 	// outside it: dark
@@ -369,16 +384,151 @@ void fragment() {
 	SPECULAR = 0.3;
 }
 """
-static var _yy_mat: ShaderMaterial
+static var _yy_shader: Shader
+static var _yy_mats := {}
 
 
-static func _yin_yang() -> ShaderMaterial:
-	if _yy_mat == null:
+# mode 0 heaven and hell (as Ted's picture), 1 the heaven half all over, 2 the hell half all over.
+static func _yin_yang(mode := 0) -> ShaderMaterial:
+	if not _yy_mats.has(mode):
+		if _yy_shader == null:
+			_yy_shader = Shader.new()
+			_yy_shader.code = YIN_YANG
+		var m := ShaderMaterial.new()
+		m.shader = _yy_shader
+		m.set_shader_parameter("mode", mode)
+		_yy_mats[mode] = m
+	return _yy_mats[mode]
+
+
+# The Rainbow (Ted, Dec 13: "I like the rainbow option, but not the pattern on the bouncy... keep some sort of
+# rainbow option, just looking better"): mother-of-pearl. A pale pearly disc with a soft prismatic film over it,
+# the colours running round and out from the middle in slow, warped bands; they shift a little as you walk round it
+# (by view angle) and drift very slowly (one turn of colour in about 40 s). Glossy, a touch of its own light, well
+# under the glow threshold: nothing flashes.
+const PRISM := """
+shader_type spatial;
+render_mode cull_back;
+varying vec3 lp;
+float h(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int k = 0; k < 4; k++) { v += a * n2(p); p = p * 2.03 + 3.1; a *= 0.5; } return v; }
+vec3 hue(float x) { return clamp(abs(fract(x + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }
+void vertex() { lp = VERTEX; }
+void fragment() {
+	vec2 p = lp.xz / 0.9;
+	float r = length(p);
+	float t = TIME * 0.025;
+	float w = fbm(p * 1.7 + vec2(t * 2.0, -t * 1.3));
+	float w2 = fbm(p * 4.0 - vec2(t, 3.0));
+	float view = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	float x = r * 0.9 + (w - 0.5) * 1.3 + view * 0.4 + t;   // (no spiral: soft warped bands, like opal)
+	vec3 film = hue(x);
+	vec3 pearl = vec3(0.94, 0.93, 0.97);
+	vec3 col = mix(pearl, film, 0.3 + 0.16 * w2);                   // pastel: mostly pearl, the colour over it
+	col *= 0.93 + 0.07 * sin(r * 22.0 + w * 7.0);                   // soft growth rings, as in shell
+	col = mix(col, vec3(0.97, 0.96, 1.0), smoothstep(0.9, 0.99, r)); // a pearly lip at the edge
+	col = pow(clamp(col, 0.0, 1.0), vec3(2.2));   // (written as seen; light adds up in linear)
+	ALBEDO = col * 0.85;
+	EMISSION = col * 0.12;
+	METALLIC = 0.15;
+	ROUGHNESS = 0.2;
+	SPECULAR = 0.6;
+	CLEARCOAT = 1.0;
+	CLEARCOAT_ROUGHNESS = 0.08;
+}
+"""
+static var _prism_mat: ShaderMaterial
+
+
+static func _prism() -> ShaderMaterial:
+	if _prism_mat == null:
 		var sh := Shader.new()
-		sh.code = YIN_YANG
-		_yy_mat = ShaderMaterial.new()
-		_yy_mat.shader = sh
-	return _yy_mat
+		sh.code = PRISM
+		_prism_mat = ShaderMaterial.new()
+		_prism_mat.shader = sh
+	return _prism_mat
+
+
+# The pads that hide (Ted, Dec 13: "terrain-type of background so it blends in a little more"): the top is drawn
+# with the ground's own surfaces, the same functions the ground blocks and the land use (everything above
+# ground_block.gd's vertex(), as terrain.gd takes it), measured in world metres: on that kind of ground the pattern
+# carries straight on across the pad. Its side is a shade darker, so it can still be found by someone who looks.
+# Snow settles on it as on the land. `pick`: a ground block kind's number, or ROCK / SNOW / SOIL (the land's own).
+const GROUND_MAIN := """
+uniform int pick = 0;
+varying float side;
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	lp = wp;
+	op = VERTEX;
+	on = NORMAL;
+	bs = vec2(100.0);
+	across = wp.x;
+	dep = 0.0;
+	side = step(0.5, 1.0 - abs(NORMAL.y));
+}
+void fragment() {
+	vec2 p = mix(wp.xz, vec2(wp.x + wp.z, wp.y * 1.3), side);
+	vec3 c; float hh;
+	if (pick == 100) rock_top(p, c, hh);
+	else if (pick == 101) { c = lin(vec3(0.9, 0.93, 0.98)) * (0.92 + 0.1 * fbm(p * 3.0)); hh = fbm(p * 1.5) * 0.02; }
+	else if (pick == 102) soil_top(p, p.x, c, hh, false);
+	else top_mat_k(pick, p, wp.x, c, hh);
+	c *= mix(1.0, 0.72, side);
+	float sn = smoothstep(0.35, 0.75, 1.0 + (n2(p * 2.5) - 0.5) * 0.35 - (1.0 - snow_cover) * 0.4) * clamp(snow_cover * 1.4, 0.0, 1.0) * (1.0 - side);
+	c = mix(c, vec3(0.85, 0.88, 0.95), sn);
+	ALBEDO = c;
+	ROUGHNESS = 0.95;
+	SPECULAR = 0.3;
+#ifndef LOW
+	vec3 dpdx = dFdx(VERTEX);
+	vec3 dpdy = dFdy(VERTEX);
+	float dhx = dFdx(hh);
+	float dhy = dFdy(hh);
+	vec3 r1 = cross(dpdy, NORMAL);
+	vec3 r2 = cross(NORMAL, dpdx);
+	float det = dot(dpdx, r1);
+	vec3 grad = sign(det) * (dhx * r1 + dhy * r2);
+	NORMAL = normalize(abs(det) * NORMAL - grad * (1.0 - sn) * (1.0 - side));
+	AO = clamp(0.55 + hh * 30.0, 0.0, 1.0);
+	AO_LIGHT_AFFECT = 0.3;
+#endif
+}
+"""
+const GROUND_SPECIAL := {"rock": 100, "snow": 101, "soil": 102}
+static var _ground_shaders := {}
+static var _ground_mats := {}
+
+
+static func _ground(kind: String) -> ShaderMaterial:
+	var GB = load("res://scripts/ground_block.gd")
+	var low: bool = GB._quality() == 0
+	var key := "%s|%s" % [kind, low]
+	if not _ground_mats.has(key):
+		GB._globals()   # (the ground surfaces read global shader values: snow_cover and the ground-mix map)
+		if not _ground_shaders.has(low):
+			var src: String = GB.SHADER
+			var helpers := src.substr(0, src.find("void vertex()"))
+			if low:
+				helpers = helpers.replace("render_mode cull_back;", "render_mode cull_back;\n#define LOW")
+			var sh := Shader.new()
+			sh.code = helpers + GROUND_MAIN
+			_ground_shaders[low] = sh
+		var m := ShaderMaterial.new()
+		m.shader = _ground_shaders[low]
+		var pick: int = GROUND_SPECIAL.get(kind, GB._KIND_ID.get(kind, 0))
+		m.set_shader_parameter("pick", pick)
+		m.set_shader_parameter("kind", pick if pick < 100 else 0)   # (some ground kinds read their own number)
+		if GB.ai_textures and not low and GB.AI.has(kind):   # (the same AI-made picture as the street kinds)
+			var ai: Array = GB.AI[kind]
+			m.set_shader_parameter("ai_col", load(GB.AI_DIR + ai[0] + ".png"))
+			m.set_shader_parameter("ai_h", load(GB.AI_DIR + ai[0] + "_h.png"))
+			m.set_shader_parameter("ai_tile", ai[1])
+			m.set_shader_parameter("ai_depth", ai[2])
+		_ground_mats[key] = m
+	return _ground_mats[key]
 
 
 func _disc(top_r: float, bottom_r: float, h: float, y: float) -> MeshInstance3D:
@@ -459,17 +609,11 @@ func use_up() -> void:
 
 
 func _process(delta: float) -> void:
-	if _magic:
-		_magic_time += delta
-		# (its colour drifts a little round its own hue; the rainbow one goes all the way round)
-		var hue := fposmod(_magic_time * 0.12, 1.0) if _rainbow else fposmod(_hue + 0.06 * sin(_magic_time * 0.9), 1.0)
-		var c := Color.from_hsv(hue, 0.75, 0.75)
-		_magic.albedo_color = c
-		_magic.emission = c
-		_runes.rotation.y = _magic_time * 0.6
-		for sp in _sparkles:
-			var k := fmod(_magic_time * 0.7 + sp[2], 1.0)
-			sp[0].position = sp[1] + Vector3(0, 0.35 + k * 1.4, 0)
+	if not _sparkles.is_empty():
+		_mote_time += delta
+		for sp in _sparkles:   # (each rises over about three seconds, growing in and fading out)
+			var k := fmod(_mote_time * 0.33 + sp[2], 1.0)
+			sp[0].position = sp[1] + Vector3(0, 0.35 + k * 1.2, 0)
 			sp[0].scale = Vector3.ONE * sin(k * PI)
 	if _squish > 0.0:
 		_squish -= delta

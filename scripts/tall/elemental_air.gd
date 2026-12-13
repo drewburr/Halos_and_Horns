@@ -11,7 +11,8 @@
 #     fluttering and blowing away into wisps at its edges and ends (the shader); he still has legs for the animations;
 #   - a train of three smoke streamers from the small of his back to the floor, curling up at the end, swaying on four
 #     bones of their own (Sway), streaming back when he runs;
-#   - a tiny whirlwind of his own beside his right foot, turning, with a green leaf caught in it going round and round;
+#   - (Dec 13: the little whirlwind that stood beside his right foot is gone: Ted asked what it was; it read as a stray
+#     object, and his smoke-wrapped legs already say he is made of air);
 #   - wings of storm: demon_wings.gd's wing, the membrane dark violet cloud rolling across it, lightning crackling
 #     along its fingers, the trailing edge blowing away into smoke (tagged for wing_motion.gd);
 #   - his head and crown: elemental_air_head.gd (ram's horns with lightning arcing between them).
@@ -63,8 +64,6 @@ static func add(sk: Skeleton3D, slot: String, role: String, _skin_hex: String) -
 			K.put(sk, "Air_Legs", _lower_mesh(), m)
 			K.put(sk, "Air_Wraps", _wraps_mesh(), m)
 			K.put(sk, "Air_Train", Sway.remapped(_tail_mesh(), sk, tail), m)
-			var whirl := K.hang(sk, "foot.r", "AirWhirl", _whirl_mesh(), m)
-			(whirl.get_child(0) as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if tail and sk.get_node_or_null("ElementalAirSway") == null:
 				var s := Sway.new()
 				s.name = "ElementalAirSway"
@@ -681,69 +680,6 @@ class Sway extends SkeletonModifier3D:
 			sk.set_bone_pose_position(bi, piv - bs * piv)
 			sk.set_bone_pose_rotation(bi, bs.get_rotation_quaternion())
 		_known = true
-
-
-# ---------------- the whirlwind at his feet (rigid on his right foot; the shader turns it) ----------------
-
-# A little dust-devil of his own just outside his right foot: four pale streaks spiralling up a funnel, and a leaf
-# caught in it, going round and round (the shader's P_LEAF: tumbling, carried round, bobbing).
-static func _whirl_mesh() -> ArrayMesh:
-	if _cache.has("whirl"):
-		return _cache["whirl"]
-	var b := K.Bag.new()
-	b.use(["foot.r"])
-	var c := EAH.WIND_C
-	var hgt := 0.27
-	for k in 4:
-		var path := []
-		var acr := []
-		var nrm := []
-		var steps := 40
-		var y0 := 0.008 + 0.02 * k
-		var y1 := hgt - 0.03 * (k % 2)
-		var turns := 1.5 + 0.2 * k
-		var a0 := k * TAU / 4.0
-		for i in steps + 1:
-			var t := float(i) / steps
-			var y := lerpf(y0, y1, t)
-			var r := 0.016 + 0.075 * pow(y / hgt, 1.4)
-			var a := a0 + turns * TAU * t
-			var dir := Vector3(cos(a), 0.0, sin(a))
-			path.append(c + dir * r + Vector3(0, y, 0))
-			nrm.append(dir)
-			var tan := Vector3(-sin(a), 0.0, cos(a))
-			acr.append((Vector3.UP - tan * 0.0).normalized())
-		EAH.ribbon(b, path, acr, nrm, func(t: float) -> float: return 0.006 + 0.012 * t,
-				func(_t: float) -> float: return 0.0015, 0.2 + 0.2 * k, P_WIND, 6)
-	# the leaf: pointed at both ends, its midrib along it, a little curled
-	var lc := EAH.LEAF_C
-	var rings := []
-	var uvs := []
-	var n := 10
-	var sides := 10
-	for i in n + 1:
-		var t := float(i) / n
-		var w := 0.017 * pow(sin(PI * t), 0.75) + 0.0004
-		var ring := []
-		var urow := []
-		for j in sides:
-			var a := TAU * j / sides
-			var across := cos(a) * w
-			var curl := 0.006 * (across / 0.017) * (across / 0.017)
-			ring.append(lc + Vector3(0.0, 0.0, (t - 0.5) * 0.05) + Vector3(across, sin(a) * 0.0012 + curl + 0.004 * sin(PI * t), 0.0))
-			urow.append(Vector2(t, 0.5 + 0.5 * cos(a)))
-		rings.append(ring)
-		uvs.append(urow)
-	b.group()
-	b.paint(Color(0, 0, 0, 1), P_LEAF)
-	var base: int = b.v.size()
-	b.tube(rings, true)
-	for i in rings.size():
-		for j in sides:
-			b.uv[base + i * sides + j] = uvs[i][j]
-	var m := EAH.finish(b.commit_rigid())
-	_cache["whirl"] = m
-	return m
 
 
 # ---------------- wings: of storm ----------------

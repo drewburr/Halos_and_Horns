@@ -61,6 +61,7 @@ const KINDS := {
 	"grave_earth": "Graveyard earth",
 	"stepping_stones": "Path: mossy stepping stones",
 	"red_earth": "Red earth",
+	"grass_messy": "Grass, messy (unkempt)", "grass_meadow": "Grass, wild meadow",
 }
 # The dirt and path models each of those stands in for ("Turn into paintable ground"). Left out: the corner piece
 # (half stone tiles) and the grave with its hole.
@@ -98,7 +99,8 @@ const _KIND_ID := {"grass": 0, "dirt": 1, "gravel": 2, "landscaping": 3, "flower
 		"parking_spot": 7, "parking_accessible": 8, "asphalt": 9, "concrete": 10, "paving": 11, "crazy": 12, "cobbles": 13,
 		"pavers": 14, "sidewalk": 15, "parking_double": 16, "grave_mound": 17,
 		"hell_cinders": 18, "hell_lava": 19, "hell_brimstone": 20, "hell_bed": 21,
-		"earth": 22, "earth_rocky": 23, "earth_weeds": 24, "grave_earth": 25, "stepping_stones": 26, "red_earth": 27}
+		"earth": 22, "earth_rocky": 23, "earth_weeds": 24, "grave_earth": 25, "stepping_stones": 26, "red_earth": 27,
+		"grass_messy": 0, "grass_meadow": 0}
 const END_MARGIN := 0.5   # a lot's plain asphalt past the first and last stalls (Ted's wife, Nov 27)
 # Default sizes for new pieces of these kinds
 const DEFAULT_SIZES := {"parking": Vector3(STALL_W * 5 + END_MARGIN * 2, 0.1, 5.2), "parking_spot": Vector3(STALL_W, 0.1, 5.2),
@@ -437,12 +439,34 @@ void parking_top(out vec3 c, out float h) {
 	h += max(paint, bpaint) * 0.001;
 }
 
+// Patch repairs on plain asphalt (Sara, Dec 13: "Add random patches of repaired asphalt to the plain asphalt block
+// like you added to the street pieces"): refined_city.gd ROAD_SHADER's, the same 5 m world cells and dice, so a
+// block laid beside the roads carries their patches on across the join and every screen draws the same ones. A
+// darker, smoother rectangle with a tar-sealed seam.
+void asphalt_patch(vec2 pw, inout vec3 c, inout float h) {
+#ifndef LOW
+	vec2 cell = floor(pw / 5.0);
+	if (on.y < 0.5 || h2(cell + 0.37) <= 0.78) { return; }   // (the top only, not the cut sides)
+	vec2 hs = vec2(0.5 + 1.1 * h2(cell + 4.1), 0.45 + 1.0 * h2(cell + 8.3));
+	vec2 pc = (cell + 0.5) * 5.0 + (vec2(h2(cell + 1.7), h2(cell + 5.9)) - 0.5) * 1.5;
+	vec2 bq = abs(pw - pc) - hs;
+	float bd = length(max(bq, 0.0)) + min(max(bq.x, bq.y), 0.0) + (n2(pw * 6.0) - 0.5) * 0.03;
+	float inside = 1.0 - smoothstep(-0.02, 0.0, bd);
+	c = mix(c, c * vec3(0.8, 0.81, 0.83), inside);
+	h = mix(h, h * 0.53, inside);
+	float seal = (1.0 - smoothstep(0.015, 0.05 + 0.03 * n2(pw * 3.0), abs(bd))) * (0.55 + 0.45 * n2(pw * 9.0));
+	c = mix(c, c * 0.5, seal * 0.8);
+	h += seal * 0.0006;
+#endif
+}
+
 // plain asphalt (9) and plain concrete (10): no markings at all
 void plain_top(vec2 p, out vec3 c, out float h) {
 	vec2 pw = op.xz + bs * 0.5 + vec2(bs.x * 0.37, bs.y * 0.61) + op.y;
 	if (kind == 9) {
 		c = asphalt_col(pw);
 		h = ai_tile > 0.0 ? ai_hh(pw) : n2(pw * 40.0) * 0.003;
+		asphalt_patch(p, c, h);
 	} else if (ai_tile > 0.0) {
 		c = ai_c(pw);
 		h = ai_hh(pw);
@@ -1474,15 +1498,36 @@ static func from_piece(p: Dictionary) -> Node3D:
 	var edge := clampf(float(p.get("edge", 0.0)), 0.0, 3.0)
 	var smooth := clampf(float(p.get("smooth", 0.0)), 0.0, MAX_SMOOTH)
 	var wear := clampi(int(p.get("wear", 0)), 0, WEAR_COUNT - 1) if takes_wear(kind) else 0
+	var straight := straight_of(p)
 	var node: Node3D
 	if (cells == "" and edge <= 0.0 and smooth <= 0.0) or kind in EDGINGS or kind == "grave_mound":
 		node = make(kind, size, color, wear)
+		if straight != 0 and not kind in EDGINGS and kind != "grave_mound":
+			(node.get_meta("gmix", {}) as Dictionary)["straight"] = straight
 	else:
-		node = make_shaped(kind, size, color, cells, clampf(float(p.get("cell", 1.0)), 0.25, 4.0), edge, smooth, wear)
+		node = make_shaped(kind, size, color, cells, clampf(float(p.get("cell", 1.0)), 0.25, 4.0), edge, smooth, wear, straight)
 	if p.get("blend", true) == false:   # (a piece set to keep a hard line where it meets other ground)
 		var info: Dictionary = node.get_meta("gmix", {})
 		info["blend"] = false
 	return node
+
+
+# ---- edges kept straight (Ted, Dec 13: "sometimes, we want one, or more, edges of the ground to be straight and one
+# or more that we want to blend into the adjacent ground texture") ----
+# A ground piece's "straight" is a bit for each of its own sides (they turn with it) that keeps a clean, straight
+# line: SIDE_N its -z side, SIDE_E +x, SIDE_S +z, SIDE_W -x. Left out (0), every side blends as before, so old maps
+# look the same. A straight side: no ragged edge or smoothing along it (the block stands full height to it and
+# ends in an upright face), and nothing blends across it either way (ground_mix.gd paints a band along it as
+# hard ground). The other sides break up, smooth and blend as they always did. Holes painted in the middle keep
+# their own edge.
+const SIDE_N := 1
+const SIDE_E := 2
+const SIDE_S := 4
+const SIDE_W := 8
+
+
+static func straight_of(p: Dictionary) -> int:
+	return clampi(int(p.get("straight", 0)), 0, 15)
 
 
 # Is the square (cx, cz) ground? (Past the grid's end: yes.)
@@ -1492,20 +1537,23 @@ static func cell_filled(rows: PackedStringArray, cx: int, cz: int) -> bool:
 	return rows[cz][cx] != "0"
 
 
-static func make_shaped(kind: String, size: Vector3, color: Color, cells: String, cell: float, edge: float, smooth := 0.0, wear := 0) -> Node3D:
+static func make_shaped(kind: String, size: Vector3, color: Color, cells: String, cell: float, edge: float, smooth := 0.0, wear := 0, straight := 0) -> Node3D:
 	size = Vector3(maxf(size.x, 0.1), maxf(size.y, 0.02), maxf(size.z, 0.1))
 	var q := _quality()
 	_globals()
-	var key := "%s|%.3f|%.3f|%.3f|%d|%d|%.3f|%.3f|%.3f" % [kind, size.x, size.y, size.z, cells.hash(), cells.length(), cell, edge, smooth]
+	var key := "%s|%.3f|%.3f|%.3f|%d|%d|%.3f|%.3f|%.3f|%d" % [kind, size.x, size.y, size.z, cells.hash(), cells.length(), cell, edge, smooth, straight]
 	if not _shaped.has(key):
 		if _shaped.size() > 64:
 			_shaped.clear()
 			_shaped_mats.clear()
-		_shaped[key] = _build_shaped(kind, size, cells, cell, edge, smooth)
+		_shaped[key] = _build_shaped(kind, size, cells, cell, edge, smooth, straight)
 	var built: Array = _shaped[key]
 	var root := Node3D.new()
 	root.name = "GroundBlock"
-	_mix().watch(root, {"kind": kind, "size": size, "color": color, "cells": cells, "cell": cell})
+	var gm := {"kind": kind, "size": size, "color": color, "cells": cells, "cell": cell}
+	if straight != 0:
+		gm["straight"] = straight
+	_mix().watch(root, gm)
 	var mi := MeshInstance3D.new()
 	mi.name = "Block"
 	mi.mesh = built[0]
@@ -1556,8 +1604,13 @@ static func make_shaped(kind: String, size: Vector3, color: Color, cells: String
 	return root
 
 
-static func _build_shaped(kind: String, size: Vector3, cells: String, cell: float, edge: float, smooth := 0.0) -> Array:
+static func _build_shaped(kind: String, size: Vector3, cells: String, cell: float, edge: float, smooth := 0.0, straight := 0) -> Array:
 	var rows := cells.split("/") if cells != "" else PackedStringArray()
+	# (sides kept straight: past them counts as more of the block, not bare ground)
+	var keep_w := straight & SIDE_W != 0
+	var keep_e := straight & SIDE_E != 0
+	var keep_n := straight & SIDE_N != 0
+	var keep_s := straight & SIDE_S != 0
 	var hx := size.x * 0.5
 	var hz := size.z * 0.5
 	# the working grid: squares of s metres, lined up with the cells
@@ -1591,17 +1644,19 @@ static func _build_shaped(kind: String, size: Vector3, cells: String, cell: floa
 		for at in fill.size():
 			soft_v[at] = float(fill[at])
 		for pass_ in 2:
-			soft_v = _box_blur(soft_v, nx, nz, rb, true)
-			soft_v = _box_blur(soft_v, nx, nz, rb, false)
+			soft_v = _box_blur(soft_v, nx, nz, rb, true, keep_w, keep_e)
+			soft_v = _box_blur(soft_v, nx, nz, rb, false, keep_n, keep_s)
 		for at in fill.size():
 			fill[at] = 1 if soft_v[at] >= 0.5 else 0
 		soft_g = 0.25 * float(2 * rb + 1)   # (so `keep` falls about 0.25 a fine square across the line)
 	# how far each square's middle is from the nearest bare ground (squares; the block's outline counts)
 	var d := PackedFloat32Array()
 	d.resize(nx * nz)
+	var far := nx + nz   # (a straight side is never the nearest bare ground)
 	for j in nz:
 		for i in nx:
-			d[j * nx + i] = float(mini(mini(i, nx - 1 - i), mini(j, nz - 1 - j))) + 1.0 if fill[j * nx + i] else 0.0
+			var to_out := mini(mini(far if keep_w else i, far if keep_e else nx - 1 - i), mini(far if keep_n else j, far if keep_s else nz - 1 - j))
+			d[j * nx + i] = float(to_out) + 1.0 if fill[j * nx + i] else 0.0
 	var r2 := 1.41421
 	for j in nz:
 		for i in nx:
@@ -1667,6 +1722,11 @@ static func _build_shaped(kind: String, size: Vector3, cells: String, cell: floa
 				for o in [[-1, -1], [0, -1], [-1, 0], [0, 0]]:
 					var ti: int = i + int(o[0])
 					var tj: int = j + int(o[1])
+					# (over a straight side: as the square inside it, so the block stands full height to its edge)
+					if (ti < 0 and keep_w) or (ti >= nx and keep_e):
+						ti = clampi(ti, 0, nx - 1)
+					if (tj < 0 and keep_n) or (tj >= nz and keep_s):
+						tj = clampi(tj, 0, nz - 1)
 					var kv: float = keepg[tj * nx + ti] if ti >= 0 and tj >= 0 and ti < nx and tj < nz else -1.0
 					lo = minf(lo, kv)
 					avg += kv * 0.25
@@ -1689,7 +1749,10 @@ static func _build_shaped(kind: String, size: Vector3, cells: String, cell: floa
 	for j in nz:
 		for i in nx:
 			var c0 := j * (nx + 1) + i
-			flat[j * nx + i] = 1 if fill[j * nx + i] and hv[c0] >= top and hv[c0 + 1] >= top and hv[c0 + nx + 1] >= top and hv[c0 + nx + 2] >= top else 0
+			# (give or take a hundredth of a mm: hv is single precision, so a corner at full height read as just under
+			# it and every square of a ragged block's middle was drawn on its own, not merged)
+			var tf := top - 0.00001
+			flat[j * nx + i] = 1 if fill[j * nx + i] and hv[c0] >= tf and hv[c0 + 1] >= tf and hv[c0 + nx + 1] >= tf and hv[c0 + nx + 2] >= tf else 0
 	for r in _rects(flat, nx, nz):
 		var ri: Rect2i = r
 		var x0 := xs[ri.position.x]
@@ -1719,6 +1782,27 @@ static func _build_shaped(kind: String, size: Vector3, cells: String, cell: floa
 				var c := [j * (nx + 1) + i, j * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i]
 				var pts := [Vector3(xs[i], hv[c[0]], zs[j]), Vector3(xs[i + 1], hv[c[1]], zs[j]), Vector3(xs[i + 1], hv[c[2]], zs[j + 1]), Vector3(xs[i], hv[c[3]], zs[j + 1])]
 				_sq(st, pts, [nrm[c[0]], nrm[c[1]], nrm[c[2]], nrm[c[3]]], [0.0, 0.0, 0.0, 0.0], long_x, uv2)
+		# a straight side ends in an upright face, square by square, as high as the top comes to it
+		for side in [[keep_w, true, 0, Vector3.LEFT], [keep_e, true, nx, Vector3.RIGHT], [keep_n, false, 0, Vector3.FORWARD], [keep_s, false, nz, Vector3.BACK]]:
+			if not side[0]:
+				continue
+			var along_z: bool = side[1]
+			var at: int = side[2]
+			var n: Vector3 = side[3]
+			for u in (nz if along_z else nx):
+				var sq_i := mini(at, nx - 1) if along_z else u
+				var sq_j := u if along_z else mini(at, nz - 1)
+				if not fill[sq_j * nx + sq_i]:
+					continue
+				var c0 := u * (nx + 1) + at if along_z else at * (nx + 1) + u
+				var c1 := (u + 1) * (nx + 1) + at if along_z else at * (nx + 1) + u + 1
+				var h0 := hv[c0]
+				var h1 := hv[c1]
+				if maxf(h0, h1) < 0.008:
+					continue
+				var p0 := Vector3(xs[at], h0, zs[u]) if along_z else Vector3(xs[u], h0, zs[at])
+				var p1 := Vector3(xs[at], h1, zs[u + 1]) if along_z else Vector3(xs[u + 1], h1, zs[at])
+				_sq(st, [p0, p1, Vector3(p1.x, 0, p1.z), Vector3(p0.x, 0, p0.z)], [n, n, n, n], [0.0, 0.0, h1, h0], long_x, uv2)
 	else:
 		# straight sides wherever ground meets a hole or the outline
 		for j in nz + 1:   # walls facing -z / +z, along x
@@ -1774,8 +1858,8 @@ static func _build_shaped(kind: String, size: Vector3, cells: String, cell: floa
 	return [mesh, boxes, keep, tex, info]
 
 
-# A box blur of radius r along x (or z), past the ends counting as 0.
-static func _box_blur(v: PackedFloat32Array, nx: int, nz: int, r: int, along_x: bool) -> PackedFloat32Array:
+# A box blur of radius r along x (or z), past the ends counting as 0 (or, at an end kept straight, as the end itself).
+static func _box_blur(v: PackedFloat32Array, nx: int, nz: int, r: int, along_x: bool, keep_lo := false, keep_hi := false) -> PackedFloat32Array:
 	var out := PackedFloat32Array()
 	out.resize(v.size())
 	var w := 1.0 / float(2 * r + 1)
@@ -1784,17 +1868,27 @@ static func _box_blur(v: PackedFloat32Array, nx: int, nz: int, r: int, along_x: 
 	var step := 1 if along_x else nx
 	for ln in lines:
 		var base := ln * nx if along_x else ln
+		var first := v[base]
+		var last := v[base + (n - 1) * step]
 		var sum := 0.0
 		for t in mini(r, n - 1) + 1:
 			sum += v[base + t * step]
+		if keep_lo:
+			sum += first * r
+		if keep_hi and r > n - 1:
+			sum += last * (r - (n - 1))
 		for t in n:
 			out[base + t * step] = sum * w
 			var add := t + r + 1
 			var drop := t - r
 			if add < n:
 				sum += v[base + add * step]
+			elif keep_hi:
+				sum += last
 			if drop >= 0:
 				sum -= v[base + drop * step]
+			elif keep_lo:
+				sum -= first
 	return out
 
 
@@ -2192,6 +2286,8 @@ static func _build_extras(kind: String, sz: Vector3, q: int) -> Array:
 						fxf.append(Transform3D(Basis().scaled(Vector3(1.0, 0.5, 1.0) * rng.randf_range(0.018, 0.03)), pos - Vector3(0, 0.035, 0)))
 						fcols.append([Color(0.98, 0.97, 0.92), Color(0.98, 0.85, 0.2), Color(0.75, 0.55, 0.9)][rng.randi() % 3])
 					out.append([_multi(Flora.wild_flower(), fxf, fcols), Flora.material(), no_shadow])
+		"grass_messy", "grass_meadow":   # (Ted, Dec 13: unkempt grass, a wild meadow with flowers)
+			out.append_array(load("res://scripts/flora_meadow.gd").extras(kind, sz, rng, q))
 		"dirt":
 			if q >= 1:
 				var n := clampi(int(area * (9.0 if q >= 2 else 3.0)), 0, 320 if q >= 2 else 100)   # (Nov 27: more clods)
@@ -2676,40 +2772,8 @@ static func _build_edging(kind: String, size: Vector3, color: Color, q: int) -> 
 				x += l
 			out.append([_multi(_kerb(), xf, cols), _stones_mat(), shadow])
 		"edge_hedge":
-			# (Sara, Nov 28: "more refined/textured". It was a smooth green loaf. The loaf is the shade inside now, and
-			# small pointed leaves cover it, light and dark, lying outward like shingles and standing up off the top.)
-			out.append([_hedge(len, tall, thick, base.darkened(0.28), rng), _edge_mat("hedge"), shadow, Transform3D(turn, Vector3.ZERO)])
-			var CP = load("res://scripts/classic_props.gd")
-			var round_it := tall * 2.0 + thick   # up one side, over the top, down the other
-			var n := mini(int(len * round_it * (200.0 if q == 0 else 520.0)), 10000)
-			var greens := [base, base.lightened(0.2), base.darkened(0.2), base.lerp(Color(0.5, 0.62, 0.2), 0.45)]
-			for i in n:
-				var x := rng.randf_range(-len / 2.0, len / 2.0)
-				var u := rng.randf() * round_it
-				var at := Vector3(x, u, -thick / 2.0)
-				var nrm := Vector3.FORWARD
-				if u > tall + thick:
-					at = Vector3(x, round_it - u, thick / 2.0)
-					nrm = Vector3.BACK
-				elif u > tall:
-					at = Vector3(x, tall, u - tall - thick / 2.0)
-					nrm = Vector3.UP
-				if rng.randf() < thick / (len + thick):   # (and the two ends)
-					nrm = Vector3.LEFT if rng.randf() < 0.5 else Vector3.RIGHT
-					at = Vector3(nrm.x * len / 2.0, rng.randf() * tall, rng.randf_range(-0.5, 0.5) * thick)
-				# (the loaf's shoulders are rounded: leaves near the top of a side sit in a little)
-				if nrm.y < 0.5 and at.y > tall * 0.8:
-					at -= nrm * thick * 0.08 * (at.y - tall * 0.8) / (tall * 0.2)
-				var tang := nrm.cross(Vector3.UP if absf(nrm.y) < 0.5 else Vector3.RIGHT).normalized().rotated(nrm, rng.randf() * TAU)
-				var yax := (nrm * rng.randf_range(0.5, 0.9) + tang * 0.7 + Vector3.UP * 0.35).normalized()
-				var xax := yax.cross(nrm)
-				if xax.length() < 0.05:
-					xax = Vector3.RIGHT
-				xax = xax.normalized().rotated(yax, rng.randf_range(-0.5, 0.5))
-				var b := Basis(xax, yax, xax.cross(yax)).scaled(Vector3.ONE * rng.randf_range(0.75, 1.25))
-				xf.append(Transform3D(turn * b, turn * (at - nrm * 0.02)))
-				cols.append(_vary(greens[rng.randi() % greens.size()], rng, 0.12))
-			out.append([_multi(CP._card(0.1, 0.62), xf, cols), CP._leaf_mat("leaf"), shadow])
+			# (Ted, Dec 13: a ribbed, lumpy hedge with leafy shoots rooted into it: flora_hedge.gd)
+			out.append_array(load("res://scripts/flora_hedge.gd").parts(len, tall, thick, base, rng, q, turn, shadow))
 	return out
 
 

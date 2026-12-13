@@ -62,10 +62,17 @@ static func make(kind: String, look: int) -> Node3D:
 	var top := 0.0   # the plate's top, above POST_H
 	match kind:
 		"sign_stop":
-			top = _shape_plate(plate, _ngon(8, 0.38, PI / 8.0), RED, WHITE, wear, 0.38)
-			# (Sara, Nov 28: larger; Dec 11: "too wide", it should NEARLY fill the red side to side: the red is 0.632
-			# across between the white border's flats, the word squeezed to 0.57 of it, keeping its height)
-			_text(plate, "STOP", Vector3(0, 0.38, 0), 0.23, WHITE, STOP_W)
+			# (Sara, Dec 13: "laminate the parts of the stop sign so that the STOP letters and the red and white
+			# backgrounds are one (like you did with the no parking sign)". As the No Parking sign: the white plate,
+			# the red face a coat of paint 1.5 mm on it, STOP painted 1.5 mm on that, drawn as paint, not a Label3D
+			# (the red stood 2.1 cm off the white and the word 6.5 cm off the red). Same sizes as before: the word
+			# 0.23 high, 0.57 across (Sara, Nov 28 and Dec 11), the red's border 3.5 cm.)
+			var oct: Array = _ngon(8, 0.38, PI / 8.0).map(func(p): return p + Vector2(0, 0.38))
+			_flat(plate, oct, WHITE, 0.0, _metal_back(wear), 0.006)
+			_flat(plate, _inset(oct, 0.035), RED, 0.0025, Color(0, 0, 0, 0), 0.0, 1)
+			_flat(plate, _stop_letters(Vector2(0, 0.38), 0.23, STOP_W), WHITE, 0.003, Color(0, 0, 0, 0), 0.0, 2)
+			_bolts(plate, Vector2.ZERO, 0.76, 0.0127)
+			top = 0.76
 		"sign_yield":
 			var tri := [Vector2(-0.45, 0.78), Vector2(0.45, 0.78), Vector2(0, 0.0)]
 			top = _shape_plate(plate, tri, WHITE, RED, wear, 0.0, 0.12)
@@ -461,6 +468,79 @@ static func _letter_p(c: Vector2, h: float) -> Array:
 		var d1 := Vector2(cos(a1), sin(a1))
 		var cc := Vector2(xb, yc)
 		out.append([cc + d0 * ri, cc + d0 * ro, cc + d1 * ro, cc + d1 * ri])
+	return out
+
+
+# STOP in sign lettering, `h` tall and `w` across, centred on c, as convex quads (painted, so the stop sign's word lies
+# on its face: Sara, Dec 13). Each letter is a stroke swept along its middle line, a sixth of the height thick.
+static func _stop_letters(c: Vector2, h: float, w: float) -> Array:
+	var t := h * 0.165                    # the stroke
+	var gap := w * 0.045                  # between letters
+	var lw := (w - gap * 3.0) / 4.0       # a letter's width
+	var hw := (lw - t) * 0.5              # half its middle line's width
+	var hh := (h - t) * 0.5               # half its middle line's height
+	var out := []
+	for i in 4:
+		var o := c + Vector2(-w * 0.5 + lw * 0.5 + i * (lw + gap), 0.0)
+		var lines := []
+		match i:
+			0:   # S: two stacked half-ellipses, the top one round over the left, the bottom one round the right
+				var s := []
+				for k in 15:
+					var a := deg_to_rad(lerpf(28.0, 270.0, k / 14.0))
+					s.append(Vector2(cos(a) * hw, hh * 0.5 + sin(a) * hh * 0.5))
+				for k in range(1, 15):
+					var a := deg_to_rad(lerpf(90.0, -152.0, k / 14.0))
+					s.append(Vector2(cos(a) * hw, -hh * 0.5 + sin(a) * hh * 0.5))
+				lines.append([s, false])
+			1:   # T
+				lines.append([[Vector2(-lw * 0.5, hh), Vector2(lw * 0.5, hh)], false])
+				lines.append([[Vector2(0, hh), Vector2(0, -h * 0.5)], false])
+			2:   # O: straight sides, round ends
+				var s := []
+				var r := hw
+				for k in 13:
+					var a := PI * k / 12.0
+					s.append(Vector2(cos(a) * r, hh - r + sin(a) * r))
+				for k in 13:
+					var a := PI + PI * k / 12.0
+					s.append(Vector2(cos(a) * r, -hh + r + sin(a) * r))
+				lines.append([s, true])
+			3:   # P: the stem, and a bowl over the top 0.55 of it
+				lines.append([[Vector2(-hw, -h * 0.5), Vector2(-hw, h * 0.5)], false])
+				var yb := hh - (h - t) * 0.55
+				var r := (hh - yb) * 0.5
+				var s := [Vector2(-hw, hh)]
+				for k in 13:
+					var a := PI * 0.5 - PI * k / 12.0
+					s.append(Vector2(hw - r + cos(a) * r, yb + r + sin(a) * r))
+				s.append(Vector2(-hw, yb))
+				lines.append([s, false])
+		for ln: Array in lines:
+			for q in _stroke(ln[0], t, ln[1]):
+				out.append((q as Array).map(func(p): return p + o))
+	return out
+
+
+# A stroke `t` thick along a line of points (closed: back round to the first), as quads, mitred at the joins.
+static func _stroke(pts: Array, t: float, closed: bool) -> Array:
+	var n := pts.size()
+	var side := []
+	for i in n:
+		var p: Vector2 = pts[i]
+		var prv: Vector2 = pts[(i - 1 + n) % n] if (closed or i > 0) else p
+		var nxt: Vector2 = pts[(i + 1) % n] if (closed or i < n - 1) else p
+		var d0 := (p - prv).normalized() if p != prv else (nxt - p).normalized()
+		var d1 := (nxt - p).normalized() if nxt != p else d0
+		var nrm := Vector2(-(d0 + d1).y, (d0 + d1).x).normalized()
+		var k := 1.0 / maxf(nrm.dot(Vector2(-d1.y, d1.x)), 0.5)   # (the mitre: wider round a bend)
+		side.append(nrm * t * 0.5 * k)
+	var out := []
+	for i in (n if closed else n - 1):
+		var j := (i + 1) % n
+		var a: Vector2 = pts[i]
+		var b: Vector2 = pts[j]
+		out.append([a - side[i], b - side[j], b + side[j], a + side[i]])
 	return out
 
 

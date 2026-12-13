@@ -1023,7 +1023,7 @@ static func _slab(b, at: Callable, size: Vector2, rr: float, d0: float, d1: floa
 # The stamp, in her right fist (rest space: its handle along the fist's palm, front to back; in the idle the rubber
 # faces forward, held like a gavel): a turned wooden handle with a round knob out behind her little finger, a black
 # mount, a red rubber face (DENIED, backwards).
-const STAMP_FACE := Vector2(0.07, 0.048)
+const STAMP_FACE := Vector2(0.142, 0.089)     # (Dec 13, Ted: as big as the DENIED it left on her form)
 
 
 static func _stamp_mesh() -> ArrayMesh:
@@ -1036,7 +1036,7 @@ static func _stamp_mesh() -> ArrayMesh:
 	# the handle and knob: a lathe along +z: [z from the fist's middle, radius, part alpha]
 	var prof := [[-0.072, 0.0, 0.8], [-0.07, 0.009, 0.8], [-0.064, 0.0165, 0.8], [-0.055, 0.0195, 0.8], [-0.045, 0.0185, 0.8],
 			[-0.037, 0.0125, 0.8], [-0.032, 0.0098, 1.0], [-0.01, HANDLE_R, 1.0], [0.02, HANDLE_R, 1.0], [0.045, 0.0092, 1.0],
-			[0.058, 0.0125, 1.0], [0.064, 0.0145, 1.0], [0.066, 0.0145, 1.0]]
+			[0.054, 0.0125, 1.0], [0.06, 0.017, 1.0], [0.066, 0.019, 1.0]]
 	var segs := 16
 	var rings := []
 	for e: Array in prof:
@@ -1051,10 +1051,10 @@ static func _stamp_mesh() -> ArrayMesh:
 	# (the knob's colour band: paint the back rings as the knob) -> by z in the shader (UV2.x)
 	# the mount: a black block, its edges bevelled
 	var mz0 := z0 + 0.066
-	var mz1 := z0 + 0.086
+	var mz1 := z0 + 0.094
 	var at := func(u: float, v: float, d: float) -> Vector3:
 		return Vector3(hc.x - STAMP_FACE.x * 0.5 + u, hc.y - STAMP_FACE.y * 0.5 + v, d)
-	_slab_s(b, at, STAMP_FACE, 0.006, mz0, mz1, Vector3(0, 0, 1), Color(1, 1, 1, 0.5), false)
+	_slab_s(b, at, STAMP_FACE, 0.009, mz0, mz1, Vector3(0, 0, 1), Color(1, 1, 1, 0.5), false)
 	# the rubber: a slightly smaller slab on its face
 	var at2 := func(u: float, v: float, d: float) -> Vector3:
 		return Vector3(hc.x - STAMP_FACE.x * 0.5 + 0.003 + u, hc.y - STAMP_FACE.y * 0.5 + 0.003 + v, d)
@@ -1653,7 +1653,7 @@ void fragment() {
 			sq = mat2(vec2(cos(ang), -sin(ang)), vec2(sin(ang), cos(ang))) * sq;
 			vec2 st = sq / vec2(0.86, 0.3) + vec2(0.5);
 			if (st.x > 0.0 && st.x < 1.0 && st.y > 0.0 && st.y < 1.0) {
-				c = mix(c, ink_col, denied(st, 7.0) * 0.88);
+				c = mix(c, ink_col, denied(vec2(1.0 - st.x, st.y), 7.0) * 0.88);   // (Dec 13: it read mirrored)
 			}
 			rough = 0.85;
 			spec = 0.15;
@@ -1679,8 +1679,8 @@ void fragment() {
 			// the rubber face: red ink on it, the word raised backwards (you'd read it on the page)
 			c = ink_col * 0.55;
 			if (UV.x > -0.5) {
-				vec2 q = vec2(1.0 - UV.x, UV.y);
-				vec2 st = (q - vec2(0.5)) / vec2(0.9, 0.62) + vec2(0.5);
+				vec2 q = vec2(UV.x, UV.y);     // (Dec 13: backwards as you look at the rubber, as a stamp is)
+				vec2 st = (q - vec2(0.5)) / vec2(0.96, 0.75) + vec2(0.5);
 				float w = denied(st, 3.0);
 				c = mix(c, ink_col, w);
 			}

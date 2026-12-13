@@ -1468,10 +1468,10 @@ func _run() -> void:
 		for n42_look in 8:
 			var n42_t: Node3D = HollowBuildings.make(n42_k, n42_look)
 			var n42_shapes := n42_t.find_children("*", "CollisionShape3D", true, false).filter(func(c): return c.name != "Crown").size()   # (one; hell's trees one per stretch of trunk and limb: Ted, Dec 2)
-			if n42_t.find_children("*", "MeshInstance3D", true, false).size() > 0 and (n42_shapes == 1 or (n42_k.begins_with("evil_tree") and n42_shapes >= 5)):
+			if n42_t.find_children("*", "MeshInstance3D", true, false).size() > 0 and (n42_shapes == 1 or ((n42_k.begins_with("evil_tree") or n42_k.begins_with("swing_oak")) and n42_shapes >= 5)):
 				n42_built += 1
 			n42_t.free()
-	check(HollowBuildings.TREES.size() == 10 and n42_built == 10 * 8 and n42_Trees.LOOKS.size() == 8 and n42_Trees.LOOKS[0] == "Summer" and n42_Trees.LOOKS[3] == "Late autumn",
+	check(HollowBuildings.TREES.size() == 12 and n42_built == 12 * 8 and n42_Trees.LOOKS.size() == 8 and n42_Trees.LOOKS[0] == "Summer" and n42_Trees.LOOKS[3] == "Late autumn",
 			"seven kinds of tree in eight seasons (and three of hell's in its fires), the first four where old maps have them (%d built)" % n42_built)
 	var n42_red: Node3D = HollowBuildings.make("maple", 6)
 	var n42_bare: Node3D = HollowBuildings.make("oak", 7)

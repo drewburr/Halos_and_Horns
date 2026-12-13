@@ -12,7 +12,8 @@ extends RefCounted
 
 const Surfaces = preload("res://scripts/surfaces.gd")
 
-const KINDS := {"curb": "Curb (straight)", "curb_corner": "Curb (90° corner)"}
+const KINDS := {"curb": "Curb (straight)", "curb_corner": "Curb (90° corner)", "curb_post": "Curb (square corner)",
+		"curb_inner": "Curb (inside corner)"}
 const W := 0.45
 const H := 0.45
 const SLOPE := 0.135     # how far the sloped face runs across
@@ -24,6 +25,8 @@ static var _cache := {}
 
 
 static func size(kind: String) -> Vector3:
+	if kind in SQUARE:
+		return Vector3(W, H, W)
 	if kind == "curb_corner":
 		return Vector3(RADIUS + W * 0.5, H, RADIUS + W * 0.5)
 	return Vector3(LENGTH, H, W)
@@ -45,6 +48,15 @@ static func make(kind: String) -> Node3D:
 	root.add_child(mi)
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
+	if kind in SQUARE:
+		var cs0 := CollisionShape3D.new()
+		var box0 := BoxShape3D.new()
+		box0.size = Vector3(W, H, W)
+		cs0.shape = box0
+		cs0.position.y = H * 0.5
+		body.add_child(cs0)
+		root.add_child(body)
+		return root
 	var path := _path(kind)
 	for i in path.size() - 1:
 		var a: Vector3 = path[i]
@@ -78,6 +90,9 @@ static func _path(kind: String) -> Array:
 # time, each with its own flat faces.)
 static func _mesh(kind: String) -> ArrayMesh:
 	if _cache.has(kind):
+		return _cache[kind]
+	if kind in SQUARE:
+		_cache[kind] = _square_mesh(kind == "curb_inner")
 		return _cache[kind]
 	var path := _path(kind)
 	# the cross-section (across, up), across = + toward the road side
@@ -146,6 +161,79 @@ static func _mesh(kind: String) -> ArrayMesh:
 				st.add_vertex(pts[v])
 	_cache[kind] = st.commit()
 	return _cache[kind]
+
+
+# The square corner pieces (Sara, Dec 13: "a corner curb piece to make it so I can seamlessly put two curbs at a 90
+# degree angle and they look continuous (similar to the tiny curb piece [on the] road tsplit)"): a 0.45 m square,
+# the kerb's own section on every side that meets a straight curb, so the two run into it without a seam.
+#   curb_post:  the road's T and junction corner post. The road on two sides (+x and +z): the slope runs round the
+#               outside of the corner, mitred along the diagonal. A curb ends against its -x face (running off along
+#               -x, its slope +z) and another against its -z face (turned a quarter, its slope +x).
+#   curb_inner: the inside of an L, the road in the corner between two curbs: the flat top along -x and -z, the two
+#               slopes meeting in a valley along the diagonal. A curb ends against its +x face (running off along +x,
+#               slope +z) and another against its +z face (slope +x).
+# Turn either with R for the other corners.
+const SQUARE := ["curb_post", "curb_inner"]
+
+
+static func _square_mesh(inner: bool) -> ArrayMesh:
+	var a := W * 0.5
+	var b := a - SLOPE
+	var prof := func(u: float) -> float:   # the section's height, u across toward the road
+		return H if u <= b else lerpf(H, ROAD, (u - b) / SLOPE)
+	var hgt := func(x: float, z: float) -> float:
+		return maxf(prof.call(x), prof.call(z)) if inner else minf(prof.call(x), prof.call(z))
+	var top := Color("7d878c")
+	var face := Color("70797e")
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var c := [-a, b, a]
+	var tri := func(p0: Vector3, p1: Vector3, p2: Vector3, out: Vector3, col: Color) -> void:
+		var n := (p1 - p0).cross(p2 - p0)
+		if n.length() < 1e-7:
+			return
+		if n.dot(out) < 0.0:
+			var t := p1
+			p1 = p2
+			p2 = t
+			n = -n
+		n = n.normalized()
+		# (Godot's front faces wind clockwise: the right-handed normal points out of the back)
+		for v in [p0, p2, p1]:
+			st.set_normal(n)
+			st.set_color(col)
+			st.add_vertex(v)
+	# the top: four squares, the corner one split along its diagonal (each half a plane)
+	for j in 2:
+		for i in 2:
+			var p := []
+			for q in [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]]:
+				var x: float = c[q[0]]
+				var z: float = c[q[1]]
+				p.append(Vector3(x, hgt.call(x, z), z))
+			for t in [[0, 1, 2], [0, 2, 3]]:
+				var p0: Vector3 = p[t[0]]
+				var p1: Vector3 = p[t[1]]
+				var p2: Vector3 = p[t[2]]
+				var flat: bool = absf(p0.y - H) < 1e-4 and absf(p1.y - H) < 1e-4 and absf(p2.y - H) < 1e-4
+				tri.call(p0, p1, p2, Vector3.UP, top if flat else face)
+	# the four sides: straight down from the top's edge
+	for s in 4:
+		var pts := []   # along the side, at -a, b, a
+		var out := Vector3.ZERO
+		for u: float in c:
+			match s:
+				0: pts.append(Vector3(-a, 0, u)); out = Vector3.LEFT
+				1: pts.append(Vector3(a, 0, u)); out = Vector3.RIGHT
+				2: pts.append(Vector3(u, 0, -a)); out = Vector3.FORWARD
+				3: pts.append(Vector3(u, 0, a)); out = Vector3.BACK
+		var tops := []
+		for p: Vector3 in pts:
+			tops.append(Vector3(p.x, hgt.call(p.x, p.z), p.z))
+		for k in 2:
+			tri.call(pts[k], pts[k + 1], tops[k + 1], out, face)
+			tri.call(pts[k], tops[k + 1], tops[k], out, face)
+	return st.commit()
 
 
 static func _quad(st: SurfaceTool, q: Array, col: Color, out: Vector3) -> void:

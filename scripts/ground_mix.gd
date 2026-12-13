@@ -189,7 +189,7 @@ static func _rebuild() -> void:
 		var base: float = node.get_meta("drape_base", 0.0)
 		var soft: bool = kid in SOFT and bool(info.get("blend", true))
 		_add(blocks, xf, base, _rects(size, str(info.get("cells", "")), float(info.get("cell", 1.0))), size.y, kid + 1,
-				info.get("color", Color.WHITE), soft, node)
+				info.get("color", Color.WHITE), soft, node, int(info.get("straight", 0)), size)
 	Terrain.set_holes(holes)
 	if blocks.is_empty():
 		rect = Vector4(0, 0, 1, 0)
@@ -217,30 +217,17 @@ static func _rebuild() -> void:
 		var flat := absf(bxf.basis.x.normalized().y) < 0.02 and absf(bxf.basis.z.normalized().y) < 0.02
 		var square := flat and (absf(bxf.basis.x.normalized().x) > 0.999 or absf(bxf.basis.x.normalized().z) > 0.999)
 		for r in b[5]:
-			var rect: Rect2 = r
-			var cs := [bxf * Vector3(rect.position.x, 0, rect.position.y), bxf * Vector3(rect.end.x, 0, rect.position.y),
-					bxf * Vector3(rect.end.x, 0, rect.end.y), bxf * Vector3(rect.position.x, 0, rect.end.y)]
-			var mn := Vector2(INF, INF)
-			var mx := Vector2(-INF, -INF)
-			for c in cs:
-				mn = mn.min(Vector2(c.x, c.z))
-				mx = mx.max(Vector2(c.x, c.z))
-			var i0 := clampi(roundi((mn.x - lo.x) / ts), 0, w)
-			var i1 := clampi(roundi((mx.x - lo.x) / ts), 0, w)
-			var j0 := clampi(roundi((mn.y - lo.y) / ts), 0, hgt)
-			var j1 := clampi(roundi((mx.y - lo.y) / ts), 0, hgt)
-			if i1 <= i0 or j1 <= j0:
-				continue
-			if square:
-				img.fill_rect(Rect2i(i0, j0, i1 - i0, j1 - j0), col)
-				continue
-			# (turned at an angle: texel by texel)
-			var inv := bxf.affine_inverse()
-			for j in range(j0, j1):
-				for i in range(i0, i1):
-					var lp := inv * Vector3(lo.x + (i + 0.5) * ts, bxf.origin.y, lo.y + (j + 0.5) * ts)
-					if rect.has_point(Vector2(lp.x, lp.z)):
-						img.set_pixel(i, j, col)
+			_paint(img, r, bxf, col, square, lo, ts, w, hgt)
+		# its sides kept straight (Ted, Dec 13; GroundBlock.straight_of): a band along each painted as hard ground, so
+		# neither this block nor its neighbour looks across that side (the look-across reaches 0.9 m at most)
+		var straight: int = b[7]
+		if b[3] and straight != 0:
+			var hard := Color(col.r, col.g, col.b, 0.0)
+			for band in _bands(b[8], straight):
+				for r in b[5]:
+					var cut := (r as Rect2).intersection(band)
+					if cut.has_area():
+						_paint(img, cut, bxf, hard, square, lo, ts, w, hgt)
 	for k in palette.size():
 		var lc: Color = (palette[k] as Color).srgb_to_linear()
 		img.set_pixel(k, hgt, Color(lc.r, lc.g, lc.b, 1.0))
@@ -253,6 +240,57 @@ static func _rebuild() -> void:
 	rect = Vector4(lo.x, lo.y, ts, 1.0)
 	RenderingServer.global_shader_parameter_set("ground_mix_rect", rect)
 	_joins(blocks, img, lo, ts, w, hgt)
+
+
+# One rectangle of a block (its own x/z) painted onto the map in `col`.
+static func _paint(img: Image, rect: Rect2, bxf: Transform3D, col: Color, square: bool, lo: Vector2, ts: float, w: int, hgt: int) -> void:
+	var cs := [bxf * Vector3(rect.position.x, 0, rect.position.y), bxf * Vector3(rect.end.x, 0, rect.position.y),
+			bxf * Vector3(rect.end.x, 0, rect.end.y), bxf * Vector3(rect.position.x, 0, rect.end.y)]
+	var mn := Vector2(INF, INF)
+	var mx := Vector2(-INF, -INF)
+	for c in cs:
+		mn = mn.min(Vector2(c.x, c.z))
+		mx = mx.max(Vector2(c.x, c.z))
+	var i0 := clampi(roundi((mn.x - lo.x) / ts), 0, w)
+	var i1 := clampi(roundi((mx.x - lo.x) / ts), 0, w)
+	var j0 := clampi(roundi((mn.y - lo.y) / ts), 0, hgt)
+	var j1 := clampi(roundi((mx.y - lo.y) / ts), 0, hgt)
+	if i1 <= i0 or j1 <= j0:
+		return
+	if square:
+		img.fill_rect(Rect2i(i0, j0, i1 - i0, j1 - j0), col)
+		return
+	# (turned at an angle: texel by texel)
+	var inv := bxf.affine_inverse()
+	for j in range(j0, j1):
+		for i in range(i0, i1):
+			var lp := inv * Vector3(lo.x + (i + 0.5) * ts, bxf.origin.y, lo.y + (j + 0.5) * ts)
+			if rect.has_point(Vector2(lp.x, lp.z)):
+				img.set_pixel(i, j, col)
+
+
+const BAND := 1.1   # (how far in from a straight side nothing blends: past the 0.9 m the look-across reaches)
+
+
+# The bands along a block's straight sides, in its own x/z (each at most half the block across when the side
+# opposite still blends, so a narrow block keeps some blend there).
+static func _bands(size: Vector3, straight: int) -> Array:
+	var hx := size.x * 0.5
+	var hz := size.z * 0.5
+	var out := []
+	var bx_w := minf(BAND, size.x if straight & 2 != 0 else hx)   # (W band: the whole width if E is straight too)
+	var bx_e := minf(BAND, size.x if straight & 8 != 0 else hx)
+	var bz_n := minf(BAND, size.z if straight & 4 != 0 else hz)
+	var bz_s := minf(BAND, size.z if straight & 1 != 0 else hz)
+	if straight & 1 != 0:   # N (-z)
+		out.append(Rect2(-hx, -hz, size.x, bz_n))
+	if straight & 2 != 0:   # E (+x)
+		out.append(Rect2(hx - bx_e, -hz, bx_e, size.z))
+	if straight & 4 != 0:   # S (+z)
+		out.append(Rect2(-hx, hz - bz_s, size.x, bz_s))
+	if straight & 8 != 0:   # W (-x)
+		out.append(Rect2(-hx, -hz, bx_w, size.z))
+	return out
 
 
 # Which sides of each plain block butt against other ground whose top is at least as high (give or take 3 cm):
@@ -293,8 +331,9 @@ static func _joins(blocks: Array, img: Image, lo: Vector2, ts: float, w: int, hg
 
 # One piece's ground: [its top over the land, kind + 1 (255: a model), colour, soft, where, rectangles]; the map's
 # bounds grow to take it in.
-static func _add(blocks: Array, xf: Transform3D, base: float, rects: Array, top: float, code: int, color: Color, soft: bool, node: Node3D = null) -> void:
-	blocks.append([xf.origin.y + top - base, code, color, soft, xf, rects, node])
+static func _add(blocks: Array, xf: Transform3D, base: float, rects: Array, top: float, code: int, color: Color, soft: bool, node: Node3D = null,
+		straight := 0, size := Vector3.ZERO) -> void:
+	blocks.append([xf.origin.y + top - base, code, color, soft, xf, rects, node, straight, size])
 	for r in rects:
 		var rect: Rect2 = r
 		for c in [Vector3(rect.position.x, 0, rect.position.y), Vector3(rect.end.x, 0, rect.end.y),

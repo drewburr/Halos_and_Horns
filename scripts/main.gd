@@ -9,6 +9,7 @@ const PropLib = preload("res://scripts/prop_library.gd")
 const Player = preload("res://scripts/player.gd")
 const BotDemon = preload("res://scripts/bot_demon.gd")
 const Sfx = preload("res://scripts/sfx.gd")
+const FlySound = preload("res://scripts/fly_sound.gd")
 const Blessings = preload("res://scripts/blessings.gd")
 const Taunts = preload("res://scripts/taunts.gd")
 const NetGame = preload("res://scripts/net_game.gd")
@@ -212,7 +213,7 @@ var _toast_time := 0.0
 var _hitmarker_time := 0.0
 var _hurt_time := 0.0
 var _sounds := {}             # name -> AudioStreamPlayer
-var _fly_sound: AudioStreamPlayer
+var _fly_sound: FlySound
 var bar_fills := {}           # HUD stamina bars: name -> [fill ColorRect, Label]
 var taunt_label: Label
 var hud_layer: CanvasLayer
@@ -6147,23 +6148,13 @@ func _build_sounds() -> void:
 			asp.volume_db = -4.0   # throws happen constantly: keep them in the background
 		add_child(asp)
 		_sounds[sound_name] = asp
-	# Flying: a wing-beat loop that plays while the Fly skill is on (in the air or not).
-	_fly_sound = AudioStreamPlayer.new()
-	_fly_sound.stream = Sfx.fly_loop()
-	_fly_sound.bus = Sfx.BUS
-	_fly_sound.volume_db = -80.0
+	# Flying (Dec 13, fly_sound.gd): a take-off burst on every press however short, and a roaring loop that fades in
+	# under it and out after. Polled every physics tick, so even a one-tick flight is heard.
+	FlySound.warm()
+	_fly_sound = FlySound.new()
+	_fly_sound.setup(false)
+	_fly_sound.source = func() -> bool: return is_instance_valid(player) and player.flying and mode != "menu"
 	add_child(_fly_sound)
-
-
-# Fade the flying loop in while we fly, and out when we stop.
-func _update_fly_sound(delta: float) -> void:
-	var on: bool = player.flying and mode != "menu"
-	if on and not _fly_sound.playing:
-		_fly_sound.play()
-	var target := -6.0 if on else -60.0
-	_fly_sound.volume_db = move_toward(_fly_sound.volume_db, target, delta * (90.0 if on else 60.0))
-	if not on and _fly_sound.playing and _fly_sound.volume_db <= -59.0:
-		_fly_sound.stop()
 
 
 func _play(sound_name: String) -> void:
@@ -6223,13 +6214,21 @@ func _on_taunted(taunt_name: String) -> void:
 
 
 # Demons who sit still too long during the hunt taunt anyway (the host decides when).
+# (Dec 13: no words, just a big 5, 4, 3, 2, 1 on this demon's screen, then the taunt: still_countdown.gd)
+var _still_count: Label
+
+
 func still_warning(seconds: float) -> void:
-	_toast("Holding very still... move within %d s or you'll taunt!" % int(seconds), seconds)
+	if _still_count == null:
+		_still_count = load("res://scripts/still_countdown.gd").new()
+		center_label.get_parent().add_child(_still_count)
+	_still_count.start(seconds, player)
 
 
 func forced_taunt(taunt_name: String) -> void:
 	player.forced_taunt(taunt_name)
-	_toast("You sat still too long, so you taunted!", 2.5)
+	if _still_count != null:
+		_still_count.stop()
 
 
 func _toast(text: String, seconds: float) -> void:
@@ -6360,7 +6359,6 @@ func _update_hud(delta: float) -> void:
 	# Power-ups we have going, and Cherub Sense's alarm around us.
 	effect_icons.visible = in_game
 	effect_icons.show_effects(_my_effects())
-	_update_fly_sound(delta)
 	# Our own aura, the same as everyone else sees on us (not in first person: it'd
 	# be in our face; and never while disguised or invisible, like for everyone).
 	if my_aura == null:
