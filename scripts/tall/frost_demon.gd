@@ -9,7 +9,7 @@
 #     over his belly so the muscles read, shaggy elsewhere; locks of fur (FH.lock) in a ruff down his chest under the
 #     beard, at the top of his back, in a cuff round each forearm where the fur stops; glowing frost marks on his chest;
 #   - his forearms turn to ice past a jagged frost line (the shader), crystals jutting from them like gauntlets, and
-#     his hands are clear ice with long hooked claws; a few shards float round each forearm, bobbing;
+#     his hands are clear ice with long hooked claws (the shards that floated round his forearms were removed, Dec 13);
 #   - a cluster of ice crystals on each shoulder, a square plate in each with a glowing square spiral (the picture's);
 #   - THE LOWER BODY (the picture's is a whirl of snow with no legs; he keeps his legs, so the run reads): a shaggy
 #     kilt of long fur locks from his waist to mid-thigh, ribbons of snow spiralling round it and down each leg,
@@ -150,14 +150,65 @@ static func _upper_mesh() -> ArrayMesh:
 	b.use(M.rule())
 	b.group()
 	b.paint(Color(1, 1, 1, 1), P_FUR)
-	M.torso(b, 48, 0.0)
+	_torso(b)
+	var n_torso: int = b.v.size()
+	var pre := b.v.slice(0, n_torso)
 	for side: float in [-1.0, 1.0]:
 		b.group()
 		b.paint(Color(1, 1, 1, 1), P_FUR)
 		M.arm(b, side, -1.0, 18)
 		_hand(b, side)
-	_cache["upper"] = _bulked(b)
+	var m := _bulked(b)
+	# how deep in a hollow of his chest and belly each point of the trunk lies (FH.cavity), in CUSTOM1.w for the shader
+	var arr := m.surface_get_arrays(0)
+	var c1: PackedFloat32Array = arr[Mesh.ARRAY_CUSTOM1]
+	for i in n_torso:
+		c1[i * 4 + 3] = 1.0 - FH.cavity(pre[i])
+	arr[Mesh.ARRAY_CUSTOM1] = c1
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT))
+	_cache["upper"] = out
 	return _cache["upper"]
+
+
+# His trunk: the men's figure's (M.torso), sampled finer over his chest and belly (Dec 13) so the muscles FH.anat()
+# carves there have real depth: rings every 1.65 cm from 1.22 to 1.8 (the figure's own rings elsewhere), and round him
+# a step of 0.085 rad over his front and sides (the figure's 48 a turn behind).
+const TORSO_FINE := [1.22, 1.8, 0.0165]
+const TORSO_FRONT := [PI * 0.5 - 1.42, PI * 0.5 + 1.42, 0.085]
+
+
+static func _torso(b) -> void:
+	var ys := []
+	for y: float in M.torso_ys():
+		if y < TORSO_FINE[0] - 0.004 or y > TORSO_FINE[1] + 0.004:
+			ys.append(y)
+	var yy: float = TORSO_FINE[0]
+	while yy < TORSO_FINE[1] + 1e-5:
+		ys.append(yy)
+		yy += TORSO_FINE[2]
+	ys.sort()
+	var a0: float = TORSO_FRONT[0]
+	var a1: float = TORSO_FRONT[1]
+	var nf := int(ceil((a1 - a0) / TORSO_FRONT[2]))
+	var back := TAU - (a1 - a0)
+	var nb := int(ceil(back / (TAU / 48.0)))
+	var angs := []
+	for i in nf:
+		angs.append(a0 + (a1 - a0) * i / nf)
+	for i in nb:
+		angs.append(a1 + back * i / nb)
+	var rings := []
+	for y: float in ys:
+		var ring := []
+		for a: float in angs:
+			var p := M.torso_point(y, a, 0.0)
+			var k := M._root_dip(y, a)
+			if k > 0.0:
+				p -= M.torso_normal(y, a, 0.0) * k
+			ring.append(p)
+		rings.append(ring)
+	b.tube(rings, true)
 
 
 # A claw along the points: thick at the root, hooked, to a point (UV.y along it).
@@ -312,7 +363,7 @@ static func _drape(b, y0: float, a: float, ln: float, wid: float, thick: float, 
 
 
 # The ice on him: the crystal clusters on his shoulders (a glyph plate in each), the crystals jutting from his
-# forearms, the shards floating round them. Each skinned to the body's weights where it grows.
+# forearms. Each skinned to the body's weights where it grows.
 static func _upper_ice() -> ArrayMesh:
 	if _cache.has("upper_ice"):
 		return _cache["upper_ice"]
@@ -369,14 +420,10 @@ static func _upper_ice() -> ArrayMesh:
 			var root := Vector3((1.02 + 0.025 * k) * side, M.ARM_Y + 0.022, K.curve(M.ARM_ZS, 1.0) + (k - 1) * 0.02)
 			b.use(_at(Vector3(1.05 * side, M.ARM_Y, 0.0)))
 			FH.crystal(b, root, Vector3(side * 0.6, 1.0, 0.0), 0.026, 0.008, 5, 0.35, rng.randf(), 0.6, 0.7)
-		# shards floating round the forearm (they bob in the shader)
-		var sh := [[0.7, 0.9, 0.085], [0.84, -0.3, 0.09], [0.8, 2.4, 0.08], [0.9, 1.6, 0.075]]
-		for k in sh.size():
-			var e: Array = sh[k]
-			var p := arm_out(side, e[0], e[1], e[2])
-			b.use(_at(M.arm_point(side, e[0], e[1])))
-			var ax := Vector3(rng.randf_range(-0.5, 0.5), 1.0, rng.randf_range(-0.5, 0.5))
-			FH.diamond(b, p, ax, 0.024 + 0.006 * (k % 2), 0.014, 0.0085, 5, 0.65, 0.9, P_SHARD, rng.randf(), rng.randf())
+		# (Ted, Dec 13: the shards that floated round each forearm "just looks weird": gone. Their four draws a shard
+		# are still taken, so the other arm's crystals stay as he has seen them.)
+		for k in 16:
+			rng.randf()
 	_cache["upper_ice"] = FH.finish(b.commit())
 	return _cache["upper_ice"]
 

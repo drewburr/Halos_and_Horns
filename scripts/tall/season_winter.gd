@@ -950,7 +950,7 @@ static func _crown_mesh(radii: Array) -> ArrayMesh:
 
 # ================================================================ his wings: frosted feathers tipped with ice
 
-const WING_ROOT := Vector3(0.09, 1.72, -0.2)
+const WING_ROOT := Vector3(0.09, 1.72, -0.148)
 const WING_SCALE := 1.32
 const G_ELBOW := Vector2(0.2, 0.32)
 const G_WRIST := Vector2(0.44, 0.68)

@@ -867,7 +867,9 @@ static func crown(hull: PackedVector3Array) -> Node3D:
 
 # ================================================================ his wings: a golden eagle's
 
-const WING_ROOT := Vector3(0.09, 1.72, -0.2)
+# (Dec 13, Ted: "The Lantern Guide's wings are not attached!": at z -0.2 the roots stood 4-6 cm behind his mantle and
+# coat (Winter's numbers; his back is flatter). They come out from under the mantle's fur now, as the Alchemist's do.)
+const WING_ROOT := Vector3(0.09, 1.72, -0.148)
 const WING_SCALE := 1.32
 const G_ELBOW := Vector2(0.2, 0.32)
 const G_WRIST := Vector2(0.44, 0.68)

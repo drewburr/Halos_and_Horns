@@ -150,17 +150,123 @@ static func _torso_f(p: Vector3) -> Vector3:
 	var y := p.y
 	var zc := _zc(y)
 	var dz := p.z - zc
-	var ax := absf(p.x)
 	# a heroic build: a broad chest and heavy shoulders, lats flaring under the arms, a narrower waist
 	var sx := 1.0 + 0.12 * g(y - 1.7, 0.13) + 0.045 * g(y - 1.56, 0.08) - 0.03 * g(y - 1.36, 0.09) + 0.02 * g(y - 1.12, 0.08)
 	var sz := (1.0 + 0.12 * g(y - 1.66, 0.08) - 0.02 * g(y - 1.36, 0.1)) if dz > 0.0 else (1.0 + 0.14 * g(y - 1.72, 0.12))
 	var keep := smoothstep(1.86, 1.95, y)
 	sx = lerpf(sx, 1.0, keep)
 	sz = lerpf(sz, 1.0, keep)
-	# the pectorals: a mound each side of the breastbone, their lower edges falling off sharply
-	var pec := 0.02 * g(ax - 0.1, 0.06) * exp(-pow(maxf(y - 1.68, 0.0) / 0.07, 2.0) - pow(minf(y - 1.68, 0.0) / 0.035, 2.0)) * smoothstep(0.0, 0.06, dz)
-	pec *= 1.0 - keep
-	return Vector3(p.x * sx, y, zc + dz * sz + pec + hunch(y))
+	# his chest and belly carved in the shape (Ted, Dec 13: "too straight, and not a whole lot of depth"): anat() out
+	# along the trunk's own outward direction
+	var qx := p.x * sx
+	var dzs := dz * sz
+	var h := anat(qx, y, atan2(qx, dzs)).x * (1.0 - keep)
+	var r := Vector2(qx, dzs)
+	r = r / maxf(r.length(), 1e-5)
+	return Vector3(qx + r.x * h, y, zc + dzs + r.y * h + hunch(y))
+
+
+# ---------------- his chest and belly (Dec 13) ----------------
+# Real anatomy in the shape, not lines on a flat front: pectorals with a rounded lower edge (lowest under the nipple
+# line, sweeping up into the armpit and in to the breastbone, a cleft between them), the rectus as offset, slightly
+# arched pads either side of a gently curving linea alba (left and right out of step, as real ones are), a navel, the
+# obliques' bulge over the flanks and the serratus' fingers on the ribs under each arm. anat() takes the trunk's x after
+# his build (qx), the height, and the angle round from his front (th: 0 front, +-PI/2 his sides) and returns the height
+# out (x) and how deep in a hollow the point lies (y, 0..1, for the shading). The shader's anat_front() is the front
+# half of this (the same numbers: keep them in step).
+const AB_L := [1.556, 1.476, 1.396]      # the tendinous lines across his left rectus (x > 0), at the linea
+const AB_R := [1.538, 1.461, 1.408]      # ... and his right: out of step with the left
+const AB_TILT_L := [0.008, -0.006, 0.007]
+const AB_TILT_R := [-0.005, 0.008, -0.007]
+const NAVEL_Y := 1.318
+
+
+static func linea_x(y: float) -> float:
+	return 0.007 * sin((y - 1.22) * 8.0)
+
+
+static func rectus_w(y: float) -> float:
+	return 0.074 + 0.036 * smoothstep(1.2, 1.56, y)
+
+
+static func pec_edge(ax: float) -> float:
+	var k := 2.4 if ax < 0.11 else 5.0
+	return 1.63 + k * (ax - 0.11) * (ax - 0.11)
+
+
+static func anat(qx: float, y: float, th: float) -> Vector2:
+	if y < 1.15 or y > 1.88:
+		return Vector2.ZERO
+	var at := absf(th)
+	var h := 0.0
+	var cav := 0.0
+	var ax := absf(qx)
+	var front := smoothstep(1.4, 1.0, at)
+	if front > 0.0:
+		# the pectorals
+		var e := pec_edge(ax)
+		var lower := smoothstep(e - 0.006, e + 0.02, y)
+		var mass := 0.6 + 0.4 * exp(-pow((y - e - 0.035) / 0.045, 2.0))
+		var pec := 0.03 * lower * smoothstep(1.86, 1.76, y) * smoothstep(0.003, 0.028, ax) * smoothstep(0.25, 0.18, ax) * mass
+		# under each one's lower edge, and the cleft between them
+		cav += 0.6 * smoothstep(e + 0.008, e - 0.002, y) * smoothstep(e - 0.045, e - 0.008, y) * smoothstep(0.24, 0.16, ax) * smoothstep(0.0, 0.02, ax)
+		cav += 0.5 * smoothstep(0.022, 0.0, ax) * smoothstep(1.6, 1.65, y) * smoothstep(1.84, 1.76, y)
+		# the rectus: pads between the linea, the tendinous lines and its curved outer edge
+		var u := qx - linea_x(y)
+		var au := absf(u)
+		var w := rectus_w(y)
+		var in_r := smoothstep(w + 0.006, w - 0.004, au) * smoothstep(1.17, 1.23, y) * smoothstep(1.645, 1.6, y)
+		var rect := 0.0
+		if in_r > 0.0:
+			var rr := clampf(au / w, 0.0, 1.0)
+			var ys: Array = AB_L if u >= 0.0 else AB_R
+			var tl: Array = AB_TILT_L if u >= 0.0 else AB_TILT_R
+			var dl := 1.0
+			for k in 3:
+				var yk: float = ys[k] + 0.024 * rr * rr - 0.008 * rr + float(tl[k]) * rr
+				dl = minf(dl, absf(y - yk))
+			var dd := minf(minf(au, dl), (w - au) * 1.2)
+			var pad := 1.0 - pow(1.0 - smoothstep(0.0, 0.025, dd), 2.0)
+			pad *= lerpf(0.6, 1.0, smoothstep(1.33, 1.38, y))   # (the long segment under the navel is flatter)
+			rect = (0.005 + 0.012 * pad) * in_r
+			cav += 0.7 * pow(1.0 - smoothstep(0.0, 0.022, dd), 1.5) * in_r
+		# the navel
+		var nv := exp(-(u * u + pow((y - NAVEL_Y) * 0.8, 2.0)) / (0.0085 * 0.0085))
+		cav += 0.8 * nv
+		h += (pec + rect - 0.006 * nv) * front
+		cav *= front
+	# the obliques: a bulge over each flank, over the hip
+	var obl := g(at - 1.0, 0.32) * g(y - 1.33, 0.065) * smoothstep(1.22, 1.29, y)
+	h += 0.009 * obl
+	# where the oblique meets the rectus' edge
+	cav += 0.35 * g(at - 0.62, 0.1) * smoothstep(1.24, 1.3, y) * smoothstep(1.52, 1.44, y)
+	# the serratus: three fingers on the ribs under each arm, each sloping down toward his front
+	var ser := 0.0
+	if at > 0.8 and at < 1.6 and y > 1.42 and y < 1.66:
+		for k in 3:
+			var yk := 1.605 - 0.047 * k
+			var tk := 1.24 - 0.06 * k
+			var d := Vector2((at - tk) * 0.17, y - yk)
+			var along := d.dot(Vector2(-0.876, -0.482))
+			var across := d.dot(Vector2(0.482, -0.876))
+			ser = maxf(ser, exp(-pow(along / 0.024, 2.0) - pow(across / 0.0085, 2.0)))
+		var zone := g(at - 1.15, 0.2) * g(y - 1.555, 0.06)
+		h += 0.008 * ser
+		cav += 0.45 * (1.0 - ser) * zone
+	return Vector2(h, clampf(cav, 0.0, 1.0))
+
+
+# How deep in a hollow of his chest and belly a point of the figure (rest, before his build) lies (anat()'s y).
+static func cavity(p: Vector3) -> float:
+	var y := p.y
+	var zc := _zc(y)
+	var dz := p.z - zc
+	var sx := 1.0 + 0.12 * g(y - 1.7, 0.13) + 0.045 * g(y - 1.56, 0.08) - 0.03 * g(y - 1.36, 0.09) + 0.02 * g(y - 1.12, 0.08)
+	var sz := (1.0 + 0.12 * g(y - 1.66, 0.08) - 0.02 * g(y - 1.36, 0.1)) if dz > 0.0 else (1.0 + 0.14 * g(y - 1.72, 0.12))
+	var keep := smoothstep(1.86, 1.95, y)
+	sx = lerpf(sx, 1.0, keep)
+	sz = lerpf(sz, 1.0, keep)
+	return anat(p.x * sx, y, atan2(p.x * sx, dz * sz)).y * (1.0 - keep)
 
 
 static func _arm_f(p: Vector3, side: float) -> Vector3:
@@ -953,7 +1059,10 @@ static func code(src: String) -> String:
 	var e: Vector3 = (eye_frame()[0] as Vector3) - HEAD_C
 	return src.replace("$HC", _v3(HEAD_C)).replace("$EX", "%.4f" % e.x).replace("$EY", "%.4f" % e.y) \
 			.replace("$ES", "%.4f" % EYE_SLANT).replace("$MY", "%.4f" % MOUTH_Y).replace("$MK", "%.4f" % MOUTH_K) \
-			.replace("$NC", _v3(NOSE)).replace("$NR", _v3(NOSE_R)).replace("$GEM", _v3(gem_c())).replace("$AY", "%.4f" % M.ARM_Y)
+			.replace("$NC", _v3(NOSE)).replace("$NR", _v3(NOSE_R)).replace("$GEM", _v3(gem_c())).replace("$AY", "%.4f" % M.ARM_Y) \
+			.replace("$ABL", _v3(Vector3(AB_L[0], AB_L[1], AB_L[2]))).replace("$ABR", _v3(Vector3(AB_R[0], AB_R[1], AB_R[2]))) \
+			.replace("$ATL", _v3(Vector3(AB_TILT_L[0], AB_TILT_L[1], AB_TILT_L[2]))).replace("$ATR", _v3(Vector3(AB_TILT_R[0], AB_TILT_R[1], AB_TILT_R[2]))) \
+			.replace("$NVY", "%.4f" % NAVEL_Y)
 
 
 static func material() -> ShaderMaterial:
@@ -1054,6 +1163,7 @@ varying float part;
 varying vec3 vin;
 varying vec2 u2;
 varying vec4 vc;
+varying float cav;   // (how deep in a hollow of his chest and belly: FH.cavity, baked in CUSTOM1.w as 1 - it)
 
 const vec3 HEAD_C = vec3($HC);
 const vec2 EYE = vec2($EX, $EY);
@@ -1064,11 +1174,17 @@ const vec3 NOSE_C = vec3($NC);
 const vec3 NOSE_R = vec3($NR);
 const vec3 GEM_C = vec3($GEM);
 const float ARM_Y = $AY;
+const vec3 AB_L = vec3($ABL);
+const vec3 AB_R = vec3($ABR);
+const vec3 AB_TL = vec3($ATL);
+const vec3 AB_TR = vec3($ATR);
+const float NAVEL_Y = $NVY;
 
 void vertex() {
 	rp = CUSTOM0.xyz;
 	part = CUSTOM0.w;
 	rn = CUSTOM1.xyz;
+	cav = 1.0 - CUSTOM1.w;
 	u2 = UV2;
 	vc = COLOR;
 	if (abs(part - 9.0) < 0.5) {
@@ -1189,47 +1305,58 @@ vec2 marks(vec3 p) {
 		d = min(d, seg(q, m, m + vec2(0.028, -0.004)));
 		d = min(d, seg(q, a1, a1 + vec2(0.022, -0.026)));
 	}
-	// down the breastbone, then splitting round the belly's sides
-	if (p.y > 1.48 && p.y < 1.72) { d = min(d, abs(ax - 0.0)); }
+	// down the breastbone along the curving linea alba (Dec 13), then splitting round the belly to the rectus edges
+	float lx = 0.007 * sin((p.y - 1.22) * 8.0);
+	if (p.y > 1.48 && p.y < 1.72) { d = min(d, abs(p.x - lx)); }
 	float split = clamp((1.48 - p.y) / 0.2, 0.0, 1.0);
-	if (p.y < 1.49 && p.y > 1.27) { d = min(d, abs(ax - mix(0.0, 0.085, sqrt(split)))); }
-	// short chevrons on his ribs
+	float rw = (0.074 + 0.036 * smoothstep(1.2, 1.56, p.y)) * 0.86;
+	if (p.y < 1.49 && p.y > 1.27) { d = min(d, abs(abs(p.x - lx) - rw * sqrt(split))); }
+	// short curved chevrons on his ribs, along the serratus
 	for (int k = 0; k < 3; k++) {
 		float yk = 1.6 - 0.055 * float(k);
 		float xk = 0.16 + 0.01 * float(k);
-		float dd = abs((p.y - yk) + 0.45 * (ax - xk));
+		float dd = abs((p.y - yk) + 0.45 * (ax - xk) + 5.0 * (ax - xk) * (ax - xk));
 		if (ax > xk - 0.035 && ax < xk + 0.02) { d = min(d, dd); }
 	}
 	float fw = max(fwidth(d), 1e-4);
 	return vec2(1.0 - smoothstep(0.0018 - fw, 0.0032 + fw, d), exp(-d * d / 0.00006));
 }
 
-// His muscles carved into the fur, and the hollows of his body (rest position and rest normal): returns a height for
+// His chest and belly (Dec 13): the shape is carved by FH.anat() and the hollows' depth comes baked per point (cav);
+// these are the crisp creases along the bottom of those grooves, from the same layout (keep in step with anat()).
+float linea_x(float y) { return 0.007 * sin((y - 1.22) * 8.0); }
+float rectus_w(float y) { return 0.074 + 0.036 * smoothstep(1.2, 1.56, y); }
+float pec_edge(float ax) { float k = ax < 0.11 ? 2.4 : 5.0; return 1.63 + k * (ax - 0.11) * (ax - 0.11); }
+
+// His muscles' creases in the fur, and the hollows of his body (rest position and rest normal): returns a height for
 // the bump (grooves negative), and in occ how deep in a fold or a groove a point is (the cool shading there).
 float relief(vec3 p, vec3 n, out float occ) {
 	float ax = abs(p.x);
-	float front = smoothstep(0.15, 0.55, n.z) * step(0.0, p.z);
+	float front = smoothstep(0.1, 0.5, n.z) * step(0.0, p.z);
 	float groove = 0.0;
-	occ = 0.0;
-	if (p.y > 1.2 && p.y < 1.85) {
-		// the abdominals: the line down the middle, three arched lines across, the outer edges
-		float inabs = smoothstep(0.128, 0.105, ax) * smoothstep(1.27, 1.33, p.y) * smoothstep(1.625, 1.575, p.y);
-		float mid = exp(-pow(ax / 0.0055, 2.0));
-		float across = 0.0;
-		for (int k = 0; k < 3; k++) {
-			float yl = 1.545 - 0.072 * float(k) + 1.6 * ax * ax;
-			across = max(across, exp(-pow((p.y - yl) / 0.0055, 2.0)) * smoothstep(0.004, 0.012, ax));
-		}
-		float outer = exp(-pow((ax - 0.106) / 0.007, 2.0)) * smoothstep(1.27, 1.33, p.y) * smoothstep(1.64, 1.58, p.y);
-		groove = max(max(mid, across) * inabs, outer);
-		// the pectorals: a groove along each one's lower edge, the cleft between them
-		float pe = p.y - (1.632 + 1.4 * (ax - 0.1) * (ax - 0.1));
-		float pedge = exp(-pow(pe / 0.0075, 2.0)) * smoothstep(0.215, 0.17, ax) * smoothstep(0.004, 0.03, ax);
-		float cleft = exp(-pow(ax / 0.009, 2.0)) * smoothstep(1.6, 1.64, p.y) * smoothstep(1.82, 1.75, p.y);
-		groove = max(groove, max(pedge, cleft));
-		groove *= front;
-		// the shade under each pectoral and down the cleft
-		occ += (smoothstep(0.0, -0.025, pe) * smoothstep(-0.07, -0.025, pe) * smoothstep(0.2, 0.15, ax) * 0.35 + cleft * 0.5) * front;
+	occ = cav * 0.85;
+	if (p.y > 1.15 && p.y < 1.88) {
+		// the rectus: the curving linea, the offset arched lines across each side, its curved outer edge
+		float u = p.x - linea_x(p.y);
+		float au = abs(u);
+		float w = rectus_w(p.y);
+		float in_r = smoothstep(w + 0.006, w - 0.004, au) * smoothstep(1.17, 1.23, p.y) * smoothstep(1.645, 1.6, p.y);
+		float rr = clamp(au / w, 0.0, 1.0);
+		vec3 ys = u >= 0.0 ? AB_L : AB_R;
+		vec3 tl = u >= 0.0 ? AB_TL : AB_TR;
+		float arch = 0.024 * rr * rr - 0.008 * rr;
+		float dl = min(abs(p.y - ys.x - arch - tl.x * rr), min(abs(p.y - ys.y - arch - tl.y * rr), abs(p.y - ys.z - arch - tl.z * rr)));
+		float across = exp(-pow(dl / 0.0055, 2.0)) * smoothstep(0.003, 0.012, au);
+		float mid = exp(-pow(au / 0.004, 2.0));
+		float edge = exp(-pow((au - w) / 0.006, 2.0)) * smoothstep(1.24, 1.3, p.y) * smoothstep(1.62, 1.56, p.y);
+		groove = max(max(across, mid) * in_r, edge);
+		// the pectorals' rounded lower edges, the cleft between them
+		float pe = p.y - pec_edge(ax);
+		float pedge = exp(-pow(pe / 0.006, 2.0)) * smoothstep(0.235, 0.17, ax) * smoothstep(0.004, 0.03, ax);
+		float cleft = exp(-pow(ax / 0.007, 2.0)) * smoothstep(1.6, 1.65, p.y) * smoothstep(1.84, 1.76, p.y);
+		// the navel
+		float nv = exp(-(u * u + pow((p.y - NAVEL_Y) * 0.8, 2.0)) / (0.006 * 0.006));
+		groove = max(max(groove, nv), max(pedge, cleft)) * front;
 		// the armpits
 		occ += exp(-pow((ax - 0.215) / 0.045, 2.0) - pow((p.y - 1.7) / 0.075, 2.0)) * 0.85;
 	}
@@ -1237,9 +1364,9 @@ float relief(vec3 p, vec3 n, out float occ) {
 	float inward = smoothstep(-0.15, -0.7, n.x * sign(p.x));
 	occ += inward * smoothstep(0.6, 0.78, p.y) * smoothstep(1.12, 0.98, p.y) * 0.4;
 	occ += exp(-pow((p.y - 0.635) / 0.05, 2.0)) * smoothstep(-0.2, -0.75, n.z) * 0.8 * step(p.y, 1.0);
-	occ += groove * 0.55;
+	occ += groove * 0.28;
 	occ = clamp(occ, 0.0, 1.0);
-	return -0.0028 * groove;
+	return -0.0022 * groove;
 }
 
 // Where his forearm has turned to ice (the frost line jagged round it), 0..1.
