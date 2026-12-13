@@ -646,6 +646,7 @@ const SKIN_TWINS := {
 	"own:SquirrelAngel": "tan",
 	"own:Friskers": "peach",
 	"own:Boop": "peach",
+	"own:SysopSeraph": "peach",
 }
 
 
