@@ -1376,7 +1376,7 @@ func _run() -> void:
 	ed.select(-1)
 	# the fresh grave: the last ground kind (a map stores a kind as its place in the list), heaped, facing up
 	check(PvGround.KINDS.keys().find("parking_double") + 1 == PvGround.KINDS.keys().find("grave_mound") and PvGround.KINDS.keys().find("grave_mound") + 1 == PvGround.KINDS.keys().find("hell_cinders") and PvGround.KINDS.keys().find("hell_bed") + 1 == PvGround.KINDS.keys().find("earth")
-			and PvGround.KINDS.keys()[PvGround.KINDS.size() - 1] == "red_earth"
+			and PvGround.KINDS.keys().find("red_earth") + 1 == PvGround.KINDS.keys().find("grass_messy") and PvGround.KINDS.keys()[PvGround.KINDS.size() - 1] == "grass_meadow"
 			and PvGround.KINDS.keys().all(func(k: String) -> bool: return k.begins_with("edge_") or PvGround._KIND_ID.has(k)),
 			"new ground kinds are added at the end of the list (the fresh grave, hell's, then the natural floors)")
 	var n42_grave: Node3D = PvGround.make("grave_mound", Vector3(1.0, 0.3, 2.1))

@@ -26,7 +26,7 @@ static func parts(len: float, tall: float, thick: float, base: Color, rng: Rando
 	var surf: Array = body[1]   # [point, normal] on the body, about every 2-3 cm
 	var greens := [base, base.lightened(0.18), base.darkened(0.18), base.lerp(Color(0.5, 0.62, 0.2), 0.4), base.lerp(Color(0.12, 0.3, 0.1), 0.4)]
 	var area := len * (tall * 2.0 + thick) + thick * tall * 2.0
-	var n := mini(int(area * (190.0 if q == 0 else 560.0)), 12000)
+	var n := mini(int(area * (190.0 if q == 0 else 560.0)), 11000)   # (a 12 m block must stay under the 40k structure budget)
 	var xf := []
 	var cols := []
 	for i in n:
