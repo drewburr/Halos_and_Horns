@@ -3257,171 +3257,442 @@ static func _mine(root: Node3D, id: String) -> void:
 	_make(root, id, _mine_body)
 
 
-# A crag of bedded rock with an adit driven into it: the timbered portal, its banners, rails out of the dark onto the
-# spoil-trodden ground; crates, a water barrel and a bucket, tools against the timbers, broken stone about its foot.
+# Rebuilt from scratch (Ted, Dec 13: "does not look even slightly like a mine"). A rocky hill whose front is a cut face
+# of bedded rock; driven into its foot, an adit: a heavy timbered portal standing out from the face (squared posts on
+# sills, a cap over them on wedges, knee braces, lagging over and beside, broken rock heaped on its roof), a heading
+# that runs back into the dark between timber sets until it is black; a plank track with iron-strapped rails out of
+# it to a stop block, the hand cart standing two metres in on the rails (inside, in the gloom: part of the heading,
+# not a thing to pick up); a spoil heap of broken rock beside the track, scree at the face's foot, ore glinting in the
+# face round the portal, and up on the hill a timber collar over a shaft with a windlass. Same box as KayKit's.
+const MN_ROCK := Color(0.46, 0.44, 0.41, 0.4)   # (the mine's rock: darker than the village's)
+const MN_ZF := 1.0      # the rock face's foot, at x = 0
+const MN_XO := 1.15     # the adit's opening in the face: half its width
+const MN_YO := 2.6      # ...and its height
+const MN_ZE := -3.4     # the heading's end (black)
+const MN_HX := 4.75     # the hill's half width
+const MN_ZB := -5.66    # its back foot
+const MN_NY := 14       # rows up the face
+const MN_OY := 5        # (the first five of them are the opening's height)
+
+
 static func _mine_body(k: Dictionary) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5151
 	_bounds(k, Vector3(9.633, 6.82, 11.52))
-	# the crag: outcrops shouldered together (centre x, z, half-widths x, z, top), as KayKit's mass
-	var crags := [
-		[0.0, -4.4, 2.5, 1.25, 5.0], [0.6, -2.9, 1.1, 0.95, 6.8], [-3.05, -2.4, 1.65, 1.9, 5.6], [-1.4, -1.0, 1.3, 1.5, 6.2],
-		[0.35, -0.2, 1.5, 1.1, 6.4], [3.4, -3.0, 1.35, 1.3, 3.7], [3.35, 0.35, 1.35, 1.5, 5.5], [-3.6, 1.2, 1.15, 1.0, 2.9],
-		[-2.05, 1.7, 0.85, 0.9, 4.4], [1.8, 1.6, 0.85, 0.95, 4.6], [-2.6, -4.6, 1.6, 1.0, 4.0], [2.9, -4.6, 1.5, 1.0, 3.4],
-	]
-	for c: Array in crags:
-		_crag(k, Vector3(c[0], 0, c[1]), c[2], c[3], c[4], rng)
-	# the rock over the adit's mouth, resting on the portal's head tree
-	_crag(k, Vector3(-0.2, 0, 1.85), 1.3, 0.72, 4.3, rng, 3.26)
-	# the adit: a dark heading, boarded sides and roof, two sets of timbers inside, the portal at the face
-	var xa := -1.3
-	var xb := 0.9
-	var zf := 2.62
-	var zd := 1.12
-	var hd := 3.0
-	var gl := _s(k, "glass")
-	P.grp(gl)
-	CP._quad(gl, Vector3(xa, 0, zd), Vector3(xb, 0, zd), Vector3(xb, hd, zd), Vector3(xa, hd, zd), Color(0.015, 0.014, 0.013), Vector3.BACK)
-	P.grp0(gl)
-	var nb := 9
-	for sx: float in [-1.0, 1.0]:
-		var x := xa + 0.04 if sx < 0.0 else xb - 0.04
-		for j in nb:
-			var y0 := hd * j / nb
-			_beam(k, Vector3(x, y0 + hd / nb * 0.5, zd), Vector3(x, y0 + hd / nb * 0.5, zf - 0.1), 0.04, hd / nb - 0.012, GREY_WOOD.darkened(0.25 + rng.randf() * 0.15), Vector3.UP)
-	for j in 8:
-		var x := lerpf(xa + 0.1, xb - 0.1, (j + 0.5) / 8.0)
-		_beam(k, Vector3(x, hd - 0.02, zd), Vector3(x, hd - 0.02, zf - 0.1), (xb - xa - 0.2) / 8.0 - 0.012, 0.04, GREY_WOOD.darkened(0.3), Vector3.UP)
-	for z: float in [1.45, 2.05, zf]:
-		var big := z == zf
-		var s := 0.26 if big else 0.18
-		for x: float in [xa + s * 0.5 + 0.06, xb - s * 0.5 - 0.06]:
-			_beam(k, Vector3(x, 0, z), Vector3(x + (0.08 if x < 0.0 else -0.08), hd - 0.02, z), s, s, OAK_D if big else GREY_WOOD.darkened(0.2), Vector3.BACK)
-		_beam(k, Vector3(xa - (0.3 if big else 0.0), hd + s * 0.5 - 0.02, z), Vector3(xb + (0.3 if big else 0.0), hd + s * 0.5 - 0.02, z), s + 0.04, s, OAK_D if big else GREY_WOOD.darkened(0.2), Vector3.UP)
-	# the banners, hung from the portal's head
-	for x: float in [xa - 0.05, xb + 0.05]:
-		_banner(k, Vector3(x, hd - 0.08, zf + 0.2), Vector3.RIGHT, Vector3.BACK, 0.42, 1.35)
-	# the rails: iron on sleepers, out of the heading to the yard's edge
-	var rx := (xa + xb) * 0.5
-	for i in 13:
-		var z := lerpf(zd + 0.25, 5.55, i / 12.0) + rng.randf_range(-0.05, 0.05)
-		_beam(k, Vector3(rx - 0.55, 0.05, z), Vector3(rx + 0.55, 0.05, z + rng.randf_range(-0.04, 0.04)), 0.16, 0.1, GREY_WOOD.darkened(0.1 + rng.randf() * 0.15), Vector3.UP)
-	for sx: float in [-1.0, 1.0]:
-		var iron := _s(k, "iron")
-		_box(iron, Vector3(rx + sx * 0.32, 0.135, (zd + 5.62) * 0.5), Vector3(0.045, 0.07, 5.62 - zd), Color(0.3, 0.24, 0.2))
-	# a little ore wagon at the mouth
-	_wagon(k, Vector3(rx, 0.1, 3.4))
-	# crates, a barrel and a bucket; a pick and a shovel against the portal
-	_crate(k, Vector3(-3.35, 0, 2.7), Vector3(0.95, 0.8, 0.8), 0.15)
-	_crate(k, Vector3(-3.3, 0.8, 2.72), Vector3(0.6, 0.5, 0.6), -0.2)
-	_crate(k, Vector3(-2.35, 0, 3.05), Vector3(0.6, 0.55, 0.6), 0.5)
-	_barrel(k, Vector3(2.55, 0, 2.95), 0.32, 0.86, OAK)
-	_barrel(k, Vector3(3.35, 0, 2.45), 0.24, 0.42, GREY_WOOD, 2)
-	_spade(k, Vector3(xb + 0.5, 0.14, zf + 0.32), Vector3(xb + 0.38, 1.4, zf + 0.08))
-	_beam(k, Vector3(xb + 0.75, 0.03, zf + 0.35), Vector3(xb + 0.6, 1.2, zf + 0.1), 0.04, 0.04, GREY_WOOD, Vector3.BACK)
-	var pick_at := Vector3(xb + 0.6, 1.2, zf + 0.1)
-	_beam(k, pick_at + Vector3(-0.3, 0.0, 0.02), pick_at + Vector3(0.3, -0.05, 0.02), 0.05, 0.04, IRON.lightened(0.1), Vector3.BACK)
-	# broken stone about the foot of the crag and spilt by the rails
-	var st := _s(k, "stone")
-	for i in 26:
-		var a := rng.randf() * TAU
-		var p := Vector3(rng.randf_range(-4.4, 4.4), 0, rng.randf_range(1.6, 4.2))
-		if absf(p.x - rx) < 1.3:
-			p.x += 1.6 * signf(p.x - rx + 0.01)
-		if absf(p.x) > 4.4:
+	var xs := _mn_xs()
+	_mn_hill(k, xs)
+	_mn_face(k, xs, rng)
+	_mn_heading(k, rng)
+	_mn_portal(k, rng)
+	_mn_track(k, rng)
+	_mn_cart(k, Vector3(0, 0.0, -1.15))
+	_mn_shaft(k, Vector3(MN_SHAFT.x, 0, MN_SHAFT.z))
+	# broken rock: the spoil heap beside the track, scree under the face either side, rock on the portal's roof
+	_rubble(k, "spoil", Vector3(3.3, 1.3, 2.6), [[-1.65, 0.3], [-0.7, 1.25], [0.5, 1.3], [1.65, 0.35]], 6060, Transform3D(Basis(UP, PI * 0.5), Vector3(2.95, 0, 3.65)))
+	_rubble(k, "spoil", Vector3(2.6, 0.9, 1.5), [[-1.3, 0.2], [-0.4, 0.8], [0.6, 0.7], [1.3, 0.2]], 6161, Transform3D(Basis(UP, 0.12), Vector3(-2.75, 0, MN_ZF + 0.55)))
+	_rubble(k, "spoil", Vector3(1.8, 0.7, 1.2), [[-0.9, 0.2], [0.0, 0.6], [0.9, 0.2]], 6262, Transform3D(Basis(UP, -0.2), Vector3(2.2, 0, MN_ZF + 0.35)))
+	_rubble(k, "spoil", Vector3(2.7, 0.45, 1.05), [[-1.35, 0.1], [-0.3, 0.4], [0.5, 0.42], [1.35, 0.1]], 6363, Transform3D(Basis(), Vector3(0, 2.885, MN_ZF + 0.62)))
+	# ore in the face round the portal: copper-green and brassy glints bedded in the rock
+	var ore := _s(k, "iron")
+	var orng := RandomNumberGenerator.new()
+	orng.seed = 909
+	for i in 18:
+		var x := orng.randf_range(-3.2, 3.2)
+		var y := orng.randf_range(0.4, 3.9)
+		if absf(x) < MN_XO + 0.5 and y < MN_YO + 0.5:
+			x = (MN_XO + 0.5 + orng.randf() * 1.2) * signf(x + 0.001)
+		if y > _mn_top(x) - 0.4:
 			continue
-		var r := rng.randf_range(0.08, 0.22)
-		S._rock(st, p, Vector3(r * 1.3, r * 0.7, r), LIME_D, rng)
-	for e: Array in [[-1.9, 2.75, 0.2], [1.35, 2.7, 0.18], [-4.2, 1.9, 0.22], [4.1, 1.8, 0.2], [2.6, 2.4, 0.16]]:
+		var p := Vector3(x, y, _mn_fz(x, y))
+		var n := Vector3(0, 0.12, 1).normalized()
+		var r := orng.randf_range(0.03, 0.065)
+		var col := Color(0.6, 0.47, 0.25) if orng.randf() < 0.6 else Color(0.27, 0.44, 0.35)
+		var bas := Basis(n.cross(Vector3.UP).normalized(), Vector3.UP, n).orthonormalized() * Basis(n, orng.randf() * TAU)
+		Rubble._chip(ore, Transform3D(bas, p), Vector3(r * 1.6, r, r * 1.2), col, orng, r * 0.4)
+	# tufts on the hill and at the yard's edges
+	for e: Array in [[-3.6, 2.6, 0.2], [3.9, 2.0, 0.22], [-1.6, 4.6, 0.18], [4.3, 5.2, 0.2], [-4.2, 4.9, 0.18]]:
 		S._weed(k, Vector3(e[0], 0.0, e[1]), e[2], 900 + int(e[1] * 10.0))
+	for e: Array in [[1.2, -1.5], [-3.0, -3.5], [2.6, -3.9], [0.4, -4.4], [-1.0, -0.6], [3.2, -1.2]]:
+		S._weed(k, Vector3(e[0], _mn_hill_y(e[0], e[1]) - 0.03, e[1]), 0.22, 950 + int(e[0] * 10.0))
 
 
-# An outcrop: an irregular polygon in plan, its sides in three bands drawing in toward a broken top; flat-faced, in
-# the land shader as bare rock (its top a little weathered to soil). Stands on `base` (drawn underneath if lifted).
-static func _crag(k: Dictionary, c: Vector3, rx: float, rz: float, top: float, rng: RandomNumberGenerator, base := 0.0) -> void:
+# The columns of the face and the hill (both share them, and two fall on the opening's sides).
+static func _mn_xs() -> PackedFloat32Array:
+	var xs := PackedFloat32Array()
+	for i in 10:
+		xs.append(lerpf(-MN_HX, -MN_XO, i / 10.0))
+	for i in 6:
+		xs.append(lerpf(-MN_XO, MN_XO, i / 6.0))
+	for i in 11:
+		xs.append(lerpf(MN_XO, MN_HX, i / 10.0))
+	return xs
+
+
+static func _mn_vn(x: float, z: float, s: float) -> float:
+	var i := floorf(x)
+	var j := floorf(z)
+	var fx := x - i
+	var fz := z - j
+	fx = fx * fx * (3.0 - 2.0 * fx)
+	fz = fz * fz * (3.0 - 2.0 * fz)
+	return lerpf(lerpf(_h(i + s, j), _h(i + 1.0 + s, j), fx), lerpf(_h(i + s, j + 1.0), _h(i + 1.0 + s, j + 1.0), fx), fz)
+
+
+static func _mn_side(x: float) -> float:
+	return pow(clampf(1.0 - pow(absf(x) / MN_HX, 2.2), 0.0, 1.0), 0.8)
+
+
+# The hill's height along its depth: t 0 at the back foot, 1 at the top of the face.
+static func _mn_rise(t: float) -> float:
+	if t < 0.55:
+		return 6.15 * pow(sin(PI * 0.5 * t / 0.55), 0.75)
+	return lerpf(6.15, 4.25, smoothstep(0.55, 1.0, t))
+
+
+static func _mn_top(x: float) -> float:
+	return _mn_ht(x, 1.0)
+
+
+static func _mn_ht(x: float, t: float) -> float:
+	var s := _mn_side(x)
+	var n := (_mn_vn(x * 0.9, t * 6.0, 3.0) - 0.5) * 0.5 + (_mn_vn(x * 2.3, t * 14.0, 11.0) - 0.5) * 0.2
+	return maxf(_mn_rise(t) * s + n * s * smoothstep(0.0, 0.15, t), 0.0)
+
+
+# Where the face is (its z) at (x, y): bowed back at its wings, leaning back as it rises, uneven.
+static func _mn_fz(x: float, y: float) -> float:
+	var n := (_mn_vn(x * 1.4, y * 1.4, 21.0) - 0.5) * 0.3 + (_mn_vn(x * 3.7, y * 3.7, 33.0) - 0.5) * 0.12
+	return MN_ZF - 0.55 * pow(absf(x) / MN_HX, 2.0) - 0.13 * y + n
+
+
+static func _mn_crest_z(x: float) -> float:
+	return _mn_fz(x, _mn_top(x))
+
+
+static func _mn_hill_y(x: float, z: float) -> float:
+	var zc := _mn_crest_z(x)
+	return _mn_terrace(x, z, _mn_ht(x, clampf((z - MN_ZB) / (zc - MN_ZB), 0.0, 1.0)))
+
+
+# The shaft's level: dug out of the slope and made up round it, easing back into the hill.
+const MN_SHAFT := Vector3(-1.8, 5.3, -2.3)
+
+static func _mn_terrace(x: float, z: float, y: float) -> float:
+	var d := Vector2(x - MN_SHAFT.x, z - MN_SHAFT.z).length()
+	return lerpf(MN_SHAFT.y, y, smoothstep(1.0, 1.9, d))
+
+
+# The hill: grass where it is gentle, soil between, bare rock where it is steep; smooth, one piece.
+static func _mn_hill(k: Dictionary, xs: PackedFloat32Array) -> void:
 	var st := _s(k, "land")
-	var n := 9
-	var ang := []
-	var rad := []
-	for i in n:
-		ang.append(TAU * (i + rng.randf_range(-0.3, 0.3)) / n)
-		rad.append(rng.randf_range(0.84, 1.06))
-	var fr := [1.0, 1.0, 0.96, 0.84]
-	var fy := [0.0, 0.5, 0.88, 1.0]
-	var rings := []
-	var h := top - base
-	for r in 4:
-		var ring := []
-		for i in n:
-			var a: float = ang[i]
-			var rf: float = rad[i] * fr[r] * (rng.randf_range(0.94, 1.04) if r > 0 else 1.0)
-			var y: float = base + h * fy[r]
-			if r == 3:
-				y = top - rng.randf_range(0.0, 0.09) * h
-			elif r > 0:
-				y += rng.randf_range(-0.06, 0.06) * h
-			ring.append(Vector3(c.x + cos(a) * rx * rf, y, c.z + sin(a) * rz * rf))
-		rings.append(ring)
-	var col := ROCK
-	for r in 3:
-		var ra: Array = rings[r]
-		var rb: Array = rings[r + 1]
-		for i in n:
-			var p0: Vector3 = ra[i]
-			var p1: Vector3 = ra[(i + 1) % n]
-			var p2: Vector3 = rb[(i + 1) % n]
-			var p3: Vector3 = rb[i]
-			var mid := (p0 + p1 + p2 + p3) * 0.25
-			var out := Vector3(mid.x - c.x, 0.25 * r, mid.z - c.z)
-			var tone := Color(col.r, col.g, col.b, col.a).darkened(rng.randf() * 0.12)
-			tone.a = col.a
-			P.grp(st)
-			CP._tri(st, p0, p1, p2, tone, out)
-			P.grp(st)
-			CP._tri(st, p0, p2, p3, tone, out)
-	var peak := Vector3(c.x + rng.randf_range(-0.3, 0.3) * rx, top - rng.randf_range(0.0, 0.04) * h, c.z + rng.randf_range(-0.3, 0.3) * rz)
-	var tr: Array = rings[3]
-	var soil := Color(0.4, 0.36, 0.3, 0.62)
-	for i in n:
-		P.grp(st)
-		CP._tri(st, tr[i], tr[(i + 1) % n], peak, soil.lerp(col, 0.5), Vector3.UP)
-	if base > 0.0:
-		var br: Array = rings[0]
-		var bc := Vector3(c.x, base, c.z)
-		for i in n:
-			P.grp(st)
-			CP._tri(st, br[i], br[(i + 1) % n], bc, col.darkened(0.2), Vector3.DOWN)
+	var nt := 18
+	var pts := []
+	for i in xs.size():
+		var col := []
+		var zc := _mn_crest_z(xs[i])
+		for j in nt + 1:
+			var t := float(j) / nt
+			var zz := lerpf(MN_ZB, zc, t)
+			col.append(Vector3(xs[i], _mn_terrace(xs[i], zz, _mn_ht(xs[i], t)), zz))
+		pts.append(col)
+	# each corner's ground from its own slope (the land shader picks grass, soil or rock per pixel from the blend, so
+	# the edges between them wander across the faces instead of following them)
+	var tones := []
+	for i in xs.size():
+		var row := []
+		for j in nt + 1:
+			var px: Vector3 = pts[mini(i + 1, xs.size() - 1)][j] - pts[maxi(i - 1, 0)][j]
+			var pz: Vector3 = pts[i][mini(j + 1, nt)] - pts[i][maxi(j - 1, 0)]
+			var nrm := pz.cross(px).normalized()
+			if nrm.y < 0.0:
+				nrm = -nrm
+			row.append(_mn_ground(nrm.y, pts[i][j]))
+		tones.append(row)
+	P.grp0(st)
+	for i in xs.size() - 1:
+		for j in nt:
+			var q := [pts[i][j], pts[i + 1][j], pts[i + 1][j + 1], pts[i][j + 1]]
+			var c := [tones[i][j], tones[i + 1][j], tones[i + 1][j + 1], tones[i][j + 1]]
+			if q[0].y + q[1].y + q[2].y + q[3].y < 0.01:
+				continue
+			for tri: Array in [[0, 1, 2], [0, 2, 3]]:
+				var a: int = tri[0]
+				var b: int = tri[1]
+				var e: int = tri[2]
+				if (q[b] - q[a]).cross(q[e] - q[a]).y > 0.0:   # (clockwise seen from above is Godot's front)
+					var t := b
+					b = e
+					e = t
+				for n: int in [a, b, e]:
+					st.set_color(c[n])
+					st.add_vertex(q[n])
 	P.grp0(st)
 
 
-# A small ore wagon on the rails: a boarded box on a frame, four iron wheels, broken stone heaped in it.
-static func _wagon(k: Dictionary, c: Vector3) -> void:
+# What the ground is at a slope (normal's y): turf on the crown and back, soil where it steepens, rock only on the
+# steepest, a little mottled.
+static func _mn_ground(ny: float, at: Vector3) -> Color:
+	var m := _mn_vn(at.x * 0.7, at.z * 0.7, 51.0)
+	if ny > 0.6 - 0.14 * m:
+		return GRASS.darkened(m * 0.15 + (0.08 if ny < 0.7 else 0.0))
+	if ny > 0.42:
+		return SOIL.darkened(m * 0.1)
+	return MN_ROCK.darkened(m * 0.12)
+
+
+# The face: a sheet of bedded rock from the ground to the hill's crest, its top row the hill's front row; the
+# opening left out of its middle. Faceted (each cell its own plane), so it reads as broken rock, not a blanket.
+static func _mn_face(k: Dictionary, xs: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
+	var st := _s(k, "land")
+	var pts := []
+	for i in xs.size():
+		var col := []
+		var top := _mn_top(xs[i])
+		for j in MN_NY + 1:
+			var y := float(j) / MN_NY * top
+			if top > MN_YO + 0.6:
+				y = MN_YO * j / MN_OY if j <= MN_OY else lerpf(MN_YO, top, float(j - MN_OY) / (MN_NY - MN_OY))
+			col.append(Vector3(xs[i], y, _mn_fz(xs[i], y)))
+		pts.append(col)
+	for i in xs.size() - 1:
+		var hole := xs[i] >= -MN_XO - 0.001 and xs[i + 1] <= MN_XO + 0.001
+		for j in MN_NY:
+			if hole and j < MN_OY:
+				continue
+			var a: Vector3 = pts[i][j]
+			var b: Vector3 = pts[i + 1][j]
+			var c: Vector3 = pts[i + 1][j + 1]
+			var d: Vector3 = pts[i][j + 1]
+			if (a - b).length() + (c - d).length() < 0.01 or absf(c.y - b.y) + absf(d.y - a.y) < 0.005:
+				continue
+			var tone := MN_ROCK.darkened(rng.randf() * 0.14 + 0.1 * (1.0 - smoothstep(0.0, 0.8, a.y)))
+			if absf(a.x) < 2.6 and rng.randf() < 0.18:
+				tone = Color(0.5, 0.4, 0.31, MN_ROCK.a)   # (iron-stained, round the lode)
+			P.grp(st)
+			CP._quad(st, a, b, c, d, tone, Vector3.BACK)
+	P.grp0(st)
+
+
+# How dark it is this far into the heading (1 at the mouth, nearly black at the end).
+static func _mn_dark(z: float) -> float:
+	var f := clampf((z - MN_ZE) / (MN_ZF - MN_ZE), 0.0, 1.0)
+	return lerpf(0.03, 1.0, pow(f, 1.8))
+
+
+static func _mn_dim(c: Color, z: float) -> Color:
+	var f := _mn_dark(z)
+	return Color(c.r * f, c.g * f, c.b * f, c.a)
+
+
+# The heading: rock walls and roof from the opening's edges back to the end, darkening as they go; a trodden floor;
+# timber sets every 0.9 m (posts, a cap, lagging boards over the caps); black at the end.
+static func _mn_heading(k: Dictionary, rng: RandomNumberGenerator) -> void:
+	var st := _s(k, "land")
+	var nd := 7
+	var ys := []
+	for j in MN_OY + 1:
+		ys.append(MN_YO * j / MN_OY)
+	var rock := MN_ROCK
+	for sx: float in [-1.0, 1.0]:
+		var x0 := sx * MN_XO
+		for d in nd:
+			for j in MN_OY:
+				var q := []
+				for e: Vector2i in [Vector2i(d, j), Vector2i(d + 1, j), Vector2i(d + 1, j + 1), Vector2i(d, j + 1)]:
+					var y: float = ys[e.y]
+					var zf := _mn_fz(x0, y)
+					var z := lerpf(zf, MN_ZE, float(e.x) / nd)
+					var bulge := 0.0 if e.x == 0 else (_mn_vn(z * 2.0, y * 2.0, 70.0 + sx) - 0.3) * 0.16
+					q.append(Vector3(x0 + sx * maxf(bulge, 0.0), y, z))
+				P.grp(st)
+				CP._quad(st, q[0], q[1], q[2], q[3], _mn_dim(rock.darkened(rng.randf() * 0.15), (q[0].z + q[1].z) * 0.5), Vector3(-sx, 0, 0))
+	# the roof: the opening's columns back to the end
+	var rx := []
+	for i in 7:
+		rx.append(lerpf(-MN_XO, MN_XO, i / 6.0))
+	for d in nd:
+		for i in 6:
+			var q := []
+			for e: Vector2i in [Vector2i(i, d), Vector2i(i + 1, d), Vector2i(i + 1, d + 1), Vector2i(i, d + 1)]:
+				var x: float = rx[e.x]
+				var z := lerpf(_mn_fz(x, MN_YO), MN_ZE, float(e.y) / nd)
+				var lift := 0.0 if e.y == 0 or e.x == 0 or e.x == 6 else maxf(_mn_vn(x * 2.0, z * 2.0, 90.0) - 0.3, 0.0) * 0.2
+				q.append(Vector3(x, MN_YO + lift, z))
+			P.grp(st)
+			CP._quad(st, q[0], q[1], q[2], q[3], _mn_dim(rock.darkened(0.1 + rng.randf() * 0.15), (q[0].z + q[2].z) * 0.5), Vector3.DOWN)
+	# the floor: trodden, wet, dark (3 cm up: the map's own ground is under it)
+	for d in nd:
+		var za := lerpf(MN_ZF + 0.25, MN_ZE, float(d) / nd)
+		var zb := lerpf(MN_ZF + 0.25, MN_ZE, float(d + 1) / nd)
+		P.grp(st)
+		CP._quad(st, Vector3(-MN_XO - 0.1, 0.03, za), Vector3(MN_XO + 0.1, 0.03, za), Vector3(MN_XO + 0.1, 0.03, zb), Vector3(-MN_XO - 0.1, 0.03, zb), _mn_dim(Color(0.24, 0.2, 0.17, 0.7), (za + zb) * 0.5), Vector3.UP)
+	# the end: black
+	P.grp(st)
+	CP._quad(st, Vector3(-MN_XO - 0.3, 0.0, MN_ZE), Vector3(MN_XO + 0.3, 0.0, MN_ZE), Vector3(MN_XO + 0.3, MN_YO + 0.3, MN_ZE), Vector3(-MN_XO - 0.3, MN_YO + 0.3, MN_ZE), Color(0.01, 0.01, 0.01, ROCK.a), Vector3.BACK)
+	P.grp0(st)
+	# the sets: posts on the floor, a cap across bearing into the rock, boards laid over the caps from set to set
+	var sets := [0.15, -0.75, -1.65, -2.55]
+	for z: float in sets:
+		var wood := _mn_dim(GREY_WOOD.darkened(0.15 + rng.randf() * 0.1), z)
+		for sx: float in [-1.0, 1.0]:
+			_beam(k, Vector3(sx * 0.93, 0.0, z), Vector3(sx * 0.88, 2.3, z), 0.2, 0.2, wood, Vector3.BACK)
+		_beam(k, Vector3(-1.2, 2.4, z), Vector3(1.2, 2.4, z + rng.randf_range(-0.02, 0.02)), 0.22, 0.2, wood, Vector3.UP)
+	for i in 9:
+		var x := lerpf(-0.95, 0.95, i / 8.0)
+		var za: float = sets[0] + 0.12
+		var zb: float = sets[sets.size() - 1] - 0.2
+		_beam(k, Vector3(x, 2.53 + (i % 2) * 0.008, za), Vector3(x, 2.53 + (i % 2) * 0.008, zb), 0.2, 0.05, _mn_dim(GREY_WOOD.darkened(0.3), -1.2), Vector3.UP)
+
+
+# The portal: two heavy sets of squared oak standing out from the face (posts on sills, splayed a little; caps over
+# them on driven wedges; knee braces), tied front to back by collars and sills, lagged over and along both sides back
+# into the rock. Broken rock lies on its roof (the spoil heap called from _mine_body). An iron lantern hook on the
+# right-hand front post (the lantern itself is for a map to hang there).
+static func _mn_portal(k: Dictionary, rng: RandomNumberGenerator) -> void:
+	var zs := [MN_ZF + 0.32, MN_ZF + 1.02]
+	var post := 0.3
+	var hy := 2.42
+	var oak := OAK_D
+	for z: float in zs:
+		var front: bool = z == zs[1]
+		for sx: float in [-1.0, 1.0]:
+			# the post, splayed: 8 cm further out at its foot
+			_beam(k, Vector3(sx * 1.04, 0.0, z), Vector3(sx * 0.96, hy, z), post, post, oak.darkened(rng.randf() * 0.1), Vector3.BACK)
+			# the wedges driven between post and cap (two, opposed)
+			for e: float in [-1.0, 1.0]:
+				var w := Vector3(sx * 0.96 + e * 0.07, hy + 0.035, z)
+				_beam(k, w + Vector3(0, 0, -0.16), w + Vector3(0, 0.0, 0.16), 0.11, 0.05, NEW_OAK.darkened(0.1), Vector3(e * 0.18, 1, 0).normalized())
+			# the knee brace from the post to the cap
+			_beam(k, Vector3(sx * 0.99, hy - 0.62, z + 0.0), Vector3(sx * 0.5, hy + 0.06, z), 0.14, 0.14, oak.lightened(0.04), Vector3.BACK)
+		# the cap, bearing past both posts
+		_beam(k, Vector3(-1.5, hy + 0.06 + 0.17, z), Vector3(1.5, hy + 0.06 + 0.17, z + rng.randf_range(-0.02, 0.02)), 0.36 if front else 0.32, 0.34, oak, Vector3.UP)
+		# the sill under each post
+		for sx: float in [-1.0, 1.0]:
+			_beam(k, Vector3(sx * 1.04, 0.05, z - 0.3), Vector3(sx * 1.04, 0.05, z + 0.3), 0.36, 0.1, GREY_WOOD.darkened(0.2), Vector3.UP)
+	# collars along the top and the sides, front to back, and on into the rock
+	for sx: float in [-1.0, 1.0]:
+		_beam(k, Vector3(sx * 0.97, hy - 0.2, zs[0] - 0.55), Vector3(sx * 0.97, hy - 0.2, zs[1] + 0.12), 0.16, 0.16, oak.lightened(0.06), Vector3.UP)
+	# lagging: boards over the caps, and down both sides outside the posts
+	for i in 14:
+		var x := lerpf(-1.36, 1.36, i / 13.0)
+		var y := hy + 0.06 + 0.34 + 0.03 + (i % 2) * 0.006
+		_beam(k, Vector3(x, y, MN_ZF - 0.55), Vector3(x, y, zs[1] + 0.3 + rng.randf_range(-0.06, 0.06)), 0.2, 0.05, GREY_WOOD.darkened(0.1 + rng.randf() * 0.15), Vector3.UP)
+	for sx: float in [-1.0, 1.0]:
+		for i in 8:
+			var y := lerpf(0.12, hy + 0.1, i / 7.0)
+			var x := sx * (1.04 + post * 0.5 + 0.03 + (i % 2) * 0.006)
+			_beam(k, Vector3(x, y, MN_ZF - 0.45), Vector3(x, y, zs[1] - 0.16 - rng.randf_range(0.0, 0.1)), 0.05, 0.27, GREY_WOOD.darkened(0.12 + rng.randf() * 0.15), Vector3.UP)
+	# the lantern hook: a forged bracket out from the right front post, a hook on its end
+	var iron := _s(k, "iron")
+	var at := Vector3(1.0 + post * 0.5, 1.95, zs[1])
+	_box(iron, at + Vector3(0.012, 0, 0), Vector3(0.024, 0.16, 0.06), IRON)
+	_rod(iron, [at + Vector3(0.02, 0.0, 0.0), at + Vector3(0.3, 0.0, 0.0), at + Vector3(0.36, -0.02, 0.0)], 0.014, IRON, 6)
+	_rod(iron, [at + Vector3(0.02, -0.12, 0.0), at + Vector3(0.24, -0.01, 0.0)], 0.01, IRON, 6)
+	_rod(iron, [at + Vector3(0.355, -0.02, 0), at + Vector3(0.355, -0.1, 0), at + Vector3(0.33, -0.13, 0), at + Vector3(0.31, -0.1, 0)], 0.008, IRON, 6)
+
+
+# The track: sleepers every 55 cm, two timber rails capped with iron strap, from the heading's end out to a stop block.
+static func _mn_track(k: Dictionary, rng: RandomNumberGenerator) -> void:
+	var z0 := MN_ZE + 0.3
+	var z1 := 5.05
+	var n := int((z1 - z0) / 0.55)
+	for i in n + 1:
+		var z := lerpf(z0, z1, float(i) / n) + rng.randf_range(-0.04, 0.04)
+		_beam(k, Vector3(-0.58, 0.06, z), Vector3(0.58, 0.06, z + rng.randf_range(-0.04, 0.04)), 0.15, 0.1, _mn_dim(GREY_WOOD.darkened(0.1 + rng.randf() * 0.15), z), Vector3.UP)
 	var iron := _s(k, "iron")
 	for sx: float in [-1.0, 1.0]:
+		var segs := 4
+		for s in segs:
+			var za := lerpf(z0 - 0.1, z1 + 0.1, float(s) / segs)
+			var zb := lerpf(z0 - 0.1, z1 + 0.1, float(s + 1) / segs) - 0.01
+			_beam(k, Vector3(sx * 0.36, 0.16, za), Vector3(sx * 0.36, 0.16, zb), 0.1, 0.1, _mn_dim(OAK_D, (za + zb) * 0.5), Vector3.UP)
+			_box(iron, Vector3(sx * 0.36, 0.216, (za + zb) * 0.5), Vector3(0.06, 0.012, zb - za - 0.02), _mn_dim(Color(0.3, 0.25, 0.22), (za + zb) * 0.5))
+	# the stop block at the end: two short posts and a baulk across them
+	for sx: float in [-1.0, 1.0]:
+		_beam(k, Vector3(sx * 0.42, 0.0, z1 + 0.22), Vector3(sx * 0.42, 0.4, z1 + 0.22), 0.15, 0.15, OAK_D, Vector3.BACK)
+	_beam(k, Vector3(-0.56, 0.3, z1 + 0.12), Vector3(0.56, 0.3, z1 + 0.12), 0.17, 0.16, OAK, Vector3.UP)
+
+
+# The hand cart on the track: a boarded box on a frame, four small iron-shod wheels on the rails, broken ore heaped in
+# it. Inside the heading (z < 0), darkened with it.
+static func _mn_cart(k: Dictionary, c: Vector3) -> void:
+	var iron := _s(k, "iron")
+	var dim := func(col: Color) -> Color: return _mn_dim(col, c.z)
+	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:
-			var w := c + Vector3(sx * 0.36, 0.2, sz * 0.42)
-			_rod(iron, [w - Vector3(0.035, 0, 0), w + Vector3(0.035, 0, 0)], 0.19, IRON, 10)
-		_beam(k, c + Vector3(sx * 0.3, 0.32, -0.62), c + Vector3(sx * 0.3, 0.32, 0.62), 0.1, 0.12, OAK_D, UP)
-	var y0 := 0.38
-	var y1 := 0.98
-	var hx := 0.46
-	var hz := 0.62
+			var w := c + Vector3(sx * 0.36, 0.36, sz * 0.36)
+			_rod(iron, [w - Vector3(0.03, 0, 0), w + Vector3(0.03, 0, 0)], 0.14, dim.call(IRON), 12)
+		_beam(k, c + Vector3(sx * 0.29, 0.46, -0.55), c + Vector3(sx * 0.29, 0.46, 0.55), 0.09, 0.1, dim.call(OAK_D), UP)
+	var y0 := 0.51
+	var y1 := 1.02
+	var hx := 0.44
+	var hz := 0.58
 	var sides := [[Vector3(-hx, 0, hz), Vector3.RIGHT, 2.0 * hx], [Vector3(hx, 0, -hz), Vector3.LEFT, 2.0 * hx], [Vector3(hx, 0, hz), Vector3.FORWARD, 2.0 * hz], [Vector3(-hx, 0, -hz), Vector3.BACK, 2.0 * hz]]
 	for sd: Array in sides:
 		var o: Vector3 = c + (sd[0] as Vector3)
 		var u: Vector3 = sd[1]
 		var w: float = sd[2]
 		var out := u.cross(UP)
-		var nbd := 4
-		for j in nbd:
-			var y := y0 + (y1 - y0) * (j + 0.5) / nbd
-			_beam(k, o + UP * y - out * 0.02, o + u * w + UP * y - out * 0.02, 0.04, (y1 - y0) / nbd - 0.008, GREY_WOOD.darkened(0.05 + 0.1 * float(j % 2)), UP)
-		for f: float in [0.06, 0.94]:
-			_box(iron, o + u * w * f + UP * (y0 + y1) * 0.5 + out * 0.005, Vector3(0.05, y1 - y0 + 0.02, 0.012), IRON, Basis(u, UP, out))
-	_beam(k, c + Vector3(-hx, y0 + 0.02, 0), c + Vector3(hx, y0 + 0.02, 0), 2.0 * hz, 0.04, GREY_WOOD.darkened(0.3), UP)
+		for j in 3:
+			var y := y0 + (y1 - y0) * (j + 0.5) / 3.0
+			_beam(k, o + UP * y - out * 0.025, o + u * w + UP * y - out * 0.025, 0.05, (y1 - y0) / 3.0 - 0.008, dim.call(GREY_WOOD.darkened(0.05 + 0.08 * float(j % 2))), UP)
+		for f: float in [0.08, 0.92]:
+			_box(iron, o + u * w * f + UP * (y0 + y1) * 0.5 + out * 0.004, Vector3(0.05, y1 - y0 + 0.02, 0.012), dim.call(IRON), Basis(u, UP, out))
+	_beam(k, c + Vector3(-hx, y0 + 0.03, 0), c + Vector3(hx, y0 + 0.03, 0), 2.0 * hz, 0.05, dim.call(GREY_WOOD.darkened(0.3)), UP)
 	var st := _s(k, "stone")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
-	for i in 9:
-		var r := rng.randf_range(0.1, 0.17)
-		Rubble._stone(st, Transform3D(Basis(UP, rng.randf() * TAU), c + Vector3(rng.randf_range(-0.28, 0.28), y1 - 0.05 + rng.randf() * 0.08, rng.randf_range(-0.42, 0.42))), Vector3(r * 1.4, r, r * 1.2), _c(LIME_D.darkened(rng.randf() * 0.3), SLAB), rng, 0.03)
+	for i in 10:
+		var r := rng.randf_range(0.08, 0.15)
+		var p := c + Vector3(rng.randf_range(-0.26, 0.26), y1 - 0.1 + rng.randf() * 0.07, rng.randf_range(-0.36, 0.36))
+		Rubble._stone(st, Transform3D(Basis(UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.3, 0.3)), p), Vector3(r * 1.4, r, r * 1.2), _c(dim.call(LIME_D.darkened(rng.randf() * 0.3)), SLAB), rng, r * 0.35)
+	for i in 4:
+		var p := c + Vector3(rng.randf_range(-0.22, 0.22), y1 + 0.02, rng.randf_range(-0.3, 0.3))
+		Rubble._chip(iron, Transform3D(Basis(UP, rng.randf() * TAU), p), Vector3(0.08, 0.05, 0.06), dim.call(Color(0.78, 0.62, 0.3)), rng, 0.02)
+
+
+# A shaft on the hill: a square timber collar on the slope (cribbing down into the ground on its low side), black
+# inside, a windlass over it on two forked posts: a drum with a crank at one end, rope wound on it and down the shaft.
+static func _mn_shaft(k: Dictionary, c: Vector3) -> void:
+	var hs := 0.62
+	var corners := []
+	var y := -INF
+	var low := INF
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			var g := _mn_hill_y(c.x + sx * (hs + 0.2), c.z + sz * (hs + 0.2))
+			y = maxf(y, g)
+			low = minf(low, g)
+	y = maxf(y, _mn_hill_y(c.x, c.z)) + 0.06
+	var cy := y
+	var courses := maxi(2, int(ceil((cy - low) / 0.18)) + 1)   # (down to the ground on the low side)
+	var wood := GREY_WOOD.darkened(0.12)
+	# the collar: two courses of squared logs, notched over each other at the corners, cribbing under
+	for course in courses:
+		var yy := cy - 0.18 * (courses - 1 - course)
+		for e: float in [-1.0, 1.0]:
+			if course % 2 == 0:
+				_beam(k, c + Vector3(-hs - 0.16, yy, e * hs), c + Vector3(hs + 0.16, yy, e * hs), 0.18, 0.18, wood.darkened(0.04 * (course % 4)), UP)
+			else:
+				_beam(k, c + Vector3(e * hs, yy, -hs - 0.16), c + Vector3(e * hs, yy, hs + 0.16), 0.18, 0.18, wood.darkened(0.04 * (course % 4)), UP)
+	var st := _s(k, "land")
+	P.grp(st)
+	var b := cy - 0.01
+	CP._quad(st, c + Vector3(-hs + 0.09, b, -hs + 0.09), c + Vector3(hs - 0.09, b, -hs + 0.09), c + Vector3(hs - 0.09, b, hs - 0.09), c + Vector3(-hs + 0.09, b, hs - 0.09), Color(0.01, 0.01, 0.01, ROCK.a), Vector3.UP)
+	P.grp0(st)
+	# the windlass: posts either side (on x), forked at the top, the drum between them
+	var top := cy + 1.0
+	for sx: float in [-1.0, 1.0]:
+		var foot := c + Vector3(sx * (hs + 0.08), cy + 0.09, 0)
+		_beam(k, foot, foot + Vector3(0, top - cy - 0.09 + 0.05, 0), 0.14, 0.14, OAK_D, Vector3.BACK)
+		for e: float in [-1.0, 1.0]:
+			_beam(k, foot + Vector3(0, top - cy - 0.04, e * 0.06), foot + Vector3(0, top - cy + 0.1, e * 0.075), 0.12, 0.04, OAK_D, Vector3.RIGHT)
+		_beam(k, foot + Vector3(0, -0.02, -0.4), foot + Vector3(0, -0.02, 0.4), 0.18, 0.1, wood, UP)
+		_beam(k, foot + Vector3(0, 0.0, 0.32), foot + Vector3(0, 0.55, 0.02), 0.08, 0.08, OAK, Vector3.RIGHT)
+	_log(k, c + Vector3(-hs - 0.18, top, 0), c + Vector3(hs + 0.18, top, 0), 0.1)
+	var iron := _s(k, "iron")
+	var e0 := c + Vector3(hs + 0.18, top, 0)
+	_rod(iron, [e0, e0 + Vector3(0.12, 0, 0), e0 + Vector3(0.12, -0.32, 0), e0 + Vector3(0.28, -0.32, 0)], 0.018, IRON, 6)
+	var rope := _s(k, "rope")
+	_rod(rope, [c + Vector3(-0.3, top, 0), c + Vector3(0.3, top, 0)], 0.122, ROPE, 12)
+	_rod(rope, [c + Vector3(0.05, top, 0.12), c + Vector3(0.05, cy - 0.3, 0.12)], 0.014, ROPE, 6)

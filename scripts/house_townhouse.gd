@@ -3,7 +3,8 @@
 # brick (every brick its own), a stone plinth and string course, stone lintels with keystones, a doorcase with a hood
 # on brackets, a glazed transom and the double doors open, a slate hip roof with lead-rolled hips, two chimney stacks
 # with pots, gutters and downpipes, window boxes. Inside: wallpaper (damask below, stripes above), panelled wainscot,
-# a dado rail and cornice downstairs, a fireplace on each floor in the chimney breast, an alcove cupboard, a closed-
+# a dado rail and cornice downstairs, a fireplace on each floor in the right-hand chimney breast and one downstairs on
+# the left (Ted, Dec 13: each stack has a fire under it), coal fires with a dull glow, an alcove cupboard, a closed-
 # string stair with balusters and a newel, a partition upstairs (a back bedroom), plaster ceilings with roses.
 # Windows are glazed casements; some stand wide open (an angel can climb out), some ajar, the rest shut.
 extends RefCounted
@@ -41,6 +42,8 @@ const RUN := 0.28
 const PART_Z := -1.0      # the partition upstairs
 const PART_DOOR := [1.075, 0.95]
 const BREAST := [3.3, 3.745, -2.85, -1.55]   # the chimney breast on the right wall: x0, x1, z0, z1
+const BREAST_L := [-3.3, -3.745, -3.0, -1.85]  # the left one (downstairs only; a flue chase upstairs), room face first
+const FIRE_Z := [-2.2, -2.425]                 # the middles of the right and left fire openings
 
 
 static func roof() -> Dictionary:
@@ -139,12 +142,18 @@ static func _roof(b, look: int, HB) -> void:
 			_roll(b, Vector3(sx * xr, R + top, 0), Vector3(sx * X, E + top, sz * Z), lead)
 	# the two stacks, out through the hips' ends (the right one carries the breast's flues)
 	var brick := Color(WALL[look]).darkened(0.08)
+	# (the left one over the left breast, 22 cm further back than the right)
 	for sx: float in [-1.0, 1.0]:
 		var x0: float = sx * 3.2
 		var x1: float = sx * 3.7
-		b.ab(MS.BRICKW, Vector3(minf(x0, x1), H - 0.05, -2.75), Vector3(maxf(x0, x1), 8.55, -1.65), brick)
-		b.ab(HB.DRESSED, Vector3(minf(x0, x1) - 0.06, 8.55, -2.81), Vector3(maxf(x0, x1) + 0.06, 8.65, -1.59), Color("#b3ada2"))
-		b.ab(MS.BRICKW, Vector3(minf(x0, x1) + 0.04, 8.65, -2.71), Vector3(maxf(x0, x1) - 0.04, 8.8, -1.69), brick.darkened(0.05), false)
+		var z0 := _stack_z(sx)
+		b.ab(MS.BRICKW, Vector3(minf(x0, x1), H - 0.05, z0), Vector3(maxf(x0, x1), 8.55, z0 + 1.1), brick)
+		b.ab(HB.DRESSED, Vector3(minf(x0, x1) - 0.06, 8.55, z0 - 0.06), Vector3(maxf(x0, x1) + 0.06, 8.65, z0 + 1.16), Color("#b3ada2"))
+		b.ab(MS.BRICKW, Vector3(minf(x0, x1) + 0.04, 8.65, z0 + 0.04), Vector3(maxf(x0, x1) - 0.04, 8.8, z0 + 1.06), brick.darkened(0.05), false)
+
+
+static func _stack_z(sx: float) -> float:
+	return -2.75 if sx > 0.0 else -2.97
 
 
 static func _roll(b, a: Vector3, c: Vector3, col: Color) -> void:
@@ -197,6 +206,7 @@ static func _inside(b, look: int, HB, o1: Dictionary) -> void:
 	b.shell(MS.PAINT, W - T * 2.0 + 0.05, D - T * 2.0 + 0.05, FLOOR - 0.01, FLOOR + 0.18, K.bands(o1, 0.14, dk, -1, DK, 4), Color("#4a3426"), trim, null, false, 0.065, false)
 	b.shell(MS.PAINT, W - T * 2.0 + 0.04, D - T * 2.0 + 0.04, y1 - 0.16, y1 - 0.004, {}, trim, trim, null, false, 0.07, false)
 	_breast(b, HB, FLOOR, y1, Color("#d8d0c0"))
+	_breast(b, HB, FLOOR, y1, Color("#d8d0c0"), BREAST_L, FIRE_Z[1])
 	# an alcove cupboard beside the breast: doors below, open shelves above (empty: maps stock them)
 	var ax0 := hw - T - 0.43
 	var ax1 := hw - T - 0.045
@@ -236,6 +246,9 @@ static func _upstairs(b, look: int, HB) -> void:
 			[Vector3(-hw + T - 0.006, F2 - 0.016, -hd + T + 0.07), Vector3(-e, F2 + 0.166, ztop)]]:
 		b.ab(MS.PAINT, seg[0], seg[1], sk, false)
 	_breast(b, HB, F2, y1, Color("#d8d0c0"))
+	# the left stack's flue on its way up from the parlour fire: a plain plastered chase, shallow (the stair comes up
+	# beside it)
+	b.ab(HB.PLASTER, Vector3(-hw + T + 0.005, F2, float(BREAST_L[2])), Vector3(-hw + T + 0.3, y1 + 0.03, float(BREAST_L[3])), Color("#d8d0c0"))
 	# the partition: a stud wall with a doorway, papered both sides, a door frame
 	var pz0 := PART_Z - 0.06
 	var pz1 := PART_Z + 0.06
@@ -254,27 +267,30 @@ static func _upstairs(b, look: int, HB) -> void:
 	b.ab(MS.PAINT, Vector3(float(PART_DOOR[0]) + ch, F2 - 0.01, pz0 - 0.03), Vector3(px1, F2 + 0.15, pz1 + 0.03), sk, false)
 
 
-# The chimney breast on the right wall for one floor (y0 to y1): a fire opening facing the room, a stone surround and
-# mantel shelf, a hearth.
-static func _breast(b, HB, y0: float, y1: float, col: Color) -> void:
-	var x0: float = BREAST[0]
-	var x1: float = BREAST[1]
-	var z0: float = BREAST[2]
-	var z1: float = BREAST[3]
-	var zo0 := -2.48
-	var zo1 := -1.92
+# A chimney breast for one floor (y0 to y1), the right wall's unless `br` says (BREAST_L): a fire opening facing the
+# room at zc, a stone surround and mantel shelf, a hearth.
+static func _breast(b, HB, y0: float, y1: float, col: Color, br: Array = BREAST, zc := -2.2) -> void:
+	var x0: float = br[0]   # its face to the room
+	var x1: float = br[1]   # the wall behind it
+	var z0: float = br[2]
+	var z1: float = br[3]
+	var s := signf(x1 - x0)   # (from the room into the breast)
+	var zo0 := zc - 0.28
+	var zo1 := zc + 0.28
 	var top := y0 + 0.9
 	b.ab(HB.PLASTER, Vector3(x0, y0, z0), Vector3(x1, top, zo0), col)
 	b.ab(HB.PLASTER, Vector3(x0, y0, zo1), Vector3(x1, top, z1), col)
 	b.ab(HB.PLASTER, Vector3(x0, top, z0), Vector3(x1, y1 + 0.03, z1), col)
-	b.ab(HB.STONE, Vector3(x0 + 0.28, y0, zo0), Vector3(x1, top, zo1), Color("#2a2420"))
+	b.ab(HB.STONE, Vector3(x0 + s * 0.28, y0, zo0), Vector3(x1, top, zo1), Color("#2a2420"))
 	# the surround: two jambs, a frieze and a shelf (marble), a hearth stone
 	var mc := Color("#e8e2d8")
-	b.ab(HB.MARBLE, Vector3(x0 - 0.05, y0, zo0 - 0.2), Vector3(x0 + 0.002, top + 0.04, zo0 + 0.012), mc, false)
-	b.ab(HB.MARBLE, Vector3(x0 - 0.05, y0, zo1 - 0.012), Vector3(x0 + 0.002, top + 0.04, zo1 + 0.2), mc, false)
-	b.ab(HB.MARBLE, Vector3(x0 - 0.056, top - 0.012, zo0 - 0.212), Vector3(x0 + 0.012, top + 0.26, zo1 + 0.212), mc.darkened(0.03), false)
-	HB._timber(b, Vector3(x0 - 0.16, top + 0.26, zo0 - 0.3), Vector3(x0 + 0.022, top + 0.32, zo1 + 0.3), mc.darkened(0.06), true)
-	b.ab(HB.MARBLE, Vector3(x0 - 0.45, y0, zo0 - 0.3), Vector3(x0, y0 + 0.03, zo1 + 0.3), Color("#5a5450"))
+	b.ab(HB.MARBLE, Vector3(x0 - s * 0.05, y0, zo0 - 0.2), Vector3(x0 + s * 0.002, top + 0.04, zo0 + 0.012), mc, false)
+	b.ab(HB.MARBLE, Vector3(x0 - s * 0.05, y0, zo1 - 0.012), Vector3(x0 + s * 0.002, top + 0.04, zo1 + 0.2), mc, false)
+	b.ab(HB.MARBLE, Vector3(x0 - s * 0.056, top - 0.012, zo0 - 0.212), Vector3(x0 + s * 0.012, top + 0.26, zo1 + 0.212), mc.darkened(0.03), false)
+	var ta := Vector3(x0 - s * 0.16, top + 0.26, zo0 - 0.3)
+	var tb := Vector3(x0 + s * 0.022, top + 0.32, zo1 + 0.3)
+	HB._timber(b, ta.min(tb), ta.max(tb), mc.darkened(0.06), true)
+	b.ab(HB.MARBLE, Vector3(x0 - s * 0.45, y0, zo0 - 0.3), Vector3(x0, y0 + 0.03, zo1 + 0.3), Color("#5a5450"))
 
 
 # The street front: the doorcase (pilasters, a hood on two brackets), the transom, the double doors' bump boxes, steps,
@@ -303,6 +319,28 @@ static func _front(b, look: int, HB) -> void:
 # ---------------------------------------------------------------- the fine work
 
 static var _cache := {}
+static var _fires_mesh: ArrayMesh = null
+static var _fires_mat: ShaderMaterial = null
+
+
+# The three fires' coals and logs (the same for every look; their grates are in the dressing).
+static func _fire_mesh() -> ArrayMesh:
+	if _fires_mesh == null:
+		var st := P.begin()
+		_grate({}, st, FLOOR, 1.0, FIRE_Z[0])
+		_grate({}, st, F2, 1.0, FIRE_Z[0])
+		_grate({}, st, FLOOR, -1.0, FIRE_Z[1])
+		_fires_mesh = CP._end(st, true)
+	return _fires_mesh
+
+
+static func _fire_mat() -> ShaderMaterial:
+	if _fires_mat == null:
+		var sh := Shader.new()
+		sh.code = FIRE_SHADER
+		_fires_mat = ShaderMaterial.new()
+		_fires_mat.shader = sh
+	return _fires_mat
 
 
 static func dress(root: Node3D, look: int) -> void:
@@ -317,8 +355,9 @@ static func dress(root: Node3D, look: int) -> void:
 		DK.draw(k, part_door(look))
 		_balusters(k, look)
 		_outside(k, look)
-		_grate(k, FLOOR)
-		_grate(k, F2)
+		_grate(k, null, FLOOR, 1.0, FIRE_Z[0])
+		_grate(k, null, F2, 1.0, FIRE_Z[0])
+		_grate(k, null, FLOOR, -1.0, FIRE_Z[1])
 		var hw := W * 0.5
 		var hd := D * 0.5
 		# ceiling roses and pendants, pictures
@@ -343,6 +382,17 @@ static func dress(root: Node3D, look: int) -> void:
 	root.add_child(mi)
 	K.light(root, Vector3(0.6, F2 - 0.6, 0.4), Color(1.0, 0.86, 0.66), 0.75, 7.0)
 	K.light(root, Vector3(1.2, H - 0.6, 0.6), Color(1.0, 0.86, 0.66), 0.7, 7.0)
+	# the three fires: their coals and logs in their own glowing material, a small warm light in each opening (steady)
+	var fires := MeshInstance3D.new()
+	fires.name = "Fires"
+	fires.mesh = _fire_mesh()
+	fires.material_override = _fire_mat()
+	fires.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fires.set_meta("no_collide", true)
+	root.add_child(fires)
+	for e: Array in [[1.0, FLOOR, FIRE_Z[0]], [1.0, F2, FIRE_Z[0]], [-1.0, FLOOR, FIRE_Z[1]]]:
+		var sx: float = e[0]
+		K.light(root, Vector3(sx * (BREAST[0] + 0.18), float(e[1]) + 0.3, float(e[2])), Color(1.0, 0.55, 0.25), 0.24, 2.4)
 
 
 # The front doors' extras (the doors, frame and transom light are DoorKit's): the transom's sunburst bars in front of
@@ -412,17 +462,142 @@ static func _balusters(k: Dictionary, look: int) -> void:
 	P.lathe(paint, [[0.0, 0.0, wood], [0.08, 0.0], [0.09, 0.05], [0.05, 0.12], [0.075, 0.18], [0.0, 0.22]], Vector3(x, FLOOR + 1.0, nz), 12)
 
 
-# A cast-iron grate and a brass fender in the fire opening of one floor.
-static func _grate(k: Dictionary, y0: float) -> void:
+# A coal fire in a cast-iron basket grate, in the fire opening of one floor (side +1: the right wall's breast, facing
+# -x; -1 the left one, facing +x; zc its middle). Ted, Dec 13: the glow was one flat blob. Now: the basket's bars and
+# fret, a bed of coals heaped in it, two short split logs laid across it, charred; the glow is in the coals and the
+# logs' undersides only (FIRE_SHADER: vertex alpha = how hot), dim and warm, breathing slowly (no flicker faster
+# than ~0.3 Hz, never near the glow threshold). The brass fender on the hearth.
+static func _grate(k: Dictionary, fire: SurfaceTool, y0: float, side: float, zc: float) -> void:   # (fire null: the iron only)
 	var iron := K.s(k, "iron")
 	var ic := Color(0.08, 0.08, 0.09)
-	var x0: float = BREAST[0]
-	P.hbox(iron, Vector3(x0 + 0.27, y0 + 0.4, -2.2), Vector3(0.02, 0.8, 0.56), ic)
-	P.hbox(iron, Vector3(x0 + 0.16, y0 + 0.2, -2.2), Vector3(0.2, 0.18, 0.4), ic.lightened(0.05))
-	for i in 5:
-		P.hbox(iron, Vector3(x0 + 0.06, y0 + 0.25, -2.36 + i * 0.08), Vector3(0.015, 0.2, 0.015), ic)
-	P.hbox(K.s(k, "brass"), Vector3(x0 - 0.35, y0 + 0.09, -2.2), Vector3(0.025, 0.08, 1.0), Color(0.78, 0.6, 0.3))
-	P.blob(K.s(k, "bulb"), Vector3(x0 + 0.16, y0 + 0.32, -2.2), Vector3(0.1, 0.05, 0.16), Color(1.0, 0.42, 0.12), 0.3)
+	var xf: float = BREAST[0] if side > 0.0 else -BREAST[0]   # the breast's face to the room
+	var sx := side
+	# the fireback (a cast plate at the back of the opening) and the basket: a front of bars, sides, a bottom grid
+	P.hbox(iron, Vector3(xf + sx * 0.27, y0 + 0.4, zc), Vector3(0.02, 0.8, 0.54), ic)
+	var bx := xf + sx * 0.15   # the basket's middle (in x)
+	P.hbox(iron, Vector3(bx, y0 + 0.13, zc), Vector3(0.2, 0.025, 0.42), ic.lightened(0.04))   # its bottom
+	for e: float in [-1.0, 1.0]:
+		P.hbox(iron, Vector3(bx, y0 + 0.21, zc + e * 0.2), Vector3(0.2, 0.18, 0.02), ic)   # its cheeks
+		P.hbox(iron, Vector3(xf + sx * 0.06, y0 + 0.065, zc + e * 0.18), Vector3(0.03, 0.13, 0.03), ic)   # front feet
+	for i in 6:
+		P.hbox(iron, Vector3(xf + sx * 0.055, y0 + 0.22, zc - 0.175 + i * 0.07), Vector3(0.016, 0.2, 0.016), ic)
+	P.hbox(iron, Vector3(xf + sx * 0.055, y0 + 0.315, zc), Vector3(0.022, 0.022, 0.4), ic)
+	P.hbox(iron, Vector3(xf + sx * 0.055, y0 + 0.135, zc), Vector3(0.022, 0.022, 0.4), ic)
+	P.hbox(K.s(k, "brass"), Vector3(xf - sx * 0.35, y0 + 0.09, zc), Vector3(0.025, 0.08, 1.0), Color(0.78, 0.6, 0.3))
+	if fire == null:
+		return
+	# the coals: a heap in the basket, lumps rough and black with a dull red heat in the lower ones
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4471 + int(y0 * 10.0) + int(side * 3.0)
+	for i in 34:
+		var u := rng.randf_range(-0.07, 0.07)
+		var w := rng.randf_range(-0.17, 0.17)
+		var heap := 1.0 - pow(absf(w) / 0.19, 2.0) * 0.6
+		var y := y0 + 0.155 + rng.randf() * 0.1 * heap
+		var r := rng.randf_range(0.022, 0.04)
+		var hot := clampf(1.0 - (y - y0 - 0.15) / 0.1, 0.0, 1.0) * rng.randf_range(0.35, 1.0)
+		if rng.randf() < 0.3:
+			hot *= 0.15   # (some gone black)
+		_lump(fire, Vector3(bx + u, y, zc + w), r, hot, rng)
+	# two split logs laid across on the coals, a third against the back
+	var logs := [[Vector3(bx - sx * 0.02, y0 + 0.27, zc - 0.13), Vector3(bx + sx * 0.03, y0 + 0.25, zc + 0.15), 0.042],
+		[Vector3(bx + sx * 0.05, y0 + 0.26, zc + 0.12), Vector3(bx - sx * 0.04, y0 + 0.3, zc - 0.1), 0.036],
+		[Vector3(bx + sx * 0.09, y0 + 0.2, zc - 0.17), Vector3(bx + sx * 0.1, y0 + 0.36, zc + 0.05), 0.032]]
+	for lg: Array in logs:
+		_log(fire, lg[0], lg[1], lg[2], rng)
+
+
+# A coal: an irregular octahedron, black, its heat in the vertex alpha (its underside hotter).
+static func _lump(st: SurfaceTool, c: Vector3, r: float, hot: float, rng: RandomNumberGenerator) -> void:
+	# a rounded lump: a ring of six round its middle, a crown and a foot, shaded smooth; the heat (vertex alpha) is
+	# greatest underneath and fades up its sides, so the glow shows in the cracks between lumps, not on their tops
+	var base := Color(0.07, 0.065, 0.06)
+	var a0 := rng.randf() * TAU
+	var ring := []
+	for i in 6:
+		var a := a0 + TAU * i / 6.0
+		var rr := r * rng.randf_range(0.8, 1.1)
+		ring.append(c + Vector3(cos(a) * rr, rng.randf_range(-0.12, 0.12) * r, sin(a) * rr))
+	var top := c + Vector3(rng.randf_range(-0.2, 0.2) * r, r * rng.randf_range(0.45, 0.65), rng.randf_range(-0.2, 0.2) * r)
+	var foot := c + Vector3(0, -r * 0.45, 0)
+	var ct := Color(base.r, base.g, base.b, clampf(hot * 0.35, 0.0, 1.0))
+	var cm := Color(base.r, base.g, base.b, clampf(hot * 0.75, 0.0, 1.0))
+	var cb := Color(base.r, base.g, base.b, clampf(hot, 0.0, 1.0))
+	P.grp(st)
+	for i in 6:
+		var p: Vector3 = ring[i]
+		var q: Vector3 = ring[(i + 1) % 6]
+		for tri: Array in [[top, p, q, ct], [foot, q, p, cb]]:
+			var v0: Vector3 = tri[0]
+			var v1: Vector3 = tri[1]
+			var v2: Vector3 = tri[2]
+			if (v1 - v0).cross(v2 - v0).dot((v0 + v1 + v2) / 3.0 - c) > 0.0:   # (clockwise from outside is the front)
+				var t := v1
+				v1 = v2
+				v2 = t
+			for v: Vector3 in [v0, v1, v2]:
+				st.set_color(tri[3] if v == v0 else cm)
+				st.add_vertex(v)
+	P.grp0(st)
+
+
+# A short split log: an eight-sided billet, charred black, glowing along its underside where it lies on the coals.
+static func _log(st: SurfaceTool, a: Vector3, b: Vector3, r: float, rng: RandomNumberGenerator) -> void:
+	var ax := (b - a).normalized()
+	var s := ax.cross(Vector3.UP).normalized()
+	var u := s.cross(ax).normalized()
+	var n := 8
+	var ring := func(o: Vector3, j: int, k: float) -> Vector3:
+		var t := TAU * j / n
+		return o + (s * cos(t) + u * sin(t)) * r * k
+	var ks := []
+	for j in n:
+		ks.append(rng.randf_range(0.85, 1.1))
+	P.grp0(st)
+	for j in n:
+		var t := TAU * (j + 0.5) / n
+		var down := -sin(t)   # 1 underneath
+		var a0: Vector3 = ring.call(a, j, ks[j])
+		var a1: Vector3 = ring.call(a, (j + 1) % n, ks[(j + 1) % n])
+		var b0: Vector3 = ring.call(b, j, ks[j])
+		var b1: Vector3 = ring.call(b, (j + 1) % n, ks[(j + 1) % n])
+		var heat := clampf(down * 0.9 - 0.1, 0.0, 0.8) * rng.randf_range(0.6, 1.0)
+		var col := Color(0.09, 0.075, 0.06, heat)
+		CP._quad(st, a0, a1, b1, b0, col, s * cos(t) + u * sin(t))
+	# the ends: split, the inside of the wood showing a little, the rim hot
+	for e: Array in [[a, -ax], [b, ax]]:
+		var o: Vector3 = e[0]
+		var out: Vector3 = e[1]
+		P.grp(st)
+		for j in n:
+			CP._tri(st, o, ring.call(o, j, ks[j]), ring.call(o, (j + 1) % n, ks[(j + 1) % n]), Color(0.2, 0.15, 0.1, 0.25), out)
+	P.grp0(st)
+
+
+# The fire's surface: vertex colour = its colour cold (as seen), vertex alpha = how hot. Heat glows a dull orange-red
+# from inside, breathing slowly and unevenly across the bed (one slow wave, ~0.25 Hz, and a slower drift); at its
+# brightest well under the glow threshold. Opaque, so fog is fine.
+const FIRE_SHADER := """
+shader_type spatial;
+render_mode diffuse_burley;
+varying vec3 wp;
+float h31(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+void vertex() {
+	wp = VERTEX;
+}
+void fragment() {
+	vec3 col = pow(COLOR.rgb, vec3(2.2));
+	float hot = COLOR.a;
+	float cell = h31(floor(wp * 18.0));
+	float breathe = 0.82 + 0.1 * sin(TIME * 1.6 + cell * 6.283) + 0.08 * sin(TIME * 0.55 + wp.z * 9.0);
+	float g = hot * mix(0.65, 1.0, cell) * breathe;
+	vec3 ember = mix(vec3(0.55, 0.06, 0.01), vec3(0.95, 0.32, 0.05), smoothstep(0.35, 0.95, g));
+	ALBEDO = col * (1.0 - 0.6 * hot);
+	EMISSION = ember * g * 0.9;   // (at most ~0.86: under the glow threshold)
+	ROUGHNESS = 0.95;
+	SPECULAR = 0.15;
+}
+"""
 
 
 # Gutters on all four eaves, downpipes at the front corners, chimney pots, window-box brackets, a boot scraper.
@@ -441,11 +616,15 @@ static func _outside(k: Dictionary, look: int) -> void:
 		DK.tube(steel, [Vector3(sx * (X + 0.02), ey - 0.05, Z + 0.07), Vector3(px, ey - 0.4, D * 0.5 + 0.1), Vector3(px, 0.1, D * 0.5 + 0.1), Vector3(px, 0.03, D * 0.5 + 0.3)], 0.045, gc, 8)
 		for y: float in [1.2, 2.8, 4.4, 5.8]:
 			P.hbox(steel, Vector3(px, y, D * 0.5 + 0.05), Vector3(0.1, 0.04, 0.1), gc)
+	# chimney pots: unglazed terracotta, a foot, a flared rim and an open sooty mouth (as Home A and B's)
 	var pots := K.s(k, "paint")
 	for sx: float in [-1.0, 1.0]:
 		for i in 3:
-			var at := Vector3(sx * (3.45 + 0.0), 8.8, -2.55 + i * 0.36)
-			P.lathe(pots, [[0.0, 0.0, Color("#a85a38")], [0.11, 0.0], [0.09, 0.36 + 0.06 * (i % 2)], [0.12, 0.4 + 0.06 * (i % 2)], [0.1, 0.44 + 0.06 * (i % 2)], [0.0, 0.43 + 0.06 * (i % 2)]], at, 12)
+			var h := 0.46 + 0.06 * (i % 2)
+			var clay := Color(0.5, 0.37, 0.3).darkened(0.04 * i)
+			var soot := Color(0.12, 0.1, 0.09)
+			P.lathe(pots, [[0.13, 0.0, clay.darkened(0.12)], [0.12, 0.05, clay], [0.1, h - 0.08], [0.12, h - 0.04], [0.12, h, clay.darkened(0.3)],
+					[0.08, h, soot], [0.07, h - 0.2], [0.0, h - 0.2]], Vector3(sx * 3.45, 8.8, _stack_z(sx) + 0.2 + i * 0.35), 12)
 	var iron := K.s(k, "iron")
 	var ic := Color(0.1, 0.1, 0.1)
 	for u: float in [-2.4, 2.4]:

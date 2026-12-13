@@ -126,6 +126,7 @@ static func _materials() -> Array:
 	mats.append(load("res://scripts/log_cabin.gd").material(0))
 	mats.append(load("res://scripts/sandbox_props.gd").material("sand"))
 	mats.append(load("res://scripts/refined_village_a.gd")._mat("coal"))   # (the smithy's coal bed: Dec 13)
+	mats.append(load("res://scripts/house_townhouse.gd")._fire_mat())   # (the townhouse fires: Dec 13)
 	return mats
 
 
