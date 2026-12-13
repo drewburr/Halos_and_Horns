@@ -64,7 +64,7 @@ void vertex() {
 }
 void fragment() {
 	vec3 c = pow(clamp(COLOR.rgb, 0.0, 1.0), vec3(2.2));
-	float f = 0.78 + 0.22 * sin(TIME * 7.3 + lp.z * 3.1 + lp.y * 5.7) * sin(TIME * 3.1 - lp.z * 1.9 + lp.x * 2.3);
+	float f = 0.9 + 0.06 * sin(TIME * 2.3 + lp.z * 3.1 + lp.y * 5.7) + 0.04 * sin(TIME * 1.4 - lp.z * 1.9 + lp.x * 2.3);
 	f = mix(0.92 + 0.08 * sin(TIME * 1.7 + lp.x * 3.0 + lp.z * 2.0), f, flick);
 	ALBEDO = c * 0.55;
 	ROUGHNESS = 0.35;
@@ -96,9 +96,14 @@ static func halo_mat() -> ShaderMaterial:
 # The demon bus's exhaust flames ("flame" bucket): cones standing on the stacks' mouths, `base` the mouths' height and
 # `len` a flame's, stretched, swayed and swept back by the shader from TIME (no particles); a vertex red of 1 marks
 # the hot core. Added light, so no fog.
+# Seizure safety (Ted, Dec 13: "flickers wildly when approaching it"): this is a small, very bright added-light source,
+# and the bloom pass picks a source like that up or drops it as it moves under a pixel, so every change in it is
+# magnified into a flash of glow round the stacks, worst from afar. It stays gentle: front faces only, at most ~1.3
+# where both cones overlap (the glow threshold is 0.95), dimmer far off, and everything that moves under 1 Hz with
+# small swings. Before: two-sided cones summing to ~5x and a length and brightness pulsing at ~5 Hz (strobe range).
 const FLAME_SHADER := """
 shader_type spatial;
-render_mode unshaded, blend_add, cull_disabled, depth_draw_never, fog_disabled, shadows_disabled;
+render_mode unshaded, blend_add, cull_back, depth_draw_never, fog_disabled, shadows_disabled;
 uniform float base = 3.7;
 uniform float len = 0.5;
 varying float t;
@@ -107,19 +112,20 @@ void vertex() {
 	t = clamp((VERTEX.y - base) / len, 0.0, 1.0);
 	core = COLOR.r;
 	float ph = sign(VERTEX.x) * 2.1;
-	float tt = TIME * (1.0 + 0.27 * core);
-	float lift = 0.8 + 0.22 * sin(tt * 9.0 + ph) + 0.12 * sin(tt * 23.0 + ph * 1.7);
+	float tt = TIME * (1.0 + 0.15 * core);
+	float lift = 0.93 + 0.05 * sin(tt * 2.6 + ph) + 0.025 * sin(tt * 4.1 + ph * 1.7);
 	VERTEX.y = base + (VERTEX.y - base) * lift;
-	VERTEX.x += t * t * 0.05 * sin(tt * 11.0 + ph + t * 5.0);
-	VERTEX.z += t * t * (0.05 * cos(tt * 8.3 + ph * 1.3 + t * 4.0) - 0.12);
+	VERTEX.x += t * t * 0.04 * sin(tt * 3.3 + ph + t * 3.0);
+	VERTEX.z += t * t * (0.04 * cos(tt * 2.9 + ph * 1.3 + t * 2.5) - 0.12);
 }
 void fragment() {
 	float edge = clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0);
 	vec3 hot = mix(vec3(1.0, 0.92, 0.55), vec3(1.0, 0.45, 0.08), smoothstep(0.0, 0.45, t));
 	hot = mix(hot, vec3(0.85, 0.12, 0.03), smoothstep(0.45, 1.0, t));
 	hot = mix(hot, vec3(1.0, 0.97, 0.8), 0.6 * core);
-	float a = pow(1.0 - t, 1.3) * pow(edge, 0.8) * (0.85 + 0.15 * sin(TIME * 31.0 + t * 9.0));
-	ALBEDO = pow(hot, vec3(2.2)) * a * (1.0 + 0.4 * core);
+	float a = pow(max(1.0 - t, 0.0), 1.3) * pow(edge, 0.8) * (0.95 + 0.05 * sin(TIME * 3.4 + t * 6.0));
+	a *= 1.0 - 0.45 * smoothstep(12.0, 40.0, length(VERTEX));
+	ALBEDO = pow(hot, vec3(2.2)) * a * (0.5 + 0.25 * core);
 }
 """
 
@@ -712,7 +718,8 @@ static func _demon(b: Dictionary, c: Dictionary) -> void:
 			V._spin(b["matte"], Vector3(x, y, z), Vector3.UP, [Vector2(0.084, -0.04), Vector2(0.097, -0.03), Vector2(0.097, 0.03), Vector2(0.084, 0.04)], 14, IRON)
 		V._sb(b["trim"], Vector3(x + s * 0.07, 2.35, z), Vector3(0.02, 0.55, 0.14), 0.008, Color(0.42, 0.4, 0.38))   # a heat shield, outboard
 		var fc := Vector3(x, mouth - 0.05, z)
-		V._spin(b["flame"], fc, Vector3.UP, [Vector2(0.0, 0.0), Vector2(0.075, 0.04), Vector2(0.08, 0.12), Vector2(0.06, 0.24), Vector2(0.03, 0.36), Vector2(0.0, 0.5)], 10, Color(0, 0, 0), true)
+		# (the outer cone's foot stays 9 mm inside the stack's glowing lining: at 0.075 it lay on it and fought it)
+		V._spin(b["flame"], fc, Vector3.UP, [Vector2(0.0, 0.0), Vector2(0.066, 0.04), Vector2(0.08, 0.12), Vector2(0.06, 0.24), Vector2(0.03, 0.36), Vector2(0.0, 0.5)], 10, Color(0, 0, 0), true)
 		V._spin(b["flame"], fc, Vector3.UP, [Vector2(0.0, 0.0), Vector2(0.045, 0.04), Vector2(0.045, 0.1), Vector2(0.025, 0.2), Vector2(0.0, 0.3)], 8, Color(1, 0, 0), true)
 	# spiked hubs: an iron collar over the hub, a fluted spike out of it, hooked claws round it (Ted, Dec 10: the
 	# spikes floated off the hubcaps and looked weak)
