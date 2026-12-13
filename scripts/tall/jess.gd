@@ -1420,6 +1420,11 @@ void fragment() {
 			float sd0 = sign(rp.x);
 			float cx0 = sd0 * (0.1453 - 0.016 * smoothstep(0.72, 1.08, rp.y));
 			c = denim(rp, sd0, atan((rp.x - cx0) * sd0, rp.z), fres, back, rough, spec);
+			// the cloth drawn into the seat's cleft, and its centre seam (Ted, Dec 13)
+			float bk = smoothstep(-0.01, -0.035, rp.z) * step(rp.y, 1.3);
+			float drawn = (1.0 - smoothstep(0.0, 0.014, abs(rp.x))) * smoothstep(1.19, 1.06, rp.y);
+			c *= 1.0 - 0.22 * drawn * bk;
+			c = mix(c, c * 0.55, band(rp.x, 0.0009) * bk);
 			// belt loops, a button fly up her middle with a copper rivet at its top
 			float fly = band(rp.x + 0.012, 0.0008) * step(0.0, rp.z) * step(1.05, rp.y);
 			c = mix(c, thread_col, fly * 0.7);

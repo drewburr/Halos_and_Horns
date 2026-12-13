@@ -1190,6 +1190,18 @@ void fragment() {
 		float tr = 1.0 - smoothstep(1.356, 1.364, rp.y);
 		c = mix(c, shade(canvas(rp * vec3(1.0, 1.3, 1.0), trouser_col), trouser_col * 0.55, nv, VIEW, INV_VIEW_MATRIX), tr);
 		back = mix(back, trouser_col * 0.08, tr);
+		// the trousers' seat (Dec 13): a pointed back yoke and the centre seam running down into the cleft between her
+		// cheeks (a shaded fold with double topstitching), the cloth a little shaded where it is drawn in there
+		float bk = tr * smoothstep(-0.01, -0.035, rp.z);
+		float yk_d = rp.y - (1.262 + 0.42 * abs(rp.x));
+		float cs = band(rp.x, 0.0009);
+		float cst = band(abs(rp.x) - 0.0042, 0.00045) * step(rp.y, 1.35);
+		float yk = band(yk_d, 0.0008) * step(abs(rp.x), 0.21);
+		float ykst = band(yk_d + 0.0045, 0.00045) * step(abs(rp.x), 0.21) * step(0.006, abs(rp.x));
+		float drawn = (1.0 - smoothstep(0.0, 0.014, abs(rp.x))) * smoothstep(1.19, 1.06, rp.y);
+		c *= 1.0 - 0.2 * drawn * bk;
+		c = mix(c, trouser_col * 0.48, max(cs, yk) * 0.75 * bk);
+		c = mix(c, mix(trouser_col, vec3(0.93, 0.84, 0.64), 0.55), max(cst, ykst) * 0.6 * bk);
 		float sk = smoothstep(neck_y(th) - 0.002, neck_y(th) + 0.002, rp.y);
 		if (sk > 0.0) {
 			// (the same warm shade as her head's neck: the two overlap up there and must match; friskers_head.gd)

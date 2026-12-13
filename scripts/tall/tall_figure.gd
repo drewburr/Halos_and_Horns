@@ -427,7 +427,9 @@ static func _collarbones(y: float, ax: float) -> float:
 	return along * (CLAVICLE * g(y - yc, 0.012) - 0.001 * g(y - yc + 0.026, 0.017))
 
 
-# ---------------------------------------------------------------- the seat and the thighs' tops (rebuilt Dec 11)
+# ---------------------------------------------------------------- the MEN'S seat helpers (Dec 11)
+# (Since Dec 13 only tall_figure_m.gd uses shape_lower / hug_w / hug_dir / HUG_PULL; the women's seat is seat_lower,
+# below. Kept exactly as they were so the men's figure doesn't change.)
 # Ted, Dec 11: "a barbie doll wearing depends": the old seat was a soft pad on a torso that tapered to the crotch, and
 # the thighs (plain tubes; trousers fatter still) came out of it along a slanting "leg hole" from the hip down to the
 # crotch, front and back. Now (shape_lower, on the torso's lower part, by rays from its middle at each height):
@@ -517,6 +519,166 @@ static func _thighs(y: float) -> Array:
 	return out
 
 
+# ---------------------------------------------------------------- the women's seat (rebuilt from scratch Dec 13)
+# Ted, Dec 13 (third time): "looks even more like she is wearing a full diaper ... It needs to show the curve of her
+# ass better, and there has to be a crease and sign of a butt-crack"; from the side "the horizontal crease going almost
+# straight, towards the apron looks like ... boxer-briefs". The Dec 11 seat was two eggs pushed out sideways from the
+# torso and smoothed together: from behind one wide pad whose lower rim hung out past the thighs, no cleft (the fitted
+# cloth's rounding filled it), and where the torso let go of the thigh a ring ran round the leg. Rebuilt from how a
+# clothed woman's seat really reads (fitted trousers, a skirt):
+#  - BASE: the torso wraps the tops of both thighs (their true surface, offset along the thigh's own normal), and lets
+#    go of them on a slow ramp that depends on where round the thigh it is (SEAT_YLO / SEAT_LEN): long and low at her
+#    side, so the hip runs into the outer thigh with no line (there the torso even takes the thigh's shading normal,
+#    true_normals, so the crossing can't show), a soft diagonal at her front (the groin), short behind and between
+#    her legs where the cheeks cover it. The legs' tops are pulled in (seat_pull) only ABOVE the ramp, under the
+#    torso, so trousers keep one smooth outline (no pinch round the thigh).
+#  - CHEEKS: depth only (pushed straight back, never out sideways: from behind the hip-to-thigh outline stays one
+#    line, the cheeks read by their shading). Each a round lobe across (fullest at SEAT_CX, falling away to her side
+#    over SEAT_WO), rising gently out of the small of her back (SEAT_TOP: the sacrum stays flat and level with their
+#    tops), fullest about y 1.05, and turning under to a gluteal fold (SEAT_FOLD) that is lowest beside the cleft and
+#    curves UP toward her outer hip, where it fades into the thigh. The underside meets the thigh in a crease.
+#  - CLEFT: between the cheeks the surface dips (SEAT_CLEFT: deeper low down, gone at the top; fitted cloth bridges
+#    it, skin less so), with a fine groove down the middle (SEAT_GROOVE) where cloth is drawn in along the seam: a
+#    tasteful sign of it, never a cut. torso_as gives the back's middle extra columns so the groove is real geometry.
+# Envelope (what gowns are fitted to, unchanged): the seat stays inside z -0.165 at y 1.06, the fold at ~0.96-0.98,
+# hips HIP_W.
+const SEAT_CX := 0.08          # each cheek's fullest, out from her middle
+const SEAT_WO := 0.104         # how far past that it falls away toward her side
+const SEAT_P := 0.044          # how far it stands out behind the base at its fullest
+const SEAT_TOP := 1.235        # where the cheeks begin to rise out of the small of her back
+# the gluteal fold's height by x (out from her middle): low beside the cleft, curving up to her outer hip
+const SEAT_FOLD := [[0.0, 0.976], [0.025, 0.963], [0.055, 0.956], [0.09, 0.959], [0.13, 0.972], [0.17, 0.995],
+		[0.21, 1.03], [0.25, 1.07]]
+const SEAT_CLEFT := [0.72, 0.6]     # the dip between the cheeks low down, as a share of their depth: skin, fitted cloth
+const SEAT_GROOVE := [0.0068, 0.006]  # the fine groove down the middle: depth (skin, cloth)
+const SEAT_GROOVE_W := [0.0075, 0.0085]
+# the torso lets go of the thigh between SEAT_YLO and + SEAT_LEN, by the angle round the thigh (degrees: 0 her front,
+# 90 her outside, 180 behind, -90 the inside)
+const SEAT_YLO := [[-180.0, 0.951], [-135.0, 0.95], [-90.0, 0.948], [-45.0, 0.952], [0.0, 0.96], [45.0, 0.966],
+		[90.0, 0.962], [135.0, 0.955], [180.0, 0.951]]
+const SEAT_LEN := [[-180.0, 0.06], [-135.0, 0.05], [-90.0, 0.04], [-45.0, 0.07], [0.0, 0.11], [45.0, 0.14],
+		[90.0, 0.15], [135.0, 0.1], [180.0, 0.06]]
+const SEAT_OFF := [-0.006, 0.0085]    # the torso off the thigh (along its normal) below and above the ramp
+const SEAT_PULL := 0.014              # the legs' tops drawn in above the ramp (seat_pull)
+const SEAT_WRAP_K := 0.01
+const SEAT_HAM := 0.1                 # the back of the thigh a little fuller just under the fold (leg_point)
+
+
+# The ramp at height y, angle phi (radians, round the thigh as above): 0 below, 1 above.
+static func seat_s(y: float, phi: float) -> float:
+	var dg := rad_to_deg(wrapf(phi, -PI, PI))
+	var lo := K.curve(SEAT_YLO, dg)
+	return smoothstep(lo, lo + K.curve(SEAT_LEN, dg), y)
+
+
+# How far a leg's top is drawn in (leg_point): only above the ramp, where the torso is well outside it, and not on
+# the inside of the thigh (the torso never covers that).
+static func seat_pull(y: float, a: float) -> float:
+	if y < 0.95 or y > 1.23:
+		return 0.0
+	var dg := rad_to_deg(wrapf(a, -PI, PI))
+	var top := K.curve(SEAT_YLO, dg) + K.curve(SEAT_LEN, dg)
+	return SEAT_PULL * smoothstep(top, top + 0.035, y) * smoothstep(-0.75, -0.25, sin(a))
+
+
+# The true thigh (no pull) at height y as [centre x, centre z, radius out, front, back], one side.
+static func _thigh(side: float, y: float) -> Array:
+	var r := leg_r(y)
+	var c := leg_center(side, y)
+	var calf := g(y - 0.47, 0.1)
+	return [c.x, c.z, r * (1.0 + 0.07 * g(y - 1.04, 0.12)), r * (1.0 - 0.14 * calf + 0.06 * g(y - 0.6, 0.03)),
+			r * (1.0 + 0.22 * calf - 0.06 * g(y - 0.64, 0.04) + SEAT_HAM * g(y - 0.94, 0.07))]
+
+
+# The cheeks' depth (to push the surface straight back) at x, y.
+static func seat_depth(x: float, y: float, bridge: float) -> float:
+	if y >= SEAT_TOP:
+		return 0.0
+	var ax := absf(x)
+	var fold := K.curve(SEAT_FOLD, ax)
+	if y <= fold:
+		return 0.0
+	# across: a round lobe each side, a dip between them (the cleft) deepening downward
+	var lat: float
+	var bri := clampf(bridge, 0.0, 1.0)
+	if ax >= SEAT_CX:
+		var t := (ax - SEAT_CX) / SEAT_WO
+		lat = pow(maxf(1.0 - t * t, 0.0), 2.0)
+	else:
+		var cd := lerpf(SEAT_CLEFT[0], SEAT_CLEFT[1], bri) * (0.25 + 0.75 * smoothstep(1.2, 1.02, y))
+		var c := 1.0 - (ax / SEAT_CX) * (ax / SEAT_CX)
+		lat = 1.0 - cd * c * c * c
+	if lat <= 0.0:
+		return 0.0
+	# up and down: rising out of the small of her back, fullest a little above the fold's middle, turning under to it
+	var peak := 1.042 + 0.028 * smoothstep(0.04, 0.2, ax)
+	var v: float
+	if y >= peak:
+		var t := (y - peak) / (SEAT_TOP - peak)
+		v = pow(1.0 - t * t, 2.0)
+	else:
+		# (skin tucks into a crease; fitted cloth spans the crease, so its underside turns under more softly)
+		var t := clampf((peak - y) / maxf(peak - fold, 0.01), 0.0, 1.0)
+		v = pow(1.0 - t * t, lerpf(0.58, 0.8, bri))
+	var d := SEAT_P * lat * v
+	# the groove down the middle (drawn in along the seam), from the cleft's top to the fold
+	var gw: float = lerpf(SEAT_GROOVE_W[0], SEAT_GROOVE_W[1], bri)
+	var gd: float = lerpf(SEAT_GROOVE[0], SEAT_GROOVE[1], bri) * smoothstep(1.175, 1.08, y) * sqrt(v)
+	return maxf(d - gd * exp(-(ax / gw) * (ax / gw)), 0.0)
+
+
+# The women's lower torso reshaped (see above): p on the plain torso, zc its middle's z at p.y. Returns
+# [point, how much of it is the thigh's wrap (for its shading normal)].
+static func _seat(p: Vector3, zc: float, bridge: float) -> Array:
+	var v := Vector2(p.x, p.z - zc)
+	var r := v.length()
+	if r < 1e-6:
+		return [p, 0.0]
+	var u := v / r
+	var y := p.y
+	var share := 0.0
+	if y < 1.215:
+		var top := smoothstep(1.215, 1.14, y)
+		var side := 1.0 if u.x >= 0.0 else -1.0
+		var t := _thigh(side, y)
+		var c := Vector2(t[0], float(t[1]) - zc)
+		var rx: float = t[2]
+		var rz: float = t[3] if u.y > 0.0 else t[4]
+		var te := ray_out(u, c, rx, rz)
+		var h := u * te - c
+		var n := Vector2(h.x / (rx * rx), h.y / (rz * rz)).normalized()
+		var phi := atan2(h.x * side, h.y)
+		var off := lerpf(SEAT_OFF[0], SEAT_OFF[1], seat_s(y, phi))
+		var target := te + off / maxf(u.dot(n), 0.35) - (1.0 - top) * 0.03
+		var hh := clampf(0.5 + 0.5 * (target - r) / SEAT_WRAP_K, 0.0, 1.0)
+		r = _smax(target, r, SEAT_WRAP_K)
+		share = hh * top
+	var q := Vector3(u.x * r, y, zc + u.y * r)
+	var d := seat_depth(q.x, y, bridge) * smoothstep(0.2, -0.45, u.y)
+	if d > 0.0:
+		q.z -= d
+		share *= 1.0 - smoothstep(0.0, 0.004, d)
+	return [q, share]
+
+
+static func seat_lower(p: Vector3, zc: float, bridge: float) -> Vector3:
+	return _seat(p, zc, bridge)[0]
+
+
+# The thigh's own outward normal at p (true thigh, no pull): what the torso's wrap shades with.
+static func _thigh_normal(p: Vector3) -> Vector3:
+	var side := 1.0 if p.x >= 0.0 else -1.0
+	var c := leg_center(side, p.y)
+	var a := atan2((p.x - c.x) * side, p.z - c.z)
+	var e := 0.003
+	var da := _leg_true(side, p.y, a + e) - _leg_true(side, p.y, a - e)
+	var dy := _leg_true(side, p.y + e, a) - _leg_true(side, p.y - e, a)
+	var n := dy.cross(da).normalized()
+	if n.dot(Vector3(p.x - c.x, 0.0, p.z - c.z)) < 0.0:
+		n = -n
+	return n
+
+
 # The neck's centre z at height y, and its sheath's radius (NECK_SHEATH).
 static func neck_zc(y: float) -> float:
 	return -0.006 + 0.012 * (y - 1.84) / 0.2
@@ -544,7 +706,7 @@ static func _smax(a: float, b: float, k: float) -> float:
 static func torso_point(y: float, a: float, bridge := 0.0) -> Vector3:
 	var p := _torso_raw(y, a, bridge)
 	if y < 1.26:
-		p = shape_lower(p, K.curve(_col(TORSO, 3), y), bridge, GLUTE, CLEFT_K, _thighs(y))
+		p = seat_lower(p, K.curve(_col(TORSO, 3), y), bridge)
 	if y > 1.835:
 		var zc := neck_zc(y)
 		var v := Vector2(p.x, p.z - zc)
@@ -638,7 +800,8 @@ static func torso_ys(y0 := CROTCH_Y, y1 := TOP_Y) -> Array:
 			step = minf(step, lerpf(0.022, 0.006, g(y - _oy - 0.01, 0.02)))   # where a neckline's cleavage opens
 			step = minf(step, lerpf(0.022, 0.0028, g(y - _oy - 0.002, 0.006)))  # and its edge's fold across the middle
 		step = minf(step, lerpf(0.022, 0.009, g(y - 0.97, 0.03)))      # the bottom closing
-		step = minf(step, lerpf(0.022, 0.0065, g(y - 0.99, 0.028)))    # the buttocks' round under, the gluteal fold
+		step = minf(step, lerpf(0.022, 0.006, g(y - 0.99, 0.032)))     # the cheeks' round under, the gluteal fold
+		step = minf(step, lerpf(0.022, 0.011, g(y - 1.08, 0.06)))      # their fullest, the hip letting go of the thigh
 		y = minf(y + step, y1)
 		out.append(y)
 	if out[-1] < y1:
@@ -684,6 +847,8 @@ static func torso_as(segs: int) -> Array:
 		out.append(a)
 		var k := s - mid
 		var sub := 4 if (k == -1 or k == 0) else (3 if (k == -2 or k == 1) else (2 if (k == -3 or k == 2 or k == -4 or k == 3) else 1))
+		if s == 0 or s == segs - 1:
+			sub = 3         # (and down her back's middle: the seat's cleft, seat_depth)
 		for q in range(1, sub):
 			out.append(a + TAU / segs * float(q) / sub)
 	_cache[key] = out
@@ -1049,6 +1214,13 @@ static func true_normals(b, m: ArrayMesh, soft_collar := false) -> ArrayMesh:
 						var p := torso_point(list[i], a, bridge)
 						var an := atan2((p.z - neck_zc(list[i])) / 1.05, p.x)
 						n = n.lerp(_neck_normal(list[i], an), to_neck).normalized()
+					# where the torso wraps a thigh's top it shades as the thigh does, so where it lets go of the thigh
+					# (a shallow crossing of two surfaces) no line shows (_seat)
+					if float(list[i]) < 1.215:
+						var y: float = list[i]
+						var sh: Array = _seat(_torso_raw(y, a, bridge), K.curve(_col(TORSO, 3), y), bridge)
+						if float(sh[1]) > 0.01:
+							n = n.lerp(_thigh_normal(sh[0]), float(sh[1])).normalized()
 					nrm[base + i * n_round + j] = n
 		elif e[0] == "n":
 			for i in list.size():
@@ -1133,6 +1305,16 @@ static func leg_center(side: float, y: float) -> Vector3:
 
 # A point on (or `d` off) the leg at height y, `a` round it from her front toward her outside.
 static func leg_point(side: float, y: float, a: float, d := 0.0) -> Vector3:
+	var p := _leg_true(side, y, a, d)
+	# its top drawn a little inside where the torso wraps it well clear (see _seat), so trousers stay under it
+	var pw := seat_pull(y, a)
+	if pw > 0.0:
+		p -= Vector3(sin(a) * side, 0.0, cos(a)) * pw
+	return p
+
+
+# The leg's own surface (no pull).
+static func _leg_true(side: float, y: float, a: float, d := 0.0) -> Vector3:
 	var r := leg_r(y)
 	var c := leg_center(side, y)
 	var sx := sin(a)
@@ -1140,17 +1322,12 @@ static func leg_point(side: float, y: float, a: float, d := 0.0) -> Vector3:
 	var calf := g(y - 0.47, 0.1)
 	var kf := 1.0 - 0.14 * calf + 0.06 * g(y - 0.6, 0.03)          # the kneecap
 	var kb := 1.0 + 0.22 * calf - 0.06 * g(y - 0.64, 0.04)           # the calf behind, the back of the knee
+	kb += SEAT_HAM * g(y - 0.94, 0.07)                               # the back of the thigh full under the seat (Dec 13)
 	var ko := 1.0 + 0.07 * g(y - 1.04, 0.12)                         # the outer thigh, flowing on from the hip
 	var ki := 1.0 - 0.06 * smoothstep(0.85, 0.5, y)                  # the shin's inside flatter
 	var rx := r * (ko if sx > 0.0 else ki) + d
 	var rz := r * (kf if cz > 0.0 else kb) + d
-	var p := c + Vector3(sx * rx * side, 0.0, cz * rz)
-	# its top drawn a little inside where the torso wraps it (see shape_lower), on its outer side and behind
-	if hug_w(y) > 0.0:
-		var u := Vector2(p.x, p.z - K.curve(_col(TORSO, 3), y)).normalized()
-		var pw := HUG_PULL * hug_w(y, u.y) * hug_dir(u.y) * maxf(smoothstep(0.0, 0.5, sx), smoothstep(0.0, 0.5, -cz))
-		p -= Vector3(sx * side, 0.0, cz) * pw
-	return p
+	return c + Vector3(sx * rx * side, 0.0, cz * rz)
 
 
 # [centre, radius] at height y (what the outfits' old _leg_at gave).
@@ -1166,7 +1343,7 @@ static func leg_ys(y0 := LEG_TOP, y1 := LEG_BOT) -> Array:
 		step = minf(step, lerpf(0.05, 0.022, g(y - KNEE.y, 0.06)))
 		step = minf(step, lerpf(0.05, 0.02, g(y - 0.16, 0.05)))
 		step = minf(step, lerpf(0.05, 0.03, g(y - 1.1, 0.08)))
-		step = minf(step, lerpf(0.05, 0.016, g(y - 0.975, 0.025)))   # where the torso stops wrapping it
+		step = minf(step, lerpf(0.05, 0.018, g(y - 1.02, 0.06)))     # where the torso lets go of it (seat_s)
 		y = maxf(y - step, y1)
 		out.append(y)
 	return out
