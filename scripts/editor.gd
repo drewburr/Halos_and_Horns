@@ -545,6 +545,10 @@ func _fill_looks(t: String) -> void:
 		kind = "cloudhouse:" + str(piece(selected).get("kind", ""))   # (Morning, Gilded, Twilight, Dawn)
 	if kind == "building" and str(piece(selected).get("kind", "")) in HollowBuildings.PearlyCheckpoint.KINDS:
 		kind = "pearly:" + str(piece(selected).get("kind", ""))   # (Classic, Modern customs, Cloud-wreathed, Night shift)
+	if kind == "building" and str(piece(selected).get("kind", "")) in HollowBuildings.GallowsStocks.KINDS:
+		kind = "gallows:" + str(piece(selected).get("kind", ""))   # (Weathered, Hellish, Repentance)
+	if kind == "building" and str(piece(selected).get("kind", "")) in HollowBuildings.BoneBridge.KINDS:
+		kind = "bonebridge:" + str(piece(selected).get("kind", ""))   # (bridge and moat looks)
 	if kind == "model" and load("res://scripts/refined_trees.gd").BUILDERS.has(str(piece(selected).get("model", ""))):
 		kind = "model_tree"   # (cut and dead trees: tree looks, not wear)
 	if kind == _looks_for:
@@ -580,6 +584,10 @@ func _fill_looks(t: String) -> void:
 				names = HollowBuildings.CloudHouses.looks(kind.substr(11))
 			elif kind.begins_with("pearly:"):
 				names = HollowBuildings.PearlyCheckpoint.looks(kind.substr(7))
+			elif kind.begins_with("gallows:"):
+				names = HollowBuildings.GallowsStocks.looks(kind.substr(8))
+			elif kind.begins_with("bonebridge:"):
+				names = HollowBuildings.BoneBridge.looks(kind.substr(11))
 	for ln in names:
 		_look_pick.add_item(ln)
 
@@ -3914,9 +3922,17 @@ func _build_ui() -> void:
 			bcats = ["Buildings", "Heavenly garden"]
 		elif bk in HollowBuildings.WaysideShrine.KINDS:
 			bcats = ["Buildings", "Heavenly garden", "Hell garden"]
+		elif bk in HollowBuildings.GallowsStocks.KINDS:
+			bcats = ["Buildings", "Graveyard", "Hell garden"]
+		elif bk == "bone_bridge":
+			bcats = ["Buildings", "Hell garden", "Heavenly garden"]
+		elif bk == "lava_moat" or bk == "lava_moat_corner":
+			bcats = ["Ground", "Hell garden", "Heavenly garden"]
+		elif bk == "lighthouse":
+			bcats = ["Buildings", "Heavenly garden"]
 		elif bk == "crooked_crypt":
 			bcats = ["Buildings", "Graveyard", "Hell garden"]
-		elif bk == "computer_shop" or bk == "pawn_shop" or bk == "laundromat" or bk == "cloister":
+		elif bk == "computer_shop" or bk == "pawn_shop" or bk == "laundromat" or bk == "cloister" or bk == "halo_cafe":
 			bcats = ["Buildings"]
 		elif bk in HollowBuildings.PowerTriggers.KINDS:
 			bcats = ["Powerables"]   # (Ted, Dec 10: levers, buttons, plates...: power_triggers.gd)

@@ -35,6 +35,14 @@ const KINDS := {
 	"crooked_crypt": "Crooked Crypt",   # (Dec 13: crooked_crypt.gd; on a mound, a stair down to the vault; mossy, basalt, ossuary, ashen)
 	"cloister": "Monastery cloister",   # (Dec 13: cloister.gd; limestone, sandstone, overgrown, snowbound)
 	"pearly_gates": "Pearly Gates checkpoint (heavenly)",   # (Dec 13: pearly_checkpoint.gd, four looks, not walk-in)
+	"lighthouse": "Lighthouse of the Faithful",   # (Dec 13: lighthouse.gd; a spiral stair to the gallery, lantern turns in its shader)
+	"halo_cafe": "Halo Café",   # (Dec 13: halo_cafe.gd + halo_cafe_inside.gd; looks 0-1, 3 heaven, 2 hell)
+	"gallows": "Gallows (empty, climbable)",   # (Dec 13: gallows_stocks.gd, not walk-in; no noose, no lever)
+	"stocks": "Stocks for two (pillory)",
+	"pillory_cage": "Gibbet cage on a post (empty)",
+	"bone_bridge": "Bone bridge (hellish, arched)",   # (Dec 13: bone_bridge.gd, not walk-in; the lava does no harm)
+	"lava_moat": "Lava moat (straight, resizable)",
+	"lava_moat_corner": "Lava moat corner",
 	"cloud_cottage": "Cloud cottage (heavenly, timber and plaster)",   # (Dec 13: cloud_houses.gd, not walk-in)
 	"cloud_villa": "Cloud villa (heavenly, modern, domed)",
 	"cloud_tower": "Cloud tower (heavenly, round, winged roof)",
@@ -229,7 +237,8 @@ const PowerTriggers = preload("res://scripts/power_triggers.gd")   # (powerables
 # scale on each axis, like a structure's. (Walk-in buildings keep their size: floors and stairs are made to fit.)
 static func scalable(kind: String) -> bool:
 	return kind in GATES or kind in TREES or kind in SIGNS or kind in CURBS or kind in HOOKS or kind in PLANTS or kind in WATERFALLS or kind in RIDES \
-		or kind in FOUNTAINS or kind == "picnic_table" or kind in PARTY or kind in SANDPILES or kind in HOLY_LIGHTS or kind in WaysideShrine.KINDS or kind in CLOUD_HOUSES
+		or kind in FOUNTAINS or kind == "picnic_table" or kind in PARTY or kind in SANDPILES or kind in HOLY_LIGHTS or kind in WaysideShrine.KINDS or kind in CLOUD_HOUSES \
+		or kind == "lava_moat" or kind == "lava_moat_corner"
 const Trees = preload("res://scripts/trees.gd")
 const SwingOak = preload("res://scripts/swing_oak.gd")
 const HolyLights = preload("res://scripts/holy_lights.gd")
@@ -258,6 +267,10 @@ const Laundromat = preload("res://scripts/laundromat.gd")
 const CrookedCrypt = preload("res://scripts/crooked_crypt.gd")
 const Cloister = preload("res://scripts/cloister.gd")
 const PearlyCheckpoint = preload("res://scripts/pearly_checkpoint.gd")
+const Lighthouse = preload("res://scripts/lighthouse.gd")
+const HaloCafe = preload("res://scripts/halo_cafe.gd")
+const GallowsStocks = preload("res://scripts/gallows_stocks.gd")
+const BoneBridge = preload("res://scripts/bone_bridge.gd")
 const CLOUD_HOUSES := ["cloud_cottage", "cloud_villa", "cloud_tower"]
 
 const T := 0.25 # wall thickness
@@ -1087,6 +1100,10 @@ static func size(kind: String) -> Vector3:
 		return CloudHouses.size(kind)
 	if kind in PearlyCheckpoint.KINDS:
 		return PearlyCheckpoint.size(kind)
+	if kind in GallowsStocks.KINDS:
+		return GallowsStocks.size(kind)
+	if kind in BoneBridge.KINDS:
+		return BoneBridge.size(kind)
 	if kind in SwingOak.KINDS:
 		return SwingOak.size(kind)
 	if kind in TREES:
@@ -1128,6 +1145,10 @@ static func make(kind: String, look: int = 0, sign = null) -> Node3D:
 		return CloudHouses.make(kind, look)
 	if kind in PearlyCheckpoint.KINDS:
 		return PearlyCheckpoint.make(kind, look)
+	if kind in GallowsStocks.KINDS:
+		return GallowsStocks.make(kind, look)
+	if kind in BoneBridge.KINDS:
+		return BoneBridge.make(kind, look)
 	if kind in SwingOak.KINDS:
 		return SwingOak.make(kind, look)
 	if kind in TREES:
@@ -1220,6 +1241,10 @@ static func make(kind: String, look: int = 0, sign = null) -> Node3D:
 		CrookedCrypt.dress(root, look)
 	if kind == "cloister":
 		Cloister.dress(root, look)
+	if kind == "lighthouse":
+		Lighthouse.dress(root, look)
+	if kind == "halo_cafe":
+		HaloCafe.dress(root, look)
 	if b["marks"].has("bell"):
 		var bell := ChapelBell.new()
 		bell.name = "Bell"
@@ -1242,7 +1267,7 @@ static func make(kind: String, look: int = 0, sign = null) -> Node3D:
 # [the middle of the clear opening on its sill, out] in building space, from the kind's own `open_windows(look)`.
 static func open_windows(kind: String, look := 0) -> Array:
 	var scr: GDScript = {"bakery": Bakery, "classroom": Classroom, "demon_school": DemonSchool, "demon_store": DemonStore,
-			"shop": HouseShop, "cottage": HouseCottage, "townhouse": HouseTownhouse, "barn": HouseBarn, "tavern": Tavern, "computer_shop": ComputerShop, "pawn_shop": PawnShop, "forge": BrimstoneForge, "laundromat": Laundromat, "crooked_crypt": CrookedCrypt, "cloister": Cloister, "music": MusicStore,
+			"shop": HouseShop, "cottage": HouseCottage, "townhouse": HouseTownhouse, "barn": HouseBarn, "tavern": Tavern, "computer_shop": ComputerShop, "pawn_shop": PawnShop, "forge": BrimstoneForge, "laundromat": Laundromat, "crooked_crypt": CrookedCrypt, "cloister": Cloister, "lighthouse": Lighthouse, "halo_cafe": HaloCafe, "music": MusicStore,
 			"ruin": RuinHouse, "den": DemonDen}.get(kind)
 	if scr == null:
 		return []
@@ -1254,7 +1279,8 @@ static func open_windows(kind: String, look := 0) -> Array:
 
 static func coplanar_faces(kind: String, look := 0) -> Array:
 	if kind in TREES or kind in SIGNS or kind in CURBS or kind in WATERFALLS or kind in PLAYGROUND or kind in RIDES \
-			or kind in PARTY or kind in LOGS or kind in SANDPILES or kind in WaysideShrine.KINDS or kind in CLOUD_HOUSES or kind in PearlyCheckpoint.KINDS:
+			or kind in PARTY or kind in LOGS or kind in SANDPILES or kind in WaysideShrine.KINDS or kind in CLOUD_HOUSES or kind in PearlyCheckpoint.KINDS \
+			or kind in GallowsStocks.KINDS or kind in BoneBridge.KINDS:
 		return []   # (no boxes in a tree; a sign's layers are millimetres apart on purpose, not coplanar)
 	var b := Bld.new()
 	b.record = true
@@ -1275,6 +1301,8 @@ static func coplanar_faces(kind: String, look := 0) -> Array:
 		"laundromat": Laundromat.build(b, look, load("res://scripts/hollow_buildings.gd"))
 		"crooked_crypt": CrookedCrypt.build(b, look, load("res://scripts/hollow_buildings.gd"))
 		"cloister": Cloister.build(b, look, load("res://scripts/hollow_buildings.gd"))
+		"lighthouse": Lighthouse.build(b, look, load("res://scripts/hollow_buildings.gd"))
+		"halo_cafe": HaloCafe.build(b, look, load("res://scripts/hollow_buildings.gd"))
 		"chapel": _chapel(b, look)
 		"den": _den(b, look)
 		"ruin": _ruin(b, look)
@@ -1345,6 +1373,8 @@ static func _built(kind: String, look: int) -> Dictionary:
 		"laundromat": Laundromat.build(b, look, load("res://scripts/hollow_buildings.gd"))
 		"crooked_crypt": CrookedCrypt.build(b, look, load("res://scripts/hollow_buildings.gd"))
 		"cloister": Cloister.build(b, look, load("res://scripts/hollow_buildings.gd"))
+		"lighthouse": Lighthouse.build(b, look, load("res://scripts/hollow_buildings.gd"))
+		"halo_cafe": HaloCafe.build(b, look, load("res://scripts/hollow_buildings.gd"))
 		"chapel": _chapel(b, look)
 		"den": _den(b, look)
 		"ruin": _ruin(b, look)
