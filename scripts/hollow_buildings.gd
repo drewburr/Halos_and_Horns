@@ -27,7 +27,8 @@ const KINDS := {
 	"demon_store": "Demon Store",   # (Ted, Dec 6: demon_store.gd)
 	"barn": "Barn",
 	"tavern": "Tavern",   # (Ted, Dec 10: "we should be able to enter a Tavern": tavern.gd)
-	"computer_shop": "Computer Shop",   # (Ted, Dec 13: a tribute to a friend in IT; heaven, hell and plain looks: computer_shop.gd)
+	"computer_shop": "Computer Shop",
+	"wayside_shrine": "Wayside shrine (holy or unholy)",   # (Dec 13: wayside_shrine.gd, four looks)   # (Ted, Dec 13: a tribute to a friend in IT; heaven, hell and plain looks: computer_shop.gd)
 	"chapel": "Chapel",
 	"den": "Demon Den",   # (Sara, Nov 28: "The angels have a chapel. The demons don't have any building.")
 	"ruin": "Ruined House",
@@ -201,7 +202,7 @@ const SANDPILES := ["sand_pile"]
 # scale on each axis, like a structure's. (Walk-in buildings keep their size: floors and stairs are made to fit.)
 static func scalable(kind: String) -> bool:
 	return kind in GATES or kind in TREES or kind in SIGNS or kind in CURBS or kind in HOOKS or kind in PLANTS or kind in WATERFALLS or kind in RIDES \
-		or kind in FOUNTAINS or kind == "picnic_table" or kind in PARTY or kind in SANDPILES or kind in HOLY_LIGHTS
+		or kind in FOUNTAINS or kind == "picnic_table" or kind in PARTY or kind in SANDPILES or kind in HOLY_LIGHTS or kind in WaysideShrine.KINDS
 const Trees = preload("res://scripts/trees.gd")
 const SwingOak = preload("res://scripts/swing_oak.gd")
 const HolyLights = preload("res://scripts/holy_lights.gd")
@@ -222,6 +223,7 @@ const HouseTownhouse = preload("res://scripts/house_townhouse.gd")
 const HouseBarn = preload("res://scripts/house_barn.gd")
 const Tavern = preload("res://scripts/tavern.gd")
 const ComputerShop = preload("res://scripts/computer_shop.gd")
+const WaysideShrine = preload("res://scripts/wayside_shrine.gd")
 
 const T := 0.25 # wall thickness
 const FLOOR := 0.15 # ground floor top
@@ -1042,6 +1044,8 @@ static func size(kind: String) -> Vector3:
 		return Plants.size(kind)
 	if kind in HOLY_LIGHTS:
 		return HolyLights.size(kind)
+	if kind in WaysideShrine.KINDS:
+		return WaysideShrine.size(kind)
 	if kind in SwingOak.KINDS:
 		return SwingOak.size(kind)
 	if kind in TREES:
@@ -1075,6 +1079,8 @@ static func make(kind: String, look: int = 0, sign = null) -> Node3D:
 		return Plants.make(kind)
 	if kind in HOLY_LIGHTS:
 		return HolyLights.make(kind, look)
+	if kind in WaysideShrine.KINDS:
+		return WaysideShrine.make(kind, look)
 	if kind in SwingOak.KINDS:
 		return SwingOak.make(kind, look)
 	if kind in TREES:
@@ -1191,7 +1197,7 @@ static func open_windows(kind: String, look := 0) -> Array:
 
 static func coplanar_faces(kind: String, look := 0) -> Array:
 	if kind in TREES or kind in SIGNS or kind in CURBS or kind in WATERFALLS or kind in PLAYGROUND or kind in RIDES \
-			or kind in PARTY or kind in LOGS or kind in SANDPILES:
+			or kind in PARTY or kind in LOGS or kind in SANDPILES or kind in WaysideShrine.KINDS:
 		return []   # (no boxes in a tree; a sign's layers are millimetres apart on purpose, not coplanar)
 	var b := Bld.new()
 	b.record = true
