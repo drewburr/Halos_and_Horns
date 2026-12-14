@@ -1702,11 +1702,26 @@ void fragment() {
 		float de = min(length((rp - EYE_L).xy), length((rp - EYE_R).xy));
 		emit += lin(eye_col) * 0.55 * (1.0 - smoothstep(0.012, 0.05, de)) * step(0.0, q.z) * (1.0 - shade) * pulse;
 	} else if (part < 8.5) {
-		// teeth: yellowed toward their roots
-		float t = UV.y;
-		c = mix(bone_dark_col, tooth_col, smoothstep(0.0, 0.6, t)) * (0.85 + 0.2 * n3(rp * 120.0));
-		rough = 0.4;
-		spec = 0.5;
+		// teeth, coloured as the Skeleton Minion's (Ted, Dec 13): ivory (each its own shade), yellowing to the neck,
+		// the root above it brown, a dark line between; the biting edge a little grey; a cavity in some
+		// (COLOR.g 0.5 the neck .. 1 the tip, b its shade, a a cavity)
+		float hh = vc.g;
+		float seed = vc.b * 37.0;
+		vec3 ivory = mix(vec3(0.92, 0.86, 0.7), tooth_col, 0.3);
+		c = ivory * (0.9 + 0.12 * n3(rp * 240.0 + vec3(seed)));
+		c *= 0.86 + 0.18 * fract(seed * 0.618);
+		c = mix(c, c * vec3(0.84, 0.72, 0.5), step(0.68, fract(seed * 1.37 + 0.11)) * 0.7);
+		c = mix(c, c * vec3(0.9, 0.79, 0.56), smoothstep(0.85, 0.52, hh) * 0.85);
+		float root = smoothstep(0.505, 0.47, hh);
+		c = mix(c, ivory * vec3(0.62, 0.47, 0.29), root);
+		c = mix(c, ivory * vec3(0.36, 0.27, 0.16), exp(-pow((hh - 0.5) / 0.03, 2.0)) * 0.6);
+		c = mix(c, vec3(0.8, 0.83, 0.84), smoothstep(0.9, 1.0, hh) * 0.3);
+		if (vc.a > 0.5) {
+			float cav = smoothstep(0.58, 0.68, n3(rp * 260.0 + vec3(seed))) * smoothstep(0.62, 0.85, hh);
+			c = mix(c, vec3(0.1, 0.06, 0.035), cav);
+		}
+		rough = mix(0.32, 0.75, root);
+		spec = 0.55;
 	} else if (part < 9.5) {
 		// horns: ringed as they grew, embers glowing in the cracks between the rings, pale toward the tips
 		bool snapped = vc.a < 0.25;

@@ -33,7 +33,6 @@ const M = preload("res://scripts/tall/tall_figure_m.gd")
 const BH = preload("res://scripts/tall/bog_brute_head.gd")
 const DemonWings = preload("res://scripts/demon_wings.gd")
 const MouthRig = preload("res://scripts/mouth_rig.gd")
-const DT = preload("res://scripts/tall/demon_tail.gd")
 
 const MOUTH_ROLES := ["demon"]
 const NAME := "BogBrute"
@@ -52,29 +51,7 @@ static var _zct := PackedFloat32Array()
 
 # ---------------- the pieces Characters asks for ----------------
 
-# Sara, Dec 13: "All demons should have tails." A tail of wet mud, thick at his back and tapering steadily, flattening
-# toward its end and splitting into two flat lobes; moss along its top. It sweeps out to his right, clear of his legs.
-const DEMON_TAIL := {
-	"pts": [Vector3(0, 1.1, -0.18), Vector3(-0.01, 1.06, -0.3), Vector3(-0.05, 0.98, -0.42), Vector3(-0.12, 0.88, -0.52), Vector3(-0.21, 0.78, -0.59), Vector3(-0.3, 0.72, -0.62), Vector3(-0.38, 0.7, -0.61)],
-	"r": [[0.0, 0.1], [0.5, 0.062], [0.85, 0.04], [1.0, 0.032]],
-	"sides": 10,
-	"n": 36,
-	"part": DT.P_GLOSS,
-	"col": "#4a3926",
-	"col2": "#3a2d1f",
-	"under": "#6e583c",
-	"tip": ["split", 0.2, "#3a2d1f", DT.P_GLOSS],
-	"swish": 0.75,
-	"stiff": 0.85,
-	"flat": [[0.0, 1.0], [0.55, 1.3], [1.0, 2.2]],
-	"top": "#3f5a18",
-	"spikes": [12, 0.1, 0.88, 0.035, "#4d6a1b", DT.P_FUR, 0.0],
-	"seg": [5, 0.1],
-}
-
-
 static func add(sk: Skeleton3D, slot: String, role: String, _skin_hex: String) -> void:
-	var tail := DT.Sway.ensure_bones(sk)   # (before the first K.put makes the skin)
 	var m := BH.material()
 	match slot:
 		"head":
@@ -90,7 +67,6 @@ static func add(sk: Skeleton3D, slot: String, role: String, _skin_hex: String) -
 			var gas := K.put(sk, "Bog_Gas", _gas_mesh(), _gas_material())
 			gas.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		"lower":
-			DT.put(sk, "Bog_Tail", DEMON_TAIL, tail)
 			K.put(sk, "Bog_Lower", _lower_mesh(), m)
 
 

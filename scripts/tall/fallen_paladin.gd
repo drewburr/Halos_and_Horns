@@ -16,7 +16,6 @@ const GP = preload("res://scripts/tall/guardian_paladin.gd")
 const FH = preload("res://scripts/tall/fallen_paladin_head.gd")
 const DemonWings = preload("res://scripts/demon_wings.gd")
 const Sway = preload("res://scripts/tall/knight_cape.gd")
-const DT = preload("res://scripts/tall/demon_tail.gd")
 const NAME := "FallenPaladin"
 const LABEL := "Fallen Paladin"
 const ROLE := "demon"
@@ -31,27 +30,8 @@ const WING_SCALE := 0.86
 static var _cache := {}
 
 
-# Sara, Dec 13: "All demons should have tails." An armoured tail: overlapping lames of the same scorched black plate, red-hot cracks glowing between them,
-# tarnished bronze spikes along its top and a bronze spike for its end, out over the tabard at his belt.
-const DEMON_TAIL := {
-	"pts": [Vector3(0, 1.25, -0.17), Vector3(0, 1.22, -0.29), Vector3(-0.02, 1.13, -0.42), Vector3(-0.06, 0.99, -0.53), Vector3(-0.13, 0.87, -0.61), Vector3(-0.21, 0.82, -0.65), Vector3(-0.28, 0.86, -0.65), Vector3(-0.31, 0.95, -0.62)],
-	"r": [[0.0, 0.034], [1.0, 0.012]],
-	"sides": 10,
-	"n": 44,
-	"part": DT.P_METAL,
-	"col": "#2b2725",
-	"col2": "#1a1716",
-	"seg": [10, 0.14, 0.8, "#ff4a10"],
-	"spikes": [5, 0.2, 0.8, 0.035, "#8d5c2f", DT.P_METAL, 0.0],
-	"tip": ["spike", 0.09, "#8d5c2f", DT.P_METAL],
-}
-
-
 static func add(sk: Skeleton3D, slot: String, _role: String, _skin_hex: String) -> void:
-	var tail := DT.Sway.ensure_bones(sk)   # (before the first K.put makes the skin)
 	GP.add_body(sk, slot, true)
-	if slot == "lower":
-		DT.put(sk, "FPaladin_Tail", DEMON_TAIL, tail)
 
 
 static func hull() -> PackedVector3Array:

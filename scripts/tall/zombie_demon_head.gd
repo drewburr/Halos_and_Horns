@@ -289,23 +289,224 @@ static func eye_c(sx: float) -> Vector3:
 	return xf(Vector3(SOCKET.x * sx, SOCKET.y - 0.002, front - SOCKET_DEPTH * (0.92 + 0.08 * big) + 0.013 * big))
 
 
-# Big, blunt, crooked teeth along the mouth's curve (upper on the skull, lower on the jaw), bared in a lipless grin
-# (Dec 13, Ted's picture: no fangs); a gap where one upper and one lower tooth are missing. Roots buried in the head.
+# ---------------- the teeth ----------------
+# Ted, Dec 13: "The zombie teeth need to be updated to look like the skeleton minion". The Minion's set
+# (tall_skeleton_minion.gd, rebuilt Dec 10) on his own mouth, a touch bigger: six a side in each jaw (the hindmost molar left out), each its own,
+# close together along the arch: incisors (flat biting edges), canines (a touch long), premolars (two cusps), molars
+# (four), leaning out a little at the front. Each is rooted under a roll of his skin whose edge is scalloped round the
+# teeth (the Minion's "gum line": drawn back over a tooth's middle so a band of brown root shows, coming down between
+# two teeth). Ivory going brown at the neck, a cavity in one (zombie_demon.gd's shader, the Minion's colouring). One
+# upper and one lower tooth missing, as before.
+# [kind (0 incisor, 1 canine, 2 premolar, 3 molar), width along the arch, depth, crown length], middle out (the
+# Minion's tables' sizes, times T_K).
+const T_UP := [[0, 0.0118, 0.0068, 0.022], [0, 0.0098, 0.0064, 0.019], [1, 0.0102, 0.0085, 0.027], [2, 0.0094, 0.0092, 0.018],
+		[2, 0.0092, 0.0092, 0.0175], [3, 0.0128, 0.0112, 0.0152]]
+const T_LO := [[0, 0.0088, 0.006, 0.0185], [0, 0.0094, 0.0062, 0.0185], [1, 0.0098, 0.0078, 0.023], [2, 0.0094, 0.0084, 0.0165],
+		[2, 0.0096, 0.0088, 0.0158], [3, 0.0136, 0.0108, 0.0135]]
+const T_K := 1.06
+const T_GAP := 0.0007
+const NECK_UP := TEETH_Y + 0.006          # the upper teeth's necks (enamel meets root)
+# Each kind's section along it: [height (root: metres, crown: times its length), width, depth (times its own)].
+# (Five rings, eight sides at the front and six behind: the Minion's shapes for fewer triangles.)
+const T_PROF := [
+	[[-0.008, 0.62, 0.5], [0.3, 0.97, 0.95], [0.72, 1.0, 0.6], [0.9, 0.98, 0.38], [1.0, 0.92, 0.24]],
+	[[-0.008, 0.62, 0.5], [0.3, 0.97, 0.97], [0.7, 0.78, 0.78], [0.88, 0.42, 0.45], [1.0, 0.06, 0.08]],
+	[[-0.008, 0.64, 0.5], [0.3, 0.97, 0.99], [0.72, 0.99, 0.99], [0.9, 0.9, 0.9], [1.0, 0.58, 0.6]],
+	[[-0.008, 0.68, 0.5], [0.3, 0.98, 0.99], [0.72, 1.0, 1.0], [0.9, 0.96, 0.95], [1.0, 0.8, 0.76]]]
+
+
+# A jaw's arch (x >= 0, from the middle of the mouth out, tables): [points along the teeth's necks (their lip faces lined
+# up on it: _teeth sets the thicker ones back), arc length in plan].
+# The upper follows his face's surface just under the skin (as far in as it is anywhere up the roots, so none shows
+# through his hollow cheeks); the lower along the front of the top of the jaw (jaw_mesh's bar, before it hangs open).
+static func _arch_tab(lower: bool) -> Array:
+	var key := "arch_lo" if lower else "arch_up"
+	if _cache.has(key):
+		return _cache[key]
+	var pts := []
+	if lower:
+		var line := _jaw_line()
+		var path := line.map(func(e: Array) -> Vector3: return e[0])
+		var fr: Array = K.frames(path, Vector3.BACK)
+		var mid := (line.size() - 1) / 2
+		for i in range(mid, -1, -1):
+			# (the top of the bar's section there, as jaw_mesh sweeps it)
+			var top := Vector3(0.0, -INF, 0.0)
+			for j in 48:
+				var a := TAU * j / 48.0
+				var q: Vector3 = (path[i] as Vector3) + (fr[i][0] as Vector3) * _sp(cos(a), 0.7) * float(line[i][1]) \
+						+ (fr[i][1] as Vector3) * _sp(sin(a), 0.7) * float(line[i][2])
+				if q.y > top.y:
+					top = q
+			pts.append(top + Vector3(0.0, 0.0012, 0.0))
+	else:
+		for i in 121:
+			var x := 0.085 * i / 120.0
+			var z := INF
+			for dy: float in [0.0, 0.006, 0.012]:
+				z = minf(z, (_features(Vector3(x, NECK_UP + dy, _front(x, NECK_UP + dy)))[0] as Vector3).z)
+			pts.append(Vector3(x, NECK_UP, z - 0.0025))
+	var cum := [0.0]
+	for i in range(1, pts.size()):
+		var d: Vector3 = (pts[i] as Vector3) - (pts[i - 1] as Vector3)
+		cum.append(float(cum[-1]) + Vector2(d.x, d.z).length())
+	_cache[key] = [pts, cum]
+	return _cache[key]
+
+
+# [the arch's point at arc length s, along it (away from the middle), out (the lip side)] (x >= 0).
+static func _arch_at(s: float, lower: bool) -> Array:
+	var t: Array = _arch_tab(lower)
+	var pts: Array = t[0]
+	var cum: Array = t[1]
+	var i := 0
+	while i < pts.size() - 2 and float(cum[i + 1]) < s:
+		i += 1
+	var f := clampf((s - float(cum[i])) / maxf(float(cum[i + 1]) - float(cum[i]), 1e-6), 0.0, 1.0)
+	var d: Vector3 = (pts[i + 1] as Vector3) - (pts[i] as Vector3)
+	var along := Vector3(d.x, 0.0, d.z).normalized()
+	return [(pts[i] as Vector3).lerp(pts[i + 1], f), along, Vector3(-along.z, 0.0, along.x)]
+
+
+# Each tooth's middle along its arch (arc length), middle out.
+static func _tooth_s(lower: bool) -> Array:
+	var out := []
+	var s := T_GAP * 0.5
+	for r: Array in (T_LO if lower else T_UP):
+		out.append(s + float(r[1]) * T_K * 0.5)
+		s += float(r[1]) * T_K + T_GAP
+	return out
+
+
+# How far the gum's edge stands back from the necks at arc length s (the scallops): over a tooth's middle it has drawn
+# back and a band of its root shows, between two teeth it comes down nearly to the necks.
+static func _edge(s: float, lower: bool) -> float:
+	var ss := _tooth_s(lower)
+	var rows: Array = T_LO if lower else T_UP
+	var best := 0
+	for i in ss.size():
+		if absf(float(ss[i]) - s) < absf(float(ss[best]) - s):
+			best = i
+	var half := float(rows[best][1]) * T_K * 0.5 + T_GAP * 0.5
+	if s > float(ss[-1]) + half:
+		return 0.0024
+	return 0.0006 + 0.0016 * cos(PI * 0.5 * clampf(absf(s - float(ss[best])) / half, 0.0, 1.0))
+
+
+# One jaw's teeth (upper on the skull, lower on the jaw) and the roll of skin they're rooted in.
 static func _teeth(b, upper: bool) -> void:
-	var n := 9 if upper else 7
-	for i in n:
-		if (upper and i == 5) or (not upper and i == 2):
-			continue
-		var x := (i - (n - 1) * 0.5) * (0.0162 if upper else 0.0166)
-		var z := (0.126 if upper else 0.114) - 2.3 * x * x + ZC + (0.004 if upper else 0.0)
-		var len := (0.027 + 0.006 * sin(i * 2.7 + 0.4)) * (1.0 if upper else 0.8)
-		var r0 := 0.0076 + 0.0008 * sin(i * 1.9) - 0.0014 * smoothstep(0.03, 0.06, absf(x))
-		var dir := Vector3(0.0, -1.0 if upper else 1.0, 0.0)
-		var root := Vector3(x, TEETH_Y + (0.01 if upper else -0.022), z)
-		var lean := Vector3(-x * 0.25 + 0.06 * sin(i * 3.3), 0.0, 0.12 if upper else -0.05)
-		var pts := [xf(root), xf(root + dir * len * 0.5 + lean * len * 0.3), xf(root + dir * len + lean * len)]
-		b.paint(Color(1, 1, 1, 0.5), P_TOOTH)
-		cone(b, pts, Vector3.BACK, r0 * SK, 8, 6, 0.62, 0.72)
+	var lower := not upper
+	var rows: Array = T_LO if lower else T_UP
+	var ss := _tooth_s(lower)
+	for sx: float in [-1.0, 1.0]:
+		for i in rows.size():
+			if (upper and sx > 0.0 and i == 1) or (lower and sx < 0.0 and i == 3):
+				continue          # (knocked out)
+			var r: Array = rows[i]
+			var kind: int = r[0]
+			var a := _arch_at(float(ss[i]), lower)
+			var c: Vector3 = a[0]
+			var along := Vector3((a[1] as Vector3).x * sx, 0.0, (a[1] as Vector3).z)
+			var out := Vector3((a[2] as Vector3).x * sx, 0.0, (a[2] as Vector3).z)
+			var lean: float = [0.24, 0.12, 0.06, 0.02][kind]
+			# (a little crooked: a zombie's)
+			var ax := (Vector3(0.0, 1.0 if lower else -1.0, 0.0) + out * lean * (0.7 if lower else 1.0)
+					+ along * 0.05 * sin(i * 2.9 + sx * 1.3)).normalized()
+			var seed := float(i) / 7.0 * 0.5 + (0.5 if sx > 0.0 else 0.0)
+			var cavity := upper and sx < 0.0 and i == 4
+			var back := (float(r[2]) - float(rows[0][2])) * T_K * 0.5
+			_tooth(b, kind, Vector3(c.x * sx, c.y, c.z) - out * back, ax, along, out, float(r[1]) * T_K, float(r[2]) * T_K,
+					float(r[3]) * T_K, seed, cavity, 8 if i < 3 else 6)
+	_gums(b, lower)
+
+
+# One tooth: rings round its long axis from its root (in the skin) out to its tip, each its kind's section (tables in,
+# drawn through xf), the tip closed. Paint: COLOR.g 0.5 at the neck .. 1 at the tip (< 0.5 the root), b its own shade,
+# a a cavity.
+static func _tooth(b, kind: int, neck: Vector3, ax: Vector3, md: Vector3, out: Vector3, w: float, d: float, L: float,
+		seed: float, cavity: bool, sides: int) -> void:
+	var e: float = [0.75, 1.0, 0.9, 0.65][kind]
+	var rings := []
+	var hs := []
+	for pr: Array in T_PROF[kind]:
+		var f: float = pr[0]
+		var h := f if f <= 0.0 else f * L
+		var hw := w * 0.5 * float(pr[1])
+		var hd := d * 0.5 * float(pr[2])
+		var ring := []
+		for j in sides:
+			var an := TAU * (j + 0.5) / sides
+			var ca := cos(an)
+			var sa := sin(an)
+			var hh := h
+			if f > 0.85:
+				var top := smoothstep(0.85, 1.0, f)
+				if kind == 3:
+					hh -= 0.0026 * (1.0 - absf(sin(2.0 * an))) * top
+				elif kind == 2:
+					hh -= 0.0018 * (1.0 - maxf(sa, 0.0)) * top
+			var bulge := 1.0 + 0.08 * maxf(sa, 0.0)
+			ring.append(xf(neck + ax * hh + md * _sp(ca, e) * hw + out * _sp(sa, e) * hd * bulge))
+		rings.append(ring)
+		hs.append(0.5 + 0.5 * clampf(h / L, -1.0, 1.0))
+	var base: int = b.v.size()
+	b.paint(Color(1.0, 0.5, seed, 1.0 if cavity else 0.0), P_TOOTH)
+	b.group()
+	b.tube(rings, false)
+	# the tip closed (the root end is buried in his skin)
+	var last: Array = rings[-1]
+	var tc := Vector3.ZERO
+	for p: Vector3 in last:
+		tc += p / sides
+	var m: int = b.add(tc, Vector2(0.5, 0.5))
+	var tip_out: Vector3 = tc - xf(neck)
+	var rb: int = base + (rings.size() - 1) * sides
+	for j in sides:
+		b.tri(m, rb + j, rb + (j + 1) % sides, tip_out)
+	# (each vertex's height along the tooth, for the paint: ring by ring, then the tip)
+	var cc: PackedColorArray = b.col
+	var nr := rings.size()
+	for vi in range(base, b.v.size()):
+		var k := vi - base
+		var col := cc[vi]
+		col.g = hs[k / sides] if k < nr * sides else hs[-1]
+		cc[vi] = col
+	b.col = cc
+
+
+# The roll of skin along a jaw's arch that the teeth are rooted in, just proud of his face (upper) or along the top of
+# his jaw (lower), its edge scalloped round the teeth (_edge): sampled over each tooth's middle and between teeth.
+static func _gums(b, lower: bool) -> void:
+	var rows: Array = T_LO if lower else T_UP
+	var ss := _tooth_s(lower)
+	var cuts := [0.0]
+	for i in ss.size():
+		var half := float(rows[i][1]) * T_K * 0.5
+		if i > 0:
+			cuts.append(float(ss[i]))
+		cuts.append(float(ss[i]) + half + T_GAP * 0.5)
+	cuts.append(float(cuts[-1]) + 0.005)
+	var rg := 0.0028                       # the roll's half height
+	var path := []
+	for k in range(-(cuts.size() - 1), cuts.size()):
+		var s: float = cuts[absi(k)]
+		var sx := 1.0 if k >= 0 else -1.0
+		var a := _arch_at(s, lower)
+		var p: Vector3 = a[0]
+		var out := Vector3((a[2] as Vector3).x * sx, 0.0, (a[2] as Vector3).z)
+		var y := p.y + ((-_edge(s, lower) - rg) if lower else (_edge(s, lower) + rg))
+		path.append(xf(Vector3(p.x * sx, y, p.z) + out * 0.001))
+	var cnt := path.size()
+	if lower:
+		b.paint(Color(0.5, 0.5, 0.5, 0.42), P_SKIN)
+	else:
+		b.paint(Color(0.8, 1.0, 1.0, 0.5), P_SKULL)
+	b.group()
+	b.sweep(path, Vector3.UP, 5, func(i: int, j: int) -> Vector2:
+		var t := absf(float(i) / (cnt - 1) * 2.0 - 1.0)
+		var an := TAU * (j + 0.25) / 5.0
+		var k := (1.0 - 0.5 * smoothstep(0.85, 1.0, t)) * SK
+		return Vector2(cos(an) * 0.003 * k, sin(an) * rg * k))
 
 
 # A little bone skull worn on his forehead, between the horns (from the picture).
@@ -368,9 +569,9 @@ static func _ears(b) -> void:
 		var face := Vector3(0.2 * sx, 0.0, 1.0).normalized()
 		b.paint(Color(0.5, 0.5, 0.5, 0.42), P_SKIN)
 		b.group()
-		b.sweep(path, face, 12, func(i: int, j: int) -> Vector2:
+		b.sweep(path, face, 10, func(i: int, j: int) -> Vector2:
 			var t := float(i) / (cnt - 1)
-			var a := TAU * j / 12.0
+			var a := TAU * j / 10.0
 			var w := 0.042 * pow(1.0 - t, 0.75) * (0.55 + 0.45 * smoothstep(0.0, 0.2, t)) + 0.0012
 			var th := 0.0075 * (1.0 - 0.6 * t) + 0.0012
 			var cup := -0.009 * (1.0 - t) * (1.0 - cos(a) * cos(a))
@@ -402,28 +603,53 @@ static func _gape(p: Vector3) -> Vector3:
 	return h + Vector3(q.x, q.y * c - q.z * s, q.y * s + q.z * c)
 
 
+# The jaw's bar: its centreline (one side, hinge to chin, tables, before it hangs open) and its half height along it
+# (0 at the hinges .. 1 at the chin).
+const JAW_HALF := [Vector3(0.081, 2.074, -0.024), Vector3(0.087, 2.05, -0.016), Vector3(0.088, 2.026, -0.002),
+		Vector3(0.084, 2.003, 0.042), Vector3(0.07, 1.99, 0.086), Vector3(0.042, 1.982, 0.106), Vector3(0.0, 1.978, 0.112)]
+const JAW_TH := [[0.0, 0.016], [0.3, 0.015], [0.6, 0.013], [0.85, 0.011], [1.0, 0.0105]]
+const JAW_H := [[0.0, 0.026], [0.25, 0.025], [0.55, 0.026], [0.7, 0.028], [0.85, 0.026], [0.95, 0.021], [1.0, 0.017]]
+
+
+# The bar's control points, hinge to hinge (tables).
+static func _jaw_pts() -> Array:
+	var pts := []
+	for p: Vector3 in JAW_HALF:
+		pts.append(Vector3(p.x, p.y, p.z + ZC))
+	for i in range(JAW_HALF.size() - 2, -1, -1):
+		var p: Vector3 = JAW_HALF[i]
+		pts.append(Vector3(-p.x, p.y, p.z + ZC))
+	return pts
+
+
+# Its centreline as jaw_mesh sweeps it (tables), each sample [point, the section's half sizes there].
+static func _jaw_line() -> Array:
+	var path := K.spline(_jaw_pts(), 44)
+	var cnt := path.size()
+	var out := []
+	for i in cnt:
+		var t := absf(float(i) / (cnt - 1) * 2.0 - 1.0)
+		out.append([path[i], K.curve(JAW_TH, t), K.curve(JAW_H, t)])
+	return out
+
+
 static func jaw_mesh() -> ArrayMesh:
 	if _cache.has("jaw"):
 		return _cache["jaw"]
 	var b := K.Bag.new()
 	b.use(["head"])
 	b.paint(Color(0.5, 0.5, 0.5, 0.42), P_SKIN)    # (Dec 13: his green skin, the face no longer a bone mask)
-	var half := [Vector3(0.081, 2.074, -0.024), Vector3(0.087, 2.05, -0.016), Vector3(0.088, 2.026, -0.002),
-			Vector3(0.084, 2.003, 0.042), Vector3(0.07, 1.99, 0.086), Vector3(0.042, 1.982, 0.106), Vector3(0.0, 1.978, 0.112)]
 	var pts := []
-	for p: Vector3 in half:
-		pts.append(xf(Vector3(p.x, p.y, p.z + ZC)))
-	for i in range(half.size() - 2, -1, -1):
-		var p: Vector3 = half[i]
-		pts.append(xf(Vector3(-p.x, p.y, p.z + ZC)))
+	for p: Vector3 in _jaw_pts():
+		pts.append(xf(p))
 	var path := K.spline(pts, 44)
 	var cnt := path.size()
 	b.group()
-	b.sweep(path, Vector3.BACK, 12, func(i: int, j: int) -> Vector2:
+	b.sweep(path, Vector3.BACK, 10, func(i: int, j: int) -> Vector2:
 		var t := absf(float(i) / (cnt - 1) * 2.0 - 1.0)
-		var a := TAU * j / 12.0
-		var th := K.curve([[0.0, 0.016], [0.3, 0.015], [0.6, 0.013], [0.85, 0.011], [1.0, 0.0105]], t)
-		var h := K.curve([[0.0, 0.026], [0.25, 0.025], [0.55, 0.026], [0.7, 0.028], [0.85, 0.026], [0.95, 0.021], [1.0, 0.017]], t)
+		var a := TAU * j / 10.0
+		var th := K.curve(JAW_TH, t)
+		var h := K.curve(JAW_H, t)
 		return Vector2(_sp(cos(a), 0.7) * th, _sp(sin(a), 0.7) * h) * SK)
 	for sx: float in [-1.0, 1.0]:
 		b.group()
@@ -450,9 +676,9 @@ static func jaw_mesh() -> ArrayMesh:
 	var dn := dp.size()
 	b.paint(Color(1, 1, 1, 0.5), P_GOO)
 	b.group()
-	b.sweep(dp, Vector3.BACK, 7, func(i: int, j: int) -> Vector2:
+	b.sweep(dp, Vector3.BACK, 6, func(i: int, j: int) -> Vector2:
 		var t := float(i) / (dn - 1)
-		var a := TAU * j / 7.0
+		var a := TAU * j / 6.0
 		var r := lerpf(0.0052, 0.0021, smoothstep(0.0, 0.5, t)) + 0.0008 * sin(t * 18.0)
 		return Vector2(cos(a), sin(a)) * r, true)
 	b.group()
