@@ -594,9 +594,10 @@ static func _fall_mesh() -> ArrayMesh:
 				var c0 := _cap_at(FALL_Y, az)
 				var dv0 := Vector2(c0.x, c0.z - HEAD_C.z)
 				var r0 := dv0.length() + 0.006
-				var dir := Vector3(sin(az), 0, cos(az))
+				var an := a * lerpf(1.0, 0.5, smoothstep(1.9, 1.72, y))
+				var dir := Vector3(sin(PI - an), 0, cos(PI - an))
 				var k := smoothstep(FALL_Y, 1.8, y)
-				r = lerpf(r0, Vector2(dir.x * 0.185, dir.z * 0.11).length() + 0.06, k)
+				r = lerpf(r0, Vector2(dir.x * 0.185, dir.z * 0.11).length() + lerpf(0.06, 0.03, smoothstep(1.85, 1.6, y)), k)
 				r += 0.008 * sin(a * 7.0 + y * 11.0) * k + 0.004 * sin(a * 17.0 - y * 23.0) * k
 				p = Vector3(dir.x * r, y, HEAD_C.z * (1.0 - k) + dir.z * r + 0.0 * cz)
 				p = _clear(p, 0.03)
@@ -634,6 +635,10 @@ static func _fall_mesh() -> ArrayMesh:
 			var pts := []
 			for k in g0.size():
 				var q: Vector3 = (g0[k] as Vector3).lerp(g1[k], f)
+				if gi == 1:
+					var bk: Vector3 = guides[2][k]
+					bk.x *= lerpf(0.62, 0.88, f)
+					q = q.lerp(bk, smoothstep(1.97, 1.84, q.y))
 				var out := Vector3(q.x, 0, q.z - 0.01).normalized() * (0.004 + 0.008 * seed) * smoothstep(2.1, 1.95, q.y)
 				pts.append(Vector3(q.x * side, q.y, q.z) + Vector3(out.x * side, 0, out.z))
 			var drop := 0.035 * (seed - 0.5) + 0.025 * sin(li * 2.3)

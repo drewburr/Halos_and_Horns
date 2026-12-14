@@ -397,8 +397,10 @@ static func _back_at(y: float, a: float, out: float) -> Vector3:
 		return Vector3(c.x, y, c.z) + Vector3(dv.x, 0, dv.y) * (0.005 + out)
 	var c0 := _cap_at(FALL_Y, az)
 	var r0 := Vector2(c0.x, c0.z - HEAD_C.z).length() + 0.005
+	var an := a * lerpf(1.0, 0.5, smoothstep(1.9, 1.72, y))
+	dir = Vector3(sin(PI - an), 0, cos(PI - an))
 	var k := smoothstep(FALL_Y, 1.8, y)
-	var r := lerpf(r0, Vector2(dir.x * 0.19, dir.z * 0.112).length() + 0.062, k) + out
+	var r := lerpf(r0, Vector2(dir.x * 0.19, dir.z * 0.112).length() + lerpf(0.062, 0.03, smoothstep(1.85, 1.6, y)), k) + out
 	var p := Vector3(dir.x * r, y, HEAD_C.z * (1.0 - k) + dir.z * r)
 	return _clear(p, 0.028 + out)
 
@@ -487,6 +489,10 @@ static func _fall_mesh() -> ArrayMesh:
 			var pts := []
 			for k in FRONT_KEEP:
 				var q: Vector3 = (g0[k] as Vector3).lerp(g1[k], f)
+				if gi == 1:
+					var bk: Vector3 = guides[2][k]
+					bk.x *= lerpf(0.62, 0.88, f)
+					q = q.lerp(bk, smoothstep(1.97, 1.84, q.y))
 				var out := Vector3(q.x, 0, q.z - 0.01).normalized() * (0.004 + 0.007 * seed) * smoothstep(2.1, 1.95, q.y)
 				pts.append(Vector3(q.x * side, q.y, q.z) + Vector3(out.x * side, 0, out.z))
 			# (the ends on one soft V, longest a little in front of the shoulder: a smooth curve across the locks, never
