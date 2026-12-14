@@ -24,6 +24,7 @@ const CP = preload("res://scripts/classic_props.gd")
 const DK = preload("res://scripts/door_kit.gd")
 const DD = preload("res://scripts/demon_den.gd")
 const CD = preload("res://scripts/chapel_dress.gd")
+const MX = preload("res://scripts/merch_display.gd")   # (the haloes for sale behind the checkout, Ted, Dec 14)
 
 const W := 10.0
 const D := 8.0
@@ -337,6 +338,9 @@ static func dress(root: Node3D, look: int, sign = null) -> void:
 		_lamps(k)
 		_outside(k, look)
 		_outside_heaven(kd)
+		# haloes for sale on velvet boards behind the checkout, under the high shelves between their brackets (Ted,
+		# Dec 14): nine, from $777.77 down to $0.77
+		MX.halos(kd, HIGH_BACK + 0.001, [Vector2(-2.6, -1.66), Vector2(-1.59, -0.65), Vector2(-0.58, 0.36)], 1.14, 1.7)
 		var hw := W * 0.5
 		var hd := D * 0.5
 		# pictures: by the back door, by the bay, over the shelving and the bins
@@ -356,7 +360,7 @@ static func dress(root: Node3D, look: int, sign = null) -> void:
 			st.generate_normals()
 			st.commit(mesh)
 			# ("ch_*": the chapel's own shader, so the relics' stars twinkle as the chapel's do)
-			mesh.surface_set_material(mesh.get_surface_count() - 1, CD.material(m.substr(3), false) if m.begins_with("ch_") else K.dmat(m))
+			mesh.surface_set_material(mesh.get_surface_count() - 1, CD.material(m.substr(3), false) if m.begins_with("ch_") else (MX.material(m) if m.begins_with("mx_") else K.dmat(m)))
 		_cache[look] = mesh
 	var mi := MeshInstance3D.new()
 	mi.name = "Dressing"

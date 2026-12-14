@@ -27,17 +27,28 @@ const CP = preload("res://scripts/classic_props.gd")
 const DK = preload("res://scripts/door_kit.gd")
 const IN = preload("res://scripts/halo_cafe_inside.gd")
 const LET = preload("res://scripts/halo_cafe_lettering.gd")
+const SR = preload("res://scripts/shop_roofs.gd")
 
 const W := 8.0
 const D := 9.0
-const H := 3.7          # the walls' height to the roof slab (the parapet stands on above it)
-const PARAPET := 0.6
+const H := 3.7          # the walls' height to the roof
+# The roof (Dec 14: each shop a roof of its own): a barrel vault in standing-seam metal running front to back, out
+# over the sides by OH; at the front an arched parapet follows the vault PAR_UP above it and carries the crest on its
+# crown; at the back the vault's end is closed by a lunette. First guesses: rise 1.2 m.
+const RISE := 1.2
+const OH := 0.25
+const ROOF_TH := 0.16
+const Y_EDGE := H + 0.16     # the vault's top surface over the side walls' outer faces (clear of the string course)
+const PAR_UP := 0.38         # the arched parapet's top over the vault's
+const VAULT_N := 14
+# the metal per look: zinc, gilt, blackened iron, sky blue
+const ROOF_COL := [Color("#cfd3d2"), Color("#c49a4c"), Color("#2b2626"), Color("#a6c4e0")]
 const T := 0.25
 const FLOOR := 0.15
 const CEIL := 3.45      # the ceiling's underside
 const HW := W * 0.5
 const HD := D * 0.5
-const TOP := H + PARAPET + 0.08   # the coping's top
+const TOP := Y_EDGE + RISE + PAR_UP + 0.08   # the coping's top at the arch's crown
 # [side, u, width, sill, head, 0 shut / 1 thrown wide open] (house_kit's window list)
 const FRONT_WIN := ["front", -1.75, 3.5, 0.5, 2.7, 0]   # the big shopfront left of the door
 const FRONT_WIN2 := ["front", 2.8, 1.4, 0.5, 2.7, 0]    # the small one right of it
@@ -140,17 +151,16 @@ static func build(b, look: int, HB) -> void:
 	var dd := doors(look)
 	var trim: Color = c["trim"]
 	# the walls, up through the parapet; a footing band; a coping on top; a string course where the roof is
-	b.shell(c["wall_m"], W, D, 0.0, H + PARAPET, K.holes(op), c["wall"], trim, null, true, T, true, MS.PAINT_CLEAN)
+	b.shell(c["wall_m"], W, D, 0.0, H, K.holes(op), c["wall"], trim, null, true, T, true, MS.PAINT_CLEAN)
 	b.shell(c["base_m"], W + 0.08, D + 0.08, 0.0, 0.45, K.bands(op, 0.0, dd, 1, DK, 0), c["base"], trim, null, false, 0.24, false)
-	b.shell(MS.PAINT, W + 0.1, D + 0.1, H + PARAPET, TOP, {}, c["coping"], trim, null, false, T + 0.1, false)
+	_roof(b, c, look)
 	b.shell(MS.PAINT, W + 0.06, D + 0.06, H - 0.02, H + 0.1, {}, Color(c["coping"]).lightened(0.12), trim, null, false, 0.22, false)
 	for win: Array in SHOPFRONTS:
 		K.shut_window(b, W, D, win)
 	K.window_collide(b, W, D, SIDE_WIN)
 	for d: Dictionary in dd:
 		DK.collide(b, d)
-	# the roof slab inside the parapet, the ceiling under it, the floor
-	b.ab(MS.SCREED, Vector3(-HW + T, H, -HD + T), Vector3(HW - T, H + 0.12, HD - T), c["roof"])
+	# the ceiling (the vault is over it), the floor
 	b.ab(HB.PLASTER, Vector3(-HW + T, CEIL, -HD + T), Vector3(HW - T, H, HD - T), c["ceil"])
 	b.ab(c["floor_m"], Vector3(-HW + T, 0.0, -HD + T), Vector3(HW - T, FLOOR, HD - T), c["floor"])
 	# the doorsteps
@@ -171,15 +181,52 @@ static func build(b, look: int, HB) -> void:
 		var mid := (float(aw[1]) + float(aw[2])) * 0.5
 		b.cbox((a0 + a1) * 0.5 + along * mid, Vector3(float(aw[2]) - float(aw[1]), 0.05, a0.distance_to(a1)), bas)
 	# the crest on the parapet: its plinth (drawn), the cup, the wings and the halo (dress(): boxes here)
-	b.ab(MS.PAINT, CREST + Vector3(-0.62, 0.0, -0.17), CREST + Vector3(0.62, 0.2, 0.17), c["coping"])
+	b.ab(MS.PAINT, CREST + Vector3(-0.62, -0.07, -0.17), CREST + Vector3(0.62, 0.2, 0.17), c["coping"])
 	b.solid(CREST + Vector3(-0.46, 0.2, -0.46), CREST + Vector3(0.46, 0.76, 0.46))
 	for sx: float in [-1.0, 1.0]:
 		b.cbox(CREST + Vector3(sx * 0.95, 0.85, -0.02), Vector3(1.3, 0.62, 0.12), Basis(Vector3.BACK, sx * 0.32))
 	b.solid(CREST + Vector3(-0.42, 1.2, -0.12), CREST + Vector3(0.42, 1.62, 0.12))
 	# the kitchen hood's vent on the roof
-	b.solid(Vector3(IN.RANGE_X - 0.3, H + 0.12, -HD + T + 0.05), Vector3(IN.RANGE_X + 0.3, H + 0.78, -HD + T + 0.55))
+	var vy := vault_y(IN.RANGE_X)
+	b.solid(Vector3(IN.RANGE_X - 0.3, vy - 0.1, -HD + T + 0.05), Vector3(IN.RANGE_X + 0.3, vy + 0.66, -HD + T + 0.55))
 	_inside_shell(b, HB, look, op, dd)
 	IN.build(b, look, HB, c)
+
+
+# The vault's top surface over x.
+static func vault_y(x: float) -> float:
+	return SR.vault_y(x, HW, Y_EDGE, RISE)
+
+
+# The coping's top over x along the arched parapet.
+static func arch_top(x: float) -> float:
+	return vault_y(x) + PAR_UP + 0.08
+
+
+# The arched front parapet and its coping, the lunette at the back, the vault, and a verge trim round its back end.
+static func _roof(b, c: Dictionary, look: int) -> void:
+	var arc: Array = SR.vault_arc(HW, -HW, 12, HW, Y_EDGE, RISE, PAR_UP)
+	SR.infill(b, c["wall_m"], "front", W, D, [Vector2(-HW, H), Vector2(HW, H)] + arc, T, c["wall"])
+	SR.infill(b, c["wall_m"], "back", W, D, [Vector2(-HW, H), Vector2(HW, H)] + SR.vault_arc(HW, -HW, 12, HW, Y_EDGE, RISE, -0.07), T, c["wall"])
+	# the coping: a stone on each stretch of the arch (alternate ones a touch deeper: their faces would meet in one plane)
+	var z := HD - T * 0.5
+	for i in arc.size() - 1:
+		var a: Vector2 = arc[i]
+		var e: Vector2 = arc[i + 1]
+		var d := (e - a).normalized() * 0.03
+		SR.rake(b, MS.PAINT, Vector3(a.x - d.x, a.y - d.y + 0.04, z), Vector3(e.x + d.x, e.y + d.y + 0.04, z), Vector3.BACK,
+				Vector2(T + 0.1 + (0.012 if i % 2 == 1 else 0.0), 0.08), c["coping"])
+	var z0 := -HD - OH
+	var z1 := HD - T + 0.06
+	SR.vault(b, K.SEAM, HW, Y_EDGE, RISE, OH, VAULT_N, ROOF_TH, z0, z1, ROOF_COL[look])
+	# the verge round the vault's back end, just under its edge
+	var back: Array = SR.vault_arc(HW + OH * 0.9, -HW - OH * 0.9, 12, HW, Y_EDGE, RISE, -0.1)
+	for i in back.size() - 1:
+		var a: Vector2 = back[i]
+		var e: Vector2 = back[i + 1]
+		var d := (e - a).normalized() * 0.03
+		SR.rake(b, MS.PAINT, Vector3(a.x - d.x, a.y - d.y, z0 - 0.02), Vector3(e.x + d.x, e.y + d.y, z0 - 0.02), Vector3.BACK,
+				Vector2(0.05 + (0.012 if i % 2 == 1 else 0.0), 0.16), c["coping"], false)
 
 
 # Linings: plaster on every wall, a painted wainscot under a chair rail, a skirting, a cornice band under the ceiling;
@@ -533,21 +580,21 @@ static func puff(st: SurfaceTool, c: Vector3, r: Vector3, col: Color, lon := 12,
 static func _parapet(k: Dictionary, c: Dictionary) -> void:
 	if c["hell"]:
 		for sx: float in [-1.0, 1.0]:
-			CS().horn(K.s(k, "gloss"), Vector3(sx * 3.78, TOP - 0.12, HD - 0.18), Vector3(sx * 0.35, 1.0, 0.15), Vector3(-sx, 0.2, 0.0), 1.0, 0.15,
+			CS().horn(K.s(k, "gloss"), Vector3(sx * 3.78, arch_top(3.78) - 0.12, HD - 0.18), Vector3(sx * 0.35, 1.0, 0.15), Vector3(-sx, 0.2, 0.0), 1.0, 0.15,
 					Color("#d9cdb5"), Color("#2a1a16"))
 		for i in 12:
 			var x := lerpf(-3.4, 3.4, i / 11.0)
 			if absf(x) < 0.8:
 				continue
-			P.lathe(K.s(k, "iron"), [[0.0, 0.0, Color(0.16, 0.14, 0.13)], [0.045, 0.0], [0.04, 0.02], [0.0, 0.28]], Vector3(x, TOP - 0.004, HD - 0.12), 8)
+			P.lathe(K.s(k, "iron"), [[0.0, 0.0, Color(0.16, 0.14, 0.13)], [0.045, 0.0], [0.04, 0.02], [0.0, 0.28]], Vector3(x, arch_top(x) - 0.01, HD - 0.12), 8)
 		return
 	var st := K.s(k, "paint")
 	var col: Color = c["puffs"]
 	for sx: float in [-1.0, 1.0]:
-		for p: Array in [[Vector3(3.72, TOP + 0.12, HD - 0.12), Vector3(0.34, 0.22, 0.28)], [Vector3(3.3, TOP + 0.08, HD - 0.08), Vector3(0.26, 0.17, 0.22)],
-				[Vector3(3.8, TOP + 0.08, HD - 0.52), Vector3(0.24, 0.16, 0.24)]]:
+		for p: Array in [[Vector3(3.72, 0.12, HD - 0.12), Vector3(0.34, 0.22, 0.28)], [Vector3(3.3, 0.08, HD - 0.08), Vector3(0.26, 0.17, 0.22)],
+				[Vector3(3.8, 0.08, HD - 0.3), Vector3(0.24, 0.16, 0.24)]]:
 			var at: Vector3 = p[0]
-			puff(st, Vector3(at.x * sx, at.y, at.z), p[1], col)
+			puff(st, Vector3(at.x * sx, arch_top(at.x) + at.y, at.z), p[1], col)
 
 
 # A plate by the back door, outside.
@@ -564,8 +611,9 @@ static func _back_plate(k: Dictionary, look: int, c: Dictionary) -> void:
 static func _roof_vent(k: Dictionary) -> void:
 	var st := K.s(k, "steel")
 	var z := -HD + T + 0.3
-	P.hbox(st, Vector3(IN.RANGE_X, H + 0.42, z), Vector3(0.36, 0.6, 0.36), Color(0.72, 0.73, 0.75))
-	P.hbox(st, Vector3(IN.RANGE_X, H + 0.75, z), Vector3(0.56, 0.05, 0.5), Color(0.78, 0.79, 0.8))
+	var vy := vault_y(IN.RANGE_X)
+	P.hbox(st, Vector3(IN.RANGE_X, vy + 0.26, z), Vector3(0.36, 0.72, 0.36), Color(0.72, 0.73, 0.75))
+	P.hbox(st, Vector3(IN.RANGE_X, vy + 0.63, z), Vector3(0.56, 0.05, 0.5), Color(0.78, 0.79, 0.8))
 
 
 # ---------------------------------------------------------------- materials

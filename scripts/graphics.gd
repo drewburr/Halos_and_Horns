@@ -7,11 +7,22 @@ const Effects = preload("res://scripts/effects.gd")
 const Models = preload("res://scripts/models.gd")
 
 const QUALITY_NAMES := ["Low", "Medium", "High"]
+# Settings' Graphics list (Dec 14): "Potato" is Low with the last costly extras off too (integrated graphics, old
+# laptops). It is quality 0 plus the `potato` flag, so everything that reads `quality` treats it as Low.
+const PRESET_NAMES := ["Potato", "Low", "Medium", "High"]
+static var potato := false
 
 # The sky: heavenly lavender overhead, a hellish glow at the horizon, a soft sun
 # and slow drifting clouds. (A sky shader, so there are no image files.)
+# Dec 14 (perf audit on an integrated Radeon at 1080p): the sky was the single biggest cost on a weak graphics card,
+# 8-10 ms of a 25 ms frame on an empty map (six fbm calls of six noise layers for every sky pixel). The clouds, gradient,
+# overcast and rainbow are now drawn in a pass at half resolution (Medium, High) or a quarter (Low, Potato) and
+# stretched over the sky (they are soft, so it doesn't show); the sun's disk and the stars, which are sharp, are still
+# drawn at full resolution on top. The radiance cubemap (the sky's light on everything) is drawn in full as before.
+# %RES% is "half" or "quarter" (two shaders: `_sky_shaders`).
 const SKY_SHADER := """
 shader_type sky;
+render_mode use_%RES%_res_pass;
 
 uniform vec3 top_color = vec3(0.32, 0.27, 0.62);
 uniform vec3 mid_color = vec3(0.62, 0.5, 0.82);
@@ -49,33 +60,31 @@ float fbm(vec2 p) {
 	return v;
 }
 
-void sky() {
-	float y = EYEDIR.y;
+// Everything soft: gradient, clouds, overcast, rainbow. Returns the colour; `c` is how cloudy (it hides the stars).
+vec4 soft_sky(vec3 dir, vec3 to_sun) {
+	float y = dir.y;
 	vec3 col;
+	float c = 0.0;
 	if (y > 0.0) {
 		col = mix(horizon_color, mid_color, smoothstep(0.0, 0.25, y));
 		col = mix(col, top_color, smoothstep(0.25, 0.9, y));
 		// clouds: painted on a high flat ceiling, thinning toward the horizon
 		// (they don't drift: a moving sky would cost a redraw every frame)
-		vec2 uv = EYEDIR.xz / max(y, 0.05) * 0.6;
-		float c = smoothstep(0.45 - cloud_amount * 0.2, 0.95, fbm(uv));
+		vec2 uv = dir.xz / max(y, 0.05) * 0.6;
+		c = smoothstep(0.45 - cloud_amount * 0.2, 0.95, fbm(uv));
 		c *= smoothstep(0.02, 0.25, y);
 		col = mix(col, cloud_color * mix(0.85, 1.05, fbm(uv * 2.0)), c * 0.75 * (1.0 - puffy * 0.7));
 		// puffy clouds (Wife's notes, Nov 21: "sunny, some clouds" barely differed from clear): big
 		// separate heaps, bright where the sun hits them and greyer underneath
 		if (puffy > 0.0) {
-			vec2 pu = EYEDIR.xz / max(y, 0.06) * 0.22 + vec2(7.0, 3.0);
+			vec2 pu = dir.xz / max(y, 0.06) * 0.22 + vec2(7.0, 3.0);
 			float d = fbm(pu) + 0.25 * fbm(pu * 3.0);
 			float heap = smoothstep(0.64, 0.71, d) * smoothstep(0.02, 0.15, y);
-			float lit = clamp((d - fbm(pu + LIGHT0_DIRECTION.xz * 0.12) - 0.25 * fbm((pu + LIGHT0_DIRECTION.xz * 0.12) * 3.0)) * 5.0 + 0.55, 0.0, 1.0);
+			float lit = clamp((d - fbm(pu + to_sun.xz * 0.12) - 0.25 * fbm((pu + to_sun.xz * 0.12) * 3.0)) * 5.0 + 0.55, 0.0, 1.0);
 			vec3 pc = cloud_color * mix(0.7, 1.12, lit);
 			col = mix(col, pc, heap * puffy);
 			c = max(c, heap * puffy);
 		}
-		// stars at night, hidden behind the clouds
-		vec2 cell = floor(EYEDIR.xz / max(y, 0.08) * 60.0);
-		float star = step(0.9965, hash(cell)) * (0.5 + 0.5 * hash(cell + 7.0));
-		col += vec3(star) * stars * smoothstep(0.08, 0.35, y) * (1.0 - c);
 	} else {
 		col = mix(horizon_color * 0.8, ground_color, smoothstep(0.0, -0.3, y));
 	}
@@ -88,8 +97,8 @@ void sky() {
 	// other as a real bow does; the sky is a touch brighter inside it, darker in the band out to the faint second bow
 	// (51-53 degrees, its colours the other way round), and it fades out toward the ground.
 	if (rainbow > 0.0 && y > -0.02) {
-		vec3 anti = normalize(vec3(-LIGHT0_DIRECTION.x, -0.2, -LIGHT0_DIRECTION.z));
-		float ang = degrees(acos(clamp(dot(EYEDIR, anti), -1.0, 1.0)));
+		vec3 anti = normalize(vec3(-to_sun.x, -0.2, -to_sun.z));
+		float ang = degrees(acos(clamp(dot(dir, anti), -1.0, 1.0)));
 		vec3 peak = vec3(42.0, 41.15, 40.35);
 		vec3 bow = vec3(1.0, 0.85, 0.95) * exp(-pow((vec3(ang) - peak) / 0.75, vec3(2.0)));
 		bow += vec3(0.55, 0.25, 0.6) * exp(-pow((vec3(ang) - vec3(39.2, 39.0, 38.8)) / 0.5, vec3(2.0))) * 0.35;   // a faint pink-violet fringe inside
@@ -99,14 +108,50 @@ void sky() {
 		float dark = smoothstep(42.5, 44.0, ang) * (1.0 - smoothstep(49.5, 51.0, ang)) * 0.07;
 		col = col * (1.0 - dark * rainbow * base) + (bow + bow2) * rainbow * 0.42 * base + vec3(inside) * rainbow * base;
 	}
-	// the sun: a bright disk with a warm halo around it (hidden by heavy cloud)
-	float sun = max(dot(EYEDIR, LIGHT0_DIRECTION), 0.0);
-	col += LIGHT0_COLOR * (pow(sun, 900.0) * 6.0 + pow(sun, 12.0) * 0.25) * (1.0 - overcast);
-	COLOR = col;
+	return vec4(col, c);
+}
+
+// The sharp things, at full resolution: stars at night (hidden behind the clouds) and the sun, a bright disk with a
+// warm halo around it (hidden by heavy cloud).
+vec3 sharp_sky(vec3 dir, float c, vec3 to_sun, vec3 sun_col) {
+	vec3 col = vec3(0.0);
+	if (dir.y > 0.0 && stars > 0.0) {
+		vec2 cell = floor(dir.xz / max(dir.y, 0.08) * 60.0);
+		float star = step(0.9965, hash(cell)) * (0.5 + 0.5 * hash(cell + 7.0));
+		col += vec3(star) * stars * smoothstep(0.08, 0.35, dir.y) * (1.0 - c);
+	}
+	float sun = max(dot(dir, to_sun), 0.0);
+	col += sun_col * (pow(sun, 900.0) * 6.0 + pow(sun, 12.0) * 0.25) * (1.0 - overcast);
+	return col;
+}
+
+void sky() {
+	if (AT_%RESU%_RES_PASS) {
+		vec4 soft = soft_sky(EYEDIR, LIGHT0_DIRECTION);
+		COLOR = soft.rgb;
+		ALPHA = soft.a;
+	} else if (AT_CUBEMAP_PASS) {
+		vec4 soft = soft_sky(EYEDIR, LIGHT0_DIRECTION);
+		COLOR = soft.rgb + sharp_sky(EYEDIR, soft.a, LIGHT0_DIRECTION, LIGHT0_COLOR);
+	} else {
+		vec4 soft = %RESU%_RES_COLOR;
+		COLOR = soft.rgb + sharp_sky(EYEDIR, soft.a, LIGHT0_DIRECTION, LIGHT0_COLOR);
+	}
 }
 """
 
 static var quality := 1
+static var _sky_shaders := {}
+
+
+# The sky shader for a quality: its soft part at a quarter of the resolution on Low, half on Medium and High.
+static func sky_shader(q: int) -> Shader:
+	var res := "quarter" if q <= 0 else "half"
+	if not _sky_shaders.has(res):
+		var sh := Shader.new()
+		sh.code = SKY_SHADER.replace("%RESU%", res.to_upper()).replace("%RES%", res)
+		_sky_shaders[res] = sh
+	return _sky_shaders[res]
 
 # Falling snow or rain: one mesh of many little quads, moved entirely in the shader (no particle
 # system: those draw from the game's shared random numbers). Each drop has a fixed spot in a box
@@ -201,9 +246,7 @@ func _ready() -> void:
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	var mat := ShaderMaterial.new()
-	var shader := Shader.new()
-	shader.code = SKY_SHADER
-	mat.shader = shader
+	mat.shader = sky_shader(1)
 	sky_mat = mat
 	sky.sky_material = mat
 	env.sky = sky
@@ -301,6 +344,8 @@ func _cycle_look() -> Dictionary:
 # Snow settles over a few minutes (Wife's notes, Nov 21): tops of things whiten more and more.
 const SNOW_BUILD_SECONDS := 180.0
 var snow_cover := 0.0
+const CYCLE_STEP := 0.5          # s between day/night cycle updates (a first guess; a 10-minute cycle moves ~0.3% in that)
+var _cycle_wait := 0.0
 
 
 func _process(_delta: float) -> void:
@@ -308,7 +353,12 @@ func _process(_delta: float) -> void:
 		snow_cover = minf(snow_cover + _delta / SNOW_BUILD_SECONDS, 1.0)
 		Models.set_snow(snow_cover)
 	if day_cycle > 0.0:
-		_apply_look(_cycle_look())
+		# (Dec 14: at most CYCLE_STEP apart. Every sky change redraws the sky's lighting cubemap, and a whole cycle
+		# takes minutes, so per-frame updates cost every frame for steps nobody can see)
+		_cycle_wait -= _delta
+		if _cycle_wait <= 0.0:
+			_cycle_wait = CYCLE_STEP
+			_apply_look(_cycle_look())
 	_ease_lean(_delta)   # (team ahead: Dec 13)
 	if _fall:
 		var cam := get_viewport().get_camera_3d()
@@ -464,4 +514,35 @@ func apply(level: int) -> void:
 	if vp:
 		vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][quality]
 		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if quality == 0 else Viewport.SCREEN_SPACE_AA_DISABLED
+	# Potato (Dec 14): Low, and also no sun shadows (the shadow pass draws the map a second time) and no glow.
+	# Measured on an integrated Radeon: see perf.gd's header.
+	var lite := potato and quality == 0
+	sun.shadow_enabled = not lite
+	env.glow_enabled = not lite
+	if sky_mat.shader != sky_shader(quality):
+		var keep := {}   # (the sky's current colours, clouds, stars and rainbow carry over to the other shader)
+		for u: Dictionary in sky_mat.shader.get_shader_uniform_list():
+			keep[u["name"]] = sky_mat.get_shader_parameter(u["name"])
+		sky_mat.shader = sky_shader(quality)
+		for k: String in keep:
+			if keep[k] != null:
+				sky_mat.set_shader_parameter(k, keep[k])
 	load("res://scripts/perf.gd").apply(self, quality)   # (shadow reach, fades, render scale: Dec 9 night)
+
+
+# Settings' Graphics list: 0 Potato, 1 Low, 2 Medium, 3 High. `by_hand`: the player chose it (no more automatic
+# adjusting: perf.gd).
+func apply_preset(i: int, by_hand := false) -> void:
+	i = clampi(i, 0, PRESET_NAMES.size() - 1)
+	potato = i == 0
+	apply(maxi(i - 1, 0))
+	load("res://scripts/perf.gd").preset_applied(i, by_hand)
+
+
+static func preset_index() -> int:
+	return 0 if potato and quality == 0 else quality + 1
+
+
+# main.gd's settings: the saved preset, or on a first launch one picked from this PC's graphics card (perf.gd).
+static func first_preset(cfg: ConfigFile) -> int:
+	return load("res://scripts/perf.gd").first_preset(cfg)

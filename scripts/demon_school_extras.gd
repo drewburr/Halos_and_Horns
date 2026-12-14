@@ -66,6 +66,34 @@ static func dress(k: Dictionary, look: int) -> void:
 	_aeroplanes(K.s(k, "xs_planes"), K.s(k, "xs_smoke"))
 	_outline(K.s(k, "xs_chalk"), rng)
 	_bust(k, rng)
+	_runes(K.s(k, "xs_rune"))
+
+
+# ---- the burning runes (Ted, Dec 14: "maybe a burning rune or two"): one burnt into the back wall upstairs over the
+# pitchfork rack, one into the floorboards downstairs in front of the cauldron. Each is a card a few millimetres off
+# its surface; UV2 is the card's own 0..1 (the shader's creeping warmth), UV its square in notes.png.
+const RUNE_PICTURE := "res://assets/textures/demon_school/notes.png"
+const RUNE_RECTS := [Rect2(1552, 1104, 224, 224), Rect2(1808, 1104, 224, 224)]
+const RUNE_WALL := Vector3(-0.2, P.F2 + 2.3, -P.IZ + 0.017)    # its middle (clear of the plaster, as the posters); 0.62 m across
+const RUNE_FLOOR := Vector3(4.55, P.FLOOR + 0.004, -2.75)      # 0.8 m across, read from the room
+const RUNE_FLOOR_YAW := 0.35
+
+
+static func _runes(st: SurfaceTool) -> void:
+	_rune_card(st, Transform3D(Basis(), RUNE_WALL), 0.62, RUNE_RECTS[0])
+	var flat := Basis(Vector3.UP, RUNE_FLOOR_YAW) * Basis(Vector3.RIGHT, -PI * 0.5)
+	_rune_card(st, Transform3D(flat, RUNE_FLOOR), 0.8, RUNE_RECTS[1])
+
+
+static func _rune_card(st: SurfaceTool, xf: Transform3D, size: float, r: Rect2) -> void:
+	var n := (xf.basis * Vector3.BACK).normalized()
+	var u0 := r.position / 2048.0
+	var u1 := r.end / 2048.0
+	var corner := [[-0.5, 0.5, u0.x, u0.y], [0.5, 0.5, u1.x, u0.y], [0.5, -0.5, u1.x, u1.y], [-0.5, -0.5, u0.x, u1.y]]
+	for tri: Array in [[0, 1, 2], [0, 2, 3]]:
+		for j: int in tri:
+			var c: Array = corner[j]
+			_v(st, xf * Vector3(c[0] * size, c[1] * size, 0.0), n, Color.WHITE, Vector2(c[2], c[3]), Vector2(c[0] + 0.5, 0.5 - c[1]))
 
 
 # A vertex of our own buckets: UV2 carries [which aeroplane, a time or share], COLOR.a what kind of thing it is.
@@ -728,6 +756,32 @@ static func _marker(st: SurfaceTool, xf: Transform3D, pts: Array, off: float, r 
 	K.tube(st, w, r, MARKER, sides)
 
 
+# ---------------------------------------------------------------- the chase (Ted, Dec 14)
+# "When an angel runs into the upstairs demon school, can the air planes start to circle them?" Looks only, and each
+# screen its own: demon_school_swarm.gd watches this screen's own player and, while an angel is upstairs, sets these
+# on the aeroplanes' and smoke's shared materials; the shaders fly each aeroplane from its flight onto a ring over
+# the angel's head (CHASE_IN seconds, one after another CHASE_STAGGER apart), round and round, and back the same way
+# (CHASE_OUT) once chase_len is up. The shader checks the angel stands in its own school (a map with two of them).
+const CHASE_IN := 3.0         # (first guesses, all three)
+const CHASE_OUT := 4.0
+const CHASE_STAGGER := 0.3
+
+
+# t: seconds into the chase (below -100: none), at: the angel's feet in the world, upto: when they go back.
+static func set_chase(t: float, at: Vector3, upto: float) -> void:
+	for key: String in _mats:
+		if (key.begins_with("xs_planes_") or key.begins_with("xs_smoke_")) and key.ends_with("_0"):
+			var sm: ShaderMaterial = _mats[key]
+			sm.set_shader_parameter("chase_t", t)
+			sm.set_shader_parameter("chase_at", at)
+			sm.set_shader_parameter("chase_len", upto)
+
+
+# How long after the chase starts every aeroplane is back on its own flight (sparks and smoke trail behind).
+static func chase_done(upto: float) -> float:
+	return upto + CHASE_OUT + CHASE_STAGGER * (PATHS.size() - 1) + 1.0
+
+
 # ---------------------------------------------------------------- the surfaces of the "xs_*" buckets
 
 static var _mats := {}
@@ -735,6 +789,8 @@ static var _mats := {}
 
 # still: the shader draws everything where it was built (for fx_warmup's tiny dots in front of the camera).
 static func material(name: String, low: bool, still := false) -> Material:
+	if name == "xs_rune":
+		return _rune_material(low, still)
 	var key := "%s_%d_%d" % [name, int(low), int(still)]
 	if _mats.has(key):
 		return _mats[key]
@@ -750,6 +806,20 @@ static func material(name: String, low: bool, still := false) -> Material:
 		sm.set_shader_parameter("still", still)
 	_mats[key] = sm
 	return sm
+
+
+# The runes' surface: a decal over the wall or the floor, its picture in notes.png (R the glyph's burning core, G its
+# glow, B the scorch round it; tools/make_demon_school_textures.py).
+static func _rune_material(low: bool, still: bool) -> Material:
+	var key := "xs_rune_%d_%d" % [int(low), int(still)]
+	if not _mats.has(key):
+		var sm := ShaderMaterial.new()
+		sm.shader = _shader("rune", RUNE_SHADER)
+		sm.set_shader_parameter("detail", not low)
+		sm.set_shader_parameter("still", still)
+		sm.set_shader_parameter("tex", load(RUNE_PICTURE))
+		_mats[key] = sm
+	return _mats[key]
 
 
 static func _shader(key: String, code: String) -> Shader:
@@ -790,7 +860,14 @@ static func _flight_code() -> String:
 		pk.append("%f" % a[12])
 	var code := "const vec4 PA[%d] = {%s};\nconst vec4 PB[%d] = {%s};\nconst vec4 PC[%d] = {%s};\nconst float PK[%d] = {%s};\n" % [
 			n, ", ".join(pa), n, ", ".join(pb), n, ", ".join(pc), n, ", ".join(pk)]
+	code += "const vec3 BOX_LO = vec3(%f, %f, %f);\nconst vec3 BOX_HI = vec3(%f, %f, %f);\n" % [
+			-P.IX, P.F2 - 0.4, -P.IZ, P.IX, P.CEIL, P.IZ]
+	code += "const float CHASE_IN = %f;\nconst float CHASE_OUT = %f;\nconst float CHASE_STAGGER = %f;\n" % [CHASE_IN, CHASE_OUT, CHASE_STAGGER]
 	return code + """
+// The chase (Ted, Dec 14: an angel upstairs gets mobbed): demon_school_swarm.gd sets these on this screen only.
+uniform vec3 chase_at = vec3(0.0);       // the angel's feet, in the world
+uniform float chase_t = -1000.0;         // seconds into the chase (idle: far below nothing)
+uniform float chase_len = 14.0;          // when they break off and go back to their flights
 vec3 path(int i, float t) {
 	vec4 A = PA[i];
 	vec4 B = PB[i];
@@ -805,12 +882,47 @@ vec3 path(int i, float t) {
 	float y = B.x + B.y * sin(2.0 * th + C.z) + 0.02 * sin(th2 * 2.7);
 	return vec3(A.x + q.x, y, A.y + q.y);
 }
+// How far aeroplane i has gone over to the chase at chase time ct: in one after another, out the same way.
+float chase_w(int i, float ct) {
+	float s = ct - float(i) * CHASE_STAGGER;
+	return smoothstep(0.0, CHASE_IN, s) * (1.0 - smoothstep(chase_len, chase_len + CHASE_OUT, s));
+}
+// Round and round over the angel's head (c: its feet in the model's space), each on its own ring and height, kept
+// clear of the walls and under the tie beams.
+vec3 orbit(int i, float t, vec3 c) {
+	float fi = float(i);
+	float rad = 0.8 + 0.11 * fi;
+	float a = -(1.45 - 0.07 * fi) * t + fi * 1.047;
+	float y = clamp(c.y + 1.2 + 0.16 * fi + 0.07 * sin(t * 1.9 + fi * 2.3), BOX_LO.y + 1.1, BOX_HI.y - 0.42);
+	vec2 m = clamp(c.xz, BOX_LO.xz + rad + 0.25, BOX_HI.xz - rad - 0.25);
+	return vec3(m.x + rad * cos(a), y, m.y + rad * sin(a));
+}
+// The aeroplane's place at t: its flight, or (part way) the chase. ch: the angel in the model's space (xyz) and
+// chase time minus now (w: the chase time of a moment t is t + ch.w).
+vec3 fly(int i, float t, vec4 ch) {
+	vec3 p = path(i, t);
+	if (ch.w < -100000.0) {
+		return p;
+	}
+	float w = chase_w(i, t + ch.w);
+	return w > 0.0 ? mix(p, orbit(i, t, ch.xyz), w) : p;
+}
+// chase_at in the model's space, and the offset fly() wants (idle, or the angel not in this school: far below
+// anything TIME can make it, so no chase)
+vec4 chase_here(mat4 model, float now) {
+	if (chase_t < -100.0) {
+		return vec4(0.0, 0.0, 0.0, -1000000.0);
+	}
+	vec3 c = (inverse(model) * vec4(chase_at, 1.0)).xyz;
+	bool inside = all(greaterThan(c, BOX_LO)) && all(lessThan(c, BOX_HI));
+	return vec4(c, (chase_t > -100.0 && inside) ? chase_t - now : -1000000.0);
+}
 // where the aeroplane is at t, which way it flies (f), its right (r) and up (u), banked into its turns
-void frame(int i, float t, out vec3 p, out vec3 f, out vec3 r, out vec3 u) {
+void frame(int i, float t, vec4 ch, out vec3 p, out vec3 f, out vec3 r, out vec3 u) {
 	float e = 0.05;
-	vec3 pa = path(i, t - e);
-	vec3 pb = path(i, t + e);
-	p = path(i, t);
+	vec3 pa = fly(i, t - e, ch);
+	vec3 pb = fly(i, t + e, ch);
+	p = fly(i, t, ch);
 	f = normalize(pb - pa);
 	vec3 acc = (pa + pb - 2.0 * p) / (e * e);
 	r = normalize(cross(f, vec3(0.0, 1.0, 0.0)));
@@ -844,15 +956,16 @@ void vertex() {
 		int i = int(UV2.x + 0.5);
 		float t = clock >= 0.0 ? clock : TIME;
 		vec3 cam = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz;
+		vec4 ch = chase_here(MODEL_MATRIX, t);
 		vec3 p; vec3 f; vec3 r; vec3 u;
 		if (kind > 0.9) {
 			// the paper: its own frame carried along the flight (nose toward -z)
-			frame(i, t, p, f, r, u);
+			frame(i, t, ch, p, f, r, u);
 			VERTEX = p + r * loc.x + u * loc.y - f * loc.z;
 			NORMAL = normalize(r * NORMAL.x + u * NORMAL.y - f * NORMAL.z);
 		} else if (kind > 0.6) {
 			// the flame: a card standing up and trailing back off the burning tail, turned to face you
-			frame(i, t, p, f, r, u);
+			frame(i, t, ch, p, f, r, u);
 			vec3 c = p - f * 0.1 + u * 0.004;
 			vec3 a = normalize(-f * 0.9 + vec3(0.0, 1.0, 0.0));
 			vec3 view = normalize(cam - c);
@@ -864,7 +977,7 @@ void vertex() {
 			// a spark: let go from the tail a moment ago (where the aeroplane was then), drifting and dying
 			life = fract(t * 1.15 + UV2.y);
 			float lag = life * 0.85;
-			frame(i, t - lag, p, f, r, u);
+			frame(i, t - lag, ch, p, f, r, u);
 			vec3 drift = (COLOR.rgb - 0.5) * vec3(0.3, 0.12, 0.3) + vec3(0.0, -0.12, 0.0) * life;
 			vec3 c = p - f * 0.11 + drift * life;
 			vec3 view = normalize(cam - c);
@@ -944,10 +1057,11 @@ void vertex() {
 	if (!still) {
 		int i = int(UV2.x + 0.5);
 		float lag = back * 0.9;
-		when = (clock >= 0.0 ? clock : TIME) - lag;
+		float now = clock >= 0.0 ? clock : TIME;
+		when = now - lag;
 		vec3 cam = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz;
 		vec3 p; vec3 f; vec3 r; vec3 u;
-		frame(i, when, p, f, r, u);
+		frame(i, when, chase_here(MODEL_MATRIX, now), p, f, r, u);
 		vec3 c = p - f * 0.115 + vec3(0.0, 0.2 * lag + 0.03, 0.0);
 		vec3 view = normalize(cam - c);
 		vec3 side = normalize(cross(f, view) + vec3(0.0001));
@@ -1031,6 +1145,40 @@ void fragment() {
 
 
 # Chalk on the floorboards: dusty, broken by the boards' grain, heavier down the middle of a stroke.
+# The burning runes (Ted, Dec 14): the glyph's core glows like a coal, a softer glow round it, a scorched patch under
+# both. It breathes slowly (about one swell every 7 s, never under 55%) and a faint warmth creeps along the strokes,
+# slower still: nothing flashes. Its own place shifts its breath, so two runes don't swell together.
+const RUNE_SHADER := """
+shader_type spatial;
+render_mode blend_mix, depth_draw_never, cull_back, diffuse_lambert, specular_disabled, shadows_disabled;
+uniform bool detail = true;
+uniform bool still = false;
+uniform sampler2D tex : filter_linear_mipmap, repeat_disable;
+varying vec3 wp;
+""" + HASH + """
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	vec4 m = texture(tex, UV);
+	float t = still ? 0.0 : TIME;
+	float breath = 0.775 + 0.225 * sin(t * 0.9 + dot(wp, vec3(1.3, 0.7, 2.1)));
+	float crawl = detail ? 0.82 + 0.18 * vn(UV2 * 7.0 + vec2(t * 0.25, -t * 0.18)) : 0.9;
+	float heat = m.r * breath * crawl;
+	vec3 hot = mix(vec3(0.85, 0.16, 0.03), vec3(1.0, 0.78, 0.36), smoothstep(0.35, 0.95, heat));
+	vec3 soot = vec3(0.045, 0.03, 0.025);
+	vec3 col = mix(soot, hot, m.r);
+	vec3 emit = hot * heat * 2.6 + vec3(1.0, 0.3, 0.06) * m.g * m.g * breath * 0.9;
+	ALBEDO = pow(col, vec3(2.2));
+	EMISSION = pow(max(emit, vec3(0.0)), vec3(2.2));
+	// (the scorch fades out well inside the card, so its square never shows)
+	vec2 e2 = min(UV2, 1.0 - UV2);
+	float inside = smoothstep(0.0, 0.2, min(e2.x, e2.y)) * (1.0 - smoothstep(0.42, 0.5, length(UV2 - 0.5)));
+	ALPHA = clamp(max(m.b * 0.8 * inside, max(m.r, m.g * 0.7)), 0.0, 1.0);
+	ROUGHNESS = 1.0;
+}
+"""
+
 const CHALK_SHADER := """
 shader_type spatial;
 render_mode diffuse_burley, cull_back;

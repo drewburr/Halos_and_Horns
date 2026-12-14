@@ -24,6 +24,7 @@ const CP = preload("res://scripts/classic_props.gd")
 const RM = preload("res://scripts/refined_models.gd")
 const P = preload("res://scripts/kitchen_parts.gd")
 const G = preload("res://scripts/stone_glsl.gd")
+const MossGL = preload("res://scripts/moss_glsl.gd")   # (Dec 14: fuzzy moss)
 
 const BUILDERS := {
 	"medieval/hill_single_A": "_land", "medieval/hill_single_B": "_land", "medieval/hill_single_C": "_land",
@@ -120,9 +121,6 @@ static func _mat(m: String) -> Material:
 			sh.code = LAND_SHADER
 			var sm := ShaderMaterial.new()
 			sm.shader = sh
-			if ResourceLoader.exists(STONE_TEX):
-				sm.set_shader_parameter("grain", load(STONE_TEX))
-				sm.set_shader_parameter("has_tex", 1.0)
 			out = sm
 		"stone":
 			out = load("res://scripts/refined_masonry.gd")._mat("stone")
@@ -131,9 +129,6 @@ static func _mat(m: String) -> Material:
 			sh.code = WALL_SHADER
 			var sm := ShaderMaterial.new()
 			sm.shader = sh
-			if ResourceLoader.exists(STONE_TEX):
-				sm.set_shader_parameter("grain", load(STONE_TEX))
-				sm.set_shader_parameter("has_tex", 1.0)
 			out = sm
 		"lumber":
 			out = RM.lumber_mat()
@@ -157,18 +152,15 @@ static func _mat(m: String) -> Material:
 
 # ---------------------------------------------------------------- the land's material
 
-const STONE_TEX := "res://assets/textures/castle/stone.png"
 
 # One shader for grass, soil, rock and scree; the vertex colour's ALPHA says which (1 grass, 0.7 soil, 0.4 rock,
 # 0.15 scree) and its colour the tone. Everything is measured in the model's own metres, so every copy is alike.
 const LAND_SHADER := """
 shader_type spatial;
 render_mode diffuse_burley;
-uniform sampler2D grain : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform float has_tex = 0.0;
 varying vec3 lp;
 varying vec3 ln;
-""" + G.LIB + """
+""" + G.LIB + MossGL.LIB + """
 float h21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float vn(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -254,8 +246,8 @@ void fragment() {
 		float lam = vn(vec2(by * 18.0, (lp.x + lp.z) * 0.6));
 		r *= 0.9 + 0.18 * mix(0.5, lam, fine_k);
 		r *= 0.82 + 0.3 * tri(lp * 1.3, w) * 0.6 + 0.3 * tri(lp * 4.7, w) * 0.4;
-		float tx = has_tex > 0.5 ? (texture(grain, lp.xz * 0.37 + lp.y * 0.11).r * w.y + texture(grain, lp.zy * 0.37).r * w.x + texture(grain, lp.xy * 0.37).r * w.z) : 0.5;
-		r *= 0.78 + 0.44 * tx;
+		float tx = mix(0.5, tri(lp * 2.9 + 3.0, w) * 0.55 + tri(lp * 8.3 + 1.0, w) * 0.45, fine_k);   // (Dec 14, Ted: the castle stone picture "is awful... completely removed from modeling": a fine grain of its own, no blotches)
+		r *= 0.86 + 0.28 * tx;
 		float part = smoothstep(0.03, 0.0, abs(fract(by / 0.42) - 0.04)) * 0.5;   // the parting under each bed
 		r *= 1.0 - part * 0.45;
 		float crk = 0.0;
@@ -270,7 +262,10 @@ void fragment() {
 		float org = smoothstep(0.78, 0.84, fbm(q * 3.1 + 2.0)) * fine_k;
 		r = mix(r, vec3(0.78, 0.5, 0.18), org * 0.6);
 		float moss = smoothstep(0.45, 0.85, ln.y) * smoothstep(0.42, 0.62, fbm(q * 1.1 + 5.0));
-		r = mix(r, vec3(0.2, 0.27, 0.1) * (0.8 + 0.4 * mid), moss * 0.75);
+		float mzh;   // (Dec 14: fuzzy, moss_glsl.gd)
+		vec4 mzf = moss_fuzz(q, moss, px, vec3(0.17, 0.23, 0.09), vec3(0.27, 0.33, 0.13), mzh);
+		r = mix(r, mzf.rgb, mzf.a * 0.75);
+		height += mzh * 0.75 * wr;
 		height += tx * 0.012 + lam * 0.004 * fine_k - crk * 0.02 - part * 0.01;
 		rough = mix(rough, 0.84, wr);
 		col += r * wr;
@@ -1027,11 +1022,9 @@ static func _area(poly: PackedVector2Array) -> float:
 const WALL_SHADER := """
 shader_type spatial;
 render_mode diffuse_burley;
-uniform sampler2D grain : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform float has_tex = 0.0;
 varying vec3 lp;
 varying vec3 ln;
-""" + G.LIB + """
+""" + G.LIB + MossGL.LIB + """
 float h21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float vn(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -1079,8 +1072,8 @@ void fragment() {
 		float mot = vn(q * 9.0 + id * 9.0) * 0.55 + vn(q * 21.0 + 4.0) * 0.45;
 		stone *= 0.88 + 0.24 * mix(0.5, mot, 1.0 - smoothstep(0.004, 0.015, px));
 		stone *= 1.0 - 0.1 * (1.0 - smoothstep(0.0, 0.1, d)) * (one ? 0.0 : 1.0);
-		float tx = has_tex > 0.5 ? texture(grain, q / 1.1 + vec2(id * 13.1, id * 5.7 + s * 3.0)).r : 0.5;
-		stone *= 0.78 + 0.44 * tx;
+		float tx = mix(0.5, vn(q * 13.0 + id * 7.3) * 0.4 + vn(q * 36.0 + s * 5.1) * 0.35 + vn(q * 88.0) * 0.25, 1.0 - smoothstep(0.003, 0.012, px));   // (Dec 14, Ted: the castle stone picture "is awful... completely removed from modeling": a fine grain of its own, no blotches)
+		stone *= 0.88 + 0.24 * tx;
 		height += (tx - 0.5) * 0.004 * face * (1.0 - smoothstep(0.004, 0.02, px));
 		col = mix(mix(col, vec3(0.6, 0.56, 0.48), 0.55) * 0.55 * (0.8 + 0.4 * fine), stone, face);
 		height += face * 0.02 + smoothstep(0.01, 0.08, d) * 0.006;
@@ -1110,7 +1103,10 @@ void fragment() {
 	col *= 1.0 - 0.3 * low;
 	float moss = smoothstep(0.55, 0.72, sn(q * 3.1 + 5.0) + 0.15 * sn(q * 15.0 + 3.0)) * low * 0.9;
 	if (ln.y > 0.6) { moss = max(moss, smoothstep(0.62, 0.78, sn(q * 2.3 + 9.0) + 0.14 * sn(q * 15.0 + 3.0)) * 0.4); }
-	col = mix(col, mix(vec3(0.17, 0.22, 0.09), vec3(0.3, 0.33, 0.14), fine), moss * 0.8);
+	float mzh;   // (Dec 14: fuzzy, moss_glsl.gd)
+	vec4 mzf = moss_fuzz(q, moss, px, vec3(0.17, 0.22, 0.09), vec3(0.3, 0.33, 0.14), mzh);
+	height += mzh * 0.8;
+	col = mix(col, mzf.rgb, mzf.a * 0.8);
 	float lic = smoothstep(0.66, 0.74, sn(q * 4.1 + 2.0) + 0.1 * fine) * (1.0 - low);
 	col = mix(col, vec3(0.7, 0.71, 0.64) * (0.9 + 0.2 * fine), lic * 0.3);
 	float org = smoothstep(0.78, 0.84, sn(q * 5.3 + 21.0)) * fk * step(lp.y, 9.0);

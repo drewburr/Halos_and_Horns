@@ -35,6 +35,7 @@ const KR = preload("res://scripts/tall/krampus.gd")
 const DemonWings = preload("res://scripts/demon_wings.gd")
 const MouthRig = preload("res://scripts/mouth_rig.gd")
 const DT = preload("res://scripts/tall/demon_tail.gd")
+const TH = preload("res://scripts/tall/trim_hidden.gd")
 
 const MOUTH_ROLES := ["demon"]
 const NAME := "ZombieDemon"
@@ -604,9 +605,10 @@ static func _plate(b, surf: Callable, nu: int, nv: int, d0: float, top: Callable
 
 
 # A chain link: an oval ring of wire round c, long along `along`, its plane holding `across`.
+# (10 points round it: 0.7 mm off the true oval at its tight ends. Was 14 before the Dec 14 triangle trim.)
 static func _link(b, c: Vector3, along: Vector3, across: Vector3, l := 0.0125, w := 0.0075, r := 0.0026) -> void:
 	var pts := []
-	var n := 14
+	var n := 10
 	for s in n + 1:
 		var th := TAU * s / n
 		pts.append(c + along.normalized() * cos(th) * l + across.normalized() * sin(th) * w)
@@ -659,7 +661,10 @@ static func _upper_mesh() -> ArrayMesh:
 	_worm(b)
 	_upper_spikes(b)
 	_upper_iron(b)
-	_cache["upper"] = _bulked(b, n)
+	# (Dec 14, the triangle trim: two rings of his trunk inside the shorts' waist are never seen in any pose, moth holes and
+	# all: not drawn. trim_hidden.gd)
+	_cache["upper"] = TH.cull(_bulked(b, n), func(_c: Vector3, part: float, cs: Array) -> bool:
+		return part == P_SKIN and cs.all(func(p: Vector3) -> bool: return p.y > 1.11 and p.y < 1.17))
 	return _cache["upper"]
 
 
@@ -955,7 +960,9 @@ static func _lower_mesh() -> ArrayMesh:
 		_foot(b, side)
 	_knee_bone(b)
 	_belt_bits(b)
-	_cache["lower"] = _bulked(b, n)
+	# (Dec 14, the triangle trim: his thighs between these heights are inside the shorts' legs in every pose: not drawn)
+	_cache["lower"] = TH.cull(_bulked(b, n), func(_c: Vector3, part: float, cs: Array) -> bool:
+		return part == P_SKIN and cs.all(func(p: Vector3) -> bool: return p.y > 0.93 and p.y < 1.025))
 	return _cache["lower"]
 
 

@@ -15,6 +15,9 @@ const Graphics = preload("res://scripts/graphics.gd")
 const G = preload("res://scripts/stone_glsl.gd")
 const DK = preload("res://scripts/door_kit.gd")
 const P = preload("res://scripts/kitchen_parts.gd")
+const Rubble = preload("res://scripts/refined_rubble.gd")
+const MZ = preload("res://scripts/moss_glsl.gd")
+const BROKEN := true   # (Dec 14) fallen stones broken every which way (refined_rubble.gd `_broken`); false: the old ones
 
 # Bld materials (HollowBuildings._mat sends 200 and up here). BLOCK's and LEAF's colours are as seen, the others
 # Bld's linear ones; FLAT is BLOCK for Bld.
@@ -37,7 +40,13 @@ uniform int mode = 0;
 uniform bool detail = true;
 varying vec3 lp;
 varying vec3 on;
-""" + G.LIB + """
+""" + G.LIB + MZ.LIB + """
+// (Dec 14) fuzzy moss over `base` (moss_glsl.gd): cover the mask, k its strength, shade its tone
+vec3 fuzz_on(vec3 base, vec2 q, float cover, float k, float shade) {
+	float mh;
+	vec4 mz = moss_fuzz(q, cover, max(fwidth(q.x), fwidth(q.y)), vec3(0.2, 0.27, 0.09) * shade, vec3(0.36, 0.4, 0.14) * shade, mh);
+	return mix(base, mz.rgb, mz.a * k);
+}
 
 float h21(vec2 p) {
 	vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -151,7 +160,7 @@ void fragment() {
 			vec3 wall = mix(mortar, stone, face);
 			float lichen = smoothstep(0.7, 0.78, vn(q * 5.3 + 31.0) + 0.1 * fine) * face;
 			wall = mix(wall, mix(vec3(0.62, 0.62, 0.52), vec3(0.66, 0.5, 0.2), step(0.72, vn(q * 1.1))), lichen * 0.6);
-			wall = mix(wall, mosscol, moss * (mode == 0 ? 1.0 : 0.4));
+			wall = fuzz_on(wall, q, moss, mode == 0 ? 1.0 : 0.4, 1.0);
 			wall *= mix(0.62, 1.0, smoothstep(0.0, 1.1, lp.y + 0.5 * n));   // damp at the foot
 			if (mode == 1 && an.y < 0.5) {
 				// plaster, and what is left of the paper on it: striped below, sprigged upstairs
@@ -191,17 +200,17 @@ void fragment() {
 			float split = smoothstep(0.035, 0.0, abs(vn(vec2(UV.x * 1.1, UV.y * 17.0)) - 0.5)) * smoothstep(0.45, 0.65, vn(UV * vec2(0.9, 6.0) + 5.0));
 			col = mix(col, vec3(0.5, 0.48, 0.45), 0.35 + 0.3 * n) * (0.6 + 0.6 * gr);
 			col *= (1.0 - 0.75 * split) * (1.0 - 0.4 * knot);
-			col = mix(col, mosscol * 0.75, moss * 0.6 * smoothstep(0.5, 0.75, vn(q * 1.3 + 2.0) + 0.15 * fine));
+			col = fuzz_on(col, q, moss * smoothstep(0.5, 0.75, vn(q * 1.3 + 2.0) + 0.15 * fine), 0.6, 0.75);
 			height = gr * 0.004 - split * 0.01;
 		} else if (mode == 3) {
 			col *= 0.75 + 0.4 * n + 0.12 * fine;
 			float pale = smoothstep(0.3, 0.45, dot(col, vec3(0.333)));      // (dressed stone, not slate)
 			float pit3 = smoothstep(0.68, 0.82, vn(q * 26.0));
 			col *= 1.0 - 0.18 * pit3 * pale;
-			col = mix(col, mosscol, smoothstep(0.5, 0.72, vn(q * 3.3 + 8.0)) * 0.75 * (1.0 - pale));
+			col = fuzz_on(col, q, smoothstep(0.5, 0.72, vn(q * 3.3 + 8.0)), 0.75 * (1.0 - pale), 1.0);
 			col *= 1.0 - pale * 0.3 * smoothstep(0.45, 0.8, vn(q * 2.1) * 0.6 + fine * 0.4);
 			float mossy = smoothstep(0.5, 0.85, vn(q * 2.3 + 4.0) * 0.7 + vn(q * 9.0) * 0.3 + 0.12 * smoothstep(0.4, 0.9, on.y));
-			col = mix(col, mosscol * 0.8, mossy * pale * smoothstep(-0.2, 0.7, on.y) * 0.75);
+			col = fuzz_on(col, q, mossy * smoothstep(-0.2, 0.7, on.y), 0.75 * pale, 0.8);
 			rough = mix(0.7, 0.92, pale);
 			height = fine * 0.002 + n * 0.003;
 		} else if (mode == 4) {
@@ -211,6 +220,7 @@ void fragment() {
 			vec3 big = chips((q + 0.05 * (vec2(vn(q * 7.0), vn(q * 7.0 + 9.0)) - 0.5)) * 6.5 + col.r * 31.0);
 			vec3 small = chips(q * 27.0 + 7.0);
 			float raw = mix(0.4, 1.0, smoothstep(0.34, 0.5, vn(q * 2.2 + col.g * 60.0 + 3.0)));
+			raw = max(raw, step(COLOR.a, 0.45));   // (Dec 14: a broken piece`s own break faces, refined_rubble.gd)
 			float edge = 1.0 - smoothstep(0.0, 0.12, big.y);
 			col *= (0.78 + 0.3 * n) * (0.9 + 0.16 * fine);
 			vec3 rawc = col * mix(vec3(1.0), vec3(1.12, 1.06, 0.95), 0.6) * (0.84 + 0.24 * big.x + 0.16 * small.x) * (1.0 - 0.1 * edge * smoothstep(0.35, 0.6, vn(q * 6.0)));
@@ -224,7 +234,7 @@ void fragment() {
 			float layer = smoothstep(0.02, 0.0, abs(fract(q.y * 6.0 + 0.6 * vn(q * 2.0)) - 0.5) - 0.46) ;
 			col *= 1.0 - 0.1 * layer * raw;
 			col = mix(col, vec3(0.6, 0.6, 0.5), smoothstep(0.74, 0.84, vn(q * 7.0 + 31.0)) * 0.35 * (1.0 - raw));
-			col = mix(col, mosscol * 0.85, moss * 0.75 * smoothstep(0.35, 0.75, vn(q * 1.9 + 6.0) + 0.2 * fine));
+			col = fuzz_on(col, q, moss * smoothstep(0.35, 0.75, vn(q * 1.9 + 6.0) + 0.2 * fine), 0.75, 0.85);
 		} else if (mode == 5) {
 			float peb = smoothstep(0.62, 0.7, vn(q * 15.0));
 			col *= 0.65 + 0.45 * n + 0.15 * fine;
@@ -244,7 +254,7 @@ void fragment() {
 				col = mix(col, lc, in_l * 0.95);
 				height += in_l * 0.004;
 			}
-			col = mix(col, mosscol, smoothstep(0.5, 0.7, vn(q * 1.7 + 20.0)) * 0.6);
+			col = fuzz_on(col, q, smoothstep(0.5, 0.7, vn(q * 1.7 + 20.0)), 0.6, 1.0);
 			height = n * 0.015 + peb * 0.012 + fine * 0.004;
 		} else {
 			// mode 7: bark and old sticks, UV = metres along, sides round
@@ -1141,6 +1151,16 @@ static func _fallen(K, st: SurfaceTool, at: Vector3, h: Vector3, bas: Basis, col
 			k *= rng.randf_range(0.66, 0.82)
 		pts.append(at + bas * (s * h * k))
 	var tone := col.darkened(rng.randf() * 0.28).lerp(Color(0.55, 0.46, 0.34), 0.3 * rng.randf())
+	if BROKEN:
+		# (Dec 14, Ted: too many "perfect" breaks) cut by refined_rubble.gd's broken-piece kit, inside the same box; its
+		# own generator, and the dressing's draws as many numbers as before so everything after lies where it did
+		for i in 12:
+			rng.randf()
+		var br := RandomNumberGenerator.new()
+		br.seed = hash(Vector3i(roundi(at.x * 1000.0), roundi(at.y * 1000.0), roundi(at.z * 1000.0)))
+		var big := h.x > 0.1
+		Rubble._broken(st, Transform3D(bas, at), h * 2.0, tone, br, minf(h.x, minf(h.y, h.z)) * 0.3, 0.004, "block" if big else "lump", "", Callable(K, "_grp"))
+		return
 	K._flat(st)
 	for f: Array in [[0, 1, 3, 2, 2], [4, 5, 7, 6, 2], [0, 1, 5, 4, 1], [2, 3, 7, 6, 1], [0, 2, 6, 4, 0], [1, 3, 7, 5, 0]]:
 		var mid: Vector3 = (pts[f[0]] + pts[f[1]] + pts[f[2]] + pts[f[3]]) * 0.25

@@ -15,7 +15,8 @@
 #                    halo lamp on each; a chrome lintel carrying a dark board with the gilt "ARRIVALS" and a chrome halo;
 #                    frosted glass gate leaves in chrome frames standing open; glass balustrades; a glass-and-chrome
 #                    customs booth (solid: you can't go in) with a bare steel ledge, "CHECK-IN" on its fascia and a halo
-#                    lamp on its roof; a walk-through halo scanner arch and a lane of chrome posts with sky-blue belts.
+#                    lamp on its roof; a lane of chrome posts with sky-blue belts up to a walk-through halo scanner
+#                    arch just in front of the gate (its halo kept low, so it never stands in front of the sign).
 #   2 Cloud-wreathed rose marble and rose gold, lavender ropes, the clouds heaped higher (up round the cornices too).
 #   3 Night shift    lapis marble and gold, every globe lit day and night, little lit globes along the arch where the
 #                    pearls were, the lamp always on and a second one behind the gate.
@@ -52,6 +53,7 @@ const PIER := 0.9        # a pier's shaft
 const PAVE_Y := 0.08     # the causeway's top
 const LEAF_W := 1.5      # a gate leaf, hinge to meeting stile
 const HINGE_X := 1.55
+const SCAN_Z := 0.95     # the modern look's halo scanner: just in front of the gate (see _build)
 
 # Vertex colours, as seen
 const MARBLE := Color(0.95, 0.94, 0.92)
@@ -245,13 +247,18 @@ static func _build(look: int) -> Dictionary:
 	if look == 1:
 		_lintel(k, P)
 		_booth(k, P, Vector3(3.0, 0, 2.7))
-		_scanner(k, P, Vector3(0, PAVE_Y, 3.45))
+		# (Ted, Dec 14: from one angle the scanner's halo overlapped the ARRIVALS sign. The scanner stands just in
+		# front of the gate now with its halo low over its beam, and the belted lane leads up to it: a line of sight
+		# from in front passes over it to the sign unless you stand within about a metre of the scanner and look
+		# steeply up. It was 3.45 m out with its halo 0.16 m higher: from about 6 m away at eye height it sat on the
+		# sign.)
+		_scanner(k, P, Vector3(0, PAVE_Y, SCAN_Z))
 		for s: float in [-1.0, 1.0]:
-			var posts := [Vector3(s * 0.95, PAVE_Y, 1.3), Vector3(s * 0.95, PAVE_Y, 2.35)]
+			var posts := [Vector3(s * 0.95, PAVE_Y, 3.55), Vector3(s * 0.95, PAVE_Y, 2.35)]
 			for p: Vector3 in posts:
 				_belt_post(k, p)
 			_belt(k, posts[0], posts[1])
-			_belt(k, posts[1], Vector3(s * 0.66, PAVE_Y, 3.21))
+			_belt(k, posts[1], Vector3(s * 0.66, PAVE_Y, SCAN_Z + 0.26))
 	else:
 		_arch(k, P)
 		_podium(k, P, Vector3(2.8, 0, 2.7))
@@ -594,7 +601,7 @@ static func _podium(k, P: Dictionary, at: Vector3) -> void:
 	for cx: float in [-0.37, 0.37]:
 		for cz: float in [-0.27, 0.27]:
 			k.bar(g, xf * Vector3(cx, 0.1, cz), xf * Vector3(cx, 1.08, cz), 0.018, M, 8)
-	_letters(k, "gilt", "CHECK-IN", xf * Transform3D(Basis(), Vector3(0, 0.95, 0.269)), 0.075, M)
+	_letters(k, "gilt", "CHECK-IN", xf * Transform3D(Basis(), Vector3(0, 0.95, 0.266)), 0.075, M)
 	var hc := xf * Vector3(0, 0.6, 0.272)
 	k.torus(g, hc, xf.basis.z, 0.12, 0.016, M, 24, 6)
 	k.blob(k.st("pearl"), hc, Vector3(0.055, 0.055, 0.03), P["pearl"], 6, 10)
@@ -652,7 +659,7 @@ static func _booth(k, P: Dictionary, at: Vector3) -> void:
 	k.cbox(gl, at + Vector3(0, 1.65, d * 0.5 - 0.03), Vector3(w - 0.1, 1.18, 0.012), 0.002, Color.WHITE)
 	_box(k, "render", at + Vector3(0, 2.32, 0), Vector3(w + 0.16, 0.14, d + 0.2), 0.015, P["stone"], Basis(), false)
 	_box(k, "steel", at + Vector3(0, 2.32, 0), Vector3(w + 0.2, 0.1, d + 0.24), 0.006, CHROME, Basis(), false)
-	_letters(k, "gilt", "CHECK-IN", Transform3D(Basis(Vector3.UP, -PI * 0.5), at + Vector3(-(w + 0.2) * 0.5 - 0.001, 2.32, 0)), 0.075, P["metal"])
+	_letters(k, "gilt", "CHECK-IN", Transform3D(Basis(Vector3.UP, -PI * 0.5), at + Vector3(-(w + 0.2) * 0.5 + 0.003, 2.32, 0)), 0.075, P["metal"])
 	k.torus(k.st(P["globe"]), at + Vector3(0, 2.62, 0), Vector3.UP, 0.32, 0.03, COOL, 32, 6)
 	k.lathe(st, [[0.0, 0.0, CHROME], [0.12, 0.0, null, true], [0.12, 0.03, null, true], [0.03, 0.06], [0.0, 0.06]], 16, at + Vector3(0, 2.39, 0))
 	k.bar(st, at + Vector3(0, 2.44, 0), at + Vector3(0, 2.58, 0), 0.02, CHROME, 8)
@@ -669,8 +676,8 @@ static func _scanner(k, P: Dictionary, at: Vector3) -> void:
 		_box(k, "steel", at + Vector3(sx * 0.62, 0.03, 0), Vector3(0.3, 0.06, 0.56), 0.006, CHROME, Basis(), false)
 	_box(k, "render", at + Vector3(0, 2.33, 0), Vector3(1.48, 0.26, 0.52), 0.02, P["stone"])
 	_box(k, "steel", at + Vector3(0, 2.33, 0), Vector3(1.52, 0.1, 0.54), 0.006, CHROME, Basis(), false)
-	k.torus(k.st(P["globe"]), at + Vector3(0, 2.78, 0), Vector3.UP, 0.32, 0.035, SKY, 32, 6)
-	k.torus(k.st("gilt"), at + Vector3(0, 2.78, 0), Vector3.UP, 0.39, 0.02, P["metal"], 32, 6)
+	k.torus(k.st(P["globe"]), at + Vector3(0, 2.62, 0), Vector3.UP, 0.32, 0.035, SKY, 32, 6)
+	k.torus(k.st("gilt"), at + Vector3(0, 2.62, 0), Vector3.UP, 0.39, 0.02, P["metal"], 32, 6)
 
 
 # A chrome belt post (base, pole, a cassette head).
@@ -719,8 +726,14 @@ static func _letters(k, part: String, text: String, xf: Transform3D, h: float, c
 		var c := xf * (Vector3(tris[i + 2].x, tris[i + 2].y, tris[i + 2].z + lift) * h)
 		var out := -(b - a).cross(c - a)
 		var local := (tris[i + 1] - tris[i]).cross(tris[i + 2] - tris[i])
-		s.set_smooth_group(face if -local.z > local.length() * 0.9 else side)
+		var is_face := -local.z > local.length() * 0.9
+		s.set_smooth_group(face if is_face else side)
 		k.tri(s, a, b, c, col, out)
+		if is_face:   # (Dec 14: the back closed too. Open, the see-through check looked into the CHECK-IN letters from
+			# below and the side, on the podium and the booth's fascia)
+			var back := xf.basis * Vector3(0, 0, -1)
+			k.tri(s, xf * (Vector3(tris[i].x, tris[i].y, 0.0) * h), xf * (Vector3(tris[i + 2].x, tris[i + 2].y, 0.0) * h),
+					xf * (Vector3(tris[i + 1].x, tris[i + 1].y, 0.0) * h), col, back)
 
 
 # ---------------------------------------------------------------- shaders

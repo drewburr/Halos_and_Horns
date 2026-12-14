@@ -23,6 +23,10 @@ const SKILLS := {
 		"desc": "Shout a holy word down your crosshair. Any demon it hits while flying (more than 2 m up) is struck out of the sky: it drops like a stone, can't fly again until it lands, and is stunned stiff for half a second."},
 	"kick": {"team": "angel", "label": "Holy Kick", "cooldown": 4.0,
 		"desc": "Boot a demon (or a demon-possessed prop) away from you, so it can't rush you up close."},
+	# (Ted's wife, Dec 14: "a hatred neutralizer skill for angels that completely wipes out the demon's hatred... When an
+	# angel uses this new skill, he incurs a two second exhausted debuff". Numbers are first guesses.)
+	"neutralize": {"team": "angel", "label": "Hatred Neutralizer", "cooldown": 12.0,
+		"desc": "Fire a short pulse of quenching holy light down your crosshair (about 10 m). Every demon it washes over loses ALL its Hatred: no flying, no Hatred skills until it fills back up (at the usual rate, or fast if it has a Hatred Surge). It costs you: for 2 seconds afterwards you're exhausted, with no blessing stamina and no throwing."},
 	# Not pickable: the second half of Holy Leap.
 	"stomp": {"team": "angel", "label": "Cloud Stomp", "cooldown": 0.0, "part_of": "leap"},
 	# ---- demons ----
@@ -129,6 +133,11 @@ const VACUUM_PULSE := 0.4          # how often it yanks every demon in range tow
 const VACUUM_HATRED_DRAIN := 40.0  # the first time it catches a demon...
 const VACUUM_PULSE_DRAIN := 5.0    # ...and every yank after that
 const VACUUM_LOCKOUT := 2.0        # seconds a vacuumed demon can't use skills or fly, after the vortex lets go
+# Hatred Neutralizer (Dec 14; first guesses): a short pulse down the crosshair from the angel's chest.
+const NEUTRALIZE_RANGE := 10.0     # how far it reaches...
+const NEUTRALIZE_WIDTH := 1.5      # ...and how near the line a demon's middle must be (a wash of light, not a needle)
+const NEUTRALIZE_EXHAUST := 2.0    # seconds the angel is exhausted afterwards: no blessing stamina, no throwing
+const NEUTRALIZE_HOST_SLACK := 0.2 # the host's own copy of the exhaustion ends this much early (its clock starts late)
 const MELEE_RANGE := 2.6
 const MELEE_DAMAGE := 34          # three hits on a full-health demon
 const MELEE_COOLDOWN := 0.6
@@ -217,6 +226,24 @@ static func vacuum_time() -> float:
 # Share of the way to the middle one yank pulls a demon, 'power' 0 (just opened) .. 1 (the end).
 static func vacuum_pull(power: float) -> float:
 	return clampf((VACUUM_PULL + VACUUM_PULL_GROW * power) * GameRules.f("vacuum_pull"), 0.0, 0.98)
+
+
+static func neutralize_range() -> float:
+	return NEUTRALIZE_RANGE * GameRules.f("neutralize_range")
+
+
+static func exhaust_time() -> float:
+	return NEUTRALIZE_EXHAUST * GameRules.f("neutralize_exhaust")
+
+
+# Is a demon's middle `mid` caught by a Hatred Neutralizer pulse from `from` along `aim` (normalized)?
+static func in_neutralize_beam(from: Vector3, aim: Vector3, mid: Vector3) -> bool:
+	var along := (mid - from).dot(aim)
+	if along < -0.5 or along > neutralize_range():
+		return false
+	# (the pulse widens a little as it goes: 60% of its width at the hand, all of it at the far end)
+	var w := NEUTRALIZE_WIDTH * lerpf(0.6, 1.0, clampf(along / neutralize_range(), 0.0, 1.0))
+	return (from + aim * along).distance_to(mid) <= w
 
 
 static func teleport_range() -> float:

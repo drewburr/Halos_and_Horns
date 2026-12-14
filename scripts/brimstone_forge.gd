@@ -910,7 +910,7 @@ static func material(m: String) -> Material:
 # The village kit's stone with its weather changed: its moss (low on the walls, in the joints, on tops) glowed green
 # in the hall's firelight. Here it is soot in the hell looks and nothing at all in the holy ones. If the kit's shader
 # ever changes so the lines aren't found, the kit's own stone is used as it is.
-const _MOSS_LINE := "col = mix(col, mix(vec3(0.17, 0.22, 0.1), vec3(0.28, 0.32, 0.14), fine), moss * 0.8);"
+const _MOSS_LINE := "col = mix(col, mzf.rgb, moss * 0.8);"   # (Dec 14: the kit's moss is fuzzy now, moss_glsl.gd)
 
 
 static func stone_material(holy: bool) -> Material:

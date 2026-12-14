@@ -27,6 +27,7 @@ const K = preload("res://scripts/tall/tall_kit.gd")
 const M = preload("res://scripts/tall/tall_figure_m.gd")
 const H = preload("res://scripts/tall/guardian_paladin_head.gd")
 const Sway = preload("res://scripts/tall/knight_cape.gd")
+const TH = preload("res://scripts/tall/trim_hidden.gd")
 const NAME := "GuardianPaladin"
 const LABEL := "Guardian Paladin"
 const ROLE := "angel"
@@ -89,7 +90,7 @@ static func add_body(sk: Skeleton3D, slot: String, fallen: bool) -> void:
 		"head":
 			K.put(sk, tag + "Helm", H.helm_mesh(fallen), m)
 		"upper":
-			K.put(sk, tag + "Body", _body_mesh(), m)
+			K.put(sk, tag + "Body", _body_mesh_f() if fallen else _body_mesh(), m)
 			K.put(sk, tag + "Armour", _armour_mesh(fallen), m)
 			K.put(sk, tag + "Tabard", Sway.remapped(_tabard_mesh(fallen), sk, helpers), material(fallen, true))
 			if helpers and not sk.get_children().any(func(n: Node) -> bool: return n.get_script() == Sway):
@@ -150,6 +151,23 @@ static func _body_mesh() -> ArrayMesh:
 		M.arm(b, side, -1.0, 16)
 	_cache["body"] = M.true_normals(b, b.commit())
 	return _cache["body"]
+
+
+# (Dec 14, the triangle trim) The Fallen's body less what his armour hides in every pose (measured from all round on
+# 24 poses): the mail under the cuirass, the top of the neck inside the helm and gorget, and the arms' mail where
+# the vambraces close round it. The Guardian keeps the whole body (not measured). trim_hidden.gd.
+const F_CUIRASS := [1.475, 1.6, 1.675]   # (torso, all corners between the first two, or the first and last nearer his middle)
+const F_NECK_TOP := 1.95
+const F_VAMBRACE := [0.455, 0.525]  # (|x| along the arms at rest)
+
+static func _body_mesh_f() -> ArrayMesh:
+	if not _cache.has("body_f"):
+		_cache["body_f"] = TH.cull(_body_mesh(), func(_c: Vector3, _part: float, cs: Array) -> bool:
+			return cs.all(func(p: Vector3) -> bool: return absf(p.x) < 0.25 and p.y > F_CUIRASS[0] and p.y < F_CUIRASS[1]) \
+					or cs.all(func(p: Vector3) -> bool: return absf(p.x) < 0.15 and p.y > F_CUIRASS[0] and p.y < F_CUIRASS[2]) \
+					or cs.all(func(p: Vector3) -> bool: return p.y > F_NECK_TOP) \
+					or cs.all(func(p: Vector3) -> bool: return absf(p.x) > F_VAMBRACE[0] and absf(p.x) < F_VAMBRACE[1]))
+	return _cache["body_f"]
 
 
 # ---------------- the gauntlets (built with the armour) ----------------

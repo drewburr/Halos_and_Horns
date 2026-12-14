@@ -30,6 +30,7 @@ const CP = preload("res://scripts/classic_props.gd")
 const P = preload("res://scripts/kitchen_parts.gd")
 const G = preload("res://scripts/stone_glsl.gd")
 const WoodGrain = preload("res://scripts/wood_grain.gd")
+const MossGL = preload("res://scripts/moss_glsl.gd")   # (Dec 14: fuzzy moss)
 const Smithy = preload("res://scripts/village_smithy.gd")   # (the blacksmith's coals, bellows, trough and rack)
 const Produce = preload("res://scripts/village_produce.gd") # (the market's bins)
 
@@ -76,8 +77,6 @@ const SHADER := """
 shader_type spatial;
 render_mode diffuse_burley;
 uniform int mode = 0;
-uniform sampler2D stone_tex : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform float has_tex = 0.0;
 uniform bool use_uv = false;   // (round walls: UV is metres round them and up)
 uniform bool clean = false;   // (the walk-in tavern's inside walls, "lime": no bare daub, no cracks)
 varying vec3 lp;
@@ -88,7 +87,7 @@ float vn(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
 }
-""" + G.LIB + WoodGrain.GLSL + """
+""" + G.LIB + WoodGrain.GLSL + MossGL.LIB + """
 void vertex() {
 	lp = VERTEX;
 	ln = NORMAL;
@@ -114,7 +113,7 @@ void fragment() {
 		// STONE. alpha 1: squared stones in level courses; 0.5: rubble (field stones of all sizes, laid flat); 0.2: one
 		// dressed stone (a quoin, a sill, a coping): no joints, its own grain.
 		float kind = COLOR.a;
-		float tx = has_tex > 0.5 ? texture(stone_tex, qs / 1.1).r : 0.5;
+		float tx = mix(0.5, vn(qs * 13.0) * 0.4 + vn(qs * 36.0 + 2.0) * 0.35 + vn(qs * 88.0 + 5.0) * 0.25, 1.0 - smoothstep(0.003, 0.012, px));   // (Dec 14, Ted: the castle stone picture "is awful... completely removed from modeling": a fine grain of its own, no blotches)
 		float d = 1.0;
 		float id = 0.4 + 0.2 * n;
 		float s2 = 0.5;
@@ -174,25 +173,25 @@ void fragment() {
 		if (kind <= 0.4) { chip -= smoothstep(0.62, 0.78, vn(qs * 16.0 + id * 7.0)) * 0.012; }   // (arrises knocked here and there)
 		float face = kind > 0.4 ? smoothstep(0.003, 0.012 + px, d + chip) : smoothstep(0.0015, 0.004 + px, d + chip);
 		face = mix(face, kind > 0.4 ? 0.86 : 0.94, smoothstep(0.01, 0.04, px));
-		vec3 stone = col * (0.84 + 0.3 * id) * (0.84 + 0.26 * n) * (0.92 + 0.14 * fine) * (0.8 + 0.4 * tx);
+		vec3 stone = col * (0.86 + 0.26 * id) * (0.93 + 0.12 * n) * (0.92 + 0.16 * fine) * (0.88 + 0.24 * tx);
 		float dress_h = 0.0;
 		if (kind <= 0.4) {
 			// a drafted margin 3 cm wide round each slab, and inside it a pecked field struck with chisel lines that run
-			// one way per slab; the castle texture again at a third of a metre for grain you can see from the street
-			float tx2 = has_tex > 0.5 ? texture(stone_tex, (qs + vec2(id * 5.3, s2 * 3.1)) / 0.36).r : 0.5;
+			// one way per slab; a finer grain of its own (Dec 14: no castle texture)
+			float tx2 = mix(0.5, vn((qs + vec2(id * 5.3, s2 * 3.1)) * 20.0) * 0.5 + vn(qs * 52.0 + id * 3.0) * 0.5, 1.0 - smoothstep(0.003, 0.012, px));
 			float peck = vn(qs * 34.0 + id * 11.0) * 0.65 + mix(0.5, vn(qs * 85.0), fk) * 0.35;
 			vec2 sd = vec2(cos(s2 * 6.2832), sin(s2 * 6.2832));
 			float sk = fract(dot(qs, sd) / 0.024 + vn(qs * 5.0 + id) * 0.9);
-			float groove = (1.0 - smoothstep(0.0, 0.3, sk)) * (1.0 - smoothstep(0.004, 0.01, px));
+			float groove = 0.0 * sk;   // (Dec 14: the chisel lines read as rows of dashes on the forge pillars and the tavern coping: off)
 			float mg = 1.0 - smoothstep(0.026, 0.034 + px, d);
-			stone *= mix((0.86 + 0.28 * tx2) * (0.9 + 0.2 * peck) * (1.0 - 0.09 * groove), 1.05, mg);
+			stone *= mix((0.93 + 0.14 * tx2) * (0.94 + 0.12 * peck) * (1.0 - 0.06 * groove), 1.04, mg);
 			stone *= 1.0 - 0.12 * (1.0 - smoothstep(0.0, 0.012, d));
 			dress_h = (1.0 - mg) * ((peck - 0.5) * 0.004 + (tx2 - 0.5) * 0.003 - groove * 0.0012) + mg * 0.0008;
 		}
 		stone *= mix(vec3(1.0), vec3(1.06, 1.0, 0.9), step(0.72, fract(id * 7.7)) * 0.6);
 		stone *= mix(vec3(1.0), vec3(0.94, 0.97, 1.04), step(0.7, fract(id * 13.1)) * 0.5);
 		stone *= 1.0 - 0.1 * (1.0 - smoothstep(0.0, 0.08, d)) * step(0.4, kind);
-		float pit = smoothstep(0.74, 0.82, vn(qs * 55.0 + id * 9.0)) * fk;
+		float pit = 0.0;   // (Dec 14: thresholded noise "pits" drew the dark squiggles in Ted's picture of the tavern plinth: gone)
 		stone *= 1.0 - 0.18 * pit;
 		vec3 mortar = mix(col, vec3(0.6, 0.57, 0.5), 0.6) * 0.6 * (0.8 + 0.4 * fine);
 		col = mix(mortar, stone, face);
@@ -212,7 +211,13 @@ void fragment() {
 		col *= 1.0 - 0.25 * low;
 		float moss = smoothstep(0.55, 0.72, vn(qs * 3.7 + 5.0) * 0.8 + 0.2 * vn(qs * 17.0)) * (0.7 * low + 0.35 * (1.0 - face));
 		if (n0.y > 0.6) { moss = max(moss, smoothstep(0.52, 0.72, vn(qs * 2.9 + 9.0)) * 0.6); }
-		col = mix(col, mix(vec3(0.17, 0.22, 0.1), vec3(0.28, 0.32, 0.14), fine), moss * 0.8);
+		// (Dec 14: fuzzy, moss_glsl.gd. brimstone_forge.gd and crooked_crypt.gd swap the `col = mix(col, mzf.rgb...` line
+		// word for word for their soot and ash: keep it one line, and change their _MOSS_LINE with it)
+		float mzh;
+		vec4 mzf = moss_fuzz(qs, moss, px, vec3(0.17, 0.22, 0.1), vec3(0.28, 0.32, 0.14), mzh);
+		moss = mzf.a;
+		col = mix(col, mzf.rgb, moss * 0.8);
+		height += mzh * 0.8;
 		float stk = vn(vec2(qs.x * 5.0, q.y * 0.35)) * 0.6 + mix(0.5, vn(vec2(qs.x * 17.0, q.y * 0.7 + 2.0)), fk) * 0.4;
 		if (abs(n0.y) < 0.5) { col *= 0.86 + 0.24 * stk; }
 		if (n0.y < -0.5) { col *= 0.72; }
@@ -439,7 +444,6 @@ void fragment() {
 	SPECULAR = 0.65;
 }
 """
-const STONE_TEX := "res://assets/textures/castle/stone.png"
 static var _mats := {}
 
 
@@ -467,9 +471,6 @@ static func _mat(m: String) -> Material:
 			sm.set_shader_parameter("clean", true)
 		if m == "stoneuv":
 			sm.set_shader_parameter("use_uv", true)
-		if m.begins_with("stone") and ResourceLoader.exists(STONE_TEX):
-			sm.set_shader_parameter("stone_tex", load(STONE_TEX))
-			sm.set_shader_parameter("has_tex", 1.0)
 		out = sm
 	else:
 		match m:

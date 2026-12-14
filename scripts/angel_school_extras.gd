@@ -343,14 +343,24 @@ static func _cherub(st: SurfaceTool, i: int) -> void:
 	K._blob(st, HEAD, Vector3(0.052, HEAD_R, HEAD_R), skin, {"lat": 5, "lon": 8})
 	K._blob(st, Vector3(0.0, 0.0, 0.004), Vector3(0.05, 0.066, 0.045), skin, {"lat": 4, "lon": 7}, Basis(Vector3.RIGHT, -0.35))
 	var trumpet := i == 1
+	var archer := i == 3   # (Ted, Dec 14: it shoots arrows at demons: a little gilt bow held out in front, the string drawn)
 	for s: float in [-1.0, 1.0]:
 		var hand := Vector3(s * 0.014, 0.056, -0.1) if trumpet else Vector3(s * 0.085, 0.045, -0.065)
-		K._sweep(st, [Vector3(s * 0.044, 0.036, -0.008), Vector3(s * 0.045, 0.028, -0.055) if trumpet else Vector3(s * 0.07, 0.04, -0.03), hand], [0.015, 0.013, 0.011], 4, skin)
+		var elbow := Vector3(s * 0.045, 0.028, -0.055) if trumpet else Vector3(s * 0.07, 0.04, -0.03)
+		if archer:
+			hand = Vector3(-0.012, 0.05, -0.112) if s < 0.0 else Vector3(0.018, 0.056, -0.05)
+			elbow = Vector3(s * 0.05, 0.036, -0.06) if s < 0.0 else Vector3(0.05, 0.05, -0.03)
+		K._sweep(st, [Vector3(s * 0.044, 0.036, -0.008), elbow, hand], [0.015, 0.013, 0.011], 4, skin)
 		K._blob(st, Vector3(s * 0.024, -0.07, 0.036), Vector3(0.021, 0.042, 0.021), skin, {"lat": 3, "lon": 5}, Basis(Vector3.RIGHT, 0.85))
 		_wing(st, Vector3(CHERUB_ROOT.x * s, CHERUB_ROOT.y, CHERUB_ROOT.z), s, [[Vector3(0.7, 0.6, 0.15), 0.12, 0.042], [Vector3(0.85, 0.32, 0.45), 0.1, 0.038], [Vector3(0.6, 0.12, 0.78), 0.08, 0.034]])
 	K._ring(st, Vector3(0.0, 0.168, -0.004), Vector3.RIGHT, Vector3.BACK, 0.036, 0.0055, Color(1.0, 0.88, 0.55, GLOW), 10, 3)
 	if trumpet:
 		K._sweep(st, [Vector3(0.0, 0.077, -0.056), Vector3(0.0, 0.064, -0.115), Vector3(0.0, 0.052, -0.17)], [0.0045, 0.0055, 0.021], 5, Color(0.92, 0.72, 0.3, GLOW))
+	if archer:
+		var bow := Color(0.92, 0.72, 0.3, GLOW)
+		var tips := [Vector3(-0.012, 0.125, -0.092), Vector3(-0.012, -0.025, -0.092)]
+		K._sweep(st, [tips[0], Vector3(-0.012, 0.1, -0.118), Vector3(-0.012, 0.05, -0.128), Vector3(-0.012, 0.0, -0.118), tips[1]], [0.0028, 0.0035, 0.004, 0.0035, 0.0028], 4, bow)
+		K._sweep(st, [tips[0], Vector3(0.018, 0.056, -0.05), tips[1]], [0.0009, 0.0009, 0.0009], 3, Color(0.95, 0.9, 0.45, GLOW), {"open": true})
 
 
 # Where a flier is at time t (the shader's path(), for the checks in the scratch tool).
@@ -422,6 +432,14 @@ uniform bool detail = true;
 uniform bool fly = false;
 uniform bool still = false;
 uniform float clock = -1.0;   // (a preview tool sets the time; the game leaves it at -1: TIME)
+// In a game each school's watch (angel_school_fliers.gd) flies its own copy: every flier's own clock (it speeds up,
+// slows, stops to hover), the wall clock for the wings and the bob, and how far each is turned to face `target` (the
+// player's own demon, in the building's space) to shoot at it.
+uniform bool own_clock = false;
+uniform vec4 fclock = vec4(0.0);
+uniform float rclock = 0.0;
+uniform vec4 aim = vec4(0.0);
+uniform vec3 target = vec3(0.0);
 varying vec3 lp;       // where the vertex was built (a flier's own frame, for the fliers)
 varying float kind;
 varying float pid;
@@ -453,6 +471,10 @@ float sd_seg(vec2 p, vec2 a, vec2 b) {
 	vec2 ba = b - a;
 	float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
 	return length(pa - ba * h);
+}
+
+float pick(vec4 v, int i) {
+	return i == 0 ? v.x : (i == 1 ? v.y : (i == 2 ? v.z : v.w));
 }
 
 // ---- the fliers' paths
@@ -494,7 +516,8 @@ void vertex() {
 	vcol = COLOR.rgb;
 	if (fly && !still) {
 		int i = int(UV2.x + 0.5);
-		float t = clock >= 0.0 ? clock : TIME;
+		float t = own_clock ? pick(fclock, i) : (clock >= 0.0 ? clock : TIME);
+		float wt = own_clock ? rclock : t;   // (the wings keep beating while it hovers)
 		vec3 v = VERTEX;
 		vec3 nn = NORMAL;
 		if (kind > 5.5 && kind < 6.5) {
@@ -512,7 +535,7 @@ void vertex() {
 			bool cherub = UV2.y > 0.5;
 			vec3 root = cherub ? CHERUB_ROOT : CLOUD_ROOT;
 			float rate = cherub ? 7.5 : 3.4;
-			float a = sd * ((cherub ? 0.1 : 0.05) + (cherub ? 0.6 : 0.45) * sin(t * rate + float(i) * 1.9));
+			float a = sd * ((cherub ? 0.1 : 0.05) + (cherub ? 0.6 : 0.45) * sin(wt * rate + float(i) * 1.9));
 			vec2 o = vec2(root.x * sd, root.y);
 			vec2 w = v.xy - o;
 			v.xy = o + vec2(w.x * cos(a) - w.y * sin(a), w.x * sin(a) + w.y * cos(a));
@@ -520,6 +543,18 @@ void vertex() {
 		}
 		vec3 p; vec3 f; vec3 r; vec3 u;
 		frame(i, t, p, f, r, u);
+		float ai = own_clock ? pick(aim, i) : 0.0;
+		if (ai > 0.001) {
+			// turned to face the demon (level-ish: never steeper than about 35 degrees), bobbing as it hovers
+			vec3 to = target - p;
+			float hl = length(to.xz) + 0.0001;
+			vec3 ft = normalize(vec3(to.x, clamp(to.y, -0.7 * hl, 0.7 * hl), to.z));
+			if (dot(ft, f) < -0.8) { ft = normalize(ft + r * 0.4); }
+			f = normalize(mix(f, ft, ai));
+			r = normalize(cross(f, vec3(0.0, 1.0, 0.0)));
+			u = cross(r, f);
+			p.y += 0.018 * sin(wt * 2.6 + float(i)) * ai;
+		}
 		VERTEX = p + r * v.x + u * v.y - f * v.z;
 		NORMAL = normalize(r * nn.x + u * nn.y - f * nn.z);
 	}

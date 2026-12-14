@@ -14,6 +14,7 @@
 #   roots(st, at, r, seed, n)                        surface roots: arched, tapering, diving into the ground
 extends RefCounted
 
+const MossGL = preload("res://scripts/moss_glsl.gd")   # (Dec 14: fuzzy moss)
 const BARK_TEX := "res://assets/textures/trees/bark.png"
 const DEAD_TEX := "res://assets/textures/trees/deadwood.png"
 
@@ -25,6 +26,7 @@ uniform sampler2D dead_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform float has_tex = 0.0;
 varying vec3 lp;
 varying vec3 wn;
+""" + MossGL.LIB + """
 void vertex() {
 	lp = VERTEX;
 	wn = NORMAL;
@@ -68,8 +70,10 @@ void fragment() {
 		float lich = smoothstep(0.62, 0.78, fbm(UV * 4.0 + 11.0)) * smoothstep(0.35, 0.7, b);
 		col = mix(col, vec3(0.56, 0.6, 0.5) * (0.85 + 0.3 * vn(UV * 40.0)), lich * 0.75);
 		float moss = smoothstep(0.62, 0.8, fbm(UV * 2.5 + 3.0) + 0.25 * smoothstep(0.5, 0.0, lp.y)) * smoothstep(0.9, 0.05, lp.y);
-		col = mix(col, vec3(0.2, 0.27, 0.1) * (0.8 + 0.4 * vn(UV * 30.0)), moss * (0.3 + 0.45 * deep));
-		height = b * 0.018;
+		float mzh;   // (Dec 14: fuzzy, moss_glsl.gd)
+		vec4 mzf = moss_fuzz(UV, moss, px, vec3(0.16, 0.22, 0.08), vec3(0.26, 0.33, 0.12), mzh);
+		col = mix(col, mzf.rgb, mzf.a * (0.3 + 0.45 * deep));
+		height = b * 0.018 + mzh * 0.6;
 	} else if (kind > 0.3) {
 		float g = dead_h(UV);
 		col = tint * (0.62 + 0.55 * g);

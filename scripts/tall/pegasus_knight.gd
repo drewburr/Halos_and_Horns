@@ -28,6 +28,7 @@ extends RefCounted
 const K = preload("res://scripts/tall/tall_kit.gd")
 const F = preload("res://scripts/tall/tall_figure.gd")
 const H = preload("res://scripts/tall/pegasus_knight_head.gd")
+const TH = preload("res://scripts/tall/trim_hidden.gd")
 const NAME := "PegasusKnight"
 const LABEL := "Pegasus Maiden"
 const ROLE := "angel"
@@ -281,9 +282,22 @@ static func _body_mesh() -> ArrayMesh:
 		b.group()
 		F.hand(b, side)
 	var both := F.split_bare(F.true_normals(b, b.commit(), true), P_BODICE, NECK_V)
-	_cache["body"] = both[0]
-	_cache["bare"] = both[1]
+	# (Dec 14, the triangle trim: round the top of each arm's root, under the pauldron, the bodice is never seen in any
+	# pose: not drawn. trim_hidden.gd)
+	_cache["body"] = TH.cull(both[0], func(_c: Vector3, part: float, cs: Array) -> bool:
+		return part == P_BODICE and cs.all(func(p: Vector3) -> bool: return p.y > SHOULDER_HIDDEN[0] and p.y < SHOULDER_HIDDEN[1] and p.z < 0.05))
+	# (Dec 14, the triangle trim: the bare skin up her neck under her head's own neck mesh is never seen in any pose: not
+	# drawn. trim_hidden.gd)
+	_cache["bare"] = TH.cull(both[1], func(_c: Vector3, _part: float, cs: Array) -> bool:
+		return cs.all(func(p: Vector3) -> bool: return p.y > NECK_HIDDEN))
 	return _cache["body"]
+
+
+const NECK_HIDDEN := 1.93      # (the head's neck mesh stands outside her skin above ~1.93: pegasus_knight_head.gd)
+const SHOULDER_HIDDEN := [1.825, 1.855] # (...nor the bodice round the arm's root between these, behind z 0.05)
+const TAIL_HIDDEN := -0.145    # (the tail in front of this is inside her gown)
+const THIGH_HIDDEN := 1.05     # (her stockings above this never come out from under the skirt's top)
+const SHIN_HIDDEN := [0.185, 0.55]  # (...nor from inside the greaves between these)
 
 
 static func _bare_mesh() -> ArrayMesh:
@@ -776,7 +790,11 @@ static func _legs_mesh() -> ArrayMesh:
 		b.use(_hoof_rule)
 		_hoof(b, side)
 		b.use(F.rule())
-	_cache["legs"] = b.commit()
+	# (Dec 14: her stockings' tops under the skirt and their shins inside the closed greaves are never seen in any pose:
+	# not drawn. trim_hidden.gd)
+	_cache["legs"] = TH.cull(b.commit(), func(_c: Vector3, part: float, cs: Array) -> bool:
+		return part == P_STOCK and (cs.all(func(p: Vector3) -> bool: return p.y > THIGH_HIDDEN)
+				or cs.all(func(p: Vector3) -> bool: return p.y > SHIN_HIDDEN[0] and p.y < SHIN_HIDDEN[1])))
 	return _cache["legs"]
 
 
@@ -1150,7 +1168,10 @@ static func _tail_mesh() -> ArrayMesh:
 	b.group()
 	b.paint(Color(1, 1, 1, A_RIM), P_GOLD)
 	b.tube(rings, false)
-	_cache["tail"] = b.commit()
+	# (Dec 14, the triangle trim: the tail's root inside her gown, on the hips with it, is never seen in any pose: not
+	# drawn. trim_hidden.gd)
+	_cache["tail"] = TH.cull(b.commit(), func(_c: Vector3, part: float, cs: Array) -> bool:
+		return part == P_TAIL and cs.all(func(p: Vector3) -> bool: return p.z > TAIL_HIDDEN))
 	return _cache["tail"]
 
 
@@ -1646,7 +1667,7 @@ static func _wing_meshes(side: float) -> Array:
 	_edge_tube(bags, side)
 	var out := []
 	for bg in bags:
-		out.append(bg.commit_rigid())
+		out.append(TH.drop_flat(bg.commit_rigid()))
 	_cache[key] = out
 	return out
 

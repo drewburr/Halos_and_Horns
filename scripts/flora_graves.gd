@@ -16,6 +16,7 @@
 # back (refined_models.gd asks BUILDERS / live, as it does the other rebuilt sets).
 extends RefCounted
 
+const MossGL = preload("res://scripts/moss_glsl.gd")   # (Dec 14: fuzzy moss)
 const Flora = preload("res://scripts/flora.gd")
 const FloraBones = preload("res://scripts/flora_bones.gd")
 
@@ -61,6 +62,7 @@ float tri(sampler2D t, vec3 p, vec3 n) {
 	w /= (w.x + w.y + w.z);
 	return texture(t, p.zy).r * w.x + texture(t, p.xz).r * w.y + texture(t, p.xy).r * w.z;
 }
+""" + MossGL.LIB + """
 void vertex() {
 	lp = VERTEX;
 	ln = NORMAL;
@@ -96,9 +98,12 @@ void fragment() {
 		float mn = fbm(lp.xz * 9.0 + lp.y * 6.0 + sk * 2.0);
 		float moss = smoothstep(0.55, 0.95, up) * smoothstep(0.56, 0.74, mn) + smoothstep(0.16, 0.0, lp.y) * smoothstep(0.5, 0.72, mn + 0.12 * (1.0 - abs(up)));
 		moss = clamp(moss, 0.0, 1.0);
-		float tuft = vn(lp.xz * 140.0 + lp.y * 90.0) * 0.6 + vn(lp.xy * 260.0) * 0.4;
-		col = mix(col, mix(vec3(0.15, 0.2, 0.07), vec3(0.3, 0.37, 0.13), tuft), moss * 0.9);
-		h += moss * tuft * 0.003;
+		vec2 mq = moss_q(lp, ln);   // (Dec 14: fuzzy, moss_glsl.gd; it had its own tufts, now the shared fuzz)
+		float mzh;
+		vec4 mzf = moss_fuzz(mq, moss, max(fwidth(mq.x), fwidth(mq.y)), vec3(0.15, 0.2, 0.07), vec3(0.3, 0.37, 0.13), mzh);
+		moss = mzf.a;
+		col = mix(col, mzf.rgb, moss * 0.9);
+		h += mzh * 0.9;
 		rough = mix(0.88, 1.0, moss);
 		// the inscription: V-cut letters, dark with dirt in the cut, a little worn
 		if (UV2.y > 0.5) {
@@ -121,7 +126,11 @@ void fragment() {
 		h = g * 0.002 - split * 0.002;
 		col *= mix(0.6, 1.0, COLOR.a);
 		float moss = smoothstep(0.15, 0.0, lp.y) * smoothstep(0.45, 0.7, fbm(lp.xz * 12.0 + lp.y * 8.0));
-		col = mix(col, vec3(0.2, 0.28, 0.09), moss * 0.85);
+		vec2 mq = moss_q(lp, ln);   // (Dec 14: fuzzy, moss_glsl.gd)
+		float mzh;
+		vec4 mzf = moss_fuzz(mq, moss, max(fwidth(mq.x), fwidth(mq.y)), vec3(0.16, 0.22, 0.07), vec3(0.24, 0.32, 0.11), mzh);
+		col = mix(col, mzf.rgb, mzf.a * 0.85);
+		h += mzh * 0.85;
 		if (UV2.y > 0.5) {
 			float cut = texture(letters, UV).r * (0.8 + 0.2 * vn(UV * 120.0));
 			col *= 1.0 - 0.6 * smoothstep(0.0, 0.6, cut);

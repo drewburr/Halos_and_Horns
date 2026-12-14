@@ -38,6 +38,16 @@ const INK := Color(0.1, 0.07, 0.08)
 const RED_INK := Color(0.62, 0.08, 0.06)
 const PINE := Color(0.78, 0.62, 0.4)
 
+# Papers to read close up and the books' spine titles (Ted, Dec 14: "something similar [to the angel school's
+# writing] but for the Demon school"): notes.png, baked by tools/make_demon_school_textures.py (its NOTE_RECTS,
+# SPINE_Y and SPINES are these, in pixels of the 2048 picture).
+const NOTES := {"lesson": Rect2(0, 0, 512, 704), "detention": Rect2(512, 0, 512, 704), "lines": Rect2(1024, 0, 512, 704),
+		"sums": Rect2(1536, 0, 512, 704), "spelling": Rect2(0, 704, 512, 704), "essay": Rect2(512, 704, 512, 704),
+		"trip": Rect2(1024, 704, 512, 704), "passed": Rect2(1536, 704, 512, 352)}
+const SPINE_Y := 1408
+const SPINE_TITLES := 20   # 512 x 128 strips, four a row
+const REGISTER := 19       # (the teachers' own book)
+
 
 # ---------------------------------------------------------------- what you bump into
 
@@ -98,6 +108,7 @@ static func dress(k: Dictionary, look: int) -> void:
 	_poster(k, wall_xf("left", -1.6, 1.75, 0.015), "hound", 0.6)
 	_poster(k, wall_xf("left", -4.2, 1.75, 0.015), "school", 0.6)
 	_poster(k, wall_xf("front", -5.0, 1.75, 0.015), "family", 0.6)
+	_note(k, wall_xf("back", 1.78, 1.56, 0.017), "trip", 0.21)
 	for l in 2:
 		_lamp(k, LAMPS[l], P.F2 - P.SLAB)
 	# ---- upstairs: Mischief 101
@@ -119,6 +130,11 @@ static func dress(k: Dictionary, look: int) -> void:
 	_poster(k, wall_xf("left", -0.6, P.F2 + 1.75, 0.015), "school", 0.6)
 	_poster(k, wall_xf("front", 1.5, P.F2 + 1.7, 0.015), "hound", 0.6)
 	_bin(k, Vector3(4.6, P.F2, 1.4), rng, true)
+	_note(k, wall_xf("right", 2.95, P.F2 + 1.62, 0.017), "detention", 0.36)
+	_note(k, wall_xf("right", 4.32, P.F2 + 1.36, 0.017), "lines", 0.21)
+	# a note passed under the desks, dropped in the aisle
+	K.card(K.s(k, "notes"), Transform3D(Basis(Vector3.UP, 0.45) * Basis(Vector3.RIGHT, -PI * 0.5), Vector3(-0.45, P.F2 + 0.0025, 1.35)), 0.15, 0.103,
+			Color.WHITE, _notes_uv(NOTES["passed"].position), _notes_uv(NOTES["passed"].end))
 	for l in [2, 3]:
 		_lamp(k, LAMPS[l], P.CEIL)
 	# ---- the stair's handrail and the balustrade round the stairwell
@@ -193,7 +209,8 @@ static func _desk(k: Dictionary, xf: Transform3D, rng: RandomNumberGenerator, up
 	match what:
 		0: _open_book(k, on.call(-0.3, 0.05, rng.randf_range(-0.2, 0.2)), rng)
 		1:
-			_book(k, on.call(0.3, 0.02, 0.3) * Transform3D(lying.basis, Vector3(0, 0.017, 0)), 0.034, 0.24, 0.17, BOOKS[rng.randi() % BOOKS.size()])
+			_book(k, on.call(0.3, 0.02, 0.3) * Transform3D(lying.basis, Vector3(0, 0.017, 0)), 0.034, 0.24, 0.17, BOOKS[rng.randi() % BOOKS.size()], false,
+					(n * 7 + (11 if upstairs else 1)) % SPINE_TITLES)
 			if upstairs:
 				_dip_pen(k, on.call(-0.2, 0.1, 1.2), rng)
 			else:
@@ -201,7 +218,7 @@ static func _desk(k: Dictionary, xf: Transform3D, rng: RandomNumberGenerator, up
 		2:
 			_slate(k, on.call(-0.25, 0.04, 0.15), rng)
 			_chalk_stick(k, on.call(0.05, 0.12, 0.6))
-		3: _papers(k, on.call(0.2, 0.02, -0.1), rng, 3)
+		3: _papers(k, on.call(0.2, 0.02, -0.1), rng, 3, "spelling" if upstairs else "essay")
 		4:
 			_apple(k, on.call(0.3, 0.12, 0.0), rng)
 			_open_book(k, on.call(-0.25, 0.04, 0.1), rng)
@@ -399,7 +416,8 @@ static func doodle(st: SurfaceTool, place: Callable, c: Vector2, s: float, kind:
 # A closed book, bound: xf's x across the leaves (thickness t), y up the spine (height h), z its depth (spine at
 # +z). Two boards a hair proud of the leaves all round (the squares), a round spine from board to board with raised
 # bands, headbands peeking over the leaves at its head and foot, the leaf block set back between the boards.
-static func _book(k: Dictionary, xf: Transform3D, t: float, h: float, d: float, col: Color, lite := false) -> void:
+# title: which of notes.png's spine titles it has (-1: none; only books thick enough to carry one: _book_title()).
+static func _book(k: Dictionary, xf: Transform3D, t: float, h: float, d: float, col: Color, lite := false, title := -1) -> void:
 	var cloth := K.s(k, "cloth")
 	var bt := clampf(t * 0.1, 0.0022, 0.0035)
 	var sr := t * 0.5
@@ -416,14 +434,17 @@ static func _book(k: Dictionary, xf: Transform3D, t: float, h: float, d: float, 
 		var a := PI * j / segs
 		semi.append(Vector2(-cos(a) * sr, -sin(a) * sr * 0.7))
 	var sp := xf * Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, 0, zb))
-	K.prism(cloth, semi, h, sp, col * 0.9)
+	if title >= 0:
+		_spine_title(k, semi, h, sp, col * 0.9, title)
+	else:
+		K.prism(cloth, semi, h, sp, col * 0.9)
 	# raised bands across it (gilt on some books)
 	var gilt := int(absf(col.r * 1000.0 + t * 7000.0)) % 3 == 0
 	var band := PackedVector2Array()
 	for j in segs + 1:
 		var a := PI * j / segs
 		band.append(Vector2(-cos(a) * (sr + 0.0012), -sin(a) * (sr * 0.7 + 0.0012)))
-	for by: float in ([-0.22, 0.22] if h > 0.2 and not lite else ([0.0] if gilt or not lite else [])):
+	for by: float in ([] if title >= 0 else ([-0.22, 0.22] if h > 0.2 and not lite else ([0.0] if gilt or not lite else []))):
 		K.prism(K.s(k, "brass") if gilt else cloth, band, 0.005, sp * Transform3D(Basis(), Vector3(0, 0, by * h)), BRASS if gilt else col * 0.75)
 	# the leaves, between the boards, their back in the spine
 	var z0 := -d * 0.5 + 0.003
@@ -434,6 +455,58 @@ static func _book(k: Dictionary, xf: Transform3D, t: float, h: float, d: float, 
 	var hb := Color(0.6, 0.12, 0.08) if gilt else Color(0.75, 0.6, 0.25)
 	for sy: float in [-1.0, 1.0]:
 		K.tube(K.s(k, "paint"), [xf * Vector3(-(t * 0.5 - bt), sy * (h * 0.5 - 0.0034), zb - 0.0006), xf * Vector3(t * 0.5 - bt, sy * (h * 0.5 - 0.0034), zb - 0.0006)], 0.0019, hb, 4, false)
+
+
+# A book's spine with its title: the round's caps at head and foot in its cloth (as K.prism draws them), the round
+# itself in the "spines" bucket with the title strip's UV on it: along the spine from head to foot, across it from
+# the reader's right to left (a title runs down a spine, its letters' tops to the right). The flat side inside the
+# book isn't drawn (nobody sees it).
+static func _spine_title(k: Dictionary, semi: PackedVector2Array, h: float, sp: Transform3D, col: Color, title: int) -> void:
+	var cloth := K.s(k, "cloth")
+	var st := K.s(k, "spines")
+	var hz := h * 0.5
+	var fz := (sp.basis * Vector3.BACK).normalized()
+	var n := semi.size()
+	for j in range(1, n - 1):
+		for sz: float in [-1.0, 1.0]:
+			var a := semi[0]
+			var b := semi[j]
+			var c := semi[j + 1]
+			K.tri(cloth, sp * Vector3(a.x, a.y, sz * hz), sp * Vector3(b.x, b.y, sz * hz), sp * Vector3(c.x, c.y, sz * hz), fz * sz, col, a, b, c)
+	var cell := Vector2((title % 4) * 512, SPINE_Y + int(title / 4.0) * 128) + Vector2(2, 2)
+	var size := Vector2(508, 124)
+	var cen := Vector2.ZERO
+	for p in semi:
+		cen += p
+	cen /= n
+	for j in n - 1:
+		var a := semi[j]
+		var b := semi[j + 1]
+		var e := b - a
+		var o2 := Vector2(e.y, -e.x)
+		if o2.dot((a + b) * 0.5 - cen) < 0.0:
+			o2 = -o2
+		var on := (sp.basis * Vector3(o2.x, o2.y, 0)).normalized()
+		var va := 1.0 - float(j) / (n - 1)
+		var vb := 1.0 - float(j + 1) / (n - 1)
+		K.quad(st, sp * Vector3(a.x, a.y, hz), sp * Vector3(b.x, b.y, hz), sp * Vector3(b.x, b.y, -hz), sp * Vector3(a.x, a.y, -hz), on, col,
+				_notes_uv(cell + size * Vector2(0, va)), _notes_uv(cell + size * Vector2(0, vb)), _notes_uv(cell + size * Vector2(1, vb)), _notes_uv(cell + size * Vector2(1, va)))
+
+
+# A paper from notes.png on a wall (xf from wall_xf, clear of the plaster as the posters are), w wide, pinned at its top corners.
+static func _note(k: Dictionary, xf: Transform3D, name: String, w: float, pins := true) -> void:
+	var r: Rect2 = NOTES[name]
+	var h := w * r.size.y / r.size.x
+	var pxf := Transform3D(xf.basis * Basis(Vector3.BACK, (hash(name) % 7 - 3) * 0.01), xf.origin)
+	K.card(K.s(k, "notes"), pxf, w, h, Color.WHITE, _notes_uv(r.position), _notes_uv(r.end))
+	if pins:
+		for c: Vector2 in [Vector2(-1, 1), Vector2(1, 1)]:
+			var at := pxf * Vector3(c.x * (w * 0.5 - 0.015), c.y * (h * 0.5 - 0.015), 0.0)
+			K.ball(K.s(k, "paint"), Transform3D(pxf.basis, at + pxf.basis.z * 0.003), Vector3(0.006, 0.006, 0.0035), Color(0.75, 0.1, 0.08), 2, 6)
+
+
+static func _notes_uv(px: Vector2) -> Vector2:
+	return px / 2048.0
 
 
 # An open book lying on xf's floor, its spine along xf's z (the reader at +z): two boards and the spine's round
@@ -572,13 +645,18 @@ static func _chalk_stick(k: Dictionary, xf: Transform3D) -> void:
 
 
 # Loose papers: n sheets, the top one written on (now and then a doodle in its margin, or a grade in red).
-static func _papers(k: Dictionary, xf: Transform3D, rng: RandomNumberGenerator, n: int) -> void:
+# sheet: the top one is a paper from notes.png to read (its scribble still drawn, into nothing: the same randoms).
+static func _papers(k: Dictionary, xf: Transform3D, rng: RandomNumberGenerator, n: int, sheet := "") -> void:
 	var pxf := xf
 	for j in n:
 		pxf = xf * Transform3D(Basis(Vector3.UP, rng.randf_range(-0.25, 0.25)), Vector3(rng.randf_range(-0.03, 0.03), 0.0006 + j * 0.0014, rng.randf_range(-0.02, 0.02)))
 		K.box(K.s(k, "paper"), pxf, Vector3(0.21, 0.0008, 0.29), PAPER * rng.randf_range(0.9, 1.05))
 	var on := up_place(pxf, 0.0009)
-	var ink := K.s(k, "paint")
+	var ink := K.s(k, "paint") if sheet == "" else K.begin()
+	if sheet != "":
+		var r: Rect2 = NOTES[sheet]
+		K.card(K.s(k, "notes"), pxf * Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, 0.0008, 0)), 0.208, 0.288, Color.WHITE,
+				_notes_uv(r.position), _notes_uv(r.end))
 	var dood := rng.randi() % 4
 	scribble(ink, on, -0.08, 0.085, 0.115, 0.024, 7 if dood < 2 else 9, rng, INK)
 	if dood == 0:
@@ -811,8 +889,8 @@ static func _teacher_desk(k: Dictionary, xf: Transform3D, rng: RandomNumberGener
 	# on top: the register, a bell, an inkwell and quill, a skull paperweight, papers to mark
 	var top := func(x: float, z: float, yaw := 0.0) -> Transform3D:
 		return Transform3D(xf.basis * Basis(Vector3.UP, yaw), xf * Vector3(x, ty, z))
-	_book(k, top.call(-0.47, -0.12, 0.2) * Transform3D(Basis(Vector3.FORWARD, PI * 0.5), Vector3(0, 0.02, 0)), 0.04, 0.3, 0.22, Color(0.1, 0.2, 0.13))
-	_papers(k, top.call(0.15, 0.05, -0.15), rng, 4)
+	_book(k, top.call(-0.47, -0.12, 0.2) * Transform3D(Basis(Vector3.FORWARD, PI * 0.5), Vector3(0, 0.02, 0)), 0.04, 0.3, 0.22, Color(0.1, 0.2, 0.13), false, REGISTER)
+	_papers(k, top.call(0.15, 0.05, -0.15), rng, 4, "lesson" if upstairs else "sums")
 	_bell(k, top.call(0.55, -0.2))
 	_skull(k, top.call(-0.55, 0.15, 0.6 if upstairs else -0.4))
 	_ink_bottle(k, top.call(0.4, -0.25, 0.5), rng)
@@ -882,7 +960,8 @@ static func _bookcase(k: Dictionary, rng: RandomNumberGenerator) -> void:
 	K.ab(wood, Vector3(x1 - 0.012, y0 + 0.06, z0 + 0.025), Vector3(x1, y1 - 0.025, z1 - 0.025), c * 0.7)
 	for z: float in [z0, (z0 + z1) * 0.5 - 0.0125, z1 - 0.025]:
 		K.ab(wood, Vector3(x0, y0, z), Vector3(x1, y1 - 0.025, z + 0.025), c * 0.95)
-	# books, shelf by shelf, upright, leaning, one lying flat
+	# books, shelf by shelf, upright, leaning, one lying flat; every one thick enough has a title, in turn
+	var titled := 0
 	for shelf: float in [y0 + 0.06, y0 + 0.29]:
 		var z := z0 + 0.035
 		var lean := 0.0
@@ -905,7 +984,11 @@ static func _bookcase(k: Dictionary, rng: RandomNumberGenerator) -> void:
 			if lean > 0.0:
 				xf = Transform3D(Basis(Vector3.LEFT, -lean) * xf.basis, Vector3(xf.origin.x, shelf + h * 0.5 * cos(lean), z + t * 0.5 - h * 0.5 * sin(lean) + t * 0.3))
 				lean = 0.0
-			_book(k, xf, t, h, d, col, true)
+			var title := -1
+			if t >= 0.031:
+				title = titled % REGISTER   # (every title but the register, which is the teachers')
+				titled += 1
+			_book(k, xf, t, h, d, col, true, title)
 			z += t + 0.002
 	# on top: the lava globe and a stack of books
 	var g := Vector3(x0 + 0.17, y1, z0 + 0.4)
@@ -921,7 +1004,8 @@ static func _bookcase(k: Dictionary, rng: RandomNumberGenerator) -> void:
 	K.tube(K.s(k, "brass"), [g + Vector3(0, 0.1, 0), gc + tilt * Vector3(0, -0.15, 0)], 0.007, BRASS, 5)
 	for j in 3:
 		var t := 0.05
-		_book(k, Transform3D(Basis(Vector3.UP, rng.randf_range(-0.3, 0.3)) * Basis(Vector3.FORWARD, PI * 0.5), Vector3(x0 + 0.17, y1 + t * 0.5 + j * t, z1 - 0.4)), t - 0.002, 0.24, 0.17, BOOKS[(j * 3 + 1) % BOOKS.size()])
+		_book(k, Transform3D(Basis(Vector3.UP, rng.randf_range(-0.3, 0.3)) * Basis(Vector3.FORWARD, PI * 0.5), Vector3(x0 + 0.17, y1 + t * 0.5 + j * t, z1 - 0.4)), t - 0.002, 0.24, 0.17, BOOKS[(j * 3 + 1) % BOOKS.size()],
+				false, [12, 16, 4][j])
 
 
 static func _cauldron(k: Dictionary, at: Vector3) -> void:

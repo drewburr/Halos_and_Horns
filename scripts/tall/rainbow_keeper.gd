@@ -2,8 +2,8 @@
 # anything and loves animals). An ORIGINAL design (a nod through theme only, never anyone's likeness or name): heaven's
 # keeper of rainbows, a soft pastel spectrum on everything she wears, and two little friends riding along. On the tall
 # women's figure (tall_figure.gd, F), shared body only:
-#   - her head (rainbow_keeper_head.gd, on woman_face.gd): big sky-blue eyes, rosy cheeks, a wide happy smile, long wavy
-#     honey-blonde hair melting into pastel rainbow tips;
+#   - her head (rainbow_keeper_head.gd, on woman_face.gd): big brown/hazel eyes, rosy cheeks, a wide happy smile, long
+#     wavy light brown hair melting into pastel rainbow tips (Dec 14; her first, honey-blonde head is archived);
 #   - a cream cotton sundress: a fitted bodice with a soft scoop neckline edged in a little pink frill (FRILL), a pastel
 #     rainbow stitched on the front above her waist (a cloud at each end); short puffed sleeves gathered into pink-piped
 #     bands; bare arms;
@@ -18,7 +18,9 @@
 #   - her crown (crown(), "rainbow_halo", "Rainbow halo": rainbow_keeper_halo.gd): a ring of pastel rainbow bands with two
 #     puffy clouds on it and a little butterfly resting on its front, slowly opening and closing its wings;
 #   - soft white wings whose flight feathers blush into the pastel rainbow toward their tips, pink near her back to lilac
-#     at the wingtip (season_summer.gd's feather layout and joints, as Friskers' wings; her own paint, WING_SHADER).
+#     at the wingtip (season_summer.gd's feather layout and joints, as Friskers' wings; her own paint, WING_SHADER);
+#   - (Dec 14, Ted) while she moves, a soft pastel rainbow streams out behind her and dissipates in about a second
+#     (rainbow_trail.gd, added with her lower).
 # Kept apart from the Prismatic Seraph (pure-hue spectrum, armour, orbits) by being pastel, soft cloth and round shapes,
 # and from Friskers (a kitten, a bunny, a bluebird; flannel and canvas) by her animals and her dress.
 # Model space at rest (tall_kit.gd: KayKit units, +Z her front, +X her left, the T-pose), skinned by K's Bag; one
@@ -34,6 +36,7 @@ const SS = preload("res://scripts/tall/season_summer.gd")
 const TallRigS = preload("res://scripts/tall_rig.gd")
 const PETS = preload("res://scripts/tall/rainbow_keeper_pets.gd")
 const HALO = preload("res://scripts/tall/rainbow_keeper_halo.gd")
+const TRAIL = preload("res://scripts/tall/rainbow_trail.gd")
 
 const NAME := "RainbowKeeper"
 const LABEL := "Rainbow Keeper"
@@ -132,6 +135,8 @@ static func _add(sk: Skeleton3D, slot: String, role: String, skin_hex: String) -
 			swing.set("keep", LEG_SWING["keep"])
 			swing.set("crouched", LEG_SWING["crouched"])
 			sk.add_child(swing)
+			# (Dec 14, Ted: a dissipating rainbow where she moves: never while hidden or disguised; rainbow_trail.gd)
+			TRAIL.attach(sk)
 
 
 static func hull() -> PackedVector3Array:

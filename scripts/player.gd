@@ -117,6 +117,7 @@ var running := false
 var sneaking := false
 var throw_stamina := THROW_STAMINA_MAX
 var throw_regen_multiplier := 1.0   # the future "quick regen" power-up raises this
+var exhausted := 0.0          # seconds left of the Hatred Neutralizer's cost: no blessing stamina, no throwing (Dec 14)
 var sprint_stamina := SPRINT_MAX
 var hatred := 0.0
 var hatred_regen_multiplier := 1.0  # a future power-up raises this; high enough = endless flight
@@ -238,6 +239,7 @@ func set_role(new_role: String) -> void:
 	_set_hover(null)
 	pivot.rotation = Vector3.ZERO
 	throw_stamina = THROW_STAMINA_MAX
+	exhausted = 0.0
 	sprint_stamina = SPRINT_MAX
 	_sprint_exhausted = false
 	hatred = HATRED_MAX           # demons start full, so they can fly to a hiding spot
@@ -279,6 +281,12 @@ func _apply_form() -> void:
 	_tumble = Basis()
 	_tip_left = 0.0
 	_pose_lift = 0.0
+	_fit = Basis()
+	_fit_on = false
+	_fit_turn = 0.0
+	_fit_shift = Vector3.ZERO
+	_stuck = 0.0
+	shape_node.basis = Basis()
 	crouched = false
 	anim_presses = PropLib.state_of(possessed_type)   # (a prop placed lit / open: E goes on from there)
 	fuse_lit = false
@@ -698,9 +706,12 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector3(0.0, -Skills.STOMP_SPEED, 0.0)
 	var before_slide := velocity
 	var floored := is_on_floor()
+	var pos_before := global_position
+	_sync_shape()
 	move_and_slide()
 	if floored and not flying and is_on_wall() and Vector2(before_slide.x, before_slide.z).length() > 0.5:
 		_try_step_up(before_slide, delta)
+	_fit_to_gaps(delta, global_position - pos_before)
 	# (stepping up pops us up a little: the camera and body catch up smoothly)
 	if _step_lift < 0.0:
 		_step_lift = minf(_step_lift + delta * 3.0, 0.0)
@@ -850,7 +861,8 @@ func _pull_step(delta: float) -> void:
 # riding up and down over their own lumps; things standing up slide. Shift (no sneaking in prop form) rights the
 # prop and keeps it upright while you move. Get shoved hard enough and you go over, like the real prop would.
 # Only the look turns: the body underneath is the same, so steps, curbs and stairs still work. The pose goes to
-# everyone else with our position (net_game c_state), so they see the same.
+# everyone else with our position (net_game c_state), so they see the same. (Since Dec 14 the collision box does
+# turn with the prop's facing, and goes up on edge with it when it squeezes through a gap: _fit_to_gaps.)
 var _tumble := Basis()          # the prop's turn (about its middle), relative to its standing pose
 var _tip_axis := Vector3.ZERO   # knocked over: turning about this axis...
 var _tip_left := 0.0            # ...this much more
@@ -890,7 +902,13 @@ func _update_prop_pose(delta: float, steady: bool) -> void:
 		return
 	var h := PropLib.height(possessed_type)
 	var centre := Vector3(0.0, h * 0.5, 0.0)
-	if steady:
+	_fit_turn = lerpf(_fit_turn, 0.0, minf(1.0, delta * 10.0))
+	if _fit_on or _unfit_ease > 0.0:
+		# squeezing through a gap on edge (its shape is turned too: _fit_to_gaps), or just back out and dropping flat
+		_unfit_ease = maxf(_unfit_ease - delta, 0.0)
+		_tip_left = 0.0
+		_tumble = _tumble.slerp(_fit if _fit_on else Basis(), minf(1.0, delta * 10.0)).orthonormalized()
+	elif steady:
 		# right it, and keep it upright
 		_tip_left = 0.0
 		_tumble = _tumble.slerp(Basis(), minf(1.0, delta * 7.0)).orthonormalized()
@@ -919,7 +937,8 @@ func _update_prop_pose(delta: float, steady: bool) -> void:
 			low = minf(low, (_tumble * (q - centre) + centre).y)
 		lift = -low if low < INF else 0.0
 	_pose_lift = lerpf(_pose_lift, lift, minf(1.0, delta * 20.0))
-	v.transform = Transform3D(_tumble, centre - _tumble * centre + Vector3.UP * _pose_lift)
+	var turned := Basis(Vector3.UP, _fit_turn) * _tumble   # (_fit_turn: the look catching up with a turn to fit a gap)
+	v.transform = Transform3D(turned, centre - turned * centre + Vector3.UP * _pose_lift)
 
 
 # The nearest way a prop leaning like `b` can lie at rest. A ball rests any way up. A barrel (round, but not a
@@ -971,6 +990,176 @@ func shoved(push: Vector3) -> void:
 	var local := visual_root.global_transform.basis.inverse() * flat.normalized()
 	_tip_axis = Vector3.UP.cross(Vector3(local.x, 0.0, local.z)).normalized()
 	_tip_left = PI * 0.5
+
+
+# ---- Squeezing a disguise through a gap (Ted, Dec 14: a ring of keys "maintained exactly its same shape and
+# orientation the entire time" and couldn't get out of a doorway or an open window) ----
+# The collision box used to stay square to the body whatever way the prop was drawn facing, and never turned. Now it
+# turns with the prop's facing, and pushing into something that stops you makes the prop look for a way through:
+# turned toward the gap, up on one edge (a ring of keys, a low table), shuffled a little sideways to line up, the
+# way you'd work the real thing through. Every new way it lies is tried with its real box first (it must be clear
+# where it is, and get further along than now), so a disguise only gets through where the prop itself would fit.
+# It drops back to lying its own way as soon as that fits again. The pose goes out in c_state like any tumble, and
+# other screens turn its box the same way (remote_player.set_pose). Numbers are first guesses.
+const FIT_STUCK := 0.1        # s pushing into something and hardly moving before it tries another way
+const FIT_SLOW := 1.0         # ("hardly moving": under this many m/s)
+const FIT_EVERY := 0.12       # s between tries while still stuck
+const FIT_AHEAD := 0.6        # m ahead a way must be clear for (the further the better)
+const FIT_GAIN := 0.2         # ...and it must get at least this share of that further than now
+const FIT_TALL := 1.25        # it only goes up on edge if it then stands no taller than this (or its own height)
+const FIT_SHUFFLE := 2.5      # m/s of a sideways shuffle to line up with a gap...
+const FIT_SHIFTS := [0.12, -0.12, 0.25, -0.25]   # ...of these lengths
+const FIT_KEEP := 0.4         # s on edge at least before it drops back
+const FIT_GIVE_UP := 0.35     # s before feeling round again when there was no way through (a plain wall)
+var _fit := Basis()           # how its box is tipped (one of FIT_TIPS), relative to its facing
+var _fit_on := false
+var _fit_turn := 0.0          # the look catching up with a sudden turn (only the look; the box turned at once)
+var _fit_shift := Vector3.ZERO
+var _fit_try := 0.0
+var _fit_hold := 0.0
+var _unfit_ease := 0.0
+var _stuck := 0.0
+static var FIT_TIPS: Array[Basis] = [Basis(), Basis(Vector3.RIGHT, PI * 0.5), Basis(Vector3.BACK, PI * 0.5)]
+
+
+# The collision box follows the prop: its facing (visual_root) and its tip, standing on its lowest point.
+func _sync_shape() -> void:
+	if possessed_type == "":
+		return
+	var b := Basis(Vector3.UP, visual_root.rotation.y) * _fit
+	var xf := Transform3D(b, Vector3.UP * PropLib.half_tall(possessed_type, b))
+	if not shape_node.transform.is_equal_approx(xf):
+		shape_node.transform = xf
+
+
+func _fit_to_gaps(delta: float, moved: Vector3) -> void:
+	if possessed_type == "" or _prop_visual() == null or not is_inside_tree():
+		_stuck = 0.0
+		return
+	if _fit_shift != Vector3.ZERO:
+		var step := _fit_shift.limit_length(FIT_SHUFFLE * delta)
+		_fit_shift -= step
+		if move_and_collide(step) != null:
+			_fit_shift = Vector3.ZERO
+	_fit_try = maxf(_fit_try - delta, 0.0)
+	_fit_hold = maxf(_fit_hold - delta, 0.0)
+	# (the keys held, not the speed: in the air a wall takes all of it every frame and it builds back up slowly)
+	var push := move_basis() * Vector3(_move_dir.x, 0.0, _move_dir.y)
+	push.y = 0.0
+	var got := Vector3(moved.x, 0.0, moved.z).length()
+	var against := false   # (pushing into one of the walls we touch: wedged in a doorway it's two at once)
+	for i in get_slide_collision_count():
+		var n := get_slide_collision(i).get_normal()
+		against = against or (absf(n.y) < 0.7 and push.normalized().dot(n) < -0.2)
+	if push.length() > 0.3 and against and got < FIT_SLOW * delta:
+		_stuck += delta
+	else:
+		_stuck = 0.0
+	if _stuck >= FIT_STUCK and _fit_try <= 0.0:
+		_fit_try = FIT_EVERY if _try_fit(push.normalized()) else FIT_GIVE_UP   # (a plain wall: don't keep feeling round it)
+	elif _fit_on and _fit_hold <= 0.0 and _stuck <= 0.0:
+		# lying its own way fits again (and isn't stopped straight away where we're going): drop back flat
+		var home := Basis(Vector3.UP, rotation.y + visual_root.rotation.y)
+		var going := Vector3(moved.x, 0.0, moved.z)
+		if _pose_clear(home, global_position) and (going.length() < 0.001 or _ahead(home, global_position, going.normalized() * 0.4) >= 0.999):
+			_fit_on = false
+			_fit = Basis()
+			_unfit_ease = 0.5
+
+
+func _try_fit(dir: Vector3) -> bool:
+	var pos := global_position
+	var yaw0 := rotation.y + visual_root.rotation.y
+	var now := _ahead(Basis(Vector3.UP, yaw0) * _fit, pos, dir * FIT_AHEAD)
+	if now >= 0.999:
+		return false
+	var along := atan2(-dir.z, dir.x)   # (the yaw that lines its own x up with the way we're going)
+	var yaws := [yaw0]
+	for k in [1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6]:
+		yaws.append(yaw0 + k * PI / 12.0)
+	yaws.append(along)
+	yaws.append(along + PI * 0.5)
+	var tall_max := maxf(PropLib.height(possessed_type), FIT_TALL)
+	var found := []   # [score, how far, yaw, tip]
+	for tip: Basis in FIT_TIPS:
+		if PropLib.half_tall(possessed_type, tip) * 2.0 > tall_max + 0.001:
+			continue
+		for y: float in yaws:
+			var b := Basis(Vector3.UP, y) * tip
+			if not _pose_clear(b, pos):
+				continue
+			var a := _ahead(b, pos, dir * FIT_AHEAD)
+			var cost := 0.08 * absf(wrapf(y - yaw0, -PI * 0.5, PI * 0.5)) / (PI * 0.5) + (0.0 if tip.is_equal_approx(_fit) else 0.06)
+			found.append([a - cost, a, y, tip])
+	if found.is_empty():
+		return false
+	found.sort_custom(func(p, q): return p[0] > q[0])
+	var best: Array = found[0]
+	var shift := Vector3.ZERO
+	if best[1] < 0.999:
+		# nothing gets straight through from here: shuffle sideways a little to line up with the gap
+		var side := dir.cross(Vector3.UP).normalized()
+		for f: Array in found.slice(0, 4):
+			var b := Basis(Vector3.UP, f[2]) * (f[3] as Basis)
+			for s: float in FIT_SHIFTS:
+				var to := pos + side * s
+				if _ahead(b, pos, side * s) < 0.999 or not _pose_clear(b, to):
+					continue
+				var a := _ahead(b, to, dir * FIT_AHEAD)
+				var score: float = a - (float(f[1]) - float(f[0])) - 0.1 * absf(s)   # (its own turn's cost, and the shuffle's)
+				if a > best[1] + 0.05 and score > best[0]:
+					best = [score, a, f[2], f[3]]
+					shift = side * s
+	if best[1] < now + FIT_GAIN:
+		return false
+	var turn := wrapf(float(best[2]) - yaw0, -PI, PI)
+	visual_root.rotation.y = wrapf(float(best[2]) - rotation.y, -PI, PI)
+	_fit_turn -= turn   # (the look swings round to it instead of jumping)
+	var tip: Basis = best[3]
+	if not tip.is_equal_approx(_fit):
+		_fit_hold = FIT_KEEP
+	_fit = tip
+	_fit_on = not tip.is_equal_approx(Basis())
+	_fit_shift = shift
+	_sync_shape()
+	return true
+
+
+# Would our box, turned like `b` (world), be clear of everything solid standing at `at`? (Other players and the prop
+# we possess don't count, as in _fits.)
+func _pose_clear(b: Basis, at: Vector3) -> bool:
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = shape_node.shape
+	q.transform = Transform3D(b, at + Vector3.UP * (PropLib.half_tall(possessed_type, b) + FIT_LIFT))
+	q.collision_mask = collision_mask
+	q.exclude = [get_rid()]
+	for hit in get_world_3d().direct_space_state.intersect_shape(q, 8):
+		var c: Object = hit.get("collider")
+		if c is CharacterBody3D or not c is PhysicsBody3D:
+			continue
+		if possessed_index >= 0 and c.get_meta("prop_index", -1) == possessed_index:
+			continue
+		return false
+	return true
+
+
+# How much of `motion` our box, turned like `b`, gets along from `at` before it hits something (0..1). Tried at
+# the foot and half a step up (a threshold or a lip is what the step-up is for), whichever goes further.
+func _ahead(b: Basis, at: Vector3, motion: Vector3) -> float:
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = shape_node.shape
+	q.collision_mask = collision_mask
+	q.exclude = [get_rid()]
+	q.motion = motion
+	var best := 0.0
+	for lift: float in [FIT_LIFT, STEP_HEIGHT * 0.5]:
+		q.transform = Transform3D(b, at + Vector3.UP * (PropLib.half_tall(possessed_type, b) + lift))
+		var r := get_world_3d().direct_space_state.cast_motion(q)
+		if r.size() > 0:
+			best = maxf(best, r[0])
+		if best >= 0.999:
+			break
+	return best
 
 
 func pull_to(target: Vector3, seconds := 1.0) -> void:
@@ -1442,6 +1631,13 @@ func use_skill(slot: int) -> bool:
 		"kick":
 			origin = pivot.global_position     # reach is measured from us, not the camera
 			Effects.swing(get_parent(), origin - Vector3.UP * 0.8, dir)
+		"neutralize":
+			# Hatred Neutralizer (Dec 14): the pulse goes down the crosshair line from our own head (the pivot is on
+			# that line in both views), and it costs us: a few seconds exhausted, no blessing stamina, no throwing.
+			origin = pivot.global_position
+			exhausted = Skills.exhaust_time()
+			if exhausted > 0.0:
+				throw_stamina = 0.0
 		"fire", "fear":
 			hatred -= Skills.hatred_cost(id)
 	skill_cd[id] = Skills.cooldown(id)
@@ -1711,6 +1907,11 @@ func _update_sprint(delta: float, wants_to_run: bool) -> void:
 
 
 func _update_throw_stamina(delta: float) -> void:
+	if exhausted > 0.0:
+		# (the Hatred Neutralizer's cost: the stamina stays gone until it wears off, then refills as usual)
+		exhausted = maxf(exhausted - delta, 0.0)
+		throw_stamina = 0.0
+		return
 	if _throw_regen_wait > 0.0:
 		_throw_regen_wait -= delta
 	elif burning <= 0.0:   # no refilling while standing in demon fire
@@ -2060,7 +2261,7 @@ static func throw_cost() -> float:
 
 
 func try_throw() -> bool:
-	if stunned > 0.0 or aim_forfeit():
+	if stunned > 0.0 or aim_forfeit() or exhausted > 0.0:
 		return false
 	if _throw_cooldown > 0.0 or throw_stamina < throw_cost():
 		return false

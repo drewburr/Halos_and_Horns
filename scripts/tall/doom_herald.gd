@@ -1,26 +1,31 @@
 # The Doom Herald (Dec 13): an angel built to strike fear into demons, in heavy stylised plate, on the men's figure
 # (tall_figure_m.gd, M; no body of his own). Original throughout; chunky fantasy plate is the genre nod. Kept apart from
 # the Guardian Paladin (helmed, white enamel and gold, white tabard, a shield) and the Knight (bright steel, blue
-# gambeson, ivory tabard, red cape): his steel is dark gunmetal, his trim gold, his tabard a deep royal violet, and
-# his face is bare.
-#  - his head is doom_herald_head.gd's: a stern, set face, a goatee, short dark hair, wire-rim glasses;
+# gambeson, ivory tabard, red cape): his steel is near-black gunmetal, his trim gold, his tabard a deep royal violet,
+# and his face is bare.
+# (Dec 14, Ted's note: the sword floated, he wasn't "Doom"y enough, no glasses: the sword is sheathed on a baldric, a
+# war-axe crosses it, spiked pauldrons, blackened scarred plate, cold glowing runes, a tabard that covers his seat.)
+#  - his head is doom_herald_head.gd's: a stern, set face, a goatee, short dark hair painted smooth;
 #  - a dark slate gambeson, quilted in diamonds, under it all; his wrists and hands wrapped in pale cloth (the
 #    knuckles too: a fighter's wraps), his fingers bare;
 #  - a heavy cuirass with a ridge down its middle, a gold-rimmed plackart over the belly, a gold winged sword inlaid on
-#    the chest with a softly glowing gem at its cross; a gorget in lames;
-#  - BIG layered pauldrons: a high domed cap ridged down its top, three lames stepping down the arm under it, every
-#    edge rolled in gold, gold rivets;
-#  - rerebraces, big couters, chunky vambraces with gold bands and a gold ridge;
+#    the chest with a softly glowing gem at its cross; a gorget in lames; the steel scraped bright here and there;
+#  - BIG layered pauldrons: a high domed cap ridged down its top with three spikes along the ridge and a band of
+#    glowing runes round it, three lames stepping down the arm under it, every edge rolled in gold, gold rivets;
+#  - rerebraces, big couters, chunky vambraces with gold bands, a gold ridge and runes down their sides;
 #  - a wide leather belt with a gold buckle and a gem, a fauld of three lames, layered tassets over the thighs;
-#  - a violet tabard to below the knee, front and back, gold-bordered, a white winged sword on it, bone-driven by
-#    the Knight's helpers (knight_cape.gd's "tabard" chain, as the Guardian's: no new bones);
+#  - a violet tabard to below the knee, front and back (the back one wide over his seat), gold-bordered, a white
+#    winged sword on it, bone-driven by the Knight's helpers (knight_cape.gd's "tabard" chain: no new bones);
 #  - quilted hose, cuisses, big poleyns with a gold boss and a side fan, greaves with a gold ridge, sabatons;
-#  - a greatsword on his back (rigid on the chest, K.hang): the hilt over his right shoulder, gold winged guard, a
-#    gem in its pommel, the blade's flat to his back behind the wing roots, a fuller with faint holy letters in it;
+#  - a baldric over his right shoulder, across his chest and round under his left arm, holding a greatsword sheathed
+#    on his back (rigid on the chest, K.hang): the hilt over his right shoulder, gold winged guard, a gem in its
+#    pommel, a black scabbard with glowing runes, gold locket, bands and chape, the chape in a frog on his belt;
+#  - a war-axe crossed behind it, lashed to it where they cross, its bearded head over his left shoulder;
 #  - wings battle-worn but holy: ivory, the flight feathers notched and torn here and there, their tips scorched dark,
 #    gold along the leading edge and the coverts' rims (span sections, the Guardian's articulated build);
 #  - his own crown, doom_herald_halo.gd's: a gold ring set with a sunburst of small swords over a slow white-gold
 #    holy fire.
+# His runes are an invented script of curves and dots only (no straight staves).
 # Model space at rest (tall_kit.gd: KayKit units, +Z his front, +X his left, the T-pose), skinned by K's Bag.
 extends RefCounted
 
@@ -38,10 +43,11 @@ const CROWN_LABEL := "Halo of blades"
 
 # Colours as seen (sent as linear_to_srgb, the shader turns them linear once).
 const PALETTE := {
-	"steel": "#5c636d", "steel_dark": "#1b1e23", "gold": "#e6b04a", "gold_light": "#ffe3a0", "gold_dark": "#8a5e1c",
-	"cloth": "#3d2a78", "cloth_dark": "#1c1238", "quilt": "#2e3140", "quilt_dark": "#15161e",
-	"leather": "#5a3922", "leather_dark": "#2e1c10", "wrap": "#e8e0cc", "wrap_dark": "#a89c84",
+	"steel": "#40454e", "steel_dark": "#0e1013", "gold": "#e6b04a", "gold_light": "#ffe3a0", "gold_dark": "#8a5e1c",
+	"cloth": "#2c1b5e", "cloth_dark": "#110a24", "quilt": "#23252f", "quilt_dark": "#0f1015",
+	"leather": "#4a2e1b", "leather_dark": "#22150c", "wrap": "#d9d0bb", "wrap_dark": "#968a73",
 	"glow": "#fff1c4", "gem": "#8fd8ff", "sigil": "#f3efe6",
+	"rune": "#a9dcff", "scab": "#1a1512", "haft": "#3a2a1f", "scratch": "#b8c0cc",
 }
 
 const P_QUILT := 0.0
@@ -54,7 +60,11 @@ const P_SKIN := 7.0
 const P_GEM := 8.0
 const P_BLADE := 9.0
 const P_GRIP := 10.0
+const P_SCAB := 11.0       # the scabbard's black leather (UV2.x metres down from its throat; UV.x round its section)
+const P_HAFT := 12.0       # the war-axe's haft (UV2.x metres up from its butt)
 const P_SABATON := 13.0
+const P_AXE := 14.0        # the war-axe's head (UV: along, 0 at the socket .. 1 at the edge; UV2 the blade's own plane)
+const P_STRAP := 15.0      # the baldric's straps (UV.x round the strap's box section, UV2.x metres along it)
 
 # His crouch (the Guardian's: the tabard and tassets ride the knees).
 const CROUCH := {
@@ -87,6 +97,7 @@ static func add(sk: Skeleton3D, slot: String, role: String, skin_hex: String) ->
 			K.put(sk, "Herald_Armour", _armour_mesh(), m)
 			K.put(sk, "Herald_Tabard", Sway.remapped(_tabard_mesh(), sk, helpers), material(skin, true))
 			K.hang(sk, "chest", "Herald_Greatsword", _sword_mesh(), m)
+			K.hang(sk, "chest", "Herald_WarAxe", _axe_mesh(), m)
 			if helpers and not sk.get_children().any(func(n: Node) -> bool: return n.get_script() == Sway):
 				var sway: SkeletonModifier3D = Sway.new()
 				sway.name = "HeraldTabard"
@@ -178,6 +189,7 @@ static func _armour_mesh() -> ArrayMesh:
 	_girdle(b)
 	_gorget(b)
 	_chest_gem(b)
+	_baldric(b)
 	for side: float in [-1.0, 1.0]:
 		b.use(M.rule())
 		_pauldron(b, side)
@@ -391,6 +403,87 @@ static func _chest_gem(b) -> void:
 	H.boss(b, c + n * 0.0055, n, 0.0115, 0.0065, 14)
 
 
+# ---- the baldric (Dec 14): what holds the scabbard to him. A strap comes out from under his gorget at the right
+# shoulder, runs down across his chest above the sigil's wings to under his left arm, round his side and across his
+# back to the scabbard's lower band; a second strap goes from the same shoulder down his back to its upper band (the
+# chape rides the belt in a frog: _sword_mesh). On the body, skinned as the cuirass is.
+static func _strap_d(y: float, a: float) -> float:
+	var top := _cuirass_top(a)
+	return maxf(_cuirass_d(y, a) + 0.0055, 0.03 * smoothstep(top - 0.028, top - 0.004, y))
+
+
+# Control points [a, y] round the torso -> dense surface points and their outward normals.
+static func _strap_path(ctrl: Array) -> Array:
+	var cp := []
+	for c: Array in ctrl:
+		cp.append(Vector3(float(c[0]), float(c[1]), 0.0))
+	var pts := []
+	var ns := []
+	for q: Vector3 in K.spline(cp, (ctrl.size() - 1) * 4):
+		pts.append(M.torso_out(q.y, q.x, _strap_d(q.y, q.x), 1.0))
+		ns.append(M.torso_normal(q.y, q.x, 1.0))
+	return [pts, ns]
+
+
+# A strap along points (its underside on them), w its half width, th its thickness: a box section, UV2.x metres along.
+static func _ribbon(b, pts: Array, ns: Array, w: float, th: float) -> void:
+	b.group()
+	b.paint(Color(1, 1, 1), P_STRAP)
+	var rings := []
+	var u2 := []
+	var along := 0.0
+	for i in pts.size():
+		var p: Vector3 = pts[i]
+		if i > 0:
+			along += p.distance_to(pts[i - 1])
+		var t: Vector3 = ((pts[mini(i + 1, pts.size() - 1)] as Vector3) - (pts[maxi(i - 1, 0)] as Vector3)).normalized()
+		var n: Vector3 = ns[i]
+		n = (n - t * n.dot(t)).normalized()
+		var s := t.cross(n).normalized()
+		rings.append([p + s * w + n * th, p - s * w + n * th, p - s * w - n * 0.0006, p + s * w - n * 0.0006])
+		u2.append(Vector2(along, 0.0))
+	b.tube(rings, true, u2)
+
+
+static func _baldric(b) -> void:
+	b.use(M.rule())
+	var ax := _sw_axis()
+	var sd: Vector3 = ax[1]
+	var fl: Vector3 = ax[2]
+	var back := Vector3(0, 0, -1)
+	# across his chest and round under his left arm to the lower band
+	var fr := [[M.front_a(1.862, -0.106), 1.862], [M.front_a(1.83, -0.062), 1.83], [M.front_a(1.796, 0.0), 1.796],
+			[M.front_a(1.768, 0.07), 1.768], [M.front_a(1.725, 0.125), 1.725], [0.45, 1.668], [0.0, 1.638], [-0.45, 1.618],
+			[-M.front_a(1.61, 0.11), 1.61], [-M.front_a(1.612, 0.085), 1.612]]
+	var pr := _strap_path(fr)
+	var lo: float = SC_BANDS[1]
+	var end := _sw_at(lo) + sd * (_sc_w(lo) + 0.001) + fl * 0.0
+	(pr[0] as Array).append(end)
+	(pr[1] as Array).append(back)
+	_ribbon(b, pr[0], pr[1], 0.016, 0.0042)
+	# down his back from the shoulder to the upper band
+	var bk := [[-M.front_a(1.862, -0.106), 1.862], [-M.front_a(1.852, -0.1), 1.852]]
+	var pb := _strap_path(bk)
+	var hi: float = SC_BANDS[0]
+	var top := _sw_at(hi) - sd * (_sc_w(hi) + 0.001)
+	var a0: Vector3 = (pb[0] as Array)[-1]
+	(pb[0] as Array).append(a0.lerp(top, 0.5) + back * 0.004)
+	(pb[1] as Array).append(back)
+	(pb[0] as Array).append(top)
+	(pb[1] as Array).append(back)
+	_ribbon(b, pb[0], pb[1], 0.016, 0.0042)
+	# where each strap takes the band: a gold ring
+	for e: Array in [[end, 1.0], [top, -1.0]]:
+		b.group()
+		b.paint(Color(1, 1, 1), P_GOLD)
+		var c: Vector3 = e[0]
+		var rim := []
+		for k in 10:
+			var a := TAU * k / 10.0
+			rim.append(c + (sd * float(e[1]) * cos(a) * 0.4 + Vector3.UP * sin(a) + Vector3.ZERO) * 0.012 + fl * 0.0)
+		H.loop_tube(b, rim, func(p: Vector3) -> Vector3: return p - c, 5, 0.0022)
+
+
 # ---- the pauldrons: a high domed cap ridged down its top, three lames stepping down the arm under it ----
 # (MF's rule: they roll over as the arm comes down; on the arm's chart, phi 0 the top, +-PI/2 front and back)
 const CAP_X0 := 0.135
@@ -407,7 +500,7 @@ const LAMES := [[0.338, 0.41, 1.95, 0.046], [0.39, 0.46, 1.85, 0.039], [0.44, 0.
 
 static func _pauldron(b, side: float) -> void:
 	b.group()
-	b.paint(Color(1, 1, 1), P_LAME)
+	b.paint(Color(1, 1, 1, 0.5), P_LAME)     # (COLOR.a 0.5: a band of glowing runes round the dome)
 	var nx := 14
 	var nphi := 22
 	var rows := []
@@ -482,6 +575,17 @@ static func _pauldron(b, side: float) -> void:
 			luvs.append(uvr)
 		var lc := Vector3((x0 + x1) * 0.5 * side, M.ARM_Y, 0.0)
 		b.grid(lrows, func(p: Vector3) -> Vector3: return Vector3(0, p.y - lc.y, p.z - lc.z), false, luvs)
+	# (Dec 14) three spikes along the cap's ridge, raking out over the arm, the middle one the longest
+	for e: Array in [[0.19, 0.05], [0.25, 0.066], [0.31, 0.052]]:
+		var x: float = e[0]
+		var c := M.arm_point(side, x, 0.0, _cap_d(x, 0.0) - 0.002)
+		var n := (c - M.arm_center(side, x)).normalized()
+		var dir := (n + Vector3(side * 0.55, 0.0, 0.0)).normalized()
+		var l: float = e[1]
+		b.group()
+		b.paint(Color(1, 1, 1), P_PLATE)
+		b.round_tube([c - dir * 0.004, c + dir * l * 0.45, c + dir * l], Vector3(0, 0, 1), 6,
+				func(t: float) -> float: return lerpf(0.0125, 0.0007, pow(t, 0.75)))
 
 
 # The arm's plates: a rerebrace under the lames, a big couter, a chunky vambrace with gold bands and a gold ridge.
@@ -499,9 +603,9 @@ static func _arm_plates(b, side: float) -> void:
 	b.group()
 	b.paint(Color(1, 1, 1), P_GOLD)
 	_band(b, side, 0.565, 0.587, 0.0118)
-	# the vambrace: closed round the forearm, thickest in its middle
+	# the vambrace: closed round the forearm, thickest in its middle (COLOR.a 0.5: glowing runes down its sides)
 	b.group()
-	b.paint(Color(1, 1, 1), P_PLATE)
+	b.paint(Color(1, 1, 1, 0.5), P_PLATE)
 	rows = []
 	for i in 12:
 		var t := float(i) / 11.0
@@ -644,10 +748,12 @@ static func _tabard_mesh() -> ArrayMesh:
 			var u := -1.0 + 2.0 * j / (TAB_COLS - 1)
 			var hem := _tab_hem(-u) + 0.02
 			var y := lerpf(TAB_TOP, hem, v)
-			var w := lerpf(0.116, 0.144, smoothstep(1.27, 0.8, y))
+			# (Dec 14: wider over his seat, which showed either side of the old 0.144: it flares from under the belt to
+			# past the buttocks' outsides by y 0.98 and hangs that wide)
+			var w := lerpf(0.13, 0.205, smoothstep(1.22, 0.98, y))
 			var x := u * w
 			var on := M.torso_out(y, -M.front_a(y, x), 0.064 + 0.005 * smoothstep(1.2, 1.08, y), 1.0)
-			var z_free := minf(z_seat, Sway.cape_z(y) + 0.004) + 0.012 * u * u
+			var z_free := minf(z_seat, Sway.cape_z(y) + 0.004) + 0.014 * u * u
 			z_free -= 0.004 * sin(u * PI * 2.0 + 1.9) * smoothstep(1.0, 0.7, y)
 			row.append(on.lerp(Vector3(x, y, z_free), smoothstep(1.12, 1.04, y)))
 			uvr.append(Vector2(-u, TAB_TOP - y))
@@ -663,7 +769,7 @@ static func _tabard_mesh() -> ArrayMesh:
 		b.paint(Color(1, 1, 1), P_GOLD)
 		var rod := []
 		for k in 9:
-			var x := lerpf(-0.12, 0.12, k / 8.0)
+			var x := lerpf(-0.12, 0.12, k / 8.0) * (1.0 if back > 0.0 else 1.1)
 			rod.append(M.torso_out(TAB_TOP + 0.004, M.front_a(TAB_TOP, x) * back, 0.068, 1.0))
 		b.round_tube(rod, Vector3.UP, 6, func(t: float) -> float: return 0.0054 + 0.0025 * smoothstep(0.85, 1.0, absf(t * 2.0 - 1.0)))
 	_cache["tabard"] = b.commit()
@@ -881,13 +987,21 @@ static func _knee_cop(b, side: float) -> void:
 	H.loop_tube(b, rim, func(p: Vector3) -> Vector3: return p - fc, 6, 0.0036)
 
 
-# ---------------- the greatsword on his back (rigid on the chest) ----------------
-
-# From the pommel over his right shoulder down to the point by his left hip, behind his wings' roots (which are at
-# z -0.165): its flat to his back, its edges out to his sides.
-const SW_TOP := Vector3(-0.155, 2.255, -0.29)
-const SW_BOT := Vector3(0.085, 1.24, -0.262)
-const SW_GUARD := 0.235        # (along it, 0 the pommel .. 1 the point)
+# ---------------- the greatsword, sheathed on his back, and the war-axe crossed over it (rigid on the chest) ----------------
+# (Dec 14, Ted: "The Doom Herald's sword is floating above his back. It should be attached. Possibly sheathed.") The
+# scabbard lies against his back plate, its flat to him: the hilt over his right shoulder, the chape at his left hip,
+# riding the belt in a gold frog. It crosses his spine right between his wings' roots (at y 1.71, x 0): the roots'
+# edge tubes start at |x| 0.059 there, and below them the feathers hang behind z -0.172, so everything that goes down
+# past the roots stays inside that gap or in front of it. A baldric holds it (the straps are in the armour mesh, on the
+# body: _baldric). The war-axe crosses it the other way, behind it at the same point, lashed to it there: its head over
+# his left shoulder, the blade turned out over the shoulder, kept small and low enough that the wing's leading edge
+# (x 0.34 there) stays clear; its butt ends just below the crossing, still inside the gap between the wings.
+const SW_TOP := Vector3(-0.142, 2.2, -0.158)    # the pommel's middle
+const SW_BOT := Vector3(0.128, 1.27, -0.148)    # the chape's tip
+const SW_GUARD := 0.253        # (along it, 0 the pommel .. 1 the tip)
+const SC_TOP := 0.272          # the scabbard's throat
+const SC_BANDS := [0.36, 0.64]  # gold bands with rings, where the baldric's straps take hold
+const SC_CHAPE := 0.87
 
 
 static func _sw_axis() -> Array:
@@ -902,6 +1016,28 @@ static func _sw_at(s: float) -> Vector3:
 	return SW_TOP.lerp(SW_BOT, s)
 
 
+# The scabbard's half width and half thickness at s (its flat to his back), before the chape rounds it off.
+static func _sc_w(s: float) -> float:
+	return lerpf(0.035, 0.027, smoothstep(SC_TOP, 1.0, s))
+
+
+static func _sc_t(s: float) -> float:
+	return lerpf(0.0105, 0.0085, smoothstep(SC_TOP, 1.0, s))
+
+
+# One ring of the scabbard's section (a flattened eight-sided lens), `grow` out from the leather.
+static func _sc_ring(s: float, w: float, t: float, grow: float) -> Array:
+	var ax := _sw_axis()
+	var sd: Vector3 = ax[1]
+	var fl: Vector3 = ax[2]
+	var c := _sw_at(s)
+	var r := []
+	for k in 8:
+		var a := TAU * k / 8.0
+		r.append(c + sd * cos(a) * (w + grow) + fl * sin(a) * (t + grow))
+	return r
+
+
 static func _sword_mesh() -> ArrayMesh:
 	if _cache.has("sword"):
 		return _cache["sword"]
@@ -911,70 +1047,251 @@ static func _sword_mesh() -> ArrayMesh:
 	var d: Vector3 = ax[0]
 	var sd: Vector3 = ax[1]
 	var fl: Vector3 = ax[2]
-	var len := SW_TOP.distance_to(SW_BOT)
+	var slen := SW_TOP.distance_to(SW_BOT)
 	# the pommel: a gold ball, flattened across, a gem set in its back
 	var pc := _sw_at(0.012)
 	b.group()
 	b.paint(Color(1, 1, 1), P_GOLD)
-	b.blob(pc, 6, 10, func(v: Vector3) -> Vector3:
+	b.blob(pc, 5, 8, func(v: Vector3) -> Vector3:
 		return sd * v.x * 0.026 + d * v.y * 0.021 + fl * v.z * 0.016)
 	b.group()
 	b.paint(Color(1, 1, 1), P_GEM)
-	H.boss(b, pc + fl * 0.013, fl, 0.0095, 0.005, 12)
+	H.boss(b, pc + fl * 0.013, fl, 0.0095, 0.005, 10)
 	# the grip: long enough for two hands, wrapped leather (UV.y along it, for the wrap's spiral)
 	b.group()
 	b.paint(Color(1, 1, 1), P_GRIP)
-	var grip := [_sw_at(0.028), _sw_at(0.12), _sw_at(SW_GUARD - 0.008)]
-	b.round_tube(grip, fl, 10, func(t: float) -> float: return 0.0125 + 0.0018 * sin(PI * t))
+	var grip := [_sw_at(0.028), _sw_at(0.13), _sw_at(SW_GUARD - 0.008)]
+	b.round_tube(grip, fl, 8, func(t: float) -> float: return 0.0125 + 0.0018 * sin(PI * t))
 	# the guard: a central block and two quillons sweeping out and down toward the point like a pair of wings, gold
 	var gc := _sw_at(SW_GUARD)
 	b.group()
 	b.paint(Color(1, 1, 1), P_GOLD)
-	b.blob(gc, 5, 10, func(v: Vector3) -> Vector3:
-		return sd * v.x * 0.038 + d * v.y * 0.02 + fl * v.z * 0.017)
+	b.blob(gc, 4, 8, func(v: Vector3) -> Vector3:
+		return sd * v.x * 0.04 + d * v.y * 0.02 + fl * v.z * 0.02)
 	for e: float in [-1.0, 1.0]:
-		# a heavy quillon sweeping out and up toward the hilt, then curling over, like a wing's leading edge
-		var q := [gc + sd * e * 0.02, gc + sd * e * 0.07 + d * 0.002, gc + sd * e * 0.12 - d * 0.014, gc + sd * e * 0.15 - d * 0.042,
-				gc + sd * e * 0.142 - d * 0.062]
+		var q := [gc + sd * e * 0.02, gc + sd * e * 0.065 + d * 0.002, gc + sd * e * 0.105 - d * 0.014, gc + sd * e * 0.128 - d * 0.04,
+				gc + sd * e * 0.12 - d * 0.058]
 		b.group()
 		b.paint(Color(1, 1, 1), P_GOLD)
-		b.round_tube(K.spline(q, 14), fl, 8, func(t: float) -> float: return lerpf(0.012, 0.0062, t))
-		var fin: Vector3 = q[4]
+		b.round_tube(K.spline(q, 9), fl, 6, func(t: float) -> float: return lerpf(0.0115, 0.006, t))
 		b.group()
 		b.paint(Color(1, 1, 1), P_GOLD)
-		b.blob(fin, 4, 8, func(v: Vector3) -> Vector3: return v * 0.0095)
+		b.blob(q[4], 3, 6, func(v: Vector3) -> Vector3: return v * 0.009)
 	b.group()
 	b.paint(Color(1, 1, 1), P_GEM)
-	H.boss(b, gc + fl * 0.016, fl, 0.0105, 0.006, 12)
-	# the blade: a hexagonal section (edges, flats with a fuller), tapering to its point
+	H.boss(b, gc + fl * 0.019, fl, 0.0105, 0.006, 10)
+	# the scabbard: black leather over wood, glowing runes down its back, a gold locket at its throat, two gold bands
+	# where the baldric takes hold, a long gold chape
 	b.group()
-	b.paint(Color(1, 1, 1), P_BLADE)
-	var st := [0.0, 0.05, 0.2, 0.4, 0.6, 0.78, 0.9, 0.97, 1.0]
-	var s0 := SW_GUARD + 0.012
-	var ids := []
-	for s: float in st:
-		var c := _sw_at(lerpf(s0, 1.0, s))
-		var w := 0.036 * (1.0 - 0.22 * s) * sqrt(maxf(1.0 - pow(smoothstep(0.8, 1.0, s), 1.5), 0.0))
-		w = maxf(w, 0.0004)
-		var th := 0.0062 * (1.0 - 0.55 * s)
-		var row := []
-		var sec := [[1.0, 0.0], [0.38, 1.0], [-0.38, 1.0], [-1.0, 0.0], [-0.38, -1.0], [0.38, -1.0]]
-		for k in sec.size():
-			var pr: Array = sec[k]
-			row.append(b.add(c + sd * w * float(pr[0]) + fl * th * float(pr[1]), Vector2(float(pr[0]), s), Vector2(float(pr[1]), len)))
-		ids.append(row)
-	for i in st.size() - 1:
-		var c := _sw_at(lerpf(s0, 1.0, st[i]))
-		for k in 6:
-			var k2 := (k + 1) % 6
-			var o: Vector3 = ((b.v[ids[i][k]] as Vector3) + (b.v[ids[i][k2]] as Vector3)) * 0.5 - c
-			b.tri(ids[i][k], ids[i][k2], ids[i + 1][k2], o)
-			b.tri(ids[i][k], ids[i + 1][k2], ids[i + 1][k], o)
-	# (the blade's root closed under the guard)
-	for k in range(1, 5):
-		b.tri(ids[0][0], ids[0][k + 1], ids[0][k], -d)
+	b.paint(Color(1, 1, 1), P_SCAB)
+	var rings := []
+	var u2 := []
+	var ss := [SC_TOP + 0.02, 0.33, 0.45, 0.55, 0.7, 0.8, SC_CHAPE + 0.012]
+	for s: float in ss:
+		rings.append(_sc_ring(s, _sc_w(s), _sc_t(s), 0.0))
+		u2.append(Vector2((s - SC_TOP) * slen, 0.0))
+	b.tube(rings, false, u2)
+	# the locket: a gold sleeve over the throat, a lip round its mouth
+	b.group()
+	b.paint(Color(1, 1, 1), P_GOLD)
+	rings = []
+	for e: Array in [[SC_TOP, 0.0012], [SC_TOP + 0.004, 0.0028], [SC_TOP + 0.01, 0.0018], [SC_TOP + 0.042, 0.0016], [SC_TOP + 0.046, 0.0003]]:
+		var s: float = e[0]
+		rings.append(_sc_ring(s, _sc_w(s), _sc_t(s), float(e[1])))
+	b.tube(rings, true)
+	for s0: float in SC_BANDS:
+		b.group()
+		b.paint(Color(1, 1, 1), P_GOLD)
+		rings = []
+		for e: Array in [[s0 - 0.011, 0.0003], [s0 - 0.008, 0.0021], [s0 + 0.008, 0.0021], [s0 + 0.011, 0.0003]]:
+			var s: float = e[0]
+			rings.append(_sc_ring(s, _sc_w(s), _sc_t(s), float(e[1])))
+		b.tube(rings, false)
+	# the chape: gold, rounding to a blunt point, a ridge down each flat
+	b.group()
+	b.paint(Color(1, 1, 1), P_GOLD)
+	rings = []
+	for e: Array in [[SC_CHAPE, 0.0003], [SC_CHAPE + 0.006, 0.0018], [0.92, 0.0016], [0.955, 0.0014], [0.98, 0.0012], [0.995, 0.0008]]:
+		var s: float = e[0]
+		var k := sqrt(maxf(1.0 - pow(maxf(s - 0.9, 0.0) / 0.1, 2.0), 0.0))
+		rings.append(_sc_ring(s, _sc_w(s) * maxf(k, 0.12), _sc_t(s) * maxf(sqrt(k), 0.3), float(e[1])))
+	b.tube(rings, true)
+	# the frog: a leather loop round the chape and a tab down to the back of his belt
+	var fs := 0.95
+	var fk := sqrt(1.0 - pow((fs - 0.9) / 0.1, 2.0))
+	b.group()
+	b.paint(Color(1, 1, 1), P_STRAP)
+	rings = []
+	for e: Array in [[fs - 0.014, 0.0012], [fs - 0.011, 0.0042], [fs + 0.011, 0.0042], [fs + 0.014, 0.0012]]:
+		var s: float = e[0]
+		rings.append(_sc_ring(s, _sc_w(s) * fk, _sc_t(s) * sqrt(fk), float(e[1])))
+	b.tube(rings, false)
+	var fc := _sw_at(fs)
+	var f0 := fc - fl * (_sc_t(fs) * sqrt(fk) + 0.002)
+	var f1 := M.torso_out(fc.y - 0.012, -M.front_a(fc.y - 0.012, fc.x), 0.036, 1.0)
+	b.group()
+	b.paint(Color(1, 1, 1), P_STRAP)
+	b.sweep([f0, f0.lerp(f1, 0.5), f1], d, 4, func(_i: int, j: int) -> Vector2:
+		var a := TAU * j / 4.0 + PI * 0.25
+		return Vector2(cos(a) * 0.017, sin(a) * 0.012), true)
 	_cache["sword"] = b.commit_rigid()
 	return _cache["sword"]
+
+
+# The war-axe: a dark ash haft bound in gold, a leather grip at its butt; a bearded headsman's blade of blackened steel
+# with a bright honed edge and a glowing rune etched in its face, a back spike, a gold socket and a spike on top.
+const AX_TOP := Vector3(0.115, 2.16, -0.19)     # the head's middle on the haft
+const AX_BOT := Vector3(-0.037, 1.65, -0.19)    # the butt
+const AX_R := 0.0125
+
+
+static func _ax_axis() -> Array:
+	var d := (AX_TOP - AX_BOT).normalized()       # up the haft
+	var flat := Vector3(0, 0, -1)
+	var side := flat.cross(d).normalized()        # (in the back's plane, out over his left shoulder)
+	if side.x < 0.0:
+		side = -side
+	flat = d.cross(side).normalized()
+	if flat.z > 0.0:
+		flat = -flat
+	return [d, side, flat]
+
+
+# The blade's outline in the axe's own plane: (along the haft from the head's middle, out from the haft).
+static func _ax_edge(t: float) -> Vector2:
+	var pts := [Vector3(0.1, 0.095, 0), Vector3(0.072, 0.134, 0), Vector3(0.017, 0.15, 0), Vector3(-0.043, 0.138, 0),
+			Vector3(-0.092, 0.094, 0)]
+	var sp := K.spline(pts, 40)
+	var p: Vector3 = sp[clampi(int(round(t * 40.0)), 0, 40)]
+	return Vector2(p.x, p.y)
+
+
+static func _ax_inner(t: float) -> Vector2:
+	var pts := [Vector3(0.053, 0.014, 0), Vector3(0.013, 0.014, 0), Vector3(-0.026, 0.015, 0), Vector3(-0.053, 0.043, 0)]
+	var sp := K.spline(pts, 40)
+	var p: Vector3 = sp[clampi(int(round(t * 40.0)), 0, 40)]
+	return Vector2(p.x, p.y)
+
+
+static func _axe_mesh() -> ArrayMesh:
+	if _cache.has("axe"):
+		return _cache["axe"]
+	var b := K.Bag.new()
+	b.use(["chest"])
+	var ax := _ax_axis()
+	var d: Vector3 = ax[0]
+	var sd: Vector3 = ax[1]
+	var fl: Vector3 = ax[2]
+	var hl := AX_BOT.distance_to(AX_TOP)
+	# the haft (UV2.x metres from the butt: the shader's grain and the grip's wrap)
+	b.group()
+	b.paint(Color(1, 1, 1), P_HAFT)
+	var rings := []
+	var u2 := []
+	for k in 7:
+		var t := float(k) / 6.0 * (hl + 0.05)
+		var c := AX_BOT + d * t
+		var r := AX_R * (1.0 + 0.08 * smoothstep(0.3, 0.0, t))
+		var ring := []
+		for j in 8:
+			var a := TAU * j / 8.0
+			ring.append(c + (sd * cos(a) + fl * sin(a)) * r)
+		rings.append(ring)
+		u2.append(Vector2(t, 0.0))
+	b.tube(rings, false, u2)
+	# gold: a cap and spike at the butt, two bands, the socket round the head
+	for e: Array in [[0.0, 0.018, 0.0022], [0.2, 0.012, 0.0018], [hl - 0.16, 0.012, 0.0018], [hl - 0.075, 0.15, 0.0026]]:
+		b.group()
+		b.paint(Color(1, 1, 1), P_GOLD)
+		var t0: float = e[0]
+		var w: float = e[1]
+		var g: float = e[2]
+		var rr := []
+		for q: Array in [[t0 - 0.002, 0.0002], [t0, g], [t0 + w, g], [t0 + w + 0.002, 0.0002]]:
+			var c := AX_BOT + d * float(q[0])
+			var ring := []
+			for j in 8:
+				var a := TAU * j / 8.0
+				ring.append(c + (sd * cos(a) + fl * sin(a)) * (AX_R + float(q[1])))
+			rr.append(ring)
+		b.tube(rr, t0 < 0.01)
+	b.group()
+	b.paint(Color(1, 1, 1), P_GOLD)
+	b.round_tube([AX_BOT + d * 0.0, AX_BOT - d * 0.02, AX_BOT - d * 0.034], fl, 6, func(t: float) -> float: return lerpf(0.009, 0.0008, t))
+	var top := AX_TOP + d * 0.075
+	b.group()
+	b.paint(Color(1, 1, 1), P_GOLD)
+	b.round_tube([top - d * 0.004, top + d * 0.03, top + d * 0.058], fl, 6, func(t: float) -> float: return lerpf(0.011, 0.0008, pow(t, 0.8)))
+	# the blade: a flat plate in the axe's plane, thick at the socket, thin to its honed edge (UV.y 0 socket .. 1 edge)
+	b.group()
+	b.paint(Color(1, 1, 1), P_AXE)
+	var nt := 10
+	var nw := 4
+	var faces := []
+	for face: float in [1.0, -1.0]:
+		var ids := []
+		for i in nt + 1:
+			var t := float(i) / nt
+			var ii := _ax_inner(t)
+			var ee := _ax_edge(t)
+			var row := []
+			for j in nw + 1:
+				var w := float(j) / nw
+				var q := ii.lerp(ee, w)
+				var th := 0.0068 * pow(1.0 - w, 0.7) + 0.0007
+				var p := AX_TOP + d * q.x + sd * q.y + fl * th * face
+				row.append(b.add(p, Vector2(t, w), Vector2(q.x, q.y)))
+			ids.append(row)
+		for i in nt:
+			for j in nw:
+				b.tri(ids[i][j], ids[i][j + 1], ids[i + 1][j + 1], fl * face)
+				b.tri(ids[i][j], ids[i + 1][j + 1], ids[i + 1][j], fl * face)
+		faces.append(ids)
+	# (its rims: the edge, the top, the beard's inner side)
+	var f0: Array = faces[0]
+	var f1: Array = faces[1]
+	for i in nt:
+		var o := sd * 1.0
+		b.tri(f0[i][nw], f1[i][nw], f1[i + 1][nw], o)
+		b.tri(f0[i][nw], f1[i + 1][nw], f0[i + 1][nw], o)
+	for e: int in [0, nt]:
+		var o2 := d if e == 0 else -d
+		for j in nw:
+			b.tri(f0[e][j], f1[e][j], f1[e][j + 1], o2)
+			b.tri(f0[e][j], f1[e][j + 1], f0[e][j + 1], o2)
+	# the back spike: a four-sided point out the other side of the socket, in toward his head
+	b.group()
+	b.paint(Color(1, 1, 1), P_AXE)
+	var sc := AX_TOP + d * 0.01 - sd * 0.016
+	b.sweep([sc, sc - sd * 0.035 + d * 0.004, sc - sd * 0.068 + d * 0.012], d, 4, func(i: int, j: int) -> Vector2:
+		var a := TAU * j / 4.0 + PI * 0.25
+		var r: float = [0.014, 0.008, 0.0007][i]
+		return Vector2(cos(a), sin(a)) * r, true)
+	# the lashing: a leather tie round the haft where it crosses the scabbard, and a tab from it to the scabbard's back
+	var tc := AX_BOT + d * ((1.71 - AX_BOT.y) / d.y)
+	b.group()
+	b.paint(Color(1, 1, 1), P_STRAP)
+	var lr := []
+	for q: Array in [[-0.016, 0.0003], [-0.013, 0.0024], [0.013, 0.0024], [0.016, 0.0003]]:
+		var c := tc + d * float(q[0])
+		var ring := []
+		for j in 8:
+			var a := TAU * j / 8.0
+			ring.append(c + (sd * cos(a) + fl * sin(a)) * (AX_R + float(q[1])))
+		lr.append(ring)
+	b.tube(lr, false)
+	var sw := _sw_axis()
+	var sl := SW_TOP.distance_to(SW_BOT)
+	var s_at := clampf((tc - SW_TOP).dot(sw[0]) / sl, 0.0, 1.0)
+	var on_sc := _sw_at(s_at) + (sw[2] as Vector3) * (_sc_t(s_at) - 0.002)
+	b.group()
+	b.paint(Color(1, 1, 1), P_STRAP)
+	var t0 := tc - fl * (AX_R - 0.002)
+	b.sweep([t0, t0.lerp(on_sc, 0.5), on_sc], d, 4, func(_i: int, j: int) -> Vector2:
+		var a := TAU * j / 4.0 + PI * 0.25
+		return Vector2(cos(a) * 0.016, sin(a) * 0.0045), false)
+	_cache["axe"] = b.commit_rigid()
+	return _cache["axe"]
 
 
 # ---------------- wings: ivory, battle-worn (notched, scorched tips), gold edges; span sections ----------------
@@ -1303,6 +1620,7 @@ uniform vec3 steel_col; uniform vec3 steel_dark_col; uniform vec3 gold_col; unif
 uniform vec3 cloth_col; uniform vec3 cloth_dark_col; uniform vec3 quilt_col; uniform vec3 quilt_dark_col;
 uniform vec3 leather_col; uniform vec3 leather_dark_col; uniform vec3 wrap_col; uniform vec3 wrap_dark_col;
 uniform vec3 glow_col; uniform vec3 gem_col; uniform vec3 sigil_col;
+uniform vec3 rune_col; uniform vec3 scab_col; uniform vec3 haft_col; uniform vec3 scratch_col;
 varying vec3 rp;
 varying float part;
 varying vec4 vcol;
@@ -1341,6 +1659,53 @@ float feather2(vec2 p, vec2 c, float a, float l, float w) {
 	vec2 q = p - c;
 	q = vec2(dot(q, vec2(cos(a), sin(a))), dot(q, vec2(-sin(a), cos(a))));
 	return lin(length(q / vec2(l, w)), 1.0);
+}
+
+// (Dec 14) his invented holy script, all curves (no straight staves, so nothing in it can read as a real rune): each
+// glyph an open ring at a hashed turn, sometimes a smaller arc inside it opening the other way, and a dot. g is the
+// cell's own -1..1 square; h its hash.
+float hglyph(vec2 g, float h) {
+	float a0 = h * 6.2832;
+	float r = 0.62 + 0.16 * fract(h * 7.31);
+	vec2 c = vec2(0.0, 0.12 * (fract(h * 3.7) - 0.5));
+	float ang = atan(g.y - c.y, g.x - c.x);
+	float gap = abs(mod(ang - a0 + 3.1416, 6.2832) - 3.1416);
+	float f = lin(abs(length(g - c) - r), 0.13) * smoothstep(0.55, 0.75, gap);
+	float gap2 = abs(mod(ang - a0, 6.2832) - 3.1416);
+	f = max(f, lin(abs(length(g - c) - r * 0.42), 0.11) * smoothstep(1.9, 1.6, gap2) * step(0.35, fract(h * 5.3)));
+	f = max(f, lin(length(g - c + vec2(cos(a0), sin(a0)) * r * 0.05), 0.15) * step(fract(h * 11.7), 0.6));
+	return f;
+}
+
+// (Dec 14) battle damage: short straight scrapes, at most one per 4 cm cell, on the plane the plate mostly faces (rn its
+// rest-space normal); they fade to nothing before they could shimmer
+float scrapes(vec3 p, vec3 rn) {
+	vec3 an = abs(rn);
+	vec2 q = an.x > max(an.y, an.z) ? p.zy : (an.y > an.z ? p.xz : p.xy);
+	q /= 0.04;
+	float far = smoothstep(0.04, 0.14, length(fwidth(q)));
+	ivec2 c = ivec2(floor(q));
+	vec2 f = fract(q) - 0.5;
+	if (hi(ivec3(c.x + 311, c.y + 97, 13)) < 0.5 || far > 0.99) { return 0.0; }
+	float a = hi(ivec3(c.x, c.y, 29)) * 3.1416;
+	vec2 dir = vec2(cos(a), sin(a));
+	vec2 o = (vec2(hi(ivec3(c.x, c.y, 41)), hi(ivec3(c.x, c.y, 53))) - 0.5) * 0.35;
+	float l = 0.14 + 0.22 * hi(ivec3(c.x, c.y, 67));
+	vec2 r = f - o;
+	float along = dot(r, dir);
+	float across = abs(dot(r, vec2(-dir.y, dir.x)));
+	float w = 0.016 * (1.0 - abs(along) / l);
+	float fw = max(fwidth(across), 1e-5);
+	return (1.0 - smoothstep(w - fw, w + fw, across)) * step(abs(along), l) * (1.0 - far);
+}
+
+// a row of glyphs: cell coordinates (x across -1..1, y along in cells), `on` where the row is; returns [ink, far glow]
+vec2 rune_row(float x, float y, float seed) {
+	float cell = floor(y);
+	vec2 g = vec2(x, fract(y) * 2.0 - 1.0) * 1.12;
+	float far = smoothstep(0.3, 0.8, fwidth(y));
+	float ink = hglyph(g, hi(ivec3(int(cell), int(seed), 71))) * (1.0 - far);
+	return vec2(ink, far * 0.3 * (1.0 - smoothstep(0.7, 1.0, abs(x))));
 }
 
 // a winged sword pointing down: centred on the cross at c, s its size (1 inside); `line` gets an engraved outline
@@ -1469,6 +1834,54 @@ void fragment() {
 		glyph *= fuller * (1.0 - far) * step(0.08, s);
 		col = mix(col, glow_col, glyph * 0.8);
 		emit += L(glow_col) * glyph * 0.35;
+	} else if (is(11.0)) {
+		// the scabbard: black leather over wood, a tooled line down each edge, his script glowing down its back
+		col = scab_col * (0.85 + 0.25 * fbm(vec3(uvb.x * 90.0, UV.x * 20.0, 1.0)));
+		float ac = (UV.x - 0.25) / 0.105;
+		col = mix(col, scab_col * 0.55, lin(abs(abs(ac) - 0.86), 0.05));
+		vec2 rr = rune_row(ac * 1.25, uvb.x / 0.034, 3.0);
+		float on = step(0.03, uvb.x) * (1.0 - step(0.6, uvb.x));
+		col = mix(col, rune_col, rr.x * on);
+		emit += L(rune_col) * (rr.x * 0.9 + rr.y) * on;
+		rough = 0.55;
+		spec = 0.35;
+		shine = 0.05;
+	} else if (is(12.0)) {
+		// the axe's haft: dark ash, grain running along it; a leather grip spiralled round its butt
+		float gr = n3(vec3(UV.x * 24.0, uvb.x * 9.0, 2.0)) * 0.6 + n3(vec3(UV.x * 60.0, uvb.x * 3.0, 5.0)) * 0.4;
+		col = haft_col * (0.75 + 0.45 * gr);
+		rough = 0.6;
+		spec = 0.3;
+		if (uvb.x < 0.2) {
+			float f = fract(uvb.x * 70.0 + UV.x);
+			float ridge = smoothstep(0.0, 0.3, f) * (1.0 - smoothstep(0.7, 1.0, f));
+			col = mix(leather_dark_col, leather_col, 0.25 + 0.6 * ridge);
+		}
+	} else if (is(14.0)) {
+		// the axe's head: blackened forged steel, the bright honed edge, one glowing sign in its face
+		vec3 rr = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).xyz;
+		float sky = smoothstep(-0.3, 0.6, rr.y);
+		col = steel_dark_col * (1.1 + 0.5 * fbm(rp * 90.0));
+		float hone = smoothstep(0.72, 0.86, UV.y);
+		col = mix(col, mix(vec3(0.45, 0.48, 0.52), vec3(0.9, 0.92, 0.95), sky), hone);
+		col *= 1.0 - 0.15 * (1.0 - smoothstep(0.0, 0.15, UV.y));
+		metal = mix(0.4, 0.75, hone);
+		rough = mix(0.55, 0.2, hone);
+		spec = 0.5;
+		vec2 g = (uvb - vec2(0.004, 0.072)) / 0.03;
+		float ink = hglyph(g, 0.37) * (1.0 - smoothstep(0.3, 0.8, length(fwidth(g)) * 0.1));
+		col = mix(col, rune_col, ink);
+		emit += L(rune_col) * ink * 0.9;
+		emit += L(rune_col) * 0.05 * smoothstep(1.6, 0.6, length(g));
+	} else if (is(15.0)) {
+		// the baldric's straps: oiled dark leather, a stitch line in from each edge
+		col = leather_col * 0.75 * (0.85 + 0.25 * fbm(rp * 120.0));
+		float ac = abs(fract(UV.x * 4.0) * 2.0 - 1.0);
+		float st = lin(abs(ac - 0.72), 0.045) * step(0.5, fract(uvb.x * 160.0)) * step(UV.x, 0.25);
+		col = mix(col, leather_dark_col * 0.6, smoothstep(0.85, 1.0, ac) * 0.6);
+		col = mix(col, wrap_dark_col * 0.8, st * 0.7);
+		rough = 0.55;
+		spec = 0.35;
 	} else if (is(4.0)) {
 		// ---- the tabard (UV: across -1..1, down from its top in metres; UV2.x: how far above the hem)
 		float u = UV.x;
@@ -1505,7 +1918,34 @@ void fragment() {
 		metal = 0.55;
 		spec = 0.5;
 		shine = 0.22;
-		if (is(1.0)) {
+		// battle damage: bright scrapes through the blackening, and a few dents' darker smudges
+		vec3 rn = normalize(rp - vec3(sign(rp.x) * min(abs(rp.x), 0.12), clamp(rp.y, 0.9, 1.9), 0.0));
+		float scr = scrapes(rp, rn) + scrapes(rp + 0.019, rn) * 0.6;
+		col = mix(col, steel_dark_col * 0.8, smoothstep(0.7, 0.85, n3(rp * 60.0 + 11.0)) * 0.12);
+		col = mix(col, scratch_col, clamp(scr, 0.0, 1.0) * 0.55);
+		bool runes = vcol.a < 0.75;
+		if (runes && is(6.0)) {
+			// the pauldron's rune band, round the dome near its outer end
+			float ax = abs(rp.x);
+			float band = (ax - 0.29) / 0.019;
+			if (abs(band) < 1.0 && abs(UV.x - 0.5) > 0.06) {
+				vec2 rr = rune_row(band, UV.x * 13.0, 5.0);
+				col = mix(col, rune_col, rr.x);
+				emit += L(rune_col) * (rr.x * 0.9 + rr.y);
+			}
+			col = mix(col, gold_dark_col, lin(abs(abs(band) - 1.25), 0.1) * 0.8);
+		} else if (runes && is(1.0)) {
+			// the vambraces' runes, a column down each side
+			for (int k = 0; k < 2; k++) {
+				float ac = (UV.x - (k == 0 ? 0.25 : 0.75)) / 0.045;
+				if (abs(ac) < 1.0 && UV.y > 0.1 && UV.y < 0.9) {
+					vec2 rr = rune_row(ac, UV.y * 8.0, float(7 + k));
+					col = mix(col, rune_col, rr.x);
+					emit += L(rune_col) * (rr.x * 0.9 + rr.y);
+				}
+			}
+		}
+		if (is(1.0) && !runes) {
 			// the cuirass: an engraved line under its top edge; on the chest a gold winged sword inlaid
 			if (rp.z > 0.0 && rp.y > 1.45 && abs(rp.x) < 0.2) {
 				float line;

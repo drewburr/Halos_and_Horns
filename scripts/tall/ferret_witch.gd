@@ -241,8 +241,11 @@ static func _bell_cuff(b, side: float) -> void:
 	FH.grid_col(b, inner, [], func(p: Vector3) -> Vector3: return -out_fn.call(p), true)
 
 
-# A fluffy ruff round her neck: three rows of plump locks of fur flaring out and down over her collarbones and
-# shoulders, each row's between the one below's; it hides where her head's neck meets her body.
+# A fluffy ruff round her neck: rows of plump locks of fur flaring out and down over her collarbones and
+# shoulders, each row's between the one below's; it hides where her head's neck meets her body. (Dec 14: smaller, it read
+# a bit big: the locks RUFF_K as long, a little narrower and flatter, flaring out less; it still covers the join)
+const RUFF_K := 0.72
+
 static func _neck_ruff(b) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 6627
@@ -254,13 +257,13 @@ static func _neck_ruff(b) -> void:
 			var root := FH.neck_point(y, a, -0.004)
 			var radial := Vector3(cos(a), 0.0, sin(a))
 			var front := maxf(sin(a), 0.0)
-			var dir := (radial * (0.78 + 0.08 * row) + Vector3(0, -0.6 + 0.12 * row, 0) + Vector3(0, 0, -0.1)).normalized()
+			var dir := (radial * (0.7 + 0.08 * row) + Vector3(0, -0.66 + 0.12 * row, 0) + Vector3(0, 0, -0.1)).normalized()
 			var nrm := (radial * 0.6 + Vector3(0, 0.8, 0)).normalized()
-			var L := (0.08 - 0.018 * front) * (1.0 - 0.17 * row) * rng.randf_range(0.88, 1.08)
-			var tw := rng.randf_range(-0.012, 0.012)
+			var L := (0.08 - 0.018 * front) * (1.0 - 0.17 * row) * rng.randf_range(0.88, 1.08) * RUFF_K
+			var tw := rng.randf_range(-0.012, 0.012) * RUFF_K
 			var sd := Vector3(-sin(a), 0.0, cos(a))
-			FH.lock(b, [root, root + dir * L * 0.45 + nrm * 0.012 + sd * tw, root + dir * L + nrm * 0.004 + sd * tw * 2.0],
-					nrm, 0.034 - 0.003 * row, 0.012, P_LOCK, 5, 6)
+			FH.lock(b, [root, root + dir * L * 0.45 + nrm * 0.009 + sd * tw, root + dir * L + nrm * 0.003 + sd * tw * 2.0],
+					nrm, (0.034 - 0.003 * row) * 0.84, 0.0105, P_LOCK, 5, 6)
 
 
 # ---------------- the lower body: legs, boots, the skirt, the belt ----------------

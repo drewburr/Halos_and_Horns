@@ -1,0 +1,216 @@
+# Disguises squeeze through gaps (Ted, Dec 14: as a ring of keys he couldn't get out of the angel school's doorway or
+# its open windows; the prop "maintained exactly its same shape and orientation the entire time"). Run:
+#   godot --headless -s res://tests/test_prop_fit.gd
+# Drives a demon, then awkward disguises (wide and flat, long, flat), out of every ground-floor door and open window of
+# the angel school, and checks they get out where the demon does; that a disguise never gets through a gap its own box
+# can't (a slot thinner than the keys); that the box faces the way the prop is drawn; and that other screens lie its
+# box the same way (remote_player).
+extends SceneTree
+
+const ORG := Vector3(300, 0, 300)   # (well off the practice map: the school stands on its own slab)
+const PropLib = preload("res://scripts/prop_library.gd")
+const SHAPES := ["dungeon/keyring", "furniture/table_low", "bench", "weapon_spear", "dungeon/plate"]
+
+var main: Node
+var failures := 0
+
+
+func _initialize() -> void:
+	seed(20261114)
+	main = load("res://main.tscn").instantiate()
+	root.add_child(main)
+	_run.call_deferred()
+
+
+func check(cond: bool, what: String) -> void:
+	print(("PASS  " if cond else "FAIL  ") + what)
+	if not cond:
+		failures += 1
+
+
+func frames(n: int) -> void:
+	for i in n:
+		await physics_frame
+
+
+func _slab(at: Vector3, size: Vector3) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	cs.shape = box
+	body.add_child(cs)
+	main.world_root.add_child(body)
+	body.global_position = at
+	return body
+
+
+func _run() -> void:
+	await frames(5)
+	main.start_practice()
+	await frames(5)
+	main.role = "demon"
+	main.start_round()
+	await frames(5)
+	main.rescue_off = true   # (off the map on purpose)
+	var player = main.player
+
+	# ---- The box faces the way the prop is drawn (it used to stay square to the body) ----
+	player.global_position = ORG + Vector3(-20, 0.05, -20)
+	_slab(ORG + Vector3(0, -0.5, 0), Vector3(80, 1, 80))
+	await frames(3)
+	player.rotation.y = 0.0
+	player.become_possessed("bench", player.global_position, 1.0, -1)
+	await frames(3)
+	var shape_yaw: float = player.shape_node.global_basis.get_euler().y
+	check(absf(wrapf(shape_yaw - player.shown_yaw(), -PI * 0.5, PI * 0.5)) < 0.01,
+			"a disguise's box turns with the prop as drawn (box %.2f, prop %.2f)" % [shape_yaw, player.shown_yaw()])
+
+	# ---- The angel school, every door open ----
+	var HB = load("res://scripts/hollow_buildings.gd")
+	var CR = load("res://scripts/classroom.gd")
+	var school: Node3D = HB.make("classroom", 0)
+	main.world_root.add_child(school)
+	school.global_position = ORG
+	await frames(5)
+	for d in load("res://scripts/door_leaf.gd").all(self):
+		d.set_open(true, true)
+	var ways := []   # [name, middle of the opening's foot, out, a window (jump)?]
+	for d: Dictionary in CR.doors(0):
+		if int(d["fl"]) == 1:
+			ways.append(["door %s %.1f" % [d["side"], d["u"]], d["at"], d["out"], false])
+	for w: Array in CR.open_windows(0):
+		if (w[0] as Vector3).y < 2.5:
+			ways.append(["window %s" % (w[0] as Vector3).snapped(Vector3.ONE * 0.1), w[0], w[1], true])
+	check(ways.size() >= 8, "the school has its ground-floor doors and open windows (%d)" % ways.size())
+
+	# the demon itself first: what it gets out of is what every disguise must get out of
+	var demon_out := []
+	for w: Array in ways:
+		var r: Array = await _drive(player, "", w[1], w[2], w[3])
+		if r[0] == "out":
+			demon_out.append(w[0])
+		else:
+			print("      (the demon doesn't get out of the %s: %s)" % [w[0], r[1]])
+	check(demon_out.size() >= ways.size() - 1, "the demon gets out of the school's doors and open windows (%d of %d)" % [demon_out.size(), ways.size()])
+
+	var tried := 0
+	var tipped_once := false
+	for t: String in SHAPES:
+		var stuck := []
+		for w: Array in ways:
+			if not w[0] in demon_out:
+				continue
+			var r: Array = await _drive(player, t, w[1], w[2], w[3])
+			if r[0] == "no room":
+				continue   # (nowhere in front of it this one fits: a long thing in a short hall)
+			tried += 1
+			tipped_once = tipped_once or r[2]
+			if r[0] != "out":
+				stuck.append("%s (%s)" % [w[0], r[1]])
+		check(stuck.is_empty(), "a %s gets out of every door and open window the demon does (stuck: %s)" % [t, ", ".join(stuck)])
+	check(tried >= SHAPES.size() * 6, "enough tries ran (%d)" % tried)
+	check(tipped_once, "...some of them by going up on edge")
+
+	# ---- Fair: through a slot only where its own box fits ----
+	school.queue_free()
+	await frames(3)
+	var keys := "dungeon/keyring"
+	var thin: float = PropLib.dims(keys).y   # its thinnest side (it lies flat on it)
+	for gap: float in [thin - 0.05, thin + 0.15]:
+		var at := ORG + Vector3(10, 0, 0)
+		var walls := []
+		# a wall along z at x = at.x, with a slot `gap` wide and 1.3 m tall in it
+		walls.append(_slab(at + Vector3(0, 1.5, -2.0 - gap * 0.5), Vector3(0.2, 3.0, 4.0)))
+		walls.append(_slab(at + Vector3(0, 1.5, 2.0 + gap * 0.5), Vector3(0.2, 3.0, 4.0)))
+		walls.append(_slab(at + Vector3(0, 2.15, 0), Vector3(0.2, 1.7, gap + 0.1)))
+		await frames(3)
+		var r: Array = await _drive(player, keys, at - ORG, Vector3.RIGHT, false, true)
+		if gap > thin:
+			check(r[0] == "out" and r[2], "a ring of keys goes up on edge through a slot %.2f m wide (%s)" % [gap, r[1]])
+			# (_drive also checked its box lay as its look did: what goes out to everyone in c_state)
+		else:
+			check(r[0] != "out", "...but never through one thinner than it is (%.2f m: %s)" % [gap, r[1]])
+		for wl: Node in walls:
+			wl.queue_free()
+		await frames(2)
+	# out in the open again: it drops back flat, box and look
+	await frames(60)
+	check(not player._fit_on and player.shape_node.basis.y.dot(Vector3.UP) > 0.99, "back in the open the keys' box lies flat again")
+	check(player.prop_pose().basis.y.dot(Vector3.UP) > 0.97, "...and so does the look (%.2f)" % player.prop_pose().basis.y.dot(Vector3.UP))
+
+	# ---- Other screens lie its box the way it's drawn ----
+	var tip := Basis(Vector3.RIGHT, PI * 0.5)
+	var rp: Node3D = load("res://scripts/remote_player.gd").new()
+	main.world_root.add_child(rp)
+	rp.apply_state(ORG + Vector3(-10, 0, 0), 0.4, keys, "demon")
+	rp.set_pose(Transform3D(tip, Vector3(0, 0.5, 0)))
+	await frames(2)
+	var cs: CollisionShape3D = rp._shape
+	check(absf(cs.basis.y.dot(Vector3.UP)) < 0.01 and absf(cs.position.y - PropLib.half_tall(keys, tip)) < 0.01,
+			"another screen stands the keys' box on edge when its pose does (middle %.2f m up)" % cs.position.y)
+	rp.set_pose(Transform3D.IDENTITY)
+	check(cs.basis.is_equal_approx(Basis()), "...and lays it flat again")
+	check(PropLib.lying(Basis(Vector3.UP, 0.3) * tip).is_equal_approx(Basis(Vector3.UP, 0.3) * tip), "a pose already lying on a face is its own box's way")
+	rp.queue_free()
+
+	player.unpossess()
+	print("\n%s: %d failure(s)" % ["ALL PASSED" if failures == 0 else "SOME FAILED", failures])
+	quit(1 if failures > 0 else 0)
+
+
+# Stand `t` ("" = the demon itself) inside, in front of the opening, and push out through it, jumping at a wall now
+# and then if it's a window. Returns ["out" / "stuck" / "no room", detail, went up on edge?].
+func _drive(player, t: String, at: Vector3, out: Vector3, jump: bool, watch := false) -> Array:
+	player.unpossess()
+	player.test_input = {}
+	await frames(2)
+	var side := out.cross(Vector3.UP)
+	var placed := false
+	for dist: float in [1.1, 0.9, 1.4, 1.7, 2.0]:
+		for lat: float in [0.0, 0.2, -0.2, 0.4, -0.4]:
+			var start: Vector3 = ORG + at - out * dist + side * lat
+			start.y = ORG.y + 0.35   # (the school floor is 0.3 up; the slot stands on the slab)
+			player.global_position = start
+			player.velocity = Vector3.ZERO
+			player.rotation.y = 0.7   # (not lined up with anything)
+			player.pivot.rotation.y = 0.0
+			if t == "":
+				placed = player._fits(player.shape_node.shape, player._form_height, true, start)
+			elif player._fits(PropLib.make_shape(t), PropLib.height(t), true, start):   # (not on top of a chair or a desk)
+				player.force_possess(t)
+				placed = player.possessed_type == t and player.global_position.distance_to(start) < 0.01
+			if placed:
+				break
+		if placed:
+			break
+	if not placed:
+		return ["no room", "", false]
+	await frames(5)
+	var goal := ORG + at + out * 1.8
+	var went_up := false
+	var shape_matched := true
+	for i in 420:
+		if (player.global_position - ORG - at).dot(out) > 1.0:
+			break
+		var to := Vector3(goal.x - player.global_position.x, 0, goal.z - player.global_position.z)
+		player.pivot.rotation.y = wrapf(atan2(-to.x, -to.z) - player.rotation.y, -PI, PI)
+		var j: bool = jump and player.is_on_floor() and player.is_on_wall() and i % 20 == 0
+		player.test_input = {"dir": Vector2(0, -1), "jump": j}
+		await frames(1)
+		if t != "" and player._fit_on:
+			went_up = true
+			if watch and i % 10 == 0 and player._tumble.y.angle_to(player._fit.y) < 0.05:
+				# the box lies as the look does (and as other screens will lay it: PropLib.lying of the pose)
+				var b: Basis = PropLib.lying(player.prop_pose().basis)
+				shape_matched = shape_matched and absf(b.y.dot(player._fit.y)) > 0.95
+	player.test_input = {}
+	var past: float = (player.global_position - ORG - at).dot(out)
+	var where := "%.2f m out, at %s" % [past, (player.global_position - ORG).snapped(Vector3.ONE * 0.01)]
+	if past <= 0.5:
+		for c in player.get_slide_collision_count():
+			var col: KinematicCollision3D = player.get_slide_collision(c)
+			where += "; against %s at %s" % [col.get_normal().snapped(Vector3.ONE * 0.01), (col.get_position() - ORG).snapped(Vector3.ONE * 0.01)]
+	if watch and not shape_matched:
+		return ["stuck", "the box and the look didn't match: " + where, went_up]
+	return ["out" if past > 0.5 else "stuck", where, went_up]

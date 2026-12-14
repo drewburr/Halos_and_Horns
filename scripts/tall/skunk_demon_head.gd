@@ -832,7 +832,9 @@ void fragment() {
 		}
 		// the fur's cool sheen at grazing angles (glossy black)
 		float rimv = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.4);
-		c += sheen_col * rimv * 0.3 * fuzz * (1.0 - 0.7 * wt);
+		// (Dec 14: stronger, so her shape reads at a distance and not as a black cut-out)
+		c += sheen_col * rimv * 0.5 * fuzz * (1.0 - 0.7 * wt);
+		c = mix(c, c * 1.35 + sheen_col * 0.03, clamp(dot(NORMAL, normalize((VIEW_MATRIX * vec4(0.3, 0.9, 0.35, 0.0)).xyz)), 0.0, 1.0) * 0.5 * (1.0 - wt));
 	} else if (abs(part - 2.0) < 0.5) {
 		// ---- the nose: glossy black leather, pebbled, two little nostrils
 		vec3 q = p - HC;

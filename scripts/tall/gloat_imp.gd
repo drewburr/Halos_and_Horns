@@ -27,6 +27,7 @@ const SS = preload("res://scripts/tall/sysop_seraph.gd")
 const HORNS = preload("res://scripts/tall/gloat_horns.gd")
 const DemonWings = preload("res://scripts/demon_wings.gd")
 const DT = preload("res://scripts/tall/demon_tail.gd")
+const GK = preload("res://scripts/tall/garment_kit.gd")
 
 const NAME := "GloatImp"
 const LABEL := "Trash-Talk Imp"
@@ -50,6 +51,8 @@ const P_BAND := 5.0        # a sweatband
 const P_SHELL := 6.0       # the headset's hard parts (and the mic's foam)
 const P_CUSHION := 7.0
 const P_RGB := 8.0         # a ring of rainbow light (UV.x round it)
+const P_JSHELL := 9.0      # (Dec 14) the hanging jersey and its sleeves: COLOR.a 1 the body, 0.6 a sleeve
+const P_CORD := 10.0       # the drawcord: COLOR.a 1 the cord, 0.5 an aglet
 
 const SLEEVE_X := 0.43
 
@@ -76,6 +79,7 @@ const DEMON_TAIL := {
 static func add(sk: Skeleton3D, slot: String, role: String, skin_hex: String) -> void:
 	var skin: String = skin_hex if skin_hex != "" else str(PALETTE["skin"])
 	var tail := DT.Sway.ensure_bones(sk)   # (before the first K.put makes the skin)
+	var panels: bool = GK.KR.CoatPanels.ensure_bones(sk)    # (and the coat panels: Dec 14, the jersey's hem hangs on them)
 	match slot:
 		"head":
 			var pal := H.IMP.duplicate()
@@ -85,7 +89,7 @@ static func add(sk: Skeleton3D, slot: String, role: String, skin_hex: String) ->
 			K.put(sk, "Gloat_Headset", _headset_mesh(), material(skin))
 		"upper":
 			K.put(sk, "Gloat_Body", _body_mesh(), material(skin))
-			K.put(sk, "Gloat_Gear", _gear_mesh(), material(skin))
+			GK.put_paneled(sk, "Gloat_Gear", _gear_mesh(), material(skin), panels)
 		"lower":
 			K.put(sk, "Gloat_Legs", _legs_mesh(), material(skin))
 			DT.put(sk, "Gloat_Tail", DEMON_TAIL if skin_hex == "" else DEMON_TAIL.merged({"col": skin, "col2": skin}, true), tail)
@@ -199,6 +203,8 @@ static func _body_mesh() -> ArrayMesh:
 	b.use(M.rule())
 	b.paint(Color(1, 1, 1, 1), P_JERSEY)
 	M.torso(b, 48, 1.0)
+	# (Dec 14) his neck is skin above the crew collar (the torso's sheath up the neck was jersey, a wetsuit's turtleneck):
+	# the shader paints it, from FOOT_A (painting it per vertex left a sawtooth along the triangles)
 	for side: float in [-1.0, 1.0]:
 		b.group()
 		b.paint(Color(1, 1, 1, 0.6), P_JERSEY)
@@ -212,29 +218,80 @@ static func _body_mesh() -> ArrayMesh:
 
 # ================================================================ the gear: collar, hems, chain and trophy, sweatbands
 
+# (Dec 14) The crew collar stands on the line where his neck meets his chest and shoulders (the old one stood on a level
+# ring round the neck: low at the sides the torso is far outside that ring, and the two cut each other in a sawtooth).
+# _collar_r: how far out his neck-or-torso surface is at (y, th) (measured as the neck's ellipse is, from its middle);
+# _collar_foot: the height, round at th, where the torso comes within FOOT_GAP of his neck; _collar_at: a point of
+# the collar `dy` up from its foot, `d` off the surface there.
+const FOOT_GAP := 0.004
+
+
+static func _collar_r(y: float, th: float) -> Vector2:
+	var zc := M.neck_zc(y)
+	var p := SS.neck_at(y, 0.0, th)
+	var rn := Vector2(p.x, (p.z - zc) / 1.05).length()
+	# (the torso's surface in the same direction, found by turning torso_th's own angle until it points there)
+	var t := th
+	var q := M.torso_th(y, t, 0.0, 1.0)
+	for _i in 5:
+		var ang := atan2(q.x, (q.z - zc) / 1.05)
+		t += wrapf(th - ang, -PI, PI)
+		q = M.torso_th(y, t, 0.0, 1.0)
+	return Vector2(rn, Vector2(q.x, (q.z - zc) / 1.05).length())
+
+
+# (the foot line as a smooth cosine series, fitted to where his torso comes within FOOT_GAP of his neck; the shader
+# has the same series to say where his neck's skin starts under the collar)
+const FOOT_A := [1.89931, -0.00985, -0.02371, 0.00253, -0.00495, 0.00249]
+
+
+static func _collar_foot(th: float) -> float:
+	var y := 0.0
+	for k in FOOT_A.size():
+		y += float(FOOT_A[k]) * cos(k * th)
+	return y
+
+
+static func _collar_at(dy: float, d: float, th: float, foot: float) -> Vector3:
+	var y := foot + dy
+	var r := _collar_r(y, th)
+	var rr := maxf(r.x, r.y) + d
+	var zc := M.neck_zc(y)
+	return Vector3(sin(th) * rr, y, cos(th) * rr * 1.05 + zc)
+
+
 static func _gear_mesh() -> ArrayMesh:
 	if _cache.has("gear"):
 		return _cache["gear"]
 	var b := K.Bag.new()
 	b.use(M.rule())
-	# the crew collar: a rib round the neck's foot
+	# the crew collar: a ribbed band standing round the neck's foot, its top edge rolled (Dec 14: taller, rounder)
 	b.paint(Color(1, 1, 1, 0.5), P_JERSEY)
 	var rows := []
-	for e: Array in [[1.858, -0.002], [1.862, 0.004], [1.884, 0.0055], [1.893, 0.003], [1.895, -0.001]]:
+	var feet := []
+	for j in 56:
+		feet.append(_collar_foot(TAU * j / 56.0))
+	for e: Array in [[-0.004, 0.0006], [-0.0015, 0.004], [0.006, 0.0066], [0.024, 0.0066], [0.031, 0.0056], [0.034, 0.0034],
+			[0.0352, 0.0012], [0.034, 0.0006]]:
 		var row := []
-		for j in 48:
-			row.append(SS.neck_at(float(e[0]), float(e[1]), TAU * j / 48.0))
+		for j in 56:
+			row.append(_collar_at(float(e[0]), float(e[1]), TAU * j / 56.0, float(feet[j])))
 		rows.append(row)
 	b.group()
 	b.tube(rows, false)
-	# the jersey's hem, hanging loose over the joggers' waist
-	b.paint(Color(1, 1, 1, 0.2), P_JERSEY)
-	SS._band(b, [[1.0, -0.002], [1.004, 0.007], [1.03, 0.007], [1.034, -0.001]], 48)
+	# (Dec 14) the jersey hangs: from under his chest it stands off him more and more toward a loose hem over the
+	# joggers' waist, in long soft folds, fuller behind; its hem turned in (the old jersey was his skin painted)
+	b.paint(Color(1, 1, 1, 1), P_JSHELL)
+	b.group()
+	# (on the coat panels below the hip joint: a knee coming up lifts the hem instead of coming through it)
+	b.use(GK.panel_rule(M.rule(), 1.2, 1.0, 1.0))
+	GK.shell(b, M, SHELL_TOP, SHELL_HEM, 56, _shell_d, 26, 0.016)
+	b.use(M.rule())
 	for side: float in [-1.0, 1.0]:
-		# the short sleeves' hems
-		b.paint(Color(1, 1, 1, 0.3), P_JERSEY)
-		SS._arm_ring(b, side, [[SLEEVE_X - 0.03, -0.002], [SLEEVE_X - 0.026, 0.006], [SLEEVE_X - 0.004, 0.007], [SLEEVE_X, 0.003],
-				[SLEEVE_X + 0.002, -0.002]], 22)
+		# the short sleeves: real sleeves now, roomy and open at the end (raglan-cut: no seam over the shoulder)
+		b.paint(Color(1, 1, 1, 0.6), P_JSHELL)
+		b.group()
+		GK.sleeve(b, M, side, M.ARM_JOIN, SLEEVE_X + 0.012, 24, _sleeve_d)
 		# sweatbands
 		b.paint(Color(1, 1, 1, 1), P_BAND)
 		SS._arm_ring(b, side, [[0.885, -0.002], [0.889, 0.0065], [0.94, 0.0068], [0.944, -0.002]], 20)
@@ -295,10 +352,35 @@ static func _gear_mesh() -> ArrayMesh:
 	return _cache["gear"]
 
 
+const SHELL_TOP := 1.565      # the hanging jersey from just under his chest...
+const SHELL_HEM := 0.985      # ...to its hem, over the joggers' waistband
+
+
+# How far the jersey stands off him at (y, th): nothing at its top (it lies on his chest), more toward the hem, fuller
+# behind, less at his sides (his arms hang there), and long soft folds that grow toward the hem.
+static func _shell_d(y: float, th: float) -> float:
+	var down := smoothstep(SHELL_TOP, 1.06, y)
+	var side := 1.0 - 0.45 * pow(absf(sin(th)), 4.0)
+	var back := maxf(-cos(th), 0.0)
+	var d := 0.0015 + (0.0105 + 0.004 * back) * down * side
+	d += 0.0038 * GK.drape(th, 1.0, 0.4) * smoothstep(1.38, 1.0, y) * side
+	return d
+
+
+# The short sleeve: lying on the arm where it starts, roomy and a little flared toward its open end, a soft fold under.
+static func _sleeve_d(x: float, phi: float) -> float:
+	var t := smoothstep(M.ARM_JOIN, SLEEVE_X, x)
+	var under := smoothstep(0.0, -0.9, cos(phi))
+	return 0.0015 + 0.0095 * t + 0.004 * under * t + 0.0018 * t * (0.5 + 0.5 * sin(phi * 3.0 + 1.0))
+
+
 # ================================================================ the legs: joggers and high-tops
 
-const JOG := [[1.2, 0.0], [1.06, 0.0], [0.95, 0.106], [0.78, 0.104], [0.6, 0.09], [0.42, 0.078], [0.28, 0.058], [0.2, 0.046],
-		[0.15, 0.04]]
+const CUFF_TOP := 0.205       # the ribbed cuff, from here down into the high-top
+# (Dec 14) Fleece joggers that hang and gather: loose from the thigh down, bloused over a cuff gathered round the ankle
+# in stacked folds, ripples behind the knee (garment_kit.gd); a drawcord out under the jersey's hem; slant pockets.
+const JOG := {"hem": 0.15, "gather": 0.0065, "cuff_top": CUFF_TOP, "ease_top": 0.004, "ease_knee": 0.017, "hang": 0.079,
+		"taper": 0.86, "stack": 0.0046, "knee": 0.0028, "fold_h": 0.27}
 
 
 static func _legs_mesh() -> ArrayMesh:
@@ -309,14 +391,20 @@ static func _legs_mesh() -> ArrayMesh:
 	for side: float in [-1.0, 1.0]:
 		b.group()
 		b.paint(Color(1, 1, 1, 1), P_JOGGER)
-		var rings := []
-		for y: float in M.leg_ys(M.LEG_TOP, 0.21):
-			rings.append(SS._trouser_ring(side, y, 24, 0.0, JOG, 0.008))
-		# the ribbed cuff, gathered in round the ankle and down into the high-top
-		for y: float in [0.2, 0.185, 0.17, 0.15]:
-			rings.append(SS._trouser_ring(side, y, 24, 0.0, JOG, 0.0055 if y < 0.19 else 0.007))
-		b.tube(rings, true)
+		GK.trouser_leg(b, M, side, M.LEG_TOP, JOG.merged({"phase": 0.9 if side > 0.0 else 2.3}), 28)
 		SS._sneaker(b, side, true)
+	# the waistband's drawcord: two ends hanging out under the jersey's hem, knotted, white aglets
+	b.use(["hips"])
+	for s: float in [-1.0, 1.0]:
+		var top := M.torso_front(1.02, 0.016 * s, 0.006, 1.0)
+		var pts := [top, top + Vector3(0.004 * s, -0.03, 0.004), top + Vector3(0.007 * s, -0.06, 0.005), top + Vector3(0.006 * s, -0.082, 0.006)]
+		var path := K.spline(pts, 12)
+		b.paint(Color(1, 1, 1, 1), P_CORD)
+		b.group()
+		b.round_tube(path, Vector3.FORWARD, 7, func(t: float) -> float: return 0.0024 * (1.0 + 0.5 * GK.g(t - 0.12, 0.05)))
+		b.paint(Color(1, 1, 1, 0.5), P_CORD)
+		var e: Vector3 = path[path.size() - 1]
+		SS._lathe(b, e - Vector3(0, -0.002, 0), Vector3.DOWN, Vector3.RIGHT, [[0.0, 0.0], [0.0028, 0.0], [0.0026, 0.016], [0.0, 0.0175]], 8)
 	_cache["legs"] = b.commit()
 	return _cache["legs"]
 
@@ -462,7 +550,11 @@ static func material(skin: String) -> ShaderMaterial:
 	for k in PALETTE:
 		if k != "skin":
 			params[k + "_col"] = Color(PALETTE[k]).linear_to_srgb()
-	return K.material("gloat_body", "shader_type spatial;\nrender_mode diffuse_burley, cull_disabled;\n" + SHADER.replace("$COMMON", COMMON), params)
+	var code := SHADER.replace("$COMMON", COMMON + GK.CLOTH).replace("$SHELL_HEM", "%.4f" % SHELL_HEM) \
+			.replace("$SLEEVE_X", "%.4f" % (SLEEVE_X + 0.012)).replace("$CUFF_TOP", "%.4f" % CUFF_TOP)
+	for k in FOOT_A.size():
+		code = code.replace("$FOOT_A%d" % k, "%.5f" % float(FOOT_A[k]))
+	return K.material("gloat_body", "shader_type spatial;\nrender_mode diffuse_burley, cull_disabled;\n" + code, params)
 
 
 const SHADER := """
@@ -534,14 +626,48 @@ void fragment() {
 	vec3 emit = vec3(0.0);
 	float ax = abs(rp.x);
 	float tcyc = TIME * 0.075;
-	if (part < 0.5) {
+	vec3 nv = normalize(NORMAL);
+	// (Dec 14) the hanging jersey and its sleeves (P_JSHELL) are painted as the jersey is
+	bool shell = part > 8.5 && part < 9.5;
+	float pp = shell ? 1.0 : part;
+	// (Dec 14) his neck above the crew collar is skin: the torso is jersey right up its sheath, and this says where the
+	// skin starts, halfway up the collar (hidden under it), by the collar's own foot line (gloat_imp.gd FOOT_A)
+	if (!shell && part > 0.5 && part < 1.5 && vc.a > 0.99 && rp.y > 1.84) {
+		float th = atan(rp.x, (rp.z + 0.0024) / 1.05);
+		float foot = $FOOT_A0 + $FOOT_A1 * cos(th) + $FOOT_A2 * cos(2.0 * th) + $FOOT_A3 * cos(3.0 * th) + $FOOT_A4 * cos(4.0 * th)
+				+ $FOOT_A5 * cos(5.0 * th);
+		if (rp.y > foot + 0.017) { pp = 0.0; }
+	}
+	if (part > 9.5) {
+		// ---- the drawcord: a white braid, its aglets black and glossy
+		if (vc.a > 0.75) {
+			float br = 0.5 + 0.5 * sin((UV.x * 2.0 + UV.y * 26.0) * 6.2832);
+			br = mix(br, 0.5, smoothstep(0.3, 1.0, fwidth(UV.y * 26.0)));
+			c = white_col * (0.78 + 0.22 * br);
+			rough = 0.8;
+			spec = 0.25;
+		} else {
+			c = shoe_black_col;
+			rough = 0.2;
+			spec = 0.6;
+		}
+	} else if (pp < 0.5) {
 		c = skin_col * (0.985 + 0.03 * n3(rp * 140.0));
 		c = mix(c, c * vec3(1.03, 0.9, 0.88), 0.4 * smoothstep(1.07, 1.1, ax));
-	} else if (part < 1.5) {
+	} else if (pp < 1.5) {
 		// ---- the jersey: near black with a fine mesh sheen, darker magenta side panels
 		float mesh = 0.5 + 0.5 * sin(rp.x * 900.0) * sin(rp.y * 900.0);
 		mesh = mix(mesh, 0.5, smoothstep(0.3, 1.0, length(fwidth(rp.xy * 900.0)) / 3.0));
 		c = jersey_col * (0.92 + 0.14 * mesh);
+		// (Dec 14) a tone-on-tone sublimated print: his wings' hex mesh, rising from the hem and fading up his chest
+		vec2 hq = vec2(rp.x * 0.8 + rp.z * 0.6, rp.y) * 46.0;
+		vec2 hr = vec2(1.0, 1.732);
+		vec2 ha = mod(hq, hr) - hr * 0.5;
+		vec2 hb = mod(hq - hr * 0.5, hr) - hr * 0.5;
+		vec2 hg = dot(ha, ha) < dot(hb, hb) ? ha : hb;
+		float hexd = 0.5 - max(abs(hg.x), dot(abs(hg), normalize(vec2(1.0, 1.732))));
+		float hex = lin(hexd, 0.05) * (1.0 - smoothstep(0.2, 0.6, length(fwidth(hq))));
+		c = mix(c, jersey_side_col * 1.3, hex * 0.35 * smoothstep(1.62, 1.05, rp.y));
 		rough = 0.5;
 		spec = 0.45;
 		if (vc.a > 0.9) {
@@ -578,18 +704,45 @@ void fragment() {
 				c = mix(c, magenta_col, aa(edge));
 				c = mix(c, white_col, aa(lt));
 			}
-			if (rp.y < 1.02) {
+			// (Dec 14) raglan seams from the collar down to each armpit, front and back, flatlock-stitched in magenta;
+			// a stitched seam down each side
+			vec2 rq = vec2(ax, rp.y);
+			float rs = seg(rq, vec2(0.075, 1.875), vec2(0.215, 1.7));
+			float rl = dot(rq - vec2(0.075, 1.875), normalize(vec2(0.14, -0.175)));
+			c *= 1.0 - 0.35 * lin(rs, 0.0012);
+			c = mix(c, magenta_col * 0.8, gk_stitch(rs - 0.0035, rl, 0.0007, 0.006) * 0.8);
+			c = mix(c, magenta_col * 0.8, gk_stitch(rs + 0.0035, rl, 0.0007, 0.006) * 0.8);
+			float sd0 = abs(abs(ang) - 1.5708);
+			c *= 1.0 - 0.3 * lin(sd0 * 0.17, 0.0008) * step(rp.y, 1.68);
+			if (!shell && rp.y < 1.02) {
 				c = jogger_col * (0.95 + 0.06 * n3(rp * 300.0));
 				rough = 0.85;
 				spec = 0.2;
 			}
+			if (shell) {
+				// the hem: a turned-up band with a magenta tipping line; its inside a little darker
+				float hb = smoothstep($SHELL_HEM + 0.017, $SHELL_HEM + 0.015, rp.y);
+				c = mix(c, jersey_col * 0.85, hb);
+				c *= 1.0 - 0.4 * lin(rp.y - ($SHELL_HEM + 0.016), 0.0008);
+				c = mix(c, magenta_col, lin(rp.y - ($SHELL_HEM + 0.008), 0.0022) * step(0.0, dot(nv, VIEW)));
+				if (!FRONT_FACING) { c *= 0.55; }
+			}
+			c = gk_cloth(c, nv, VIEW, 0.5);
 		} else if (vc.a > 0.55 && vc.a < 0.75) {
 			// an arm: the short sleeve, a flame patch on its outside; bare beyond
-			if (ax > 0.43) {
+			if (!shell && ax > 0.415) {
 				c = skin_col * (0.985 + 0.03 * n3(rp * 140.0));
 				c = mix(c, c * vec3(1.03, 0.9, 0.88), 0.4 * smoothstep(1.07, 1.1, ax));
 				rough = 0.55;
 				spec = 0.35;
+			} else if (shell && ax > $SLEEVE_X - 0.008) {
+				// the sleeve's end: a magenta rib with a white stripe, turned in
+				float rb = 0.5 + 0.5 * sin(UV.x * 6.2832 * 70.0);
+				rb = mix(rb, 0.5, smoothstep(0.3, 1.0, fwidth(UV.x * 70.0)));
+				c = magenta_col * (0.82 + 0.22 * rb);
+				c = mix(c, white_col, lin(ax - ($SLEEVE_X - 0.0015), 0.0018));
+				rough = 0.7;
+				c = gk_cloth(c, nv, VIEW, 0.3);
 			} else {
 				vec2 pq = vec2(ax - 0.36, rp.z);
 				float top = rp.y - 1.821;
@@ -600,7 +753,10 @@ void fragment() {
 					vec2 f = vec2(pq.y, -pq.x) / 0.02;
 					float fl = length(vec2(f.x * (1.0 + 0.6 * max(f.y, 0.0)), f.y * 0.75)) - 0.65 + 0.25 * max(f.y, 0.0);
 					c = mix(c, mix(magenta_col, gold_col, clamp(0.5 - f.y * 0.5, 0.0, 1.0)), aa(fl * 0.02) * aa(pr - 0.004));
+					// (its stitched border)
+					c = mix(c, jersey_col, gk_stitch(pr - 0.0015, pq.x + pq.y, 0.0005, 0.004) * 0.7);
 				}
+				c = gk_cloth(c, nv, VIEW, 0.5);
 			}
 		} else {
 			// collar, sleeve hems, the jersey's hem: magenta rib with a white stripe
@@ -613,18 +769,34 @@ void fragment() {
 		}
 	} else if (part < 2.5) {
 		// ---- joggers: soft black fleece, ribbed cuffs, a slow rainbow stripe down the outside
-		c = jogger_col * (0.92 + 0.1 * n3(rp * 260.0));
+		// (Dec 14: brushed fleece with a soft nap, seams stitched, slant pockets, cloth shading over the new folds)
+		c = jogger_col * (0.92 + 0.1 * n3(rp * 260.0)) * (0.96 + 0.06 * gk_weave(rp, 2600.0));
 		rough = 0.9;
 		spec = 0.2;
-		if (rp.y < 0.205) {
+		if (rp.y < $CUFF_TOP) {
 			float rb = 0.5 + 0.5 * sin(UV.x * 6.2832 * 40.0);
 			c = rib_col * (0.8 + 0.3 * rb);
+			c = gk_cloth(c, nv, VIEW, 0.1);
 		} else {
+			// the inseam and the outseam (beside the stripe)
+			float circ = 0.62;
+			c *= 1.0 - 0.3 * lin((UV.x - 0.75) * circ, 0.0008);
+			c = mix(c, rib_col * 1.6, gk_stitch((UV.x - 0.75) * circ - 0.003, rp.y, 0.0005, 0.006) * 0.6);
+			// a slant pocket on each hip: the opening's dark slit, stitched round, the bag's outline stitched below
+			float pv = clamp((0.99 - rp.y) / 0.13, 0.0, 1.0);
+			float pd = (UV.x - mix(0.115, 0.205, pv)) * circ;
+			float inside_p = step(0.86, rp.y) * step(rp.y, 0.99);
+			c = mix(c, vec3(0.0), lin(pd, 0.0012) * inside_p * 0.9);
+			c = mix(c, rib_col * 1.7, gk_stitch(pd + 0.005, rp.y, 0.0005, 0.006) * inside_p * 0.6);
+			float bag = max(abs(rp.y - 0.92) - 0.075, abs((UV.x - 0.17) * circ) - 0.045);
+			c = mix(c, rib_col * 1.5, gk_stitch(bag, (UV.x + rp.y) * circ, 0.0005, 0.006) * 0.3 * step(rp.y, 0.99));
 			float sd = abs(UV.x - 0.25);
 			float st = lin(sd, 0.012);
 			vec3 rgb = hue(fract(rp.y * 0.9 - tcyc));
 			c = mix(c, rgb * 0.55, st);
 			emit += L(rgb) * st * 0.35;
+			if (!FRONT_FACING) { c *= 0.5; }
+			c = gk_cloth(c, nv, VIEW, 0.15);
 		}
 	} else if (part < 3.5) {
 		// ---- high-tops: white, black toe and heel, black laces; the cupsole white with a rainbow strip round it

@@ -15,6 +15,7 @@ extends RefCounted
 
 const K = preload("res://scripts/tall/tall_kit.gd")
 const M = preload("res://scripts/tall/tall_figure_m.gd")
+const TH = preload("res://scripts/tall/trim_hidden.gd")
 
 # Part ids (CUSTOM0.w), shared with guardian_paladin.gd's SHADER
 const P_MAIL := 0.0        # chain mail (the neck, the arms and thighs under the plate)
@@ -447,6 +448,11 @@ static func helm_mesh(fallen: bool) -> ArrayMesh:
 		b.paint(Color(1, 1, 1), P_GOLD)
 		boss(b, bc, bn, 0.019, 0.008, 14)
 	_cache[key] = b.commit()
+	if fallen:
+		# (Dec 14, the triangle trim: the Fallen's mail neck below 1.925 is inside his gorget in every pose: not drawn.
+		# trim_hidden.gd. The Guardian's is left whole: not measured.)
+		_cache[key] = TH.cull(_cache[key], func(_c: Vector3, part: float, cs: Array) -> bool:
+			return part == P_MAIL and cs.all(func(p: Vector3) -> bool: return p.y < 1.925))
 	if not _cache.has("pts"):
 		_cache["pts"] = pts
 	return _cache[key]

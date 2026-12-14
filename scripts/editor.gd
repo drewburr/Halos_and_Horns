@@ -3889,10 +3889,9 @@ func _build_ui() -> void:
 	# (Ted's wife, Nov 27); something that fits several categories is listed in each.
 	var built_in := []   # [label, kind, [categories]] of the structures that aren't KayKit models
 	for bk in HollowBuildings.KINDS:
-		var bcats := ["Buildings"]
-		if bk == "bakery":
-			bcats = ["Buildings", "Bakery"]
-		elif bk in HollowBuildings.GATES:
+		var bcats := ["Buildings"]   # (the bakery too: Ted, Dec 14, "Please move the Bakery to Buildings. It doesn't stand
+		# out any longer": the Bakery section keeps its props, the building is listed with the other buildings)
+		if bk in HollowBuildings.GATES:
 			bcats = ["Fences/pillars/walls", "Graveyard"]
 		elif bk in HollowBuildings.PLANTS:
 			bcats = ["Hell garden", "Plants/landscaping"] if bk.begins_with("evil_") else (["Heavenly garden", "Plants/landscaping"] if bk.begins_with("divine_") else ["Plants/landscaping"])

@@ -1,9 +1,9 @@
 # The Pan-Pipe Prankster (demon; Dec 13, Ted: "some sort of Pan-Piper demon or something? He's a trickster for sure").
-# An ORIGINAL design, a nod through theme and general traits only (glasses and a goatee, fit and athletic, a
+# An ORIGINAL design, a nod through theme and general traits only (a goatee, fit and athletic, a
 # fitness-style martial artist, loving but a pain in the backside): no real face is modelled. A satyr trickster on the
 # shared men's figure (tall_figure_m.gd, M), so his head, upper and lower mix with every other man's; drawn at 60% like
 # every demon:
-#   - his head (pan_trickster_head.gd): russet demon skin, golden goat's eyes behind dark horn glasses, goat ears, a
+#   - his head (pan_trickster_head.gd): russet demon skin, golden goat's eyes, goat ears, a
 #     goatee drawn to a point, tousled dark curls, a cheeky lopsided grin and a cocked brow;
 #   - a sleeveless martial-arts wrap top in forest green, left over right, open in a V; a harlequin collar and lapel
 #     (gold and leaf-green diamonds, gold piping) and cap sleeves cut into jester's points; bare, athletic arms; cream
@@ -200,7 +200,7 @@ static func _body_mesh() -> ArrayMesh:
 # The outer (left) lapel's edge on his front, [x, y] from his left neck down across him to his right hip (the right
 # lapel's is its mirror, down to where the left one covers it). SHADER's skin V is the same polyline.
 const LAPEL := [[0.0813, 1.895], [0.06, 1.81], [0.026, 1.69], [-0.012, 1.58], [-0.056, 1.46], [-0.098, 1.33],
-		[-0.128, 1.21], [-0.138, 1.11]]
+		[-0.128, 1.21]]
 const LAPEL_W := 0.034
 const LAPEL_H := 0.0052
 
@@ -212,21 +212,22 @@ static func _gear_mesh() -> ArrayMesh:
 	b.use(M.rule())
 	# the collar and the lapels: harlequin bands standing on the top
 	_lapel(b, 1.0)
-	# the sash: wrapped twice round his waist (a diagonal fold between the turns), knotted at his left hip
+	# the sash: wrapped twice round his natural waist (Dec 14, Ted's wife: men's trousers to the natural waist; it sat
+	# on his hips, 0.1 lower), a diagonal fold between the turns, knotted at his left side
 	b.paint(Color(1, 1, 1, 1), P_SASH)
-	var srows := [[1.104, 0.005], [1.109, 0.0145]]
-	var yy := 1.116
-	while yy < 1.268:
+	var srows := [[1.204, 0.005], [1.209, 0.0145]]
+	var yy := 1.216
+	while yy < 1.368:
 		srows.append([yy, 0.0168])
 		yy += 0.0075
-	srows.append([1.272, 0.0145])
-	srows.append([1.277, 0.005])
+	srows.append([1.372, 0.0145])
+	srows.append([1.377, 0.005])
 	_band(b, srows, 48, func(y: float, a: float) -> float:
 		# (two turns: the upper one's lower edge rolled over the lower one, running a little down toward his left hip;
 		# soft creases pulled toward the knot)
-		var k := y - 1.19 + 0.022 * sin(a + 0.6)
+		var k := y - 1.29 + 0.022 * sin(a + 0.6)
 		var roll := 0.0042 * exp(-pow(k / 0.009, 2.0)) - 0.0018 * exp(-pow((k + 0.014) / 0.007, 2.0))
-		var crease := 0.0012 * sin(a * 9.0 + y * 60.0) * smoothstep(0.0, 0.06, absf(y - 1.19))
+		var crease := 0.0012 * sin(a * 9.0 + y * 60.0) * smoothstep(0.0, 0.06, absf(y - 1.29))
 		return roll + crease)
 	_sash_knot(b)
 	for side: float in [-1.0, 1.0]:
@@ -343,9 +344,9 @@ static func _lapel(b, side: float) -> void:
 
 static func _sash_knot(b) -> void:
 	b.paint(Color(1, 1, 1, 0.7), P_SASH)
-	var a := M.front_a(1.19, 0.105)
-	var kc := M.torso_out(1.19, a, 0.03, 1.0)
-	var kn := M.torso_normal(1.19, a, 1.0)
+	var a := M.front_a(1.29, 0.105)
+	var kc := M.torso_out(1.29, a, 0.03, 1.0)
+	var kn := M.torso_normal(1.29, a, 1.0)
 	var bs := Basis(Vector3.UP.cross(kn).normalized() * -1.0, Vector3.UP, kn).orthonormalized()
 	_ellipsoid(b, kc, bs.rotated(kn, 0.5), Vector3(0.036, 0.025, 0.019), 8, 14)
 	# the loops of the knot's wraps, either side of its middle
@@ -353,19 +354,19 @@ static func _sash_knot(b) -> void:
 	_ellipsoid(b, kc + bs * Vector3(-0.024, -0.012, -0.004), bs.rotated(kn, -0.3), Vector3(0.022, 0.013, 0.012), 6, 10)
 	b.use(M.skirt_rule())
 	for k in 2:
-		var len := 0.27 if k == 0 else 0.22
+		var len := 0.31 if k == 0 else 0.26
 		var a0 := 0.25 + 0.42 * k
 		var pts := []
 		for i in 15:
 			var t := float(i) / 14.0
-			var y := 1.175 - len * t
+			var y := 1.275 - len * t
 			var aa := a0 + 0.18 * t + 0.08 * sin(t * 2.6 + k)
 			var d := 0.0
 			var p: Vector3
 			# (off the knot over the sash and his hip, then down over the fur of his thigh)
 			var hip := M.torso_out(maxf(y, 1.0), M.front_a(maxf(y, 1.0), 0.1 + 0.03 * k), 0.031 + 0.003 * k, 1.0)
 			var leg := M.leg_point(1.0, y, aa, 0.027 + 0.004 * k + 0.008 * t)
-			p = hip.lerp(leg, smoothstep(1.16, 1.08, y))
+			p = hip.lerp(leg, smoothstep(1.2, 1.1, y))
 			pts.append(p)
 		b.group()
 		b.paint(Color(1, 1, 1, 0.7), P_SASH)
@@ -458,7 +459,7 @@ static func _pipes(b) -> void:
 # cushion's neck poking out of it.
 static func _pouch(b) -> void:
 	var th := 2.42
-	var y0 := 1.095
+	var y0 := 1.195
 	var c := M.torso_th(y0, th, 0.042, 1.0)
 	var n := M.torso_normal(y0, PI * 0.5 - th, 1.0)
 	var up := Vector3.UP
@@ -476,7 +477,7 @@ static func _pouch(b) -> void:
 		ring.append(tie + (xa * cos(a) + n * sin(a)) * 0.0138)
 	b.group()
 	b.round_tube(ring, up, 5, func(_t: float) -> float: return 0.0018, false)
-	var top := M.torso_th(1.13, th - 0.02, 0.019, 1.0)
+	var top := M.torso_th(1.23, th - 0.02, 0.019, 1.0)
 	b.group()
 	b.round_tube(K.spline([tie + n * 0.012, tie + n * 0.006 + up * 0.012, top + n * 0.004], 8), n, 5,
 			func(_t: float) -> float: return 0.002)
@@ -500,11 +501,15 @@ static func _shag(side: float, y: float, a: float) -> Array:
 	var col := a * 7.0 / TAU + 0.3 * (K.noise2(y * 6.0, side * 3.0 + 11.0) - 0.5)
 	var ci := floorf(col)
 	var cf := col - ci
-	var phase := K.noise2(fposmod(ci, 7.0) * 3.0 + 0.5 + (17.0 if side < 0.0 else 0.0), 7.5)
-	var tier := fposmod(y / 0.078 + phase * 0.9 + 0.2 * lk, 1.0)
+	# (Dec 14: each column's tiers get a phase and a length of their own from a hash: the old phase came from smooth noise
+	# sampled at cell middles, which bunched near one value, so every column's hems lined up into faint rings round the leg)
+	var cm := fposmod(ci, 7.0) + (17.0 if side < 0.0 else 0.0)
+	var phase := K.hash1(cm * 7.13 + 0.37)
+	var period := 0.068 + 0.022 * K.hash1(cm * 3.71 + 1.9)
+	var tier := fposmod(y / period + phase + 0.2 * lk, 1.0)
 	var foot := smoothstep(0.5, 0.0, tier) * smoothstep(-0.03, 0.04, tier)
 	var ridge := sin(PI * cf)
-	var d := 0.0095 + 0.0038 * foot * ridge + 0.0028 * ridge + 0.0028 * lk + 0.003 * smoothstep(0.6, 0.25, y)
+	var d := 0.0095 + 0.003 * foot * ridge + 0.0028 * ridge + 0.0028 * lk + 0.003 * smoothstep(0.6, 0.25, y)
 	return [d, tier, ridge]
 
 static func _legs_mesh() -> ArrayMesh:
@@ -545,10 +550,10 @@ static func _legs_mesh() -> ArrayMesh:
 		b.use(_hoof_rule)
 		_hoof(b, side)
 		b.use(M.rule())
-	# the hips: the fur carried up round his seat and his hips into the sash
+	# the hips: the fur carried up round his seat and his hips into the sash (at his natural waist)
 	b.paint(Color(1, 1, 1, 0.6), P_FUR)
 	var hrows := []
-	for yy: float in [1.165, 1.15, 1.13, 1.11, 1.09, 1.07, 1.05, 1.03, 1.01, 0.99, 0.975, 0.962]:
+	for yy: float in [1.265, 1.25, 1.23, 1.21, 1.19, 1.17, 1.15, 1.13, 1.11, 1.09, 1.07, 1.05, 1.03, 1.01, 0.99, 0.975, 0.962]:
 		hrows.append(yy)
 	var hr := []
 	for yy: float in hrows:
@@ -556,7 +561,7 @@ static func _legs_mesh() -> ArrayMesh:
 		for j in 56:
 			var a := TAU * j / 56.0 - PI * 0.5
 			var lk := K.noise2(a * 5.0, yy * 9.0) - 0.5
-			var d := 0.0045 + 0.007 * smoothstep(1.16, 1.1, yy) + 0.003 * lk * smoothstep(1.16, 1.12, yy)
+			var d := 0.0045 + 0.007 * smoothstep(1.26, 1.2, yy) + 0.003 * lk * smoothstep(1.26, 1.22, yy)
 			ring.append(M.torso_out(yy, a, d, 1.0))
 		hr.append(ring)
 	b.group()
@@ -873,7 +878,7 @@ void fragment() {
 				rough = 0.55;
 				spec = 0.35;
 			}
-			if (rp.y < 1.11) {
+			if (rp.y < 1.21) {
 				c = fur_col * (0.8 + 0.3 * n3(rp * vec3(300.0, 60.0, 300.0)));
 				rough = 0.9;
 			}
@@ -967,7 +972,7 @@ void fragment() {
 			root = vc.b;
 			ridge = vc.g;
 		} else if (vc.a > 0.4) {
-			float tier = fract(rp.y / 0.07 + 0.3 * (n3(vec3(a * 26.0, rp.y * 9.0, 0.0)) - 0.5) + seed * 0.2);
+			float tier = fract(rp.y / (0.062 + 0.02 * seed) + 0.3 * (n3(vec3(a * 26.0, rp.y * 9.0, 0.0)) - 0.5) + seed * 3.7);
 			tip = smoothstep(0.45, 0.0, tier);
 			root = smoothstep(0.55, 1.0, tier);
 		} else {
@@ -980,8 +985,8 @@ void fragment() {
 		float strands = hi(ivec3(int(sid), rp.x > 0.0 ? 3 : 4, 9)) * 0.7 + 0.3 * n3(vec3(sid * 1.7, rp.y * 60.0, 2.0));
 		strands = mix(strands, 0.5, smoothstep(0.25, 0.8, fwidth(lk * 7.0)));
 		float part_l = mix(1.0, 0.5 + 0.5 * sin(lf * 3.1416), smoothstep(0.6, 0.2, fwidth(lk)));
-		vec3 fc = mix(fur_col, fur_tip_col, tip * 0.75) * (0.84 + 0.28 * seed) * (0.78 + 0.44 * strands);
-		fc = mix(fc, fur_dark_col, root * 0.6);
+		vec3 fc = mix(fur_col, fur_tip_col, tip * 0.45) * (0.84 + 0.28 * seed) * (0.78 + 0.44 * strands);
+		fc = mix(fc, fur_dark_col, root * 0.38);
 		fc *= (0.8 + 0.2 * part_l) * (0.72 + 0.28 * ridge);
 		c = fc;
 		rough = 0.9;

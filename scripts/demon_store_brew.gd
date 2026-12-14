@@ -15,7 +15,8 @@
 #   ds_hand    now and then (Ted: "a slightly-animated hand which pops out once-in-a-while") a clawed demon hand rises
 #              out of the brew, flexes its claws, and sinks again; built at the brew's middle, fingers up; it rides
 #              the current a quarter turn behind the paddle (so the two never meet); a hash of the cycle says
-#              whether it comes this time
+#              whether it comes this time. Since Ted, Dec 14 ("looks like 3D polygons again"): smooth, 10 to 16 sides,
+#              jointed fingers, knuckles, hooked claws; its shader draws scales, creases, veins and glossy claws
 # Randomness is a whole-number hash of the cycle's number (no sin hash). Colours are written as seen and turned
 # linear once at the end; a vertex COLOR arrives raw.
 #   build(k, at)            into the dressing's buckets k (DemonDen._st), `at` the cauldron's foot (DemonStore.CAULDRON)
@@ -35,6 +36,7 @@ const STIR_R := 0.15         # the paddle's end goes round at this radius...
 const STIR_Y := 0.8          # ...this high over the foot (under the brew)
 const STIR_A0 := PI * 0.25   # its angle as built
 const HAND := Color(0.5, 0.09, 0.08)
+const FINGER_JOINTS := [0.45, 0.77]   # where along a finger (0..1) its two upper joints swell and crease
 
 static var _mats := {}
 
@@ -76,29 +78,82 @@ static func build(k: Dictionary, at: Vector3) -> void:
 	pop.set_uv2(Vector2(0, 0))
 
 
-# The hand, wrist at w, fingers up, palm toward +z: a forearm, a palm, four long jointed fingers and a thumb, each
-# with a black hooked claw. The shader curls the fingers by how far each point is above the knuckles (0.09).
+# The hand, wrist at w, fingers up, palm toward +z (Ted, Dec 14: "could use a little more texture. It's only there
+# briefly, but it looks like 3D polygons again"; it was 8-sided tubes and a 4 x 8 lump of a palm): a tapering forearm,
+# a wrist into a broad flat palm, knuckles standing up on its back, four long fingers of three joints each (a swell
+# at every joint) and a thumb, each tipped with a curved, hooked claw. Smooth-shaded, 10 to 16 sides. The shader
+# curls the fingers by how far a point is above the knuckles (0.09) and draws the skin (scales, creases, veins,
+# claws) from rest positions; the vertex colour's alpha says which part: 1 skin, 0.8 a finger or the thumb (UV.y
+# runs along it, joints at FINGER_JOINTS), 0 a claw.
 static func _hand(st: SurfaceTool, w: Vector3) -> void:
-	var claw := Color(0.07, 0.05, 0.05)
-	DD._sweep(st, [w + Vector3(0, -0.12, 0), w + Vector3(0, -0.01, 0)], [0.036, 0.03], 8, HAND)
-	DD._blob(st, w + Vector3(0, 0.05, 0.002), Vector3(0.044, 0.055, 0.022), HAND, {"lat": 4, "lon": 8})
+	var skin := HAND
+	var fing := Color(HAND.r, HAND.g, HAND.b, 0.8)
+	var claw := Color(0.08, 0.05, 0.05, 0.0)
+	# the forearm: tapering to the wrist, a little flattened front to back, its muscles swelling below the wrist
+	var arm := []
+	var arm_r := []
+	for i in 7:
+		var u := i / 6.0
+		arm.append(w + Vector3(0.002 * sin(u * PI), lerpf(-0.14, -0.006, u), 0.003 * sin(u * PI)))
+		arm_r.append(lerpf(0.04, 0.03, u) * (1.0 + 0.06 * sin(u * PI)))
+	DD._sweep(st, arm, arm_r, 16, skin, {"squash": Vector2(1.0, 0.84)})
+	# the wrist into the palm: broad and flat, widest across the knuckles, a heel to the thumb's side
+	var palm := []
+	var palm_r := []
+	for i in 8:
+		var u := i / 7.0
+		palm.append(w + Vector3(0.0, lerpf(-0.012, 0.098, u), 0.002 * sin(u * PI)))
+		palm_r.append(lerpf(0.031, 0.046, smoothstep(0.0, 0.55, u)) * (1.0 - 0.45 * smoothstep(0.7, 1.0, u)))   # (domed under the fingers' roots)
+	DD._sweep(st, palm, palm_r, 16, skin, {"squash": Vector2(1.0, 0.46), "sec": func(a: float, u: float) -> float:
+		# (thicker at the heel of the thumb, +x, toward the palm)
+		return 1.0 + 0.14 * maxf(cos(a), 0.0) * (1.0 - smoothstep(0.3, 0.8, u))})
+	# the knuckles standing up on the back of the hand
+	for i in 4:
+		var bx := -0.03 + 0.02 * i
+		DD._blob(st, w + Vector3(bx * 1.05, 0.087, -0.011), Vector3(0.0082, 0.0078, 0.0062), skin.lightened(0.06), {"lat": 5, "lon": 9})
+	# the fingers: long, spreading a little, three joints each, a claw on the end
 	var tips := []
 	for i in 4:
 		var bx := -0.03 + 0.02 * i
-		var ln: float = [0.06, 0.075, 0.072, 0.056][i]
-		var a := w + Vector3(bx, 0.09, 0.0)
-		var b := w + Vector3(bx * 1.3, 0.09 + ln * 0.55, 0.008)
-		var e := w + Vector3(bx * 1.6, 0.09 + ln, 0.02)
-		DD._sweep(st, [a, b, e], [0.0105, 0.009, 0.0065], 6, HAND)
-		tips.append([e, Vector3(bx * 0.3, 0.018, 0.03)])
-	var th := [w + Vector3(0.038, 0.025, 0.01), w + Vector3(0.062, 0.06, 0.024), w + Vector3(0.068, 0.092, 0.04)]
-	DD._sweep(st, th, [0.012, 0.01, 0.007], 6, HAND)
-	tips.append([th[2], Vector3(0.0, 0.014, 0.03)])
+		var ln: float = [0.074, 0.09, 0.086, 0.066][i]
+		var base := w + Vector3(bx, 0.086, -0.002)
+		var pts := []
+		var rad := []
+		for j in 12:
+			var t := j / 11.0
+			pts.append(base + Vector3(bx * 0.65 * t, ln * t, 0.012 * sin(t * PI) + 0.004 * t))
+			var r := lerpf(0.0108, 0.0084, t) * (1.0 - 0.27 * smoothstep(0.8, 1.0, t))   # (the tip rounds in toward the claw)
+			for jt: float in FINGER_JOINTS:
+				r *= 1.0 + 0.11 * exp(-pow((t - jt) / 0.06, 2.0))
+			rad.append(r)
+		DD._sweep(st, pts, rad, 10, fing, {"squash": Vector2(1.0, 0.86)})
+		var end: Vector3 = pts[11]
+		tips.append([end, (end - (pts[9] as Vector3)).normalized(), 0.0056, 0.034])
+	# the thumb, from the heel of the palm, up and out toward the palm side
+	var th := []
+	var thr := []
+	for j in 10:
+		var t := j / 9.0
+		th.append(w + Vector3(0.036 + 0.034 * t, 0.018 + 0.05 * t + 0.012 * sin(t * PI), 0.008 + 0.022 * t))
+		var r := lerpf(0.0135, 0.0095, t) * (1.0 - 0.27 * smoothstep(0.8, 1.0, t))
+		for jt: float in FINGER_JOINTS:
+			r *= 1.0 + 0.1 * exp(-pow((t - jt) / 0.07, 2.0))
+		thr.append(r)
+	DD._sweep(st, th, thr, 10, fing, {"squash": Vector2(1.0, 0.88)})
+	tips.append([th[9], ((th[9] as Vector3) - (th[7] as Vector3)).normalized(), 0.0062, 0.03])
+	# the claws: rooted in the fingertip, running on along the finger and hooking over toward the palm
 	for e: Array in tips:
 		var p: Vector3 = e[0]
 		var d: Vector3 = e[1]
-		var sx := d.cross(Vector3.RIGHT).normalized() * 0.0055
-		DD._point(st, p, Vector3(0.0055, 0, 0), sx, p + d, claw, 4)
+		var r0: float = e[2]
+		var ln: float = e[3]
+		var cp := []
+		var cr := []
+		for j in 8:
+			var t := j / 7.0
+			cp.append(p - d * 0.01 - Vector3(0, 0, 0.0008) * (1.0 - t) + d * ln * t + Vector3(0, 0, 1) * ln * 0.45 * t * t - Vector3(0, ln * 0.18 * t * t, 0))
+			cr.append(maxf(r0 * pow(1.0 - t, 0.75), 0.0004))
+		DD._sweep(st, cp, cr, 8, claw, {"squash": Vector2(0.75, 1.0)})
 
 
 # What both shaders share: the hash, the turn about the pot's axis, and a bubble's state now.
@@ -142,6 +197,7 @@ render_mode diffuse_burley;
 uniform int part = 0;   // 0 the paddle, 1 the brew's top and froth, 2 the bubbles, 3 the hand
 """ + COMMON + """
 varying vec3 lp;
+varying vec3 rn;   // the normal at rest (the hand's skin is drawn from its rest pose)
 float vn(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = fract(p);
@@ -152,6 +208,46 @@ float vn(vec2 p) {
 	float c = hf(u.x * 73856093u ^ (u.y + 1u) * 19349663u);
 	float d = hf((u.x + 1u) * 73856093u ^ (u.y + 1u) * 19349663u);
 	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+float h3(ivec3 c) {
+	uvec3 u = uvec3(c + 4096);
+	return hf(u.x * 73856093u ^ u.y * 19349663u ^ u.z * 83492791u);
+}
+float vn3(vec3 p) {
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	ivec3 c = ivec3(i);
+	float a = mix(h3(c), h3(c + ivec3(1, 0, 0)), f.x);
+	float b = mix(h3(c + ivec3(0, 1, 0)), h3(c + ivec3(1, 1, 0)), f.x);
+	float d = mix(h3(c + ivec3(0, 0, 1)), h3(c + ivec3(1, 0, 1)), f.x);
+	float e = mix(h3(c + ivec3(0, 1, 1)), h3(c + ivec3(1, 1, 1)), f.x);
+	return mix(mix(a, b, f.y), mix(d, e, f.y), f.z);
+}
+// cellular: the nearest and second-nearest of a jittered point in each unit cell (the hand's scales)
+vec2 cell3(vec3 p) {
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+	float d1 = 8.0;
+	float d2 = 8.0;
+	for (int z = -1; z <= 1; z++) {
+		for (int y = -1; y <= 1; y++) {
+			for (int x = -1; x <= 1; x++) {
+				ivec3 g = ivec3(x, y, z);
+				ivec3 c = ivec3(i) + g;
+				vec3 o = vec3(h3(c), h3(c + ivec3(0, 0, 977)), h3(c + ivec3(0, 977, 0)));
+				vec3 r = vec3(g) + 0.1 + o * 0.8 - f;
+				float d = dot(r, r);
+				if (d < d1) {
+					d2 = d1;
+					d1 = d;
+				} else if (d < d2) {
+					d2 = d;
+				}
+			}
+		}
+	}
+	return vec2(sqrt(d1), sqrt(d2));
 }
 // v turned by the rotation that takes unit a to unit b
 vec3 swing(vec3 v, vec3 a, vec3 b) {
@@ -166,6 +262,7 @@ vec3 swing(vec3 v, vec3 a, vec3 b) {
 }
 void vertex() {
 	lp = VERTEX;
+	rn = NORMAL;
 	if (part == 0) {
 		// the end goes round; the shaft pivots about the hands and slides a little through them
 		vec3 t0 = pot + vec3(cos(stir.z) * stir.x, stir.y, sin(stir.z) * stir.x);
@@ -240,13 +337,56 @@ void fragment() {
 		rough = 0.07;
 		spec = 0.8;
 	} else if (part == 3) {
-		// demon skin, wet: the brew still on the forearm, glowing faintly from below (the claws stay black)
-		float wet = (1.0 - smoothstep(-0.03, 0.04, lp.y - pot.y)) * step(0.2, COLOR.r);
-		col = mix(COLOR.rgb, vec3(0.3, 0.85, 0.2), wet * 0.6);
-		col *= 0.9 + 0.2 * vn(vec2(lp.y * 60.0, (lp.x + lp.z) * 60.0));
-		emit = vec3(0.3, 0.9, 0.2) * 0.2 * wet;
-		rough = 0.3;
-		spec = 0.6;
+		// demon skin (Ted, Dec 14: "could use a little more texture"), all from the rest pose so it stays put on
+		// the skin as the claws flex: crimson, small raised scales over the back of the hand and the forearm, the
+		// knuckles' creases, dark veins with a faint ember in them, a paler, softer palm, and glossy black claws
+		// with ridges and horn-pale tips. The brew still runs off the forearm, glowing faintly from below.
+		vec3 q = lp - pot;
+		float claw = 1.0 - step(0.4, COLOR.a);
+		float finger = step(0.4, COLOR.a) * (1.0 - step(0.9, COLOR.a));
+		float back = smoothstep(0.15, -0.45, rn.z);     // the back of the hand and forearm (the palm faces +z)
+		float palm = smoothstep(0.2, 0.75, rn.z) * (1.0 - finger);
+		vec2 cl = cell3(q * 150.0);
+		float edge = smoothstep(0.0, 0.16, cl.y - cl.x);   // 0 in the grooves between scales, 1 on a scale
+		float scales = back * (1.0 - claw) * (1.0 - 0.6 * finger);
+		float vv = 1.0 - abs(2.0 * vn3(q * vec3(34.0, 11.0, 34.0)) - 1.0);
+		float vein = smoothstep(0.9, 0.975, vv) * (1.0 - claw) * (1.0 - finger) * (1.0 - palm) * step(q.y, 0.08);
+		// the palm's own lines: a few long ridged-noise furrows across it
+		float lines = smoothstep(0.955, 0.99, 1.0 - abs(2.0 * vn3(q * vec3(38.0, 24.0, 38.0) + 7.0) - 1.0)) * palm;
+		float crease = 0.0;
+		for (int j = 0; j < 2; j++) {
+			float jt = j == 0 ? 0.45 : 0.77;
+			crease += exp(-pow((UV.y - jt) / 0.035, 2.0)) * (0.55 + 0.45 * sin((UV.y - jt) * 280.0));
+		}
+		crease *= finger * (0.4 + 0.6 * back);
+		float mott = vn3(q * 70.0) * 0.6 + vn3(q * 190.0) * 0.4;
+		vec3 skin = COLOR.rgb * (0.82 + 0.3 * mott);
+		skin = mix(skin, skin * 0.66 + vec3(0.03, 0.0, 0.01), scales * (1.0 - edge));
+		skin = mix(skin, skin * 1.12 + vec3(0.04, 0.0, 0.0), scales * edge * 0.6);
+		skin = mix(skin, vec3(0.62, 0.2, 0.17) * (0.9 + 0.2 * mott), palm * 0.4);
+		skin *= 1.0 - 0.45 * lines;
+		skin = mix(skin, skin * 0.6, clamp(crease, 0.0, 1.0) * 0.7);
+		skin = mix(skin, vec3(0.2, 0.03, 0.12), vein * 0.85);
+		// claws: black horn, ridged lengthwise, paling to the tip
+		vec3 nail = vec3(0.05, 0.035, 0.04) * (0.8 + 0.4 * (0.5 + 0.5 * sin(UV.x * 6.2831853 * 6.0)));
+		nail = mix(nail, vec3(0.36, 0.3, 0.26), smoothstep(0.55, 1.0, UV.y) * 0.8);
+		col = mix(skin, nail, claw);
+		float wet = (1.0 - smoothstep(-0.03, 0.04, q.y)) * (1.0 - claw);
+		col = mix(col, vec3(0.3, 0.85, 0.2), wet * 0.6);
+		col += vec3(0.55, 0.07, 0.04) * fres * 0.45 * (1.0 - claw);   // light through the skin's edge
+		emit = vec3(0.3, 0.9, 0.2) * 0.2 * wet + vec3(0.9, 0.22, 0.04) * 0.12 * vein;
+		rough = mix(mix(0.42, 0.3, edge * scales), 0.14, claw);
+		spec = mix(0.5, 0.85, claw);
+		// the relief: scales stand up from their grooves, veins stand out, creases sink (metres, as built)
+		float h = (scales * edge * 0.0006 + vein * 0.0005 - crease * 0.0004 - lines * 0.0003) * (1.0 - claw)
+				+ claw * 0.00015 * sin(UV.x * 6.2831853 * 6.0);
+		vec3 dpx = dFdx(VERTEX);
+		vec3 dpy = dFdy(VERTEX);
+		vec3 r1 = cross(dpy, NORMAL);
+		vec3 r2 = cross(NORMAL, dpx);
+		float det = dot(dpx, r1);
+		vec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
+		NORMAL = normalize(abs(det) * NORMAL - grad * 1.6);
 	} else {
 		// a bubble's skin: thin, glossy, brighter round its rim, catching the light on top
 		col = COLOR.rgb * 0.7 + vec3(0.6, 1.0, 0.5) * fres * 0.6;

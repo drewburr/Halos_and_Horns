@@ -98,6 +98,9 @@ const RULES := {
 	"cd_kick": ["skills", "Holy Kick", "Cooldown", 0.25, 3.0, 0.25, 1.0, "x", "Time before it can be used again."],
 	"kick_damage": ["skills", "Holy Kick", "Damage", 0.0, 3.0, 0.25, 1.0, "x", "How much a kick hurts."],
 	"kick_push": ["skills", "Holy Kick", "Push", 0.25, 3.0, 0.25, 1.0, "x", "How far a kicked demon flies (x1: 7 m)."],
+	"cd_neutralize": ["skills", "Hatred Neutralizer", "Cooldown", 0.25, 3.0, 0.25, 1.0, "x", "Time before it can be used again."],
+	"neutralize_range": ["skills", "Hatred Neutralizer", "Range", 0.5, 2.0, 0.1, 1.0, "x", "How far the pulse reaches (x1: 10 m)."],
+	"neutralize_exhaust": ["skills", "Hatred Neutralizer", "Exhausted afterwards", 0.0, 3.0, 0.25, 1.0, "x", "How long the angel who used it has no blessing stamina and can't throw (x1: 2 s; 0: not at all)."],
 	"melee_damage": ["skills", "Melee (F)", "Damage", 0.0, 3.0, 0.25, 1.0, "x", "How much an angel's melee swing hurts (x1: three hits catch a demon)."],
 	# ---------------- Skills (demons) ----------------
 	"cd_minion": ["dskills", "Minion", "Cooldown", 0.25, 3.0, 0.25, 1.0, "x", "Time before it can be used again."],

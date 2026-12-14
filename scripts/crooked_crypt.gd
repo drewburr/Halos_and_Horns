@@ -1231,7 +1231,7 @@ void fragment() {
 }
 """
 
-const _MOSS_LINE := "col = mix(col, mix(vec3(0.17, 0.22, 0.1), vec3(0.28, 0.32, 0.14), fine), moss * 0.8);"
+const _MOSS_LINE := "col = mix(col, mzf.rgb, moss * 0.8);"   # (Dec 14: the kit's moss is fuzzy now, moss_glsl.gd)
 
 static var _mats := {}
 static var _shaders := {}

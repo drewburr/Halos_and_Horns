@@ -19,10 +19,15 @@ const CP = preload("res://scripts/classic_props.gd")
 const RM = preload("res://scripts/refined_models.gd")
 const G = preload("res://scripts/stone_glsl.gd")
 const WoodGrain = preload("res://scripts/wood_grain.gd")
+const MossGL = preload("res://scripts/moss_glsl.gd")   # (Dec 14: fuzzy moss on the roofs)
 const DK = preload("res://scripts/door_kit.gd")
 
 enum { THATCH = 400, TIN = 401, SHAKES = 402, SLATE = 403, TILE = 404, PRESSED = 405, RENDER = 406, FIELD = 407,
-		BARNWOOD = 408, BEAD = 409, PAPER = 410, LINO = 411 }
+		BARNWOOD = 408, BEAD = 409, PAPER = 410, LINO = 411, SEAM = 412, PANTILE = 413 }
+# (Dec 14, Ted: "The Halo Cafe, Music Store and Computer shop all have the same roof... Same goes for Infernal
+# Laundromat and the Pawn Shop": each has a roof of its own now, shop_roofs.gd.) SEAM: metal roofing (standing seams,
+# or box-profile sheet when the vertex alpha is under 0.5); PANTILE: clay S-tiles (glazed when the alpha is under
+# 0.5). TIN's rust follows the vertex alpha (1 as before; 0 a painted, kept roof).
 
 const T := 0.25
 const FLOOR := 0.15
@@ -39,7 +44,7 @@ float vn(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
 }
-""" + G.LIB + WoodGrain.GLSL + """
+""" + G.LIB + WoodGrain.GLSL + MossGL.LIB + """
 void vertex() { lp = VERTEX; on = NORMAL; }
 
 // courses of shingle-like pieces: (piece id, x 0..1 across it, y 0..1 up its exposed part)
@@ -115,21 +120,23 @@ void fragment() {
 				float down = fract(q.y / 2.4) * 2.4;
 				float lapy = 1.0 - smoothstep(0.0, 0.015 + px, down);
 				float sid = h21(vec2(sheet, floor(q.y / 2.4)));
-				col *= 0.86 + 0.14 * sid;
-				col *= 0.9 + 0.12 * vn(q * vec2(30.0, 4.0));
-				float spangle = vn(q * 90.0);
+				col *= 0.93 + 0.07 * sid;
+				float tfar = smoothstep(0.002, 0.012, px);
+				col *= mix(0.86 + 0.14 * (0.5 + 0.5 * corr), 0.93, tfar);   // (each ridge lit, each trough a little shaded)
+				col *= 0.95 + 0.06 * vn(q * vec2(30.0, 4.0));
+				float spangle = mix(vn(q * 90.0), 0.5, tfar);
 				col *= 0.94 + 0.1 * spangle;
 				float runs = smoothstep(0.45, 0.85, vn(vec2(q.x * 5.0, q.y * 0.6) + sheet)) * (0.6 + 0.4 * n);
 				float rust = max(runs * 0.6, smoothstep(0.55, 0.8, vn(q * 3.0 + 7.0)) * 0.5);
-				rust = max(rust, lapy * 0.7 + lapx * 0.4);
+				rust = max(rust, lapy * 0.7 + lapx * 0.4) * COLOR.a;
 				vec3 rc = vec3(0.42, 0.2, 0.09) * (0.7 + 0.6 * fine);
 				col = mix(col, rc, clamp(rust, 0.0, 1.0) * (under ? 0.3 : 0.75));
 				float nail = (1.0 - smoothstep(0.004, 0.008, length(vec2(fract(k + 0.5) - 0.5, (fract(q.y / 0.9) - 0.5) * 0.9 / 0.076) * 0.076)))
-						* step(0.5, fract(k * 0.25));
+						* step(0.5, fract(k * 0.25)) * (1.0 - tfar);
 				col = mix(col, vec3(0.2, 0.2, 0.21), nail);
 				metal = mix(0.45, 0.05, rust);
 				rough = mix(0.42, 0.9, rust);
-				height = corr * 0.009 - lapy * 0.003 + nail * 0.002;
+				height = corr * 0.009 * (1.0 - tfar) - lapy * 0.003 + nail * 0.002;
 				if (under) { col *= 0.55; }
 			}
 		} else if (mode == 2) {
@@ -160,9 +167,11 @@ void fragment() {
 				float moss = smoothstep(0.6 - 0.07 * shady, 0.82, clump) * (0.35 + 0.65 * mlow) * (0.6 + 0.4 * h21(vec2(id, 7.0)));
 				moss *= smoothstep(0.25, 0.65, vn(q * 22.0 + 1.0) * 0.7 + fine * 0.3 + moss * 0.4);
 				vec3 mc = mix(vec3(0.15, 0.2, 0.08), vec3(0.3, 0.33, 0.12), vn(q * 6.0 + 2.0)) * (0.75 + 0.4 * fine);
-				col = mix(col, mc, clamp(moss, 0.0, 1.0) * 0.75);
+				float mzh;   // (Dec 14: fuzzy, moss_glsl.gd; the moss agent's change, only these lines)
+				vec4 mzf = moss_fuzz(q, clamp(moss, 0.0, 1.0), px, vec3(0.15, 0.2, 0.08), vec3(0.3, 0.33, 0.12), mzh);
+				col = mix(col, mix(mc, mzf.rgb, 0.7), mzf.a * 0.75);
 				col = mix(col, col * 0.25, gap);
-				height = c.z * 0.012 - gap * 0.008 + wg.y;
+				height = c.z * 0.012 - gap * 0.008 + wg.y + mzh * 0.75;
 				rough = 0.9;
 			}
 		} else if (mode == 3) {
@@ -359,6 +368,73 @@ void fragment() {
 			col = mix(col, col * 0.3, gap * 0.85);
 			rough = mix(0.5, 0.85, worn);
 			height = wg.y - gap * 0.003;
+		} else if (mode == 12) {
+			// SEAM: metal roofing laid in pans up the slope. Alpha over 0.5: standing seams, a folded rib 2.5 cm tall every
+			// 45 cm (the cafe's vault); under: box-profile sheet, a trapezoid rib every 25 cm (the computer shop). Satin;
+			// each pan a shade of its own and a hair uneven (oil-canning); plain metal at cut ends and underneath.
+			if (under || edge) {
+				col *= 0.55;
+				metal = 0.3;
+				rough = 0.6;
+			} else {
+				bool standing = COLOR.a > 0.5;
+				float pitch = standing ? 0.45 : 0.25;
+				// (its own "along": a vault's pans next to the crown lean only a few degrees, and q's rule calls those level)
+				vec3 ts = abs(n0.y) > 0.99999 ? vec3(1.0, 0.0, 0.0) : normalize(cross(vec3(0.0, 1.0, 0.0), n0));
+				q = vec2(dot(lp, ts), dot(lp, cross(n0, ts)));
+				float u = q.x / pitch;
+				float pan = floor(u);
+				float fu = fract(u);
+				float far = smoothstep(0.004, 0.02, px);
+				float rib;
+				float shade;   // the rib's shadow side
+				if (standing) {
+					float d = min(fu, 1.0 - fu) * pitch;
+					rib = 1.0 - smoothstep(0.007, 0.012 + px, d);
+					shade = (1.0 - smoothstep(0.012, 0.03 + px, fu * pitch)) * (1.0 - rib);
+				} else {
+					float d = (fu - 0.5) * pitch;
+					rib = 1.0 - smoothstep(0.025, 0.035 + px, abs(d));
+					shade = smoothstep(0.02, 0.03, d) * (1.0 - smoothstep(0.045, 0.055 + px, d));
+				}
+				float oil = vn(vec2(fu * 2.0 + pan * 7.0, q.y * 0.7));
+				float tone = h21(vec2(pan, 3.0));
+				col *= (0.92 + 0.1 * tone) * (0.97 + 0.04 * oil);
+				col *= mix(1.0 + 0.18 * rib - 0.32 * shade, standing ? 0.99 : 0.97, far);
+				col = mix(col, col * vec3(0.86, 0.85, 0.83), smoothstep(0.6, 0.9, vn(vec2(q.x * 0.6, q.y * 2.0) + 21.0)) * 0.25);
+				metal = standing ? 0.55 : 0.45;
+				rough = 0.36 + 0.14 * oil;
+				height = (rib * (standing ? 0.02 : 0.03) + oil * 0.002) * (1.0 - far);
+			}
+		} else if (mode == 13) {
+			// PANTILE: clay S-tiles in courses up the slope: each tile's roll and pan a wave across it, each course lapped
+			// over the one below and throwing a little shadow on it; a shade per tile, one in ten overfired dark. Alpha
+			// under 0.5: glazed (a sheen). Underneath: boards; at cut ends the tiles' dark edge.
+			if (under) {
+				vec3 wg = wood_grain(vec2(q.y * 1.3 + q.x, q.x * 0.8 - q.y * 0.5), 0.5);
+				col = vec3(0.2, 0.13, 0.08) * wg.x;
+			} else if (edge) {
+				col *= 0.45;
+			} else {
+				float tw = 0.26;
+				float tc = 0.3;
+				float row = floor(q.y / tc);
+				float fy = fract(q.y / tc);
+				float x = q.x / tw + h21(vec2(row, 1.7)) * 0.08;
+				float cell = floor(x);
+				float fx = fract(x);
+				float far = smoothstep(0.015, 0.06, px);
+				float wave = mix(sin(fx * 6.28318), 0.0, far);
+				float id = h21(vec2(cell, row));
+				col *= (0.9 + 0.14 * id) * mix(0.74 + 0.36 * (0.5 + 0.5 * wave), 0.92, far);
+				col = mix(col, col * vec3(0.7, 0.66, 0.64), step(0.93, h21(vec2(cell, row) + 3.0)) * 0.6);
+				float lap = smoothstep(0.8, 1.0, fy);   // under the lip of the course above
+				col *= 1.0 - 0.4 * mix(lap, 0.1, far);
+				col = mix(col, col * vec3(0.9, 0.92, 0.85), smoothstep(0.65, 0.9, vn(q * 0.9 + 4.0)) * 0.3);
+				bool glazed = COLOR.a < 0.5;
+				rough = glazed ? 0.28 + 0.1 * id : 0.72;
+				height = ((1.0 - fy) * 0.014 + wave * 0.02) * (1.0 - far);
+			}
 		}
 	}
 	ALBEDO = col;

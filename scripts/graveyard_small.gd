@@ -22,6 +22,7 @@
 # seen and turned linear once in the shader. No particles, no instance uniforms.
 extends RefCounted
 
+const MossGL = preload("res://scripts/moss_glsl.gd")   # (Dec 14: fuzzy moss)
 const DenSkull = preload("res://scripts/den_skull.gd")
 const DenSkeleton = preload("res://scripts/den_skeleton.gd")
 
@@ -71,6 +72,7 @@ float fbm(vec3 p) {
 	return n3(p) * 0.55 + n3(p * 2.03 + 7.1) * 0.3 + n3(p * 4.1 + 3.7) * 0.15;
 }
 
+""" + MossGL.LIB + """
 void vertex() {
 	lp = VERTEX;
 	ln = NORMAL;
@@ -115,10 +117,14 @@ void fragment() {
 		float lich = smoothstep(0.71, 0.77, fbm(lp * 55.0 + 11.0)) * up;
 		col = mix(col, mix(vec3(0.62, 0.64, 0.5), vec3(0.75, 0.72, 0.52), n3(lp * 400.0)), lich * 0.5);
 		float moss = smoothstep(0.72, 0.8, fbm(lp * 30.0 + 5.0) + 0.06 * up) * up * (0.4 + 0.6 * smoothstep(0.5, 0.15, u));
-		col = mix(col, mix(vec3(0.16, 0.24, 0.07), vec3(0.32, 0.4, 0.12), n3(lp * 520.0)), moss * 0.6);
+		vec2 mq = moss_q(lp, n);   // (Dec 14: fuzzy, moss_glsl.gd)
+		float mzh;
+		vec4 mzf = moss_fuzz(mq, moss, max(fwidth(mq.x), fwidth(mq.y)), vec3(0.16, 0.24, 0.07), vec3(0.32, 0.4, 0.12), mzh);
+		moss = mzf.a;
+		col = mix(col, mzf.rgb, moss * 0.6);
 		rough = mix(0.45 + 0.2 * g2, 0.92, max(moss, dirt));
 		spec = 0.45;
-		height = (fine * 0.0012 - crack * 0.003 + g2 * 0.0012 - pit * 0.0015 + moss * n3(lp * 900.0) * 0.002) * 0.25;
+		height = (fine * 0.0012 - crack * 0.003 + g2 * 0.0012 - pit * 0.0015 + mzh * 0.6) * 0.25;
 	} else if (mode == 1) {
 		// pumpkin rind (metres at the model's own size): fine streaks down the lobes, pale freckles, the odd corky
 		// scar, the pale ground spot it grew on and earth on its underside, waxy

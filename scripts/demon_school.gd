@@ -16,6 +16,7 @@ const S = preload("res://scripts/demon_school_shaders.gd")
 const ROOM = preload("res://scripts/demon_school_room.gd")
 const OUT = preload("res://scripts/demon_school_out.gd")
 const EXTRAS = preload("res://scripts/demon_school_extras.gd")
+const SWARM = preload("res://scripts/demon_school_swarm.gd")
 const Graphics = preload("res://scripts/graphics.gd")
 
 # The builder's materials (HollowBuildings._mat hands 600 and up to material() below).
@@ -356,8 +357,9 @@ static func _shader(key: String, code: String) -> Shader:
 # The dressing's buckets: name -> PARTS mode (and a picture for some).
 const PARTS := {"paint": 0, "wood": 1, "iron": 2, "brass": 3, "paper": 4, "pages": 5, "cloth": 6, "board_down": 7, "board_up": 7,
 		"atlas": 8, "sign": 15, "glow": 9, "flame": 10, "gum": 11, "bone": 12, "chalk": 13, "lamp": 14,
-		"dk_paint": 0, "dk_wood": 1, "dk_iron": 2, "dk_brass": 3}
-const PICTURES := {"board_down": "board_down", "board_up": "board_up", "atlas": "atlas", "sign": "sign"}
+		"notes": 8, "spines": 16, "dk_paint": 0, "dk_wood": 1, "dk_iron": 2, "dk_brass": 3}
+const PICTURES := {"board_down": "board_down", "board_up": "board_up", "atlas": "atlas", "sign": "sign", "notes": "notes",
+		"spines": "notes"}
 
 
 static func part(name: String, low: bool) -> Material:
@@ -424,6 +426,8 @@ static func dress(root: Node3D, look: int) -> void:
 		o.light_volumetric_fog_energy = 0.0
 		o.position = l[0]
 		root.add_child(o)
+	# the aeroplanes upstairs mob an angel (on that angel's own screen only: demon_school_swarm.gd)
+	root.add_child(SWARM.new())
 
 
 # The doors' buckets (DoorKit draws with smoothing groups and no normals or UV): normals from the groups, and a UV

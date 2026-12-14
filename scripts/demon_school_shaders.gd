@@ -7,6 +7,7 @@ extends RefCounted
 
 const G = preload("res://scripts/stone_glsl.gd")
 const WoodGrain = preload("res://scripts/wood_grain.gd")
+const MossGL = preload("res://scripts/moss_glsl.gd")   # (Dec 14: fuzzy moss)
 
 const NOISE := """
 float h21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -24,7 +25,7 @@ vec3 bump_normal(vec3 nrm, vec3 vtx, float height, float px) {
 	vec3 grad = sign(det) * (dFdx(height) * r1 + dFdy(height) * r2);
 	return normalize(abs(det) * nrm - grad * (1.0 - smoothstep(0.008, 0.03, px)));
 }
-""" + G.LIB + WoodGrain.GLSL
+""" + G.LIB + WoodGrain.GLSL + MossGL.LIB
 
 # Where things were burnt (the floors' scorch marks, the walls' soot plumes): building space, metres.
 const SCORCH := """
@@ -192,7 +193,9 @@ void fragment() {
 			float damp = 1.0 - smoothstep(0.5, 1.4 + 0.5 * vn(vec2(q.x * 1.3, 5.0)), lp.y);
 			col = mix(col, col * vec3(0.45, 0.55, 0.42), damp * 0.55);
 			float moss = smoothstep(0.6, 0.85, fbm(q * 2.5 + 30.0)) * damp * (1.0 - face * 0.6);
-			col = mix(col, vec3(0.13, 0.2, 0.08) * (0.7 + 0.6 * fine), moss * 0.8);
+			float mzh;   // (Dec 14: fuzzy, moss_glsl.gd)
+			vec4 mzf = moss_fuzz(q, moss, px, vec3(0.1, 0.16, 0.06), vec3(0.2, 0.28, 0.11), mzh);
+			col = mix(col, mzf.rgb, mzf.a * 0.8);
 			vec2 gash = st_gash(q * 0.8 + 9.0);
 			col *= 1.0 - 0.35 * gash.x;
 			height -= gash.x * 0.003;
@@ -206,7 +209,9 @@ void fragment() {
 			float damp = 1.0 - smoothstep(0.0, 0.5, lp.y);
 			col = mix(col, col * vec3(0.55, 0.62, 0.48), damp * 0.6);
 			float moss = smoothstep(0.62, 0.85, fbm(tq * 2.0 + 4.0)) * (damp * 0.7 + step(0.5, on.y) * 0.6);
-			col = mix(col, vec3(0.12, 0.18, 0.07), moss * 0.7);
+			float mzh;   // (Dec 14: fuzzy, moss_glsl.gd)
+			vec4 mzf = moss_fuzz(tq, moss, max(fwidth(tq.x), fwidth(tq.y)), vec3(0.1, 0.15, 0.06), vec3(0.18, 0.25, 0.1), mzh);
+			col = mix(col, mzf.rgb, mzf.a * 0.7);
 			nrm_t = tn;
 			rough = 0.92;
 		} else if (mode == 2) {
@@ -238,7 +243,10 @@ void fragment() {
 				sc *= 1.0 - 0.5 * edge;
 				sc *= 1.0 - 0.7 * crack;
 				float moss = smoothstep(0.55, 0.8, fbm(sq * 0.9 + 2.0)) * (1.0 - smoothstep(0.0, 0.07, lower));
-				sc = mix(sc, vec3(0.16, 0.22, 0.08) * (0.7 + 0.5 * fine), moss * 0.85);
+				float mzh;   // (Dec 14: fuzzy, moss_glsl.gd)
+				vec4 mzf = moss_fuzz(sq, moss, max(fwidth(sq.x), fwidth(sq.y)), vec3(0.12, 0.17, 0.06), vec3(0.22, 0.29, 0.11), mzh);
+				moss = mzf.a;
+				sc = mix(sc, mzf.rgb, moss * 0.85);
 				float lich = smoothstep(0.75, 0.82, vn(sq * 14.0 + id)) * step(0.6, h21(id + 9.0));
 				sc = mix(sc, vec3(0.62, 0.6, 0.42), lich * 0.6);
 				float bat = 1.0 - smoothstep(0.015, 0.03, abs(fract(sq.y / 0.2) - 0.5) * 0.2);
@@ -619,6 +627,18 @@ void fragment() {
 		rough = mode == 15 ? mix(0.75, 0.35, smoothstep(0.5, 0.9, t.r - t.b)) : 0.92;
 		metal = mode == 15 ? 0.45 * smoothstep(0.5, 0.9, t.r - t.b) : 0.0;
 		spec = 0.25;
+	} else if (mode == 16) {
+		// a book's spine with its title (Dec 14: notes.png's strips): the cloth as mode 6 (its weave from where it is,
+		// UV being the strip's), the lettering, gilt or paper label over it; the gold a little metal and polished
+		float wv = 0.85 + 0.15 * sin(lp.y * 900.0) * sin((lp.x + lp.z) * 900.0);
+		vec3 cloth = seen * wv * (0.85 + 0.25 * n);
+		cloth = mix(cloth, cloth * 0.55, smoothstep(0.6, 0.85, fbm(lp.yz * 6.0 + lp.xz)) * 0.6);
+		vec4 t = texture(tex, q);
+		col = mix(cloth, t.rgb, t.a);
+		float gold = t.a * smoothstep(0.25, 0.45, t.r - t.b);
+		metal = 0.65 * gold;
+		rough = mix(0.9, 0.4, gold);
+		spec = 0.3;
 	} else if (mode == 9) {
 		// something glowing (bulbs, the bell's crack, embers): vertex alpha is how bright
 		col = seen * 0.6;

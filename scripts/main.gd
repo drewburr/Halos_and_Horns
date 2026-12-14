@@ -48,6 +48,7 @@ const Drape = preload("res://scripts/drape.gd")
 const GroundMix = preload("res://scripts/ground_mix.gd")
 const HollowBuildings = preload("res://scripts/hollow_buildings.gd")
 const Backdrop = preload("res://scripts/backdrop.gd")
+const MapBarrier = preload("res://scripts/map_barrier.gd")   # (the map's edge, seen only up close: Dec 14)
 const SnowTracks = preload("res://scripts/snow_tracks.gd")
 const SlimeTrail = preload("res://scripts/slime_trail.gd")
 const FrostingSplat = preload("res://scripts/frosting_splat.gd")
@@ -57,6 +58,7 @@ const Knock = preload("res://scripts/knock.gd")
 var map_data := {}
 var map_path := ""
 var world_root: Node3D           # everything the map file built (rebuilt when the map changes)
+var _barrier: Node3D             # the map edge's shimmer (map_barrier.gd), inside world_root
 var editor                       # Creative mode (made the first time it's opened)
 var _editor_map := {}            # the last map built in Creative (reopened next time)
 var building_online := false     # in Creative with everyone (net_game.gd's "building together")
@@ -1211,11 +1213,22 @@ func _build_map() -> void:
 					w_hi = maxf(w_hi, terrain_height(at) + 4.0)
 		var c: Vector2 = side * (half + 1)
 		var long := Vector3(span, 0, 1) if side.x == 0 else Vector3(1, 0, span)
-		_add_block(Vector3(c.x, (w_lo + w_hi) * 0.5, c.y), long + Vector3(0, w_hi - w_lo, 0), wall_color, Vector3.ZERO, false)
-		# Invisible walls above the visible ones, so flying demons (and dashing angels) can't leave the map.
+		var wall := _add_block(Vector3(c.x, (w_lo + w_hi) * 0.5, c.y), long + Vector3(0, w_hi - w_lo, 0), wall_color, Vector3.ZERO, false)
+		wall.name = "MapWall"
+		for m in wall.get_children():   # (Ted, Dec 14: no wall to see, only its collision: map_barrier.gd draws the edge)
+			if m is MeshInstance3D:
+				m.free()
+		# Invisible walls above the low ones, so flying demons (and dashing angels) can't leave the map.
 		var wall_h := maxf(top - w_hi, 1.0)
 		_add_invisible(Vector3(c.x, w_hi + wall_h * 0.5, c.y), long + Vector3(0, wall_h, 0))
 	_add_invisible(Vector3(0, CEILING + 0.5, 0), Vector3(span, 1, span))   # and a ceiling
+	# What you see instead: a see-through shimmer on the walls' inside faces, only near you (Ted, Dec 14)
+	_barrier = MapBarrier.make(half, w_lo, top, wall_color)
+	world_root.add_child(_barrier)
+	if map_data["backdrop"] == "none":   # (no wall to hide where the floor stops: the ground goes on, looks only)
+		var past := PropLib.mat(ground, "ground")
+		past.uv1_world_triplanar = true   # (the floor is centred on the origin, so its pattern carries on unbroken)
+		world_root.add_child(MapBarrier.ground_past(half, past))
 	# Scenery past the walls (hills, the sea, mountains, a city)
 	world_root.add_child(Backdrop.make(map_data["backdrop"], half, str(map_data.get("name", "")), 0.0 if _terrain_h.is_empty() else half + 1.5))
 	# The map's own pieces
@@ -1700,6 +1713,7 @@ func spawn_point(for_role: String, index: int) -> Vector3:
 
 func _spawn_bot(type_name: String, pos: Vector3) -> void:
 	var bot := BotDemon.new()
+	bot.quiet = _test_play()   # (testing a map from Creative: no taunting bots; Ted, Dec 14)
 	bot.setup(type_name)
 	bot.position = pos
 	bot.rotation.y = rng.randf_range(0, TAU)
@@ -2074,10 +2088,12 @@ func _build_options(box: VBoxContainer) -> void:
 	lbl.text = "Graphics"
 	grid.add_child(lbl)
 	_quality_pick = OptionButton.new()
-	for q in Graphics.QUALITY_NAMES:
+	for q in Graphics.PRESET_NAMES:   # (Potato, Low, Medium, High: Dec 14)
 		_quality_pick.add_item(q)
+	lbl.tooltip_text = "Potato: for integrated graphics and old laptops (no sun shadows or glow).\nLow, Medium, High: more detail, shadows and lighting each step up."
+	_quality_pick.tooltip_text = lbl.tooltip_text
 	_quality_pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_quality_pick.item_selected.connect(func(i): graphics.apply(i))
+	_quality_pick.item_selected.connect(func(i): graphics.apply_preset(i, true))
 	grid.add_child(_quality_pick)
 	load("res://scripts/perf.gd").settings_row(grid, _settings)   # (Render scale, for slower PCs: Dec 9 night)
 	var cl := Label.new()
@@ -2706,9 +2722,9 @@ func _load_settings() -> void:
 	_music_slider.set_value_no_signal(_music_volume)
 	_sound_slider.set_value_no_signal(_sound_volume)
 	_apply_volumes()
-	var q := clampi(int(_settings.get_value("options", "graphics", 1)), 0, 2)
+	var q := Graphics.first_preset(_settings)   # (the saved one; on a first launch, picked for this PC: perf.gd)
 	_quality_pick.select(q)
-	graphics.apply(q)
+	graphics.apply_preset(q)
 	rules_custom = GameRules.clean(JSON.parse_string(str(_settings.get_value("rules", "custom", "{}"))))
 	if _settings.has_section_key("options", "hellfire_splashes") and not _settings.has_section_key("rules", "custom"):
 		rules_custom["splashes"] = clampi(int(_settings.get_value("options", "hellfire_splashes", 3)), 0, 8)   # (it was a Settings option)
@@ -3440,6 +3456,23 @@ func _rescue_lost_player() -> void:
 	print("[bounds] put back at the start from (%.1f, %.1f, %.1f)" % [p.x, p.y, p.z])
 
 
+# The map edge shows round one point only (map_barrier.gd): Creative's camera while building, else your own body.
+# Never anyone else's position, so nothing on this screen depends on where other players (disguised demons) are.
+func _tick_barrier() -> void:
+	if _barrier == null or not is_instance_valid(_barrier) or MapBarrier.hold:
+		return
+	var at = null
+	var reach := MapBarrier.REACH
+	if editor != null and editor.active() and not editor.testing:
+		var cam := get_viewport().get_camera_3d()
+		if cam != null:
+			at = cam.global_position
+			reach = MapBarrier.REACH_BUILD
+	elif player != null and player.is_inside_tree():
+		at = player.global_position + Vector3(0, 0.9, 0)
+	MapBarrier.set_focus(_barrier, at, reach)
+
+
 func _process(delta: float) -> void:
 	_update_fps(delta)
 	# (looks never drawn on this PC get their first draw, unseen, only while nobody is playing: body_builder.gd)
@@ -3458,6 +3491,7 @@ func _process(delta: float) -> void:
 			print("[sound] the effects bus went bad: made fresh")
 	_tick_waiting_game()
 	_rescue_lost_player()
+	_tick_barrier()
 	if mode == "practice" and state != State.ENDED and not (state == State.HUNTING and time_left < 0.0):   # (-1: untimed)
 		time_left -= delta
 		if time_left <= 0.0:
@@ -4076,6 +4110,8 @@ func authority_skill(user: Node3D, user_key: int, id: String, origin: Vector3, d
 				user.confirm_hit()
 			broadcast_fx("word", [origin, aim * reach])
 			print("[decider] holy word struck down %d flier(s)" % n)
+		"neutralize":
+			_neutralize(user, origin, dir)
 		"scripture":
 			var book := _spawn_scripture(origin, dir, false)
 			book.shooter = user
@@ -4194,6 +4230,65 @@ func _is_flying(key: int, node: Node) -> bool:
 
 
 static var _word_voice: AudioStreamWAV
+
+
+const NeutralizeFx = preload("res://scripts/neutralize_fx.gd")
+
+
+# Host / practice: the Hatred Neutralizer (Dec 14). A short pulse down the crosshair from the angel's head: every demon
+# it washes over (and not behind a wall) loses all its Hatred. A minion it washes over looks and sounds exactly the same
+# (the "neutralized" fx, the angel's hit tick), so it can't be used to tell decoys from demons; and it tells the angel
+# nothing a blessing hit wouldn't. (The angel's own exhaustion is on their own game and in the host's stamina mirror.)
+func _neutralize(user: Node3D, origin: Vector3, dir: Vector3) -> void:
+	var aim := dir.normalized()
+	var caught := []
+	var n := 0
+	for e in team_entries():
+		if e[2] != "demon" or e[1] == user:
+			continue
+		var d: Node3D = e[1]
+		if not Skills.in_neutralize_beam(origin, aim, d.global_position + Vector3.UP * 0.6) or not _can_see(user, d):
+			continue
+		caught.append(d)
+		n += 1
+		if d == player:
+			online_neutralized()
+		elif net:
+			net.wipe_hatred(e[0])
+		broadcast_fx("neutralized", [d.global_position, _fx_height(d), NeutralizeFx.front_delay((d.global_position - origin).dot(aim), Skills.neutralize_range())])
+	for d in demon_targets():   # (minions and practice bots: the same show, nothing to wipe)
+		if d in caught or d == user or not is_instance_valid(d):
+			continue
+		if not Skills.in_neutralize_beam(origin, aim, d.global_position + Vector3.UP * 0.6) or not _can_see(user, d):
+			continue
+		n += 1
+		broadcast_fx("neutralized", [d.global_position, _fx_height(d), NeutralizeFx.front_delay((d.global_position - origin).dot(aim), Skills.neutralize_range())])
+	if n > 0 and user.has_method("confirm_hit"):
+		user.confirm_hit()
+	broadcast_fx("neutralize", [origin, aim * Skills.neutralize_range()])
+	print("[decider] hatred neutralizer washed over %d demon(s)" % n)
+
+
+# How tall something is, for an effect wrapped round it (a disguise: its prop's height).
+# (only what everyone can already see: a body, or the prop it looks like)
+func _fx_height(d: Node3D) -> float:
+	var form = null
+	for k in ["possessed_type", "form", "prop_type"]:
+		if d.get(k) != null:
+			form = d.get(k)
+			break
+	if form is String and form != "" and PropLib.TYPES.has(form):
+		return clampf(PropLib.height(form), 0.3, 2.5)
+	return Bodies.height_for("demon")
+
+
+# The Hatred Neutralizer caught us: every drop of Hatred gone. It refills from nothing at whatever rate it would anyway.
+func online_neutralized() -> void:
+	player.hatred = 0.0
+	player.flying = false
+	_hurt_time = 0.2
+	if state != State.ENDED:
+		_toast("HATRED NEUTRALIZED!", 1.4)
 
 
 # Everyone: Holy Word's shout. A golden ripple races down the line, and a choir booms one chord.
@@ -4575,6 +4670,7 @@ func _my_effects() -> Dictionary:
 	out["burning"] = player.burning
 	out["feared"] = player.feared
 	out["skill_lock"] = player.skill_lock
+	out["exhausted"] = player.exhausted   # (the Hatred Neutralizer's cost)
 	return out
 
 
@@ -5014,6 +5110,13 @@ func fx(kind: String, args: Array) -> void:
 			_smite_fx(args[0])
 		"word":
 			_word_fx(args[0], args[1])
+		"neutralize":   # (the Hatred Neutralizer's pulse, and the quench on whatever it caught: neutralize_fx.gd)
+			if args.size() >= 2 and args[0] is Vector3 and args[1] is Vector3:
+				NeutralizeFx.beam(_fx_parent(), args[0], args[1], Effects.quality)
+		"neutralized":
+			if args.size() >= 2 and args[0] is Vector3:
+				NeutralizeFx.quench(_fx_parent(), args[0], clampf(float(args[1]), 0.3, 2.5), Effects.quality,
+						clampf(float(args[2]), 0.0, 1.0) if args.size() > 2 else 0.0)
 		"struck":
 			Effects.burst(_fx_parent(), args[0] + Vector3.UP * 0.6, Color(1.0, 0.95, 0.6), 30, 7.0, 0.6)
 			Effects.puff(_fx_parent(), args[0] + Vector3.UP * 0.6, Color(1.0, 1.0, 0.85, 0.8), 1.6)

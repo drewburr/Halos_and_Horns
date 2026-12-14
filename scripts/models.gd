@@ -17,6 +17,7 @@ static var _shapes := {}       # "id@scale" -> shared collision shape
 # it with soft blotches, little spots and patches of hairline cracks. Worked out from the model's own
 # shape, so it sticks to a prop that gets knocked about, and a per-copy seed so no two look the same.
 # Turned off on Low graphics (it's an extra pass for every model).
+const MossGL = preload("res://scripts/moss_glsl.gd")   # (Dec 14: the Mossy look frays into tufts)
 const GRIME_SHADER := """
 shader_type spatial;
 render_mode blend_mul, unshaded, cull_back, depth_draw_never, shadows_disabled, fog_disabled;
@@ -76,6 +77,7 @@ float cell_edge(vec3 p) {
 	return d2 - d1;
 }
 
+""" + MossGL.LIB + """
 void vertex() {
 	lp = VERTEX;
 	win = CUSTOM0.x;
@@ -85,6 +87,11 @@ void vertex() {
 
 void fragment() {
 	vec3 p = lp * 2.2 + vec3(seed * 13.7, seed * 7.3, seed * 3.1);
+	vec3 col = vec3(1.0);
+	// (Dec 14, performance audit: with grime off (Low) or the Clean look, this all blended back to white anyway, but its
+	// noise was still worked out per pixel: 74.5 -> 51 ms on Muffy's Town on a weak GPU. Both are uniforms, so the
+	// branch costs nothing and the picture is the same.)
+	if (grime_amount > 0.0 && look != 1) {
 	float blotch = smoothstep(0.35, 0.8, fbm(p * 0.8));                    // big soft stains
 	float mottle = fbm(p * 3.5);                                          // fine unevenness everywhere
 	float spots = smoothstep(0.8, 0.92, noise3(p * 6.0)) * 0.7;          // a few soft specks
@@ -99,17 +106,22 @@ void fragment() {
 	float wall_cracks = step(0.4, fract(sin(seed * 91.37) * 4375.85));
 	crack *= wall_cracks * (1.0 - step(0.5, win)) * (1.0 - own_cracks);
 	vec3 dirt = vec3(0.62, 0.55, 0.47);                                   // brownish grime, not just grey
-	vec3 col = mix(vec3(1.0), dirt, clamp(blotch * 0.55 + (mottle - 0.5) * 0.35, 0.0, 1.0));
+	col = mix(vec3(1.0), dirt, clamp(blotch * 0.55 + (mottle - 0.5) * 0.35, 0.0, 1.0));
 	col *= 1.0 - spots * 0.3;
 	col *= 1.0 - crack * 0.5;
 	col = mix(vec3(1.0), col, grime_amount);
+	}
 	// Looks (Ted, Nov 20: cycle through options for the same piece)
 	float up = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y;
 	if (look == 1) {
 		col = vec3(1.0);                                                       // clean
 	} else if (look == 2) {
 		float moss = smoothstep(0.45, 0.7, fbm(p * 0.6 + 11.0)) * (0.55 + 0.45 * max(up, 0.0));
-		col *= mix(vec3(1.0), vec3(0.42, 0.66, 0.28), moss);                   // mossy, thickest on top
+		// mossy, thickest on top (Dec 14: fuzzy, moss_glsl.gd: a tint to multiply by, frayed into tufts and fibres)
+		vec2 mq = moss_q(lp, cross(dFdx(lp), dFdy(lp)));
+		float mzh;
+		vec4 mzf = moss_fuzz(mq, moss, max(fwidth(mq.x), fwidth(mq.y)), vec3(0.34, 0.56, 0.22), vec3(0.5, 0.76, 0.33), mzh);
+		col *= mix(vec3(1.0), mzf.rgb, mzf.a);
 	} else if (look == 3) {
 		float burnt = smoothstep(0.3, 0.68, fbm(p * 0.7 + 5.0));
 		col *= mix(vec3(0.85, 0.8, 0.75), vec3(0.16, 0.13, 0.12), burnt);      // charred

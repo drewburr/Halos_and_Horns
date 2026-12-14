@@ -224,7 +224,7 @@ func _rebuild() -> void:
 		else:
 			_drop_old()
 	_visual_role = role if form == "" else ""
-	_shape.position.y = h / 2.0
+	_shape.transform = Transform3D(Basis(), Vector3.UP * h / 2.0)   # (a prop's box lies as its pose says: set_pose)
 	# (Ted, Nov 28: "weird size distribution". Every other player's demon was drawn angel-sized: the pose
 	# below was written over the body's whole transform each frame, and a demon's body is built scaled down
 	# to 60%. Your own was right, so everyone saw a different mix. The pose goes on top of how it was built.)
@@ -315,6 +315,13 @@ var _built := Transform3D.IDENTITY   # the body or disguise as it was built (a d
 
 func set_pose(t: Transform3D) -> void:
 	_pose_to = t if form != "" else Transform3D.IDENTITY
+	if form != "" and PropLib.TYPES.has(form) and _pose_to.basis.is_finite():
+		# (Dec 14) its box lies the way it is drawn (up on edge through a gap, knocked over), so a shot at what you
+		# see hits what is there: the host judges hits on this body
+		var b := PropLib.lying(_pose_to.basis)
+		var xf := Transform3D(b, Vector3.UP * PropLib.half_tall(form, b))
+		if not _shape.transform.is_equal_approx(xf):
+			_shape.transform = xf
 
 
 func play_taunt(taunt_name: String) -> void:

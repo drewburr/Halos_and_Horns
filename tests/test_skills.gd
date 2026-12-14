@@ -5,6 +5,7 @@ extends SceneTree
 const Skills = preload("res://scripts/skills.gd")
 const PowerUps = preload("res://scripts/powerups.gd")
 const PropLib = preload("res://scripts/prop_library.gd")
+const GameRules = preload("res://scripts/game_rules.gd")
 
 var main: Node
 var failures := 0
@@ -482,12 +483,16 @@ func _run() -> void:
 
 	# Any direction: backwards with the back key held, or up into the air.
 	await dash_setup(player)
+	# (from open ground: a random prop 3-4 m behind stopped the dash, and a hair of upward aim mantled onto it)
+	var back_from := clear_lane(Vector3(8, 0.1, 18), Vector3(0, 0, 1), 5.0)
+	player.global_position = back_from
+	await frames(3)
 	player.test_input = {"dir": Vector2(0, 1)}
 	await frames(1)
 	player.use_skill(0)
 	await frames(15)
 	player.test_input = {}
-	check(player.global_position.z > 18.0 + 3.0, "holding back dashes backwards (%.1f m)" % (player.global_position.z - 18.0))
+	check(player.global_position.z > back_from.z + 3.0, "holding back dashes backwards (%.1f m)" % (player.global_position.z - back_from.z))
 	await dash_setup(player)
 	player.pivot.rotation.x = 1.0
 	await frames(2)
@@ -892,8 +897,9 @@ func _run() -> void:
 	var seek_bot = get_nodes_in_group("demon")[0]
 	var sb: Vector3 = seek_bot.global_position
 	check(main._book_target(player, sb + Vector3(0, 1, 6), Vector3(0, 0, -20)) != null, "Holy Scripture heat-seeks a demon ahead of it")
-	check(main._book_target(player, sb + Vector3(0, 1, 6), Vector3(0, 0, 20)) == null, "...but not one behind it")
-	check(main._book_target(player, sb + Vector3(0, 1, Skills.SEEK_RANGE + 4.0), Vector3(0, 0, -20)) == null, "...or one too far away")
+	# (another bot ahead of the book on this side is fair game: only this one, behind it, must never be picked)
+	check(main._book_target(player, sb + Vector3(0, 1, 6), Vector3(0, 0, 20)) != sb + Vector3.UP * 0.5, "...but not one behind it")
+	check(main._book_target(player, sb + Vector3(0, 1, Skills.SEEK_RANGE + 4.0), Vector3(0, 0, -20)) != sb + Vector3.UP * 0.5, "...or one too far away")
 	# The smite on its own: lands near a demon, hurts it (most in the middle), none past 4 m.
 	var smitten = null
 	for b in get_nodes_in_group("demon"):
@@ -1223,6 +1229,91 @@ func _run() -> void:
 	# On the ground (not flying): Holy Word does nothing to it.
 	main.authority_skill(shrieker, 7, "word", word_from, (player.global_position + Vector3.UP * 0.6 - word_from).normalized(), Vector3.ZERO, -1)
 	check(player.stunned <= 0.0, "...but a demon on the ground isn't stunned")
+
+	# Hatred Neutralizer (Ted's wife, Dec 14): a short pulse that wipes out a demon's Hatred; it refills straight away at
+	# the usual rate (a Hatred Surge's, if it has one). The angel is exhausted for 2 s: no blessing stamina, no throws.
+	player.test_input = {}
+	player.powerups.clear()
+	player.velocity = Vector3.ZERO
+	player.global_position = fear_at + Vector3(6, 0.1, 0)
+	await frames(30)
+	var nz_from: Vector3 = shrieker.global_position + Vector3.UP * 1.4
+	player.hatred = 85.0
+	main.authority_skill(shrieker, 7, "neutralize", nz_from, (player.global_position + Vector3.UP * 0.6 - nz_from).normalized(), Vector3.ZERO, -1)
+	check(player.hatred <= 0.01, "Hatred Neutralizer: a demon in the pulse loses all its Hatred (%.1f)" % player.hatred)
+	await frames(60)
+	var nz_normal: float = player.hatred
+	var nz_rate: float = player.HATRED_REGEN * GameRules.f("hatred_regen")
+	check(nz_normal > nz_rate * 0.75 and nz_normal < nz_rate * 1.3,
+			"...and it refills straight away, at the normal rate (%.1f in 1 s, normal %.1f)" % [nz_normal, nz_rate])
+	player.hatred = 90.0
+	player.apply_powerup("fast_hatred")
+	await frames(3)
+	main.authority_skill(shrieker, 7, "neutralize", nz_from, (player.global_position + Vector3.UP * 0.6 - nz_from).normalized(), Vector3.ZERO, -1)
+	check(player.hatred <= 0.01, "...a demon with a Hatred Surge is wiped out too")
+	await frames(30)
+	var nz_surge: float = player.hatred
+	check(nz_surge > nz_rate * PowerUps.surge_mult() * 0.5 * 0.75 and nz_surge < nz_rate * PowerUps.surge_mult() * 0.5 * 1.3,
+			"...but fills back in at the Surge's rate (%.1f in 0.5 s)" % nz_surge)
+	player.powerups.clear()
+	await frames(2)
+	player.global_position = shrieker.global_position + Vector3(Skills.NEUTRALIZE_RANGE + 2.5, 0.1, 0)
+	await frames(5)
+	player.hatred = 70.0
+	main.authority_skill(shrieker, 7, "neutralize", nz_from, (player.global_position + Vector3.UP * 0.6 - nz_from).normalized(), Vector3.ZERO, -1)
+	check(player.hatred > 60.0, "...it's short: a demon %.0f m away is out of reach" % (Skills.NEUTRALIZE_RANGE + 2.5))
+	player.global_position = fear_at + Vector3(6, 0.1, 0)
+	await frames(5)
+	player.hatred = 70.0
+	main.authority_skill(shrieker, 7, "neutralize", nz_from, (player.global_position + Vector3(0, 0.6, 3.0) - nz_from).normalized(), Vector3.ZERO, -1)
+	check(player.hatred > 60.0, "...and aimed well wide of a demon, it misses")
+	var nz_wall: Node3D = main._add_block(fear_at + Vector3(3, 2, 0), Vector3(0.5, 4, 6), Color.GRAY)
+	await frames(3)
+	player.hatred = 70.0
+	main.authority_skill(shrieker, 7, "neutralize", nz_from, (player.global_position + Vector3.UP * 0.6 - nz_from).normalized(), Vector3.ZERO, -1)
+	check(player.hatred > 60.0, "...nor through a wall")
+	nz_wall.queue_free()
+
+	main.role = "angel"
+	player.set_role("angel")
+	main.state = main.State.HUNTING
+	player.loadout["angel"] = ["neutralize", "dash"]
+	player.skill_cd.clear()
+	player.global_position = clear_spot(Vector3(-6, 0.1, -10))
+	player.velocity = Vector3.ZERO
+	player.pivot.rotation = Vector3.ZERO
+	await frames(10)
+	player.throw_stamina = player.THROW_STAMINA_MAX
+	check(player.use_skill(0), "an angel uses the Hatred Neutralizer")
+	check(absf(player.exhausted - Skills.exhaust_time()) < 0.05 and player.throw_stamina <= 0.0,
+			"...and is exhausted for 2 s with no blessing stamina (%.2f s, %.0f stamina)" % [player.exhausted, player.throw_stamina])
+	check(not player.try_throw(), "...so can't throw")
+	check(main._my_effects().get("exhausted", 0.0) > 0.0, "...and the Exhausted icon shows")
+	check(player.melee(), "...but can still swing (melee isn't throwing)")
+	await frames(60)
+	check(player.exhausted > 0.0 and player.throw_stamina <= 0.0 and not player.try_throw(),
+			"...still nothing to throw with a second later (%.2f s left)" % player.exhausted)
+	await frames(66)
+	check(player.exhausted <= 0.0, "...it wears off after 2 s")
+	await frames(45)
+	check(player.throw_stamina > player.throw_cost() and player.try_throw(),
+			"...then blessing stamina refills as usual and throwing works again (%.0f)" % player.throw_stamina)
+	check(player.skill_cd.get("neutralize", 0.0) > 5.0, "...and the skill is on its cooldown (%.1f s)" % player.skill_cd.get("neutralize", 0.0))
+	player.exhausted = 0.0
+	player.throw_stamina = player.THROW_STAMINA_MAX
+
+	# The host's mirror: a joined angel's throws are refused while the Neutralizer has them exhausted (the host's own copy
+	# of their blessing stamina is empty until it wears off).
+	var nz_net: Node = load("res://scripts/net_game.gd").new()
+	var nz_rec := {"stamina": 100.0, "stamina_time": 0.0}
+	check(nz_net.throw_stamina_ok(nz_rec, 0.0), "host: a throw with stamina is fine")
+	nz_net.exhaust(nz_rec, 10.0)
+	check(not nz_net.throw_stamina_ok(nz_rec, 10.3) and not nz_net.throw_stamina_ok(nz_rec, 11.6),
+			"host: refuses an exhausted angel's throws (0.3 s and 1.6 s in)")
+	check(nz_rec["stamina"] <= 0.0, "...its copy of their blessing stamina is empty")
+	check(nz_net.throw_stamina_ok(nz_rec, 10.0 + Skills.exhaust_time() + 0.05), "...and takes them again once it has worn off")
+	nz_net.free()
+
 	main.role = "angel"
 	player.set_role("angel")
 

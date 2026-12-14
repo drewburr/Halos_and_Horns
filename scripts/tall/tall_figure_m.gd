@@ -60,6 +60,11 @@ const PEC_LO := 1.595          # the pectorals' lower edge, at the middle (it ri
 const BUST_Y := CHEST_Y        # (F's names, so skins built on F port as they are)
 const UNDERBUST_Y := PEC_LO
 const WAIST_Y := 1.4           # the waist (barely narrower than the ribs or the hips: a straight line)
+# (Dec 14, Ted's wife: "All male's pants should go to their natural waist (just below the narrowest part)".)
+# Every men's trousers, skirt or kilt tops out here, its waistband's lower seam at WAISTBAND_Y; a belt sits on the
+# band. Skins don't have to read these, but new ones should start from them.
+const TROUSER_TOP := 1.395
+const WAISTBAND_Y := 1.358
 const HIP_Y := 1.12            # the hips' widest
 const HIP_W := 0.215
 const CROTCH_Y := 0.955        # the torso's bottom
@@ -150,9 +155,25 @@ static func _smin(a: float, b: float, k: float) -> float:
 	return -_smax(-a, -b, k)
 
 
-# The front's fullness: the pectorals, and a soft belly under them.
+# The front's fullness: the pectorals, a soft belly under them, and the lower belly and pelvis (_pelvis).
 static func _front(y: float, x: float, bridge: float) -> float:
-	return _pecs(y, x, bridge) + 0.005 * g(y - 1.22, 0.07) * g(x, 0.1)
+	return _pecs(y, x, bridge) + 0.005 * g(y - 1.22, 0.07) * g(x, 0.1) + _pelvis(y, x)
+
+
+# The lower belly and the front of the pelvis (Dec 14, Ted: "He needs slightly more lower abdomen, and his pelvis needs
+# to stick out more in front. Right now, it just sucks in and it looks bizarre"). The front ran back from his belly
+# toward the crotch, 1-3 cm behind his thighs' fronts at the middle, so trousers and skin dished in under the belt.
+# Now the front between his hips comes forward over the whole lower belly, most just above the crotch, and rounds
+# under into it: in profile one gentle convex line from the navel down. Skin and cloth alike (the bulge, clothed only,
+# sits on top). Forward (z) by y, flat across his middle and easing off toward the hip bones (PELVIS_W).
+const PELVIS := [[0.95, 0.0], [0.962, 0.007], [0.975, 0.014], [0.99, 0.02], [1.01, 0.024], [1.04, 0.026],
+		[1.07, 0.0245], [1.1, 0.021], [1.14, 0.016], [1.19, 0.011], [1.25, 0.006], [1.31, 0.002], [1.36, 0.0]]
+const PELVIS_W := [[0.95, 0.05], [0.975, 0.068], [1.0, 0.085], [1.05, 0.105], [1.12, 0.12], [1.2, 0.13], [1.36, 0.14]]
+static func _pelvis(y: float, x: float) -> float:
+	if y >= 1.36:
+		return 0.0
+	var u := absf(x) / K.curve(PELVIS_W, y)
+	return K.curve(PELVIS, y) * exp(-u * u * u * u)
 
 
 # The collarbones at (y, |x|): a soft ridge from the notch at the base of his neck out and a little up toward each
@@ -201,6 +222,8 @@ static func neck_skin_r(y: float) -> float:
 # shallow folds each side that run up and out toward the hips. No outline, nothing more. Forward (z) by (y, x).
 const BULGE := [[0.955, 0.012], [0.963, 0.019], [0.972, 0.026], [0.985, 0.031], [1.0, 0.0285], [1.02, 0.0195],
 		[1.045, 0.011], [1.075, 0.0047], [1.11, 0.0005], [1.13, 0.0]]
+# (Dec 14: three quarters of it now: the pelvis under it, _pelvis, came forward)
+const BULGE_K := 0.72
 const BULGE_W := [[0.955, 0.036], [0.985, 0.042], [1.02, 0.048], [1.07, 0.056], [1.13, 0.06]]
 # the folds: [x0, y0, x1, y1, depth] (his left; mirrored), each a soft ridge fading in and out along its length
 const BULGE_FOLDS := [[0.026, 1.03, 0.105, 1.082, 0.002], [0.034, 1.006, 0.1, 1.038, 0.0015]]
@@ -208,7 +231,7 @@ static func _bulge(y: float, x: float) -> float:
 	var ax := absf(x)
 	var w := K.curve(BULGE_W, y)
 	var u := ax / w
-	var z := K.curve(BULGE, y) * exp(-u * u)
+	var z := BULGE_K * K.curve(BULGE, y) * exp(-u * u)
 	for f: Array in BULGE_FOLDS:
 		var a := Vector2(f[0], f[1])
 		var d := Vector2(float(f[2]) - a.x, float(f[3]) - a.y)

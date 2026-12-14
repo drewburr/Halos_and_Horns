@@ -1,6 +1,7 @@
 # Powerables (power_triggers.gd, power_links.gd; Ted, Dec 10):
 #   godot --headless -s res://tests/test_power.gd
-# The map key keeps its link, a trigger toggles every target in its link, two triggers in one link, plates by contact
+# The map key keeps its link, a trigger toggles every target in its link, several triggers in one link (only the one
+# worked moves: a 3-way switch, and joiners are told where each lever stands), plates by contact
 # along their own face (floor, wall, ceiling), the host's reach check, every round starting with links off, linked
 # props can't be possessed, and linking / unlinking / copying in Creative.
 extends SceneTree
@@ -79,6 +80,7 @@ func _run() -> void:
 	var pieces := [
 		trig("power_lever_wall_modern", [0, 1.0, 10], 1),
 		trig("power_plate_modern", [4, 0, 10], 1),
+		trig("power_lever_wall_medieval", [-4, 1.0, 10], 1),
 		{"type": "prop", "prop": "band_snare", "pos": [0, 0, 14], "power": 1},
 		{"type": "light", "pos": [2, 2, 14], "always": true, "power": 1},
 		{"type": "effect", "kind": "sparkles", "pos": [-2, 1, 14], "power": 1},
@@ -95,12 +97,13 @@ func _run() -> void:
 	await frames(10)
 	var L1: Dictionary = PowerLinks.links.get(1, {})
 	var L2: Dictionary = PowerLinks.links.get(2, {})
-	check(not L1.is_empty() and L1["triggers"].size() == 2 and L1["targets"].size() == 5, "link 1: two triggers, five targets (%s)" % [[L1.get("triggers", []).size(), L1.get("targets", []).size()]])
+	check(not L1.is_empty() and L1["triggers"].size() == 3 and L1["targets"].size() == 5, "link 1: three triggers, five targets (%s)" % [[L1.get("triggers", []).size(), L1.get("targets", []).size()]])
 	check(not L2.is_empty() and L2["triggers"].size() == 2 and L2["targets"].size() == 1, "link 2: wall and ceiling plates, one effect")
 	var lone := find_trigger("power_lever_floor_medieval")
 	check(lone != null and lone.link < 0, "an unlinked lever still has a link of its own (%s)" % [lone.link if lone else "none"])
 	var lever := find_trigger("power_lever_wall_modern")
 	var plate := find_trigger("power_plate_modern")
+	var lever2 := find_trigger("power_lever_wall_medieval")
 	var prop_i := -1
 	for t: Dictionary in L1.get("targets", []):
 		if t.has("prop"):
@@ -124,13 +127,14 @@ func _run() -> void:
 	await frames(3)
 	check(int(L1["count"]) == 1 and lever.on and fx != null and not fx.visible and ride != null and ride.still and not doors.is_empty() and doors[0].open
 			and prop_presses(prop_i) == 1, "the lever: effect hidden, ride still, door opening, the snare playing (press %d), the lever thrown" % prop_presses(prop_i))
+	check(lever2 != null and not lever2.on and lever2._t == 0.0, "...and the other lever in its link doesn't move")
 	await frames(3)
 	check(lamp != null and lit_before and not lamp.light.visible, "...and the always-on light goes off")
 	# the second trigger in the same link
 	PowerLinks.host_fire(plate)
 	await frames(3)
-	check(int(L1["count"]) == 2 and not lever.on and fx.visible and not ride.still and not doors[0].open and prop_presses(prop_i) == 2,
-			"the plate in the same link switches them all back (and the lever goes back with it)")
+	check(int(L1["count"]) == 2 and lever.on and not lever2.on and fx.visible and not ride.still and not doors[0].open and prop_presses(prop_i) == 2,
+			"the plate in the same link switches them all back, and the lever stays thrown (a 3-way switch: only the trigger used moves)")
 	await frames(100)
 	check(lamp.light.visible, "...the light warms up again")
 	check(int(L2["count"]) == 0, "the other link is untouched")
@@ -195,13 +199,43 @@ func _run() -> void:
 	await frames(3)
 	check(PowerLinks.pick(player) == null, "...and from 6 m away, nothing")
 
+	# ---- a 3-way switch (Ted, Dec 14): only the trigger worked moves, everything it powers switches ----
+	var c0 := int(L1["count"])
+	check(c0 % 2 == 0 and lever.on and not lever2.on and fx.visible, "(link 1 off, the first lever still thrown from before: %d)" % c0)
+	PowerLinks.host_fire(lever2)
+	await frames(3)
+	check(int(L1["count"]) == c0 + 1 and lever2.on and lever.on and not fx.visible and ride.still,
+			"the second lever switches everything on and moves; the first, already thrown, stays where it is")
+	var st: Array = PowerLinks.states()
+	var e1: Array = []
+	for e: Array in st:
+		if e[0] == 1:
+			e1 = e
+	check(e1.size() == 3 and e1[1] == c0 + 1 and (e1[2] as Array).size() == 2, "a joiner is told the link's count and where both thrown levers stand (%s)" % [e1])
+	# a joiner: its levers start back; s_powers puts them where the host's stand, no sounds, targets as the count says
+	lever.set_thrown(false)
+	lever2.set_thrown(false)
+	PowerLinks.apply_states(st)
+	check(lever.on and lever2.on and lever._t == 1.0 and lever2._t == 1.0 and int(L1["count"]) == c0 + 1 and not fx.visible,
+			"...and its game puts both levers there")
+	PowerLinks.apply_states([[1, c0 + 1], ["junk"], [1, c0 + 1, ["junk", Vector3.INF]]])
+	check(int(L1["count"]) == c0 + 1 and not lever.on and not lever2.on, "...an entry with junk for places leaves no lever thrown, and junk entries are skipped")
+	PowerLinks.apply_states(st)
+	# s_power from the host (someone worked the first lever): only that one moves
+	PowerLinks.remote_set(1, c0 + 2, lever.key())
+	await frames(3)
+	check(int(L1["count"]) == c0 + 2 and not lever.on and lever2.on and fx.visible and not ride.still and not plate.on,
+			"s_power: the first lever goes back, the second stays thrown, everything switches off")
+	var two_up := PowerLinks.states().filter(func(e): return e[0] == 1)
+	check(two_up.size() == 1 and (two_up[0][2] as Array).size() == 1, "...a link that is off but has a lever thrown is still told to joiners")
+
 	# ---- every round starts off ----
 	PowerLinks.host_fire(lever)
 	await frames(2)
 	check(int(L1["count"]) % 2 == 1 and ride.still, "(the link left on)")
 	main.start_practice()
 	await frames(5)
-	check(int(PowerLinks.links[1]["count"]) == 0 and not ride.still and fx.visible and not lever.on, "a new round starts with every link off")
+	check(int(PowerLinks.links[1]["count"]) == 0 and not ride.still and fx.visible and not lever.on and not lever2.on, "a new round starts with every link off and every lever back")
 
 	# ---- Creative ----
 	main.open_editor()

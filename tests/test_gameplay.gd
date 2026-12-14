@@ -788,6 +788,12 @@ func _run() -> void:
 			"...starting under where you were looking from, facing the same way (%s)" % stood.snapped(Vector3.ONE * 0.1))
 	var test_pickle: bool = main.props.any(func(q): return is_instance_valid(q) and q.get_meta("prop_type") == "pickle" and q.global_position.distance_to(Vector3(-3.25, 0, 2.5)) < 0.1)
 	check(test_pickle, "...with the props placed where you put them")
+	# (Ted, Dec 14: "When in test mode, please turn off the automated demon-taunting": practice bots stay quiet)
+	main._spawn_bot(load("res://scripts/prop_library.gd").CLASSIC.keys()[0], Vector3(9.0, 0.0, 9.0))
+	var test_bot = main.round_root.get_child(main.round_root.get_child_count() - 1)
+	test_bot._process(30.0)
+	check(test_bot.quiet and test_bot._last_taunt == "", "...and a practice demon in a test never taunts")
+	test_bot.queue_free()
 	main.player.global_position = Vector3(-7.0, 0.1, 5.0)
 	main.player.rotation.y = -2.0
 	await frames(4)
@@ -813,6 +819,19 @@ func _run() -> void:
 	for n in ["Abe", "Dickens", "Bubbles", "Big Bubble", "Benedict", "Müller", "Šárka"]:
 		kept = kept and N.better_name(n) == n and N.displayable_name(n) == n
 	check(kept, "...normal names are left alone")
+	# A still demon in a test round from Creative is never made to taunt (Ted, Dec 14); real rounds: test_still.sh.
+	var still_net = N.new()
+	still_net.main = main
+	still_net.phase = "hunting"
+	still_net.test_round = true
+	still_net.peers = {1: {"name": "Abe", "role": "demon", "in_round": true, "pos": Vector3(1, 0, 1), "last_taunt": -1000.0}}
+	still_net._check_still_demons()
+	still_net.peers[1]["still_pos"] = Vector3(1, 0, 1)
+	still_net.peers[1]["still_since"] = still_net.now() - 999.0
+	still_net.peers[1]["still_warned"] = false
+	still_net._check_still_demons()
+	check(still_net.peers[1]["last_taunt"] == -1000.0 and not (still_net.peers[1] as Dictionary).has("still_pos"), "a still demon in a test round is never forced to taunt")
+	still_net.free()
 
 	# ---- Game rules (Ted, Nov 26): Standard / Custom, anything from outside cleaned ----
 	var GR = load("res://scripts/game_rules.gd")

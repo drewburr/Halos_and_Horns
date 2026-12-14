@@ -12,7 +12,10 @@
 # This is NOT the Creative group (that stays as it was).
 #
 # A link's state is a count of presses (the same idea as PropAnims: parity is on/off, and a prop is pressed to
-# its own starting state + the count). What a target does when its link flips:
+# its own starting state + the count). Like a 3-way light switch (Ted, Dec 14), only the trigger that was worked moves:
+# the other triggers in its link stay as they stand, while every target in it switches. A lever or wheel therefore has
+# a position of its own (power_triggers.gd `on`), which joiners are told too (states()). What a target does when its
+# link flips:
 #   prop with an E action (PropAnims): plays it (band instruments start / stop playing, candles light...)
 #   a door wall (door_sets.gd Door nodes): the doors open / shut
 #   placed light ("light"), and lamps inside a piece (holy_lights...): on / off
@@ -188,7 +191,7 @@ static func round_start(main: Node) -> void:
 		L["count"] = 0
 		for tr in L["triggers"]:
 			if is_instance_valid(tr):
-				tr.show_state(false, false, true)
+				tr.set_thrown(false)
 		for t: Dictionary in L["targets"]:
 			if t.has("prop") and int(t["prop"]) < main.props.size() and is_instance_valid(main.props[t["prop"]]):
 				main.props[t["prop"]].set_meta("no_possess", true)   # (see the header)
@@ -246,20 +249,34 @@ static func remote_set(link: int, count: int, at: Vector3) -> void:
 	_apply(link, clampi(count, 0, 1000000), at, true)
 
 
-# Every link's count, for a joiner (s_powers).
+# Every link that isn't as the round started, for a joiner (s_powers): [link, count, [where each thrown lever or
+# wheel in it stands]] (two levers thrown leave the link off, so a link with count 0 can still be listed).
 static func states() -> Array:
 	var out := []
 	for id in links:
-		if int(links[id]["count"]) != 0:
-			out.append([id, links[id]["count"]])
+		var thrown := []
+		for tr in links[id]["triggers"]:
+			if is_instance_valid(tr) and tr.on:
+				thrown.append(tr.key())
+		if int(links[id]["count"]) != 0 or not thrown.is_empty():
+			out.append([id, links[id]["count"], thrown])
 	return out
 
 
-# A joiner's list: doors are left alone (s_doors already says where every door stands).
+# A joiner's list: doors are left alone (s_doors already says where every door stands). Levers and wheels are put
+# where the host's stand, without a sound. (An entry of two, [link, count], is the v0.13 form: no lever positions.)
 static func apply_states(list: Array) -> void:
 	for e in list:
-		if e is Array and e.size() == 2 and typeof(e[0]) in [TYPE_INT, TYPE_FLOAT] and typeof(e[1]) in [TYPE_INT, TYPE_FLOAT]:
-			_apply(int(e[0]), clampi(int(e[1]), 0, 1000000), Vector3.INF, false)
+		if not (e is Array and e.size() in [2, 3] and typeof(e[0]) in [TYPE_INT, TYPE_FLOAT] and typeof(e[1]) in [TYPE_INT, TYPE_FLOAT]):
+			continue
+		var link := int(e[0])
+		_apply(link, clampi(int(e[1]), 0, 1000000), Vector3.INF, false)
+		if e.size() < 3 or not e[2] is Array or not links.has(link):
+			continue
+		var thrown: Array = (e[2] as Array).slice(0, 256).filter(func(v): return v is Vector3 and v.is_finite())
+		for tr in links[link]["triggers"]:
+			if is_instance_valid(tr):
+				tr.set_thrown(thrown.any(func(v: Vector3): return tr.key().distance_to(v) < 0.05))
 
 
 static func _apply(link: int, count: int, at: Vector3, doors: bool) -> void:
@@ -276,9 +293,13 @@ static func _apply(link: int, count: int, at: Vector3, doors: bool) -> void:
 				_press_prop(main, int(t["prop"]), count)
 		elif (count - c0) % 2 != 0:
 			_flip(t, on, doors)
+	# Only the trigger that was worked moves (a 3-way switch): the others in the link stay as they stand.
+	if at == Vector3.INF:
+		return
 	for tr in L["triggers"]:
-		if is_instance_valid(tr):
-			tr.show_state(on, at != Vector3.INF and tr.key().distance_to(at) < 0.05)
+		if is_instance_valid(tr) and tr.key().distance_to(at) < 0.05:
+			tr.used()
+			break
 
 
 static func _press_prop(main: Node, i: int, count: int) -> void:

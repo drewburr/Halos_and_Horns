@@ -86,15 +86,15 @@ static func looks() -> Array:
 static func pal(look: int) -> Dictionary:
 	match look:
 		1:
-			return {"wall": Color("#d9bd8c"), "roof": Color("#7a4a3c"), "floor": Color("#c4ab86"), "lawn": Color("#6a8f3c"), "gold": Color("#e8c050"),
+			return {"wall": Color("#d9bd8c"), "roof": Color("#7a4a3c"), "floor": Color("#c4ab86"), "lawn": Color("#fff7ea", 1.0), "gold": Color("#e8c050"),
 				"ceil": Color("#22346e"), "beam": Color("#eadcc0"), "soil": Color("#5a4030"), "herb": 0, "snow": false, "ivy": false}
 		2:
-			return {"wall": Color("#a3a896"), "roof": Color("#3f5a52"), "floor": Color("#98988a"), "lawn": Color("#4e7a2c"), "gold": Color("#c8a050"),
+			return {"wall": Color("#a3a896"), "roof": Color("#3f5a52"), "floor": Color("#98988a"), "lawn": Color("#d7e2c4", 0.0), "gold": Color("#c8a050"),
 				"ceil": Color("#25365e"), "beam": Color("#cfc6ae"), "soil": Color("#4a3a2a"), "herb": 1, "snow": false, "ivy": true}
 		3:
 			return {"wall": Color("#d2cdc4"), "roof": Color("#4a5266"), "floor": Color("#b6afa4"), "lawn": Color("#eef1f6"), "gold": Color("#e8c050"),
 				"ceil": Color("#1d3270"), "beam": Color("#e9dfc8"), "soil": Color("#e8ecf2"), "herb": 2, "snow": true, "ivy": false}
-	return {"wall": Color("#dcd5c8"), "roof": Color("#4a5266"), "floor": Color("#bdb5a6"), "lawn": Color("#5f8a3a"), "gold": Color("#e8c050"),
+	return {"wall": Color("#dcd5c8"), "roof": Color("#4a5266"), "floor": Color("#bdb5a6"), "lawn": Color("#ffffff", 1.0), "gold": Color("#e8c050"),
 		"ceil": Color("#1d3270"), "beam": Color("#e9dfc8"), "soil": Color("#4f3a28"), "herb": 0, "snow": false, "ivy": false}
 
 
@@ -735,6 +735,7 @@ static func dress(root: Node3D, look: int) -> void:
 	mi.mesh = _cache[key]
 	mi.set_meta("no_collide", true)
 	root.add_child(mi)
+	_tufts(root, look)
 	var bell := ChapelBell.new()
 	bell.name = "Bell"
 	bell.solid = true
@@ -748,6 +749,51 @@ static func dress(root: Node3D, look: int) -> void:
 		K.light(root, pt(s, 0.0, LONG_D, 2.9), Color(1.0, 0.9, 0.72), 0.32, 6.5)
 	K.light(root, Vector3(0.0, 3.2, CZ - 9.6), Color(1.0, 0.88, 0.68), 0.42, 6.0)
 	K.light(root, Vector3(0.0, 3.0, CZ - 12.0), Color(1.0, 0.9, 0.72), 0.32, 4.5)
+
+
+static var _tuft_cache := {}
+
+
+# The grass blocks' own tufts on the lawn (Dec 14, with the lawn's new grass): as many a square metre as a grass
+# block puts down at this quality (none on Low), off the paths, the fountain's plinth and the beds, the look's tint on
+# them; kept short where the lawn is mown, longer and thicker overgrown. None in the snow.
+static func _tufts(root: Node3D, look: int) -> void:
+	var q: int = load("res://scripts/graphics.gd").quality
+	var pl := pal(look)
+	if q <= 0 or pl["snow"]:
+		return
+	var key := "%d_%d" % [look, mini(q, 2)]
+	if not _tuft_cache.has(key):
+		var GB = load("res://scripts/ground_block.gd")
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 7741 + look
+		var wild: bool = pl["lawn"].a < 0.5   # (no mowing stripes: overgrown)
+		var g := AC - AT * 0.5 - 0.12
+		var area := (g * 2.0) * (g * 2.0)
+		var per := (15.0 if q >= 2 else 5.0) * (0.72 if wild else 1.0)   # (overgrown: fewer but bigger, under its 60k)
+		var tint: Color = pl["lawn"]
+		var xf := []
+		var cols := []
+		for i in int(area * per):
+			var x := rng.randf_range(-g, g)
+			var z := rng.randf_range(-g, g)
+			if absf(x) < 0.7 or absf(z) < 0.7 or Vector2(x, z).length() < 1.65:
+				continue   # (the paths, the fountain's plinth)
+			if absf(absf(x) - 3.05) < 0.98 and absf(absf(z) - 3.05) < 0.98:
+				continue   # (the beds)
+			var s := rng.randf_range(0.6, 1.1) * (1.2 if wild else 1.0)
+			var tall := rng.randf_range(0.6, 1.0) * (1.25 if wild else 0.75)
+			xf.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * tall, s)), Vector3(x, GY, CZ + z)))
+			var sh := rng.randf_range(0.8, 1.15)
+			cols.append(Color(sh * rng.randf_range(0.95, 1.08) * tint.r, sh * tint.g, sh * rng.randf_range(0.85, 1.0) * tint.b))
+		_tuft_cache[key] = GB._multi(load("res://scripts/nature_look.gd")._tuft(), xf, cols)
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "Tufts"
+	mmi.multimesh = _tuft_cache[key]
+	mmi.material_override = load("res://scripts/ground_block.gd")._tufts_mat()
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.set_meta("no_collide", true)
+	root.add_child(mmi)
 
 
 static func _st(sts: Dictionary, m: int) -> SurfaceTool:
@@ -988,10 +1034,12 @@ static func _halo(sts: Dictionary, HB, c: Vector3, r: float, tube: float, col: C
 				st.add_vertex(q[idx][0])
 
 
-# The lawn (mown in stripes), the beds' soil, the herbs in them.
+# The lawn, the beds' soil, the herbs in them. (Ted, Dec 14: the lawn "looks flat and bright green": it is drawn as the
+# game's own grass blocks draw grass now (GARDEN_SHADER mode 0), the look's "lawn" colour a tint over it and its alpha
+# how plainly the mowing stripes show, with the grass blocks' own tufts on it (_tufts). Snowbound: snow.)
 static func _lawn(sts: Dictionary, pl: Dictionary, rng: RandomNumberGenerator) -> void:
 	var g := AC - AT * 0.5
-	var lawn := _st(sts, LAWN)
+	var lawn := _st(sts, SNOW if pl["snow"] else LAWN)
 	_box(lawn, Vector3(-g + 0.003, 0.0, CZ - g + 0.003), Vector3(g - 0.003, GY, CZ + g - 0.003), pl["lawn"])
 	var soil := _st(sts, SOIL)
 	var leaf := _st(sts, LEAF)
@@ -1210,7 +1258,7 @@ static func material(m: String) -> Material:   # (for fx_warmup.gd)
 	return _garden(["lawn", "soil", "leaf", "snow"].find(m), false)
 
 
-# Lawn (mown stripes, clover, a fine mottle that fades out before it can shimmer), soil, leaves, snow. Vertex colours
+# Lawn (the grass blocks' grass under the look's tint, faint mowing stripes by vertex alpha), soil, leaves, snow. Vertex colours
 # arrive linear (written with srgb_to_linear). Lattice noise from an integer hash.
 const GARDEN_SHADER := """
 shader_type spatial;
@@ -1243,21 +1291,62 @@ float vn(vec2 p) {
 	return mix(mix(hh(i), hh(i + vec2(1.0, 0.0)), f.x), mix(hh(i + vec2(0.0, 1.0)), hh(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 
+float fbm(vec2 p) {
+	return (vn(p) * 0.5 + vn(p * 2.03 + vec2(5.2, 1.3)) * 0.25 + vn(p * 4.1 + vec2(1.7, 9.2)) * 0.125) / 0.875;
+}
+// x: distance to the nearest point, z: that cell's own random value
+vec3 cells(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	float d1 = 8.0;
+	float id = 0.0;
+	for (int y = -1; y <= 1; y++)
+	for (int x = -1; x <= 1; x++) {
+		vec2 g = vec2(float(x), float(y));
+		vec2 c = i + g;
+		vec2 o = vec2(hh(c), hh(c + vec2(19.0, 7.0))) * 0.8 + 0.1;
+		float d = length(g + o - f);
+		if (d < d1) { d1 = d; id = hh(c + vec2(3.0, 11.0)); }
+	}
+	return vec3(d1, 0.0, id);
+}
+vec3 lin(vec3 c) { return pow(c, vec3(2.2)); }
+
 void fragment() {
 	vec3 base = COLOR.rgb;
 	float rough = 0.95;
+	float gh = 0.0;   // (the lawn: painted height, for bump and AO)
 	vec2 p = lp.xz;
 	if (abs(NORMAL.y) < 0.5) {
 		p = vec2(lp.x + lp.z, lp.y);
 	}
 	float px = length(fwidth(p));
 	float fine = 1.0 - smoothstep(0.012, 0.035, px);
+	if (mode == 0) {
+		base *= lin(vec3(0.3, 0.5, 0.17));   // (Low: the grass's own middle green under the look's tint)
+	}
 	if (detail) {
 		float n = vn(p * 1.3) * 0.55 + vn(p * 4.3) * 0.3 + vn(p * 11.0) * 0.15 * fine + 0.075 * (1.0 - fine);
 		if (mode == 0) {
+			// grass as the ground blocks draw it (ground_block.gd grass_top): patches of deeper and lighter green,
+			// yellower drifts, a stipple of blade tips (faded out before it can shimmer), clover clumps and a few
+			// tiny flowers; then the look's tint (COLOR) and, by COLOR.a, faint mowing stripes
+			float pat = fbm(p * 0.45);
+			vec3 g = mix(lin(vec3(0.22, 0.42, 0.13)), lin(vec3(0.36, 0.58, 0.19)), smoothstep(0.3, 0.72, pat));
+			g = mix(g, lin(vec3(0.52, 0.6, 0.25)), smoothstep(0.6, 0.85, fbm(p * 0.2 + 7.0)) * 0.5);
+			float bl = hh(p * 55.0) * 0.5 + hh(p * 23.0 + 0.5) * 0.3 + vn(p * 9.0) * 0.2;
+			bl = mix(0.5, bl, fine);
+			g *= 0.8 + 0.38 * bl;
+			vec3 k = cells(p * 2.6 + 11.0);
+			float clump = smoothstep(0.42, 0.2, k.x) * step(0.72, k.z) * step(k.z, 0.9);
+			g = mix(g, lin(vec3(0.30, 0.55, 0.20)) * (0.85 + 0.3 * bl), clump * 0.55);
+			if (k.z > 0.94) {
+				float r = smoothstep(0.075, 0.045, k.x) * fine;
+				g = mix(g, k.z > 0.975 ? lin(vec3(1.0, 0.88, 0.35)) : lin(vec3(0.97, 0.96, 1.0)), r);
+			}
 			float st = smoothstep(0.42, 0.58, fract(lp.x / 1.6));
-			base *= (0.82 + 0.3 * n) * (0.95 + 0.1 * st);
-			base = mix(base, base * vec3(1.15, 1.08, 0.7), smoothstep(0.62, 0.8, vn(p * 0.9 + 7.0)) * 0.35);
+			base = g * COLOR.rgb * (1.0 + (st - 0.5) * 0.07 * COLOR.a);
+			gh = bl * 0.004 + (k.z > 0.94 ? smoothstep(0.075, 0.045, k.x) * fine * 0.004 : 0.0);
 		} else if (mode == 1) {
 			base *= 0.7 + 0.55 * n;
 		} else if (mode == 2) {
@@ -1270,6 +1359,21 @@ void fragment() {
 		}
 	}
 	ALBEDO = base;
+	if (mode == 0 && detail) {
+		// as the grass blocks shade grass: blade tips bumped by screen-space gradient, the blades' own shade in AO
+		// (derivatives taken outside any per-pixel branch; only the lawn's top, facing up in the world, takes them)
+		vec3 dpdx = dFdx(VERTEX);
+		vec3 dpdy = dFdy(VERTEX);
+		vec2 dh = vec2(dFdx(gh), dFdy(gh));
+		float top = step(0.5, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y);
+		vec3 r1 = cross(dpdy, NORMAL);
+		vec3 r2 = cross(NORMAL, dpdx);
+		float det = dot(dpdx, r1);
+		vec3 grad = sign(det) * (dh.x * r1 + dh.y * r2);
+		NORMAL = normalize(mix(NORMAL, normalize(abs(det) * NORMAL - grad), top));
+		AO = mix(1.0, clamp(0.55 + gh * 30.0, 0.0, 1.0), top);
+		AO_LIGHT_AFFECT = 0.3;
+	}
 	ROUGHNESS = rough;
 	SPECULAR = 0.25;
 }

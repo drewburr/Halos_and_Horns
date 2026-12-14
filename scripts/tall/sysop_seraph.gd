@@ -1,23 +1,28 @@
-# The Sysop Seraph (angel; Dec 13): a guardian of uptime, the helpful, kind half of the sysadmin pair (his demon is
-# gloat_imp.gd). An ORIGINAL design, a nod through theme and general traits only (tall, lean, wavy short blonde hair,
-# a chin strap and goatee): no real face is modelled. On the shared men's figure (tall_figure_m.gd, M: torso, arms,
-# hands; his head is sysop_head.gd, "kind"), so his head, upper and lower mix with every other man's:
-#   - a crisp white band-collar shirt, the top button open, the sleeves rolled to just below the elbow (a rolled cuff
-#     each side, its pale blue lining showing);
-#   - over it a sky-blue knitted sweater vest: a V neck, ribbed bands at the neck, armholes and hem, each with a thin
-#     gold stripe (painted on the shirt's torso, SHADER);
-#   - a lanyard round his neck (sky blue, little halos printed along it) with an access badge: a halo-and-wings mark, a
-#     plain silhouette for a photo, a barcode and a green "all systems up" light;
-#   - a brown leather belt with a brushed silver buckle; a tool pouch on his right hip (a screwdriver and a pen standing
-#     in it); a coiled blue patch cable clipped on a carabiner behind his left hip;
-#   - his SANDBOX: a little glass cube clipped at his left hip, sand inside in a dune, a tiny rubber duck sitting on it
-#     (the safe place to try things), the glass its own see-through mesh;
-#   - stone-grey cargo trousers (a patch pocket with a flap on each thigh) breaking over white sneakers with sky-blue
-#     heel tabs and gold eyelets;
+# The Sysop Seraph (angel; Dec 13, restyled Dec 14): a guardian of uptime, the helpful, kind half of the sysadmin pair
+# (his demon is gloat_imp.gd). An ORIGINAL design, a nod through theme and general traits only (tall, lean, wavy short
+# dirty-blond hair, a chin strap and goatee): no real face is modelled. On the shared men's figure (tall_figure_m.gd, M:
+# torso, arms, hands; his head is sysop_head.gd, "kind"), so his head, upper and lower mix with every other man's.
+# (Dec 14, Ted's wife: "more metrosexual and polished", her two pictures of a tailored sweater-vest look; clothing style
+# only, nobody's likeness. The tool pouch, patch cable, sandbox cube and lanyard went; the trousers sit at his natural
+# waist like every man's now.)
+#   - a crisp, fitted dress shirt, white with a fine sky-blue pinstripe, a point collar (two leaves folded down over its
+#     band, their points spread on his chest), the sleeves rolled neatly to just below the elbow (a folded cuff each
+#     side, its plain inside showing);
+#   - a slim navy tie with a fine sky-blue diagonal stripe, a neat knot between the collar's points;
+#   - over it a fitted charcoal-heather knitted sweater vest (its own shell, _vest_mesh): a V neck to mid chest, deep
+#     armholes, ribbed bands at the neck, armholes and hem; the hem just over the trousers' waistband;
+#   - a little access badge clipped to the vest's left chest (a halo-and-wings mark, a photo, a barcode, a green light,
+#     a tiny rubber duck in its corner: the old sandbox's duck);
+#   - a slim steel watch on his left wrist, a soft cyan glance on its dark face;
+#   - slim tailored navy trousers at his natural waist (the hips are the upper's torso: TROUSER_TOP), the seat smoothed
+#     over (_tailor), the legs falling straight from the knee (garment_kit.gd's trouser leg), a pressed crease down
+#     each leg, slanted side pockets, a light break over the shoes;
+#   - brown suede double monk-strap shoes, the straps in smooth leather with brushed silver buckles;
 #   - his crown (sysop_halo.gd, "uptime_halo"): a ring of status lights with a slow loading glow running round it;
 #   - wings: the Delivery Boy's articulated feather kit (boop.gd's meshes) in white, with fine circuit traces running
 #     along the vanes toward silver tips, a faint cyan pulse travelling out along them (well under 1 Hz).
-# gloat_imp.gd borrows the geometry helpers here (_lathe, _torus, _box, _band, _arm_ring, _sneaker, _trouser_ring).
+# gloat_imp.gd borrows the geometry helpers here (_lathe, _torus, _box, _ellipsoid, _band, _arm_ring, _sneaker,
+# _trouser_ring, neck_at): keep their signatures and their part ids (_sneaker paints P_SHOE 3.0).
 # Model space at rest (tall_kit.gd: KayKit units, +Z his front, +X his left, the T-pose), skinned by K's Bag.
 extends RefCounted
 
@@ -26,6 +31,7 @@ const M = preload("res://scripts/tall/tall_figure_m.gd")
 const H = preload("res://scripts/tall/sysop_head.gd")
 const HALO = preload("res://scripts/tall/sysop_halo.gd")
 const BP = preload("res://scripts/tall/boop.gd")
+const GK = preload("res://scripts/tall/garment_kit.gd")
 
 const NAME := "SysopSeraph"
 const LABEL := "Sysop Seraph"
@@ -34,33 +40,49 @@ const CROWN := "uptime_halo"
 const CROWN_LABEL := "Uptime halo"
 const PALETTE := {
 	"skin": "#eabb9a",
-	"shirt": "#f7f8fa", "shirt_shade": "#c9d3e0", "lining": "#a9cdec",
-	"vest": "#7db6e6", "vest_dark": "#4f86bd", "gold": "#e8b94a",
-	"trouser": "#a49c8c", "trouser_dark": "#6f685c",
-	"leather": "#7a4a26", "leather_dark": "#4a2a12", "metal": "#c8ccd2",
-	"lanyard": "#5aa2e0", "badge": "#fbfbf8", "cable": "#2f6fd6", "handle": "#f0a830",
-	"sneaker": "#f4f4f2", "sole": "#d8d8d4", "tab": "#7db6e6",
-	"sand": "#e6cf96", "duck": "#ffd21e", "beak": "#ff8a1c",
+	"shirt": "#f7f8fb", "stripe": "#6f9fd8", "shirt_shade": "#c9d3e0",
+	"tie": "#1b2a52", "tie_stripe": "#8fb9e8",
+	"vest": "#5b5f66", "vest_dark": "#3f4248", "fleck": "#8b8f96",
+	"trouser": "#1e2940", "trouser_dark": "#111827",
+	"suede": "#5e3d26", "suede_dark": "#3b2617", "strap": "#5a3a22", "sole": "#2f2016", "metal": "#c8ccd2",
+	"badge": "#fbfbf8", "badge_band": "#5aa2e0", "duck": "#ffd21e", "beak": "#ff8a1c",
+	"watch_face": "#18202c", "glance": "#57d8f0",
 	"wing_white": "#fbfcff", "wing_ivory": "#eef2f8", "wing_shade": "#c8d2e2", "trace": "#57d8f0", "tip": "#d6dde8",
+}
+# His hair and beard: dirty blond (Ted's wife, Dec 14: "more dirty blond than blond"), passed over sysop_head.gd's
+# PALETTE (the Trash-Talk Imp keeps the head's own blond).
+const HAIR := {
+	"hair": "#a58a5a", "hair_dark": "#5f472a", "hair_light": "#cdb685",
+	"brows": "#7a5d37", "beard": "#8c6f45", "stubble": "#7b6340",
 }
 
 # Part ids (CUSTOM0.w, SHADER).
 const P_SKIN := 0.0
-const P_SHIRT := 1.0       # COLOR.a: 1 the torso (vest painted on it), 0.6 an arm, 0.3 a rolled cuff, 0.5 the collar
-const P_TROUSER := 2.0     # COLOR.a: 1 the legs, 0.5 a pocket or its flap
-const P_SHOE := 3.0        # COLOR.a: 1 the upper, 0.5 the sole
-const P_LEATHER := 4.0
+const P_SHIRT := 1.0       # COLOR.a: 1 the torso (the trousers' hips below TROUSER_TOP), 0.6 an arm, 0.3 a rolled cuff, 0.5 the collar
+const P_TROUSER := 2.0     # the trouser legs
+const P_SHOE := 3.0        # COLOR.a: 1 the upper (suede here; gloat_imp's sneakers use it too), 0.5 the sole
+const P_LEATHER := 4.0     # the monk straps
 const P_METAL := 5.0
-const P_LANYARD := 6.0     # UV.y along it (metres)
-const P_BADGE := 7.0       # UV its face (0..1)
-const P_CABLE := 8.0
-const P_HANDLE := 9.0
-const P_SAND := 10.0
-const P_DUCK := 11.0       # COLOR.r 1 the beak
+const P_TIE := 6.0
+const P_BADGE := 7.0       # UV its face (0..1); COLOR.a 0.5 its edges
+const P_VEST := 8.0        # the knitted vest (cut to shape in SHADER: vest_d)
+const P_WATCH := 9.0       # the watch's face
+const P_DUCK := 11.0       # (gloat_imp.gd's old id; unused here)
 
-const ROLL_X := 0.655      # the sleeves end here (rolled), the forearm bare beyond
-const BELT_Y0 := 1.098
-const BELT_Y1 := 1.146
+const ROLL_X := 0.69      # the sleeves end here (rolled), the forearm bare beyond
+# The trousers' top: his natural waist, just under the narrowest of his torso (M.WAIST_Y 1.4), the waistband's lower
+# seam at WAISTBAND_Y. The shirt above is tucked in (the vest's hem covers the join).
+const TROUSER_TOP := 1.395
+const WAISTBAND_Y := 1.358
+# The vest (SHADER's vest_d is the same shape, in GLSL): its hem, the V's point and slope, the armholes (an ellipse in
+# the angle round from his side and height: centre, half height, half width in radians), its top round the neck.
+const VEST_HEM := 1.332
+const V_BOT := 1.635
+const V_SLOPE := 0.27
+const ARM_YC := 1.80
+const ARM_HY := 0.118
+const ARM_WA := 0.6
+const VEST_OFF := 0.0075   # how far the vest stands off the shirt (the tie under it, 2-4 mm)
 
 static var _cache := {}
 
@@ -71,15 +93,15 @@ static func add(sk: Skeleton3D, slot: String, role: String, skin_hex: String) ->
 	var skin: String = skin_hex if skin_hex != "" else str(PALETTE["skin"])
 	match slot:
 		"head":
-			var pal := {}
+			var pal := HAIR.duplicate()
 			if skin_hex != "":
 				pal["skin"] = skin_hex
 			H.add(sk, role, pal, "kind")
 		"upper":
-			K.put(sk, "Sysop_Body", _body_mesh(), material(skin, false))
-			K.put(sk, "Sysop_Gear", _gear_mesh(), material(skin, true))
-			var gl := K.put(sk, "Sysop_Glass", _glass_mesh(), _glass_material())
-			gl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var m := material(skin, false)
+			K.put(sk, "Sysop_Body", _body_mesh(), m)
+			K.put(sk, "Sysop_Vest", _vest_mesh(), material(skin, true))
+			K.put(sk, "Sysop_Gear", _gear_mesh(), m)
 		"lower":
 			K.put(sk, "Sysop_Legs", _legs_mesh(), material(skin, false))
 
@@ -198,7 +220,30 @@ static func neck_at(y: float, d: float, th: float) -> Vector3:
 	return Vector3(sin(th) * r, y, cos(th) * r * 1.05 + M.neck_zc(y))
 
 
-# ================================================================ the body: shirt (the torso), arms, hands
+# p pushed out (level, away from the torso's middle line) until it is at least `dmin` outside the shirt (the fitted
+# torso, gathered in round his neck as _body_mesh does).
+static func _outside(p: Vector3, dmin: float) -> Vector3:
+	var zc := M.neck_zc(p.y) if p.y > 1.84 else -0.006
+	var v := Vector2(p.x, p.z - zc)
+	var want := atan2(v.y, v.x)
+	var a := want
+	var q := Vector3.ZERO
+	for it in 4:
+		q = M.torso_point(clampf(p.y, M.CROTCH_Y, M.TOP_Y), a, 1.0)
+		a += wrapf(want - atan2(q.z - zc, q.x), -PI, PI)
+	var rq := Vector2(q.x, q.z - zc).length()
+	# (the shirt gathers in round his neck up there, _body_mesh: measure from it, not from the torso it covers)
+	var gt := smoothstep(1.86, 1.895, p.y)
+	if gt > 0.0:
+		rq = lerpf(rq, minf(rq, H.neck_skin(p.y) + 0.0015), gt)
+	rq += dmin
+	if v.length() >= rq:
+		return p
+	var u := v.normalized()
+	return Vector3(u.x * rq, p.y, zc + u.y * rq)
+
+
+# ================================================================ the body: shirt (the torso, the trousers' hips), arms, hands
 
 static func _body_mesh() -> ArrayMesh:
 	if _cache.has("body"):
@@ -208,7 +253,7 @@ static func _body_mesh() -> ArrayMesh:
 	b.paint(Color(1, 1, 1, 1), P_SHIRT)
 	var base := b.v.size()
 	M.torso(b, 48, 1.0)
-	# (up under the band collar the shirt gathers in round his neck, so the collar stands snug on it)
+	# (up under the collar's band the shirt gathers in round his neck, so the collar stands snug on it)
 	for i in range(base, b.v.size()):
 		var p: Vector3 = b.v[i]
 		var t := smoothstep(1.86, 1.895, p.y)
@@ -220,6 +265,7 @@ static func _body_mesh() -> ArrayMesh:
 		var nr := lerpf(rt, minf(rt, H.neck_skin(p.y) + 0.0015), t)
 		hv *= nr / maxf(rt, 1e-5)
 		b.v[i] = Vector3(hv.x, p.y, hv.y * 1.05 + zc)
+	_tailor(b, base)
 	for side: float in [-1.0, 1.0]:
 		b.group()
 		b.paint(Color(1, 1, 1, 0.6), P_SHIRT)
@@ -231,137 +277,150 @@ static func _body_mesh() -> ArrayMesh:
 	return _cache["body"]
 
 
-# ================================================================ the gear: collar, cuffs, belt, lanyard, pouch, cable, sandbox
+# The trousers' seat (the torso below TROUSER_TOP, vertices from `base` on): cloth spans the cleft between his cheeks
+# instead of following it in (each point in the cleft is moved back to the line of the cheeks behind it), so the seat
+# reads as tailored cloth, not a body suit. (The legs below are cloth already: _legs_mesh.)
+static func _tailor(b, base: int) -> void:
+	var back_z := {}
+	for i in range(base, b.v.size()):
+		var p: Vector3 = b.v[i]
+		if p.z >= 0.0 or p.y > TROUSER_TOP or p.y < M.CROTCH_Y:
+			continue
+		var w := (1.0 - smoothstep(0.02, 0.09, absf(p.x))) * smoothstep(0.96, 1.05, p.y) * smoothstep(1.34, 1.2, p.y)
+		if w <= 0.0:
+			continue
+		var key := snappedf(p.y, 0.0005)
+		if not back_z.has(key):
+			var zmin := 0.0
+			for j in 64:
+				zmin = minf(zmin, M.torso_point(p.y, TAU * j / 64.0, 1.0).z)
+			back_z[key] = zmin
+		var zt: float = back_z[key] + 0.0015 * smoothstep(0.0, 0.09, absf(p.x))
+		if zt < p.z:
+			b.v[i] = Vector3(p.x, p.y, lerpf(p.z, zt, w))
+
+
+# ================================================================ the sweater vest
+
+# How far inside the vest a point is (metres-ish; < 0 outside): the V neck, the armholes and the top round his neck.
+# The hem is the mesh's own bottom. SHADER's vest_d is this, line for line.
+static func _vest_d(p: Vector3) -> float:
+	var ax := absf(p.x)
+	var th := atan2(ax, p.z)                     # 0 his front, PI his back
+	var dv := 1.0
+	if th < 1.3:
+		dv = (ax - V_SLOPE * (p.y - V_BOT)) * 0.965
+	var ytop := lerpf(1.878, 1.871, smoothstep(1.9, 2.9, th))
+	var dt := ytop - p.y
+	var ph := PI * 0.5 - th
+	var e := Vector2(ph / ARM_WA, (p.y - ARM_YC) / ARM_HY).length()
+	var da := (e - 1.0) * 0.1
+	return minf(minf(dv, dt), da)
+
+
+# The vest: one shell round the fitted torso from its hem to round his neck, cut to shape by SHADER (vest_d: the V,
+# the armholes and the back of the neck are drawn exactly there, their ribbed bands painted); quads wholly outside
+# are left out. It stands VEST_OFF off the shirt, easing in toward its cut edges (so they lie close and read as knit,
+# not a shell), and its hem turns under in a ribbed roll.
+static func _vest_mesh() -> ArrayMesh:
+	if _cache.has("vest"):
+		return _cache["vest"]
+	var b := K.Bag.new()
+	b.use(M.rule())
+	b.paint(Color(1, 1, 1, 1), P_VEST)
+	var n := 72
+	var ys: Array = M.torso_ys(VEST_HEM, 1.925)
+	var rows := []
+	var ds := []
+	# the hem's roll: the first row turned under, then out to the vest
+	var hem_rows := [[VEST_HEM + 0.004, 0.0025], [VEST_HEM, 0.0052]]
+	for e: Array in hem_rows:
+		var row := []
+		var drow := []
+		for j in n:
+			var a := TAU * j / n - PI * 0.5
+			row.append(M.torso_out(float(e[0]), a, float(e[1]), 1.0))
+			drow.append(1.0)
+		rows.append(row)
+		ds.append(drow)
+	for y: float in ys:
+		var row := []
+		var drow := []
+		for j in n:
+			var a := TAU * j / n - PI * 0.5
+			var s := M.torso_point(y, a, 1.0)
+			var dd := _vest_d(s)
+			var off := lerpf(0.0045, VEST_OFF, smoothstep(0.0, 0.025, dd))
+			# (the hem band hugs a touch closer, the rib pulling in)
+			off -= 0.0012 * smoothstep(VEST_HEM + 0.04, VEST_HEM + 0.02, y)
+			# (over the tie, 2-5 mm off the shirt, it stands 9 mm off: never through it)
+			if s.z > 0.0 and y < 1.75:
+				off = maxf(off, 0.009 * (1.0 - smoothstep(0.045, 0.075, absf(s.x))))
+			var p := M.torso_out(y, a, off, 1.0)
+			# (up round his neck it gathers in with the shirt under it: _body_mesh's gather, this far out)
+			var t := smoothstep(1.86, 1.895, p.y)
+			if t > 0.0:
+				var zc := M.neck_zc(p.y)
+				var hv := Vector2(p.x, (p.z - zc) / 1.05)
+				var rt := hv.length()
+				var nr := lerpf(rt, minf(rt, H.neck_skin(p.y) + 0.0015 + off), t)
+				hv *= nr / maxf(rt, 1e-5)
+				p = Vector3(hv.x, p.y, hv.y * 1.05 + zc)
+			row.append(p)
+			drow.append(_vest_d(p))
+		rows.append(row)
+		ds.append(drow)
+	b.group()
+	var base: int = b.v.size()
+	for i in rows.size():
+		for j in n:
+			b.add(rows[i][j], Vector2(float(j) / n, float(i) / (rows.size() - 1)))
+	for i in rows.size() - 1:
+		for j in n:
+			var j2 := (j + 1) % n
+			var dmax := maxf(maxf(ds[i][j], ds[i][j2]), maxf(ds[i + 1][j], ds[i + 1][j2]))
+			if dmax < -0.004:
+				continue
+			var a := base + i * n + j
+			var bb := base + i * n + j2
+			var c := base + (i + 1) * n + j2
+			var d := base + (i + 1) * n + j
+			var mid: Vector3 = (b.v[a] + b.v[bb] + b.v[c] + b.v[d]) * 0.25
+			var o := Vector3(mid.x, 0.0, mid.z + 0.006)
+			if i == 0:
+				o = Vector3.DOWN
+			b.tri(a, bb, c, o)
+			b.tri(a, c, d, o)
+	_cache["vest"] = b.commit()
+	return _cache["vest"]
+
+
+# ================================================================ the gear: collar, tie, cuffs, badge, watch
 
 static func _gear_mesh() -> ArrayMesh:
 	if _cache.has("gear"):
 		return _cache["gear"]
 	var b := K.Bag.new()
 	b.use(M.rule())
-	# ---- the band collar: standing round his neck, open at the throat (the top button undone)
+	# ---- the collar: its band round his neck, closed at the throat, and the two leaves folded down over it
 	b.paint(Color(1, 1, 1, 0.5), P_SHIRT)
-	_collar(b, 0.3, 1.873, 1.918)
-	# ---- the rolled cuffs: a fat roll of the sleeve just below each elbow, both ends tucked into the arm
+	_collar(b, 0.11, 1.873, 1.918)
+	for s: float in [-1.0, 1.0]:
+		_collar_leaf(b, s)
+	# ---- the tie: its knot between the collar's points, the blade down his front under the vest
+	b.paint(Color(1, 1, 1, 1), P_TIE)
+	_tie(b)
+	# ---- the rolled cuffs: a neat fold of the sleeve just below each elbow, both ends tucked into the arm
 	for side: float in [-1.0, 1.0]:
 		b.paint(Color(1, 1, 1, 0.3), P_SHIRT)
-		_arm_ring(b, side, [[ROLL_X - 0.05, -0.002], [ROLL_X - 0.045, 0.005], [ROLL_X - 0.03, 0.009], [ROLL_X - 0.012, 0.011],
-				[ROLL_X, 0.009], [ROLL_X + 0.006, 0.004], [ROLL_X + 0.008, -0.002]], 22)
-	# ---- the belt (over the shirt's tuck), its buckle at the front
-	b.paint(Color(1, 1, 1, 1), P_LEATHER)
-	_band(b, [[BELT_Y0 - 0.002, -0.002], [BELT_Y0, 0.005], [BELT_Y1, 0.005], [BELT_Y1 + 0.002, -0.002]], 48)
-	var bf := M.torso_front((BELT_Y0 + BELT_Y1) * 0.5, 0.0, 0.006)
-	b.paint(Color(1, 1, 1, 1), P_METAL)
-	_box(b, bf + Vector3(0, 0, 0.002), Basis(), Vector3(0.03, 0.024, 0.003))
-	b.paint(Color(1, 1, 1, 0.5), P_METAL)
-	_box(b, bf + Vector3(0.006, 0, 0.0055), Basis(), Vector3(0.012, 0.016, 0.0012))
-	# ---- the lanyard: from behind his neck round both sides and down his chest to a clip, the badge under it
-	_lanyard(b)
-	# ---- the tool pouch on his right hip, a screwdriver and a pen standing in it
-	var pa := M.front_a(1.08, -0.15)
-	var pc := M.torso_out(1.07, pa, 0.03)
-	var pn := M.torso_normal(1.07, pa, 1.0)
-	var px := Vector3.UP.cross(pn).normalized()
-	var pb := Basis(px, Vector3.UP, pn)
-	b.paint(Color(1, 1, 1, 1), P_LEATHER)
-	_box(b, pc, pb, Vector3(0.036, 0.05, 0.02))
-	b.paint(Color(1, 1, 1, 0.5), P_LEATHER)
-	_box(b, pc + pn * 0.021 + Vector3.UP * 0.034, pb * Basis(Vector3.RIGHT, -0.18), Vector3(0.037, 0.018, 0.0025))
-	# its loop over the belt
-	_box(b, M.torso_out((BELT_Y0 + BELT_Y1) * 0.5, pa, 0.008), pb, Vector3(0.016, 0.03, 0.0025))
-	# the screwdriver: an amber handle, a silver shaft down inside
-	var sd0 := pc + px * 0.012 + pn * -0.004 + Vector3.UP * 0.035
-	b.paint(Color(1, 1, 1, 1), P_HANDLE)
-	_lathe(b, sd0, Vector3.UP, px, [[0.0, 0.0], [0.009, 0.0], [0.0105, 0.012], [0.0105, 0.04], [0.0085, 0.052], [0.0, 0.056]], 10)
-	b.paint(Color(1, 1, 1, 1), P_METAL)
-	_lathe(b, sd0 - Vector3.UP * 0.03, Vector3.UP, px, [[0.0, 0.0], [0.003, 0.0], [0.003, 0.032], [0.0, 0.032]], 6)
-	# the pen: sky blue with a silver clip
-	var pe := pc - px * 0.016 + pn * -0.006 + Vector3.UP * 0.04
-	b.paint(Color(1, 1, 1, 0.5), P_CABLE)
-	_lathe(b, pe, Vector3.UP, px, [[0.0, 0.0], [0.005, 0.0], [0.005, 0.036], [0.003, 0.042], [0.0, 0.043]], 8)
-	b.paint(Color(1, 1, 1, 1), P_METAL)
-	_box(b, pe + pn * 0.0058 + Vector3.UP * 0.026, pb, Vector3(0.0018, 0.012, 0.0009))
-	# ---- the patch cable: a carabiner on the belt behind his left hip, three loops of blue cable hanging from it
-	var ca := -0.62
-	var cc := M.torso_out(1.08, ca, 0.0)
-	var cn := M.torso_normal(1.08, ca, 1.0)
-	var cx := Vector3.UP.cross(cn).normalized()
-	b.paint(Color(1, 1, 1, 1), P_METAL)
-	var top := cc + cn * 0.012 + Vector3.UP * 0.05
-	b.group()
-	b.round_tube(K.spline([top + cx * 0.006, top + Vector3.UP * 0.012, top - cx * 0.008 + Vector3.UP * 0.004, top - cx * 0.008 - Vector3.UP * 0.032,
-			top - Vector3.UP * 0.04, top + cx * 0.008 - Vector3.UP * 0.03, top + cx * 0.006], 18), cn, 6, func(_t: float) -> float: return 0.0022)
-	b.paint(Color(1, 1, 1, 1), P_CABLE)
-	for k in 3:
-		var lc := top - Vector3.UP * (0.075 + 0.004 * k) + cn * (0.012 + 0.006 * k) + cx * (0.006 * (k - 1))
-		_torus(b, lc, cn.rotated(Vector3.UP, 0.12 * (k - 1)), 0.042 - 0.003 * k, 0.0042, 22, 6)
-	# ---- the sandbox: a glass cube clipped at his left hip (the glass is _glass_mesh), sand and a duck inside
-	var sb := _sandbox_frame()
-	var c0: Vector3 = sb[0]
-	var bs: Basis = sb[1]
-	var hs := SANDBOX_H
-	b.paint(Color(1, 1, 1, 1), P_METAL)
-	# its clip up to the belt and the frame's twelve edges
-	_box(b, c0 + bs.y * (hs + 0.022) - bs.z * 0.004, bs, Vector3(0.008, 0.024, 0.0025))
-	for ax in 3:
-		for s1: float in [-1.0, 1.0]:
-			for s2: float in [-1.0, 1.0]:
-				var hv := Vector3(hs, hs, hs)
-				var o := Vector3.ZERO
-				o[(ax + 1) % 3] = s1 * hs
-				o[(ax + 2) % 3] = s2 * hs
-				var hh := Vector3(0.0026, 0.0026, 0.0026)
-				hh[ax] = hs + 0.0026
-				_box(b, c0 + bs * o, bs, hh)
-	# the sand: a dune, higher at the back, rippled
-	b.paint(Color(1, 1, 1, 1), P_SAND)
-	var n := 8
-	var rows := []
-	for i in n + 1:
-		var row := []
-		for j in n + 1:
-			var u := lerpf(-hs + 0.002, hs - 0.002, float(i) / n)
-			var w := lerpf(-hs + 0.002, hs - 0.002, float(j) / n)
-			var hgt := -hs * 0.35 + 0.012 * smoothstep(hs, -hs, w) + 0.003 * sin(u * 160.0 + w * 60.0)
-			row.append(c0 + bs * Vector3(u, hgt, w))
-		rows.append(row)
-	b.group()
-	b.grid(rows, func(_p: Vector3) -> Vector3: return bs.y)
-	# (the sand's sides down to the floor of the cube)
-	for e: Array in [[0, 0], [n, 0], [0, 1], [n, 1]]:
-		var strip := []
-		for k in n + 1:
-			var p: Vector3 = rows[e[0]][k] if e[1] == 0 else rows[k][e[0]]
-			strip.append(p)
-		var low := []
-		for p: Vector3 in strip:
-			var q := bs.inverse() * (p - c0)
-			low.append(c0 + bs * Vector3(q.x, -hs + 0.002, q.z))
-		var o_dir: Vector3 = (bs.x if e[1] == 0 else bs.z) * (1.0 if e[0] == n else -1.0)
-		b.group()
-		b.grid([strip, low], func(_p: Vector3) -> Vector3: return o_dir)
-	# the duck, sitting on the dune, looking out
-	var dk := c0 + bs * Vector3(0.004, -hs * 0.35 + 0.012 * 0.5 + 0.012, 0.004)
-	b.paint(Color(0, 0, 0, 1), P_DUCK)
-	_ellipsoid(b, dk, bs, Vector3(0.011, 0.008, 0.0135), 6, 10)
-	_ellipsoid(b, dk + bs * Vector3(0.0, 0.011, 0.007), bs, Vector3(0.0072, 0.0072, 0.0072), 6, 10)
-	b.paint(Color(1, 0, 0, 1), P_DUCK)
-	_ellipsoid(b, dk + bs * Vector3(0.0, 0.0095, 0.0145), bs, Vector3(0.004, 0.0018, 0.0042), 4, 8)
+		_arm_ring(b, side, [[ROLL_X - 0.046, -0.002], [ROLL_X - 0.042, 0.0045], [ROLL_X - 0.03, 0.0075], [ROLL_X - 0.012, 0.008],
+				[ROLL_X - 0.002, 0.0068], [ROLL_X + 0.004, 0.003], [ROLL_X + 0.006, -0.002]], 22)
+	# ---- the badge on the vest's left chest
+	_badge(b, 1.665, 0.088)
+	# ---- the watch on his left wrist
+	_watch(b, 1.0)
 	_cache["gear"] = b.commit()
 	return _cache["gear"]
-
-
-const SANDBOX_H := 0.034      # the cube's half size
-
-
-# Where the sandbox hangs: [its middle, its frame].
-static func _sandbox_frame() -> Array:
-	var a := M.front_a(1.02, 0.17)
-	var n := M.torso_normal(1.02, a, 1.0)
-	n.y = 0.0
-	n = n.normalized()
-	var c := M.torso_out(1.02, a, 0.0) + n * (SANDBOX_H + 0.012) + Vector3.DOWN * 0.012
-	var x := Vector3.UP.cross(n).normalized()
-	return [c, Basis(x, Vector3.UP, n)]
 
 
 # A band collar round his neck from y0 to y1, open by `gap` radians either side of his throat.
@@ -378,75 +437,178 @@ static func _collar(b, gap: float, y0: float, y1: float) -> void:
 			y -= edge * 0.012 * smoothstep(y0, y1, y)
 			row.append(neck_at(y, float(e[1]), th))
 		rows.append(row)
+	var buv := []
+	for r in rows:
+		var ur := []
+		for j in (r as Array).size():
+			ur.append(Vector2(float(j) / n, -1.0))
+		buv.append(ur)
 	b.group()
 	b.grid(rows, func(p: Vector3) -> Vector3:
-		return Vector3(p.x, 0.0, (p.z - M.neck_zc(p.y)) / 1.05))
+		return Vector3(p.x, 0.0, (p.z - M.neck_zc(p.y)) / 1.05), false, buv)
 
 
-# The lanyard and badge.
-const BADGE_Y := 1.565
-static func _lanyard(b) -> void:
-	b.paint(Color(1, 1, 1, 1), P_LANYARD)
-	var pts := []
-	# up his left front, round behind his neck, down his right front
-	for k in 2:
-		var s := 1.0 if k == 0 else -1.0
-		var seq := [M.torso_front(1.635, 0.006 * s, 0.006), M.torso_front(1.7, 0.026 * s, 0.006), M.torso_front(1.78, 0.05 * s, 0.006),
-				M.torso_front(1.845, 0.066 * s, 0.0055), neck_at(1.89, 0.012, 0.85 * s), neck_at(1.895, 0.011, 1.6 * s),
-				neck_at(1.893, 0.011, 2.4 * s)]
-		if k == 0:
-			pts.append_array(seq)
-		else:
-			seq.reverse()
-			pts.append_array(seq)
-	pts.insert(7, neck_at(1.892, 0.011, PI))
-	var path := K.spline(pts, 70)
-	var cnt := path.size()
-	var u2 := 0.0
+# One leaf of the point collar (side s: +1 his left): folded down over the band from its top edge, round from the back
+# of his neck to its point, which lies spread on his chest over the vest's V beside the tie's knot. Rows from the fold
+# (v 0) to the edge (v 1): the fold rolled round the band's top, then the leaf standing off his neck round the sides
+# and back and lying out on his chest in front (_outside: clear of the shirt and the vest under it), thicker at its edge (an inner layer and
+# edge strips). UV = (t along, v): SHADER darkens its roll, its under-edge and a topstitch line, so the white leaf
+# reads on the white shirt (with the real shadow it casts, standing off).
+const LEAF_TIP := Vector2(0.066, 1.824)
+static func _collar_leaf(b, s: float) -> void:
+	var cols := 20
+	var rws := 6
+	var tip := _outside(M.torso_front(LEAF_TIP.y, LEAF_TIP.x * s, 0.0), VEST_OFF + 0.0048)
+	var outer := []
+	var inner := []
+	var uvs := []
+	var th_of := func(t: float) -> float: return s * lerpf(PI, 0.15, t)
+	for k in rws + 1:
+		var v := float(k) / rws
+		var row := []
+		var row_in := []
+		var uvr := []
+		for j in cols + 1:
+			var t := float(j) / cols
+			var th: float = th_of.call(t)
+			var fold := neck_at(lerpf(1.926, 1.904, t), 0.0068, th)
+			var edge: Vector3
+			if t <= 0.55:
+				edge = neck_at(lerpf(1.898, 1.893, t / 0.55), 0.019, th)
+			else:
+				var u := (t - 0.55) / 0.45
+				var e0 := neck_at(1.893, 0.019, th_of.call(0.55))
+				var ctl := neck_at(1.866, 0.024, s * 0.45)
+				edge = e0.lerp(ctl, u).lerp(ctl.lerp(tip, u), u)
+			# (the front edge, from the fold at his throat down to the point, runs a little concave)
+			var p := fold.lerp(edge, v)
+			var out := Vector3(p.x, 0.0, p.z - M.neck_zc(clampf(p.y, 1.84, 2.0))).normalized()
+			# (rolled at the fold: it stands out round the band's top before it falls)
+			p += out * (0.0032 * sin(PI * clampf(v * 1.4, 0.0, 1.0)))
+			p = _outside(p, lerpf(0.004, VEST_OFF + 0.0042, smoothstep(0.2, 0.9, v)) if p.y < 1.9 else 0.0)
+			row.append(p)
+			row_in.append(p - out * 0.0016 + Vector3(0, 0.0006, 0))
+			uvr.append(Vector2(t, v))
+		outer.append(row)
+		inner.append(row_in)
+		uvs.append(uvr)
+	var outf := func(p: Vector3) -> Vector3:
+		var o := Vector3(p.x, 0.0, p.z - M.neck_zc(clampf(p.y, 1.84, 2.0))).normalized()
+		# (lying out on him toward its edge, it faces up and out more than round)
+		return (o + Vector3.UP * smoothstep(1.9, 1.86, p.y) * 0.8).normalized()
 	b.group()
-	var fr: Array = K.frames(path, Vector3.FORWARD)
+	b.grid(outer, outf, false, uvs)
+	b.group()
+	b.grid(inner, func(p: Vector3) -> Vector3: return -outf.call(p), false, uvs)
+	# its edges (UV.v 1: drawn as the under-edge): the outer edge (last row), the back end and the point's front edge
+	var e1 := []
+	var e1i := []
+	var eu := []
+	for j in cols + 1:
+		e1.append(outer[rws][j])
+		e1i.append(inner[rws][j])
+		eu.append(Vector2(float(j) / cols, 1.0))
+	b.group()
+	b.grid([e1, e1i], func(p: Vector3) -> Vector3: return (Vector3.DOWN * 0.6 + outf.call(p)).normalized(), false, [eu, eu])
+	for jj: int in [0, cols]:
+		var c1 := []
+		var c1i := []
+		var cu := []
+		for k in rws + 1:
+			c1.append(outer[k][jj])
+			c1i.append(inner[k][jj])
+			cu.append(Vector2(float(jj) / cols, 1.0))
+		b.group()
+		b.grid([c1, c1i], func(_p: Vector3) -> Vector3: return Vector3(-s if jj == cols else s, -0.3, 0.2 if jj == cols else -1.0),
+				false, [cu, cu])
+
+
+# The tie: a knot (a rounded wedge, wider at its top) at his throat between the collar's points, and the blade from
+# under it down his shirt front to a point at his waist, hidden under the vest below the V. UV.x across (-1..1), UV.y
+# down it (metres, for the stripe).
+const KNOT_TOP := 1.904
+const KNOT_BOT := 1.858
+static func _tie(b) -> void:
+	# the knot
 	var rings := []
-	var along := []
-	for i in cnt:
-		if i > 0:
-			u2 += ((path[i] as Vector3) - (path[i - 1] as Vector3)).length()
-		var p: Vector3 = path[i]
-		# the ribbon lies flat on him: across = along x the path's side that is least toward his body
-		var out := Vector3(p.x, 0.0, p.z - M.neck_zc(clampf(p.y, 1.84, 2.0))).normalized() if p.y > 1.86 else M.torso_normal(clampf(p.y, 1.0, 1.85), M.front_a(clampf(p.y, 1.0, 1.85), p.x), 1.0)
-		var t: Vector3 = (fr[i][2] as Vector3) if fr[i].size() > 2 else ((path[mini(i + 1, cnt - 1)] as Vector3) - (path[maxi(i - 1, 0)] as Vector3)).normalized()
-		var across := t.cross(out).normalized()
-		rings.append([p + across * 0.0065, p + across * 0.0065 + out * 0.0016, p - across * 0.0065 + out * 0.0016, p - across * 0.0065])
-		along.append(u2)
-	var base: int = b.v.size()
-	for i in cnt:
-		for j in 4:
-			b.add(rings[i][j], Vector2(float(j) / 3.0, along[i]))
-	for i in cnt - 1:
-		for j in 4:
-			var j2 := (j + 1) % 4
-			var o: Vector3 = ((rings[i][j] as Vector3) + (rings[i][j2] as Vector3)) * 0.5 - (path[i] as Vector3)
-			b.tri(base + i * 4 + j, base + i * 4 + j2, base + (i + 1) * 4 + j2, o)
-			b.tri(base + i * 4 + j, base + (i + 1) * 4 + j2, base + (i + 1) * 4 + j, o)
-	# the clip
-	var cl := M.torso_front(1.625, 0.0, 0.009)
-	var cn := M.torso_normal(1.625, M.front_a(1.625, 0.0), 1.0)
-	var cb := Basis(Vector3.RIGHT, cn.cross(Vector3.RIGHT).normalized() * -1.0, cn)
-	if cb.y.y < 0.0:
-		cb.y = -cb.y
-	b.paint(Color(1, 1, 1, 1), P_METAL)
-	_box(b, cl, cb, Vector3(0.006, 0.012, 0.0022))
-	# the badge: a card in a clear sleeve hanging from it
-	var bc := M.torso_front(BADGE_Y, 0.0, 0.0085)
-	var bn := M.torso_normal(BADGE_Y, M.front_a(BADGE_Y, 0.0), 1.0)
+	var nk := 7
+	for i in nk + 1:
+		var t := float(i) / nk
+		var y := lerpf(KNOT_TOP, KNOT_BOT, t)
+		var hw := lerpf(0.0215, 0.0125, t * t)
+		var hd := lerpf(0.0062, 0.0042, t)
+		var c := neck_at(y, 0.0105 + hd * 0.6 + 0.004 * t, 0.0)
+		c = _outside(c, 0.0085 + hd)
+		var ring := []
+		for j in 14:
+			var a := TAU * j / 14.0
+			var cx := cos(a)
+			var sz := sin(a)
+			var px := signf(cx) * pow(absf(cx), 0.6) * hw
+			# (its face a little rounded, its back flat against the collar's band)
+			var pz := sz * hd * (1.0 if sz > 0.0 else 0.6)
+			ring.append(c + Vector3(px, 0.0, pz))
+		rings.append(ring)
+	b.group()
+	b.tube(rings, true)
+	# the blade: front and back faces and their edges, lying on his shirt
+	var ys := []
+	var y := 1.866
+	while y > 1.47:
+		ys.append(y)
+		y -= 0.018 if y > 1.6 else 0.035
+	ys.append(1.47)
+	var front := []
+	var back := []
+	var uvs := []
+	for yy: float in ys:
+		var w := lerpf(0.0135, 0.034, smoothstep(1.865, 1.56, yy))
+		var tipk := smoothstep(1.53, 1.47, yy)
+		var fr := []
+		var bk := []
+		var uv := []
+		for j in 5:
+			var u := lerpf(-1.0, 1.0, j / 4.0)
+			var x := u * w * (1.0 - tipk * (1.0 - absf(u)) * 0.0)
+			# the point: the middle runs on down, the sides come in to it
+			var yp := yy - tipk * 0.026 * (1.0 - absf(u))
+			var d0 := 0.0022 + 0.0009 * (1.0 - u * u)
+			fr.append(M.torso_front(yp, x * (1.0 - tipk * 0.5 * absf(u)), d0 + 0.0019))
+			bk.append(M.torso_front(yp, x * (1.0 - tipk * 0.5 * absf(u)), d0))
+			uv.append(Vector2(u, 1.866 - yy))
+		front.append(fr)
+		back.append(bk)
+		uvs.append(uv)
+	var fn := func(p: Vector3) -> Vector3: return M.torso_normal(clampf(p.y, 1.0, 1.85), M.front_a(clampf(p.y, 1.0, 1.85), p.x), 1.0)
+	b.group()
+	b.grid(front, fn, false, uvs)
+	b.group()
+	b.grid(back, func(p: Vector3) -> Vector3: return -fn.call(p), false, uvs)
+	for jj: int in [0, 4]:
+		var e := []
+		var ei := []
+		for i in front.size():
+			e.append(front[i][jj])
+			ei.append(back[i][jj])
+		b.group()
+		b.grid([e, ei], func(_p: Vector3) -> Vector3: return Vector3(1.0 if jj == 4 else -1.0, 0.0, 0.0))
+
+
+# The badge: a little card on a clip, on the vest's left chest at (x, y).
+static func _badge(b, y: float, x: float) -> void:
+	var bc := M.torso_front(y, x, VEST_OFF + 0.0032)
+	var bn := M.torso_normal(y, M.front_a(y, x), 1.0)
 	var bup := (Vector3.UP - bn * Vector3.UP.dot(bn)).normalized()
 	var bx := bup.cross(bn).normalized()
 	var bb := Basis(-bx, bup, bn)
+	var w := 0.021
+	var hh := 0.03
+	var th := 0.0012
+	# the clip over its top
+	b.paint(Color(1, 1, 1, 1), P_METAL)
+	_box(b, bc + bup * (hh + 0.004) + bn * 0.0012, bb, Vector3(0.0055, 0.008, 0.0016))
 	b.paint(Color(1, 1, 1, 1), P_BADGE)
 	b.group()
-	var w := 0.03
-	var hh := 0.043
-	var th := 0.0016
-	# its face (UV 0..1), back and edges
 	for s: float in [1.0, -1.0]:
 		var o := bc + bn * th * s
 		var i0: int = b.add(o + bb * Vector3(-w, -hh, 0), Vector2(0 if s > 0 else 1, 1))
@@ -465,41 +627,24 @@ static func _lanyard(b) -> void:
 		b.grid([[a0 + bn * th, a1 + bn * th], [a0 - bn * th, a1 - bn * th]], func(_p: Vector3) -> Vector3: return e[2])
 
 
-# ================================================================ the glass of the sandbox
-
-static func _glass_mesh() -> ArrayMesh:
-	if _cache.has("glass"):
-		return _cache["glass"]
-	var b := K.Bag.new()
-	b.use(M.rule())
-	var sb := _sandbox_frame()
-	b.paint(Color(1, 1, 1, 1), 0.0)
-	_box(b, sb[0], sb[1], Vector3.ONE * (SANDBOX_H - 0.0004))
-	_cache["glass"] = b.commit()
-	return _cache["glass"]
-
-
-static func _glass_material() -> ShaderMaterial:
-	return K.material("sysop_glass", GLASS_SHADER)
-
-
-const GLASS_SHADER := """
-shader_type spatial;
-render_mode blend_mix, depth_draw_never, cull_back, diffuse_burley, specular_schlick_ggx;
-void fragment() {
-	float f = pow(1.0 - clamp(dot(NORMAL, normalize(-VERTEX)), 0.0, 1.0), 3.0);
-	// (a little frosted toward the edges: UV is -1..1 on each face)
-	float e = smoothstep(0.75, 1.0, max(abs(UV.x), abs(UV.y)));
-	ALBEDO = vec3(0.82, 0.92, 1.0);
-	ALPHA = 0.1 + 0.3 * f + 0.12 * e;
-	ROUGHNESS = 0.06;
-	SPECULAR = 0.7;
-	METALLIC = 0.0;
-}
-"""
+# A slim steel watch on the wrist (side): a link bracelet round it, the case on the back of the wrist (palm down at rest:
+# the arm's top), its dark face.
+const WATCH_X := 0.94
+static func _watch(b, side: float) -> void:
+	b.paint(Color(1, 1, 1, 1), P_METAL)
+	_arm_ring(b, side, [[WATCH_X - 0.0085, -0.001], [WATCH_X - 0.0075, 0.0026], [WATCH_X + 0.0075, 0.0026], [WATCH_X + 0.0085, -0.001]], 20)
+	var top := M.arm_point(side, WATCH_X, 0.0, 0.0)
+	var c := M.arm_center(side, WATCH_X)
+	var up := (top - c).normalized()
+	var along := Vector3(side, 0, 0)
+	_lathe(b, top + up * 0.001, up, along, [[0.0, 0.0], [0.0135, 0.0], [0.0145, 0.0022], [0.0138, 0.0046], [0.0118, 0.0052], [0.0, 0.0052]], 18)
+	# the crown, at the side toward his hand
+	_lathe(b, top + up * 0.0028 + along * 0.0142, along, up, [[0.0, 0.0], [0.0022, 0.0], [0.0022, 0.003], [0.0, 0.003]], 8)
+	b.paint(Color(1, 1, 1, 1), P_WATCH)
+	_lathe(b, top + up * 0.0062, up, along, [[0.0, -0.0004], [0.0112, -0.0004], [0.0112, 0.0003], [0.0, 0.0003]], 18, true)
 
 
-# ================================================================ the legs: cargo trousers and sneakers
+# ================================================================ the legs: slim tailored trousers and monk-strap shoes
 
 const STRAIGHT := [[1.2, 0.0], [1.06, 0.0], [0.95, 0.12], [0.78, 0.122], [0.58, 0.118], [0.36, 0.113], [0.12, 0.11]]
 
@@ -528,87 +673,147 @@ static func _trouser_ring(side: float, y: float, n: int, extra := 0.0, table := 
 	return ring
 
 
+# His trouser legs (garment_kit.gd's trouser leg, the same idea: Dec 14, "they hug the legs like leggings"): close at
+# the seat and thigh, then falling straight from the knee to the hem (hang), a light break over the shoe (a few soft
+# folds in front, the hem lower behind), a pressed crease down the front and back of each leg (_crease, added along the
+# leg's own outward direction), the hem turned in. First guesses, all of them.
+const SLACKS := {"hem": 0.114, "ease_top": 0.009, "ease_knee": 0.019, "hang": 0.079, "taper": 0.93, "stack": 0.0032,
+		"knee": 0.0016, "drop": 0.013, "fold_h": 0.14}
+
+
+static func _crease(y: float, a: float) -> float:
+	var aw := wrapf(a, -PI, PI)
+	var press := smoothstep(1.06, 0.92, y) * smoothstep(0.1, 0.2, y)
+	return press * (0.0034 * exp(-pow(aw / 0.11, 2.0)) + 0.0016 * exp(-pow((absf(aw) - PI) / 0.14, 2.0)))
+
+
 static func _legs_mesh() -> ArrayMesh:
 	if _cache.has("legs"):
 		return _cache["legs"]
 	var b := K.Bag.new()
 	b.use(M.rule())
+	var n := 26
 	for side: float in [-1.0, 1.0]:
 		b.group()
 		b.paint(Color(1, 1, 1, 1), P_TROUSER)
+		var o: Dictionary = SLACKS.merged({"phase": 0.8 if side > 0.0 else 2.2})
+		var hem: float = o["hem"]
+		var drop: float = o["drop"]
 		var rings := []
-		for y: float in M.leg_ys(M.LEG_TOP, 0.13):
-			rings.append(_trouser_ring(side, y, 24))
-		# the hem: breaking over the sneaker in front, lower behind; turned in
-		for e: Array in [[0.0, 0.0], [0.0, -0.004]]:
+		for y: float in GK.trouser_ys(M, M.LEG_TOP, hem, float(o["fold_h"]), true):
 			var ring := []
-			for j in 24:
-				var a := TAU * j / 24.0
-				ring.append(_trouser_pt(side, 0.092 + 0.02 * (0.5 + 0.5 * cos(a)), a, float(e[1])))
+			for j in n:
+				var a := TAU * j / n
+				var yy := y
+				if y < hem + 0.06:
+					yy = y - drop * smoothstep(hem + 0.06, hem, y) * (0.5 - 0.5 * cos(a))
+				ring.append(GK.trouser_pt(M, side, yy, a, o, _crease(yy, a)))
 			rings.append(ring)
-		var ring_in := []
-		for j in 24:
-			var a := TAU * j / 24.0
-			ring_in.append(_trouser_pt(side, 0.092 + 0.02 * (0.5 + 0.5 * cos(a)) + 0.012, a, -0.005))
-		rings.append(ring_in)
+		# the hem turned in: a short lip back up inside
+		for e: Array in [[0.0, -0.0035], [0.012, -0.0045]]:
+			var ring := []
+			for j in n:
+				var a := TAU * j / n
+				ring.append(GK.trouser_pt(M, side, hem + float(e[0]) - drop * (0.5 - 0.5 * cos(a)), a, o, float(e[1])))
+			rings.append(ring)
 		b.tube(rings, false)
-		# a cargo pocket on the outside of each thigh, and its flap
-		b.paint(Color(1, 1, 1, 0.5), P_TROUSER)
-		_patch(b, side, 0.63, 0.8, 1.05, 0.48, 0.0062, 0.0024)
-		_patch(b, side, 0.785, 0.835, 1.07, 0.52, 0.0098, 0.0072)
-		_sneaker(b, side, false)
+		_monk(b, side)
 	_cache["legs"] = b.commit()
 	return _cache["legs"]
 
 
-# A patch on the outside of a trouser leg from y0 to y1, centred `a_mid` round, `a_half` either side: puffed `d` in the
-# middle, `d0` at its edge (UV: -1..1 across, 0..1 up).
-static func _patch(b, side: float, y0: float, y1: float, a_mid: float, a_half: float, d: float, d0: float) -> void:
-	var rows := []
-	var uvs := []
-	var n := 7
-	var m := 6
-	for i in m + 1:
-		var row := []
-		var uv_row := []
-		var y := lerpf(y0, y1, float(i) / m)
-		for j in n + 1:
-			var u := lerpf(-1.0, 1.0, float(j) / n)
-			var edge := maxf(absf(u), absf(2.0 * float(i) / m - 1.0))
-			var dd := lerpf(d, d0, pow(edge, 4.0))
-			row.append(_trouser_pt(side, y, a_mid + u * a_half, dd))
-			uv_row.append(Vector2(u, float(i) / m))
-		rows.append(row)
-		uvs.append(uv_row)
-	b.group()
-	b.grid(rows, func(p: Vector3) -> Vector3:
-		var c := M.leg_center(side, p.y)
-		return Vector3(p.x - c.x, 0.0, p.z - c.z), false, uvs)
-	# its edges down to the trouser leg (a little wall all round)
-	var loop := []
-	for j in n + 1:
-		loop.append(rows[0][j])
-	for i in range(1, m + 1):
-		loop.append(rows[i][n])
-	for j in range(n - 1, -1, -1):
-		loop.append(rows[m][j])
-	for i in range(m - 1, 0, -1):
-		loop.append(rows[i][0])
-	var low := []
-	for p: Vector3 in loop:
-		var c := M.leg_center(side, p.y)
-		var dv := Vector3(p.x - c.x, 0.0, p.z - c.z)
-		low.append(p - dv.normalized() * (d0 + 0.0015))
-	loop.append(loop[0])
-	low.append(low[0])
-	b.group()
-	b.grid([loop, low], func(p: Vector3) -> Vector3:
-		var c := M.leg_center(side, p.y)
-		return Vector3(p.x - c.x, 0.0, p.z - c.z))
+# A double monk-strap dress shoe along the foot (heel at SHOE_Z0, toe at SHOE_Z1): a sleek last (rings round it, the
+# ends closed round, a slim chiselled toe), a sole and heel under it, two straps over the instep buckled on the outside.
+const SHOE_Z0 := -0.127
+const SHOE_Z1 := 0.226
+const SHOE_W := [[0.0, 0.034], [0.2, 0.038], [0.45, 0.045], [0.62, 0.048], [0.78, 0.045], [0.9, 0.036], [1.0, 0.022]]
+const SHOE_TOP := [[0.0, 0.08], [0.1, 0.095], [0.28, 0.101], [0.42, 0.097], [0.58, 0.078], [0.74, 0.06], [0.88, 0.049], [1.0, 0.037]]
+const SOLE_TOP := [[0.0, 0.03], [0.22, 0.03], [0.3, 0.022], [0.45, 0.017], [0.6, 0.0135], [1.0, 0.012]]
+const STRAP_T := [0.5, 0.585]     # where along the shoe the two straps cross the instep
 
 
-# A sneaker along the foot (heel at SN_Z0, toe at SN_Z1): rings round it (a rounded box, ends closed round), a thick
-# cupsole under it. `high`: a high-top (its collar up round the ankle). UV.x round (0..1), UV.y along (0 heel, 1 toe).
+static func _shoe_end(t: float) -> float:
+	return pow(maxf(1.0 - pow(absf(2.0 * t - 1.0), 7.0), 0.0), 0.5)
+
+
+# A point on the shoe's upper: t along (0 heel, 1 toe), a round (0 his left side, PI / 2 the top), `off` out.
+static func _shoe_pt(side: float, t: float, a: float, off := 0.0) -> Vector3:
+	var x0 := M.HIP_X * side
+	var z := lerpf(SHOE_Z0, SHOE_Z1, t)
+	var re := _shoe_end(t)
+	var w := K.curve(SHOE_W, t) * re + 0.0004 + off
+	var top := K.curve(SHOE_TOP, t)
+	var bot := K.curve(SOLE_TOP, t) - 0.001
+	var mid := (top + bot) * 0.5
+	var hh := (top - bot) * 0.5 * lerpf(0.4, 1.0, re) + 0.0004 + off
+	var xin := 0.004 * smoothstep(0.5, 1.0, t)
+	var cx := cos(a)
+	var sy := sin(a)
+	var e := 2.0 / 2.7
+	var px := signf(cx) * pow(absf(cx), e) * w
+	var py := signf(sy) * pow(absf(sy), e if sy > 0.0 else 0.45) * hh
+	return Vector3(x0 + px - xin * side, mid + py, z)
+
+
+static func _monk(b, side: float) -> void:
+	var nr := 26
+	var ns := 18
+	var rings := []
+	var srings := []
+	for i in nr + 1:
+		var t := float(i) / nr
+		t = 0.5 - 0.5 * cos(t * PI)
+		var ring := []
+		for j in ns:
+			ring.append(_shoe_pt(side, t, TAU * j / ns))
+		rings.append(ring)
+		var x0 := M.HIP_X * side
+		var z := lerpf(SHOE_Z0, SHOE_Z1, t)
+		var re := _shoe_end(t)
+		var xin := 0.004 * smoothstep(0.5, 1.0, t)
+		var sw := K.curve(SHOE_W, t) * re + 0.003 * lerpf(0.3, 1.0, re)
+		var arch := smoothstep(0.24, 0.3, t) * smoothstep(0.5, 0.42, t)
+		var s0 := 0.0 + 0.01 * arch
+		var s1 := K.curve(SOLE_TOP, t) + 0.0015
+		var sring := []
+		for j in 10:
+			var corner: Vector2 = [Vector2(1, -1), Vector2(1, -0.2), Vector2(1, 0.6), Vector2(0.92, 1), Vector2(0.5, 1),
+					Vector2(-0.5, 1), Vector2(-0.92, 1), Vector2(-1, 0.6), Vector2(-1, -0.2), Vector2(-1, -1)][j]
+			sring.append(Vector3(x0 + corner.x * sw - xin * side, lerpf(s0, s1, corner.y * 0.5 + 0.5), z))
+		srings.append(sring)
+	b.group()
+	b.paint(Color(1, 1, 1, 1), P_SHOE)
+	b.tube(rings, true)
+	b.group()
+	b.paint(Color(1, 1, 1, 0.5), P_SHOE)
+	b.tube(srings, true)
+	# the straps: from low on the inside over the instep to the outside, a buckle there
+	var a_in := PI - 0.35 if side > 0.0 else 0.35          # (his inside: toward his middle)
+	var a_out := 0.3 if side > 0.0 else PI - 0.3
+	for st: float in STRAP_T:
+		var rows := []
+		for k in 3:
+			var t := st + lerpf(-0.022, 0.022, k / 2.0)
+			var row := []
+			for j in 11:
+				var a := lerpf(a_in, a_out, j / 10.0)
+				var lift := 0.0019 * (1.0 if k == 1 else 0.6)
+				row.append(_shoe_pt(side, t, a, lift))
+			rows.append(row)
+		b.group()
+		b.paint(Color(1, 1, 1, 1), P_LEATHER)
+		b.grid(rows, func(p: Vector3) -> Vector3: return Vector3(p.x - M.HIP_X * side, p.y - 0.05, 0.0))
+		# the buckle: a brushed silver frame on the outside, its prong across
+		var bc := _shoe_pt(side, st, a_out, 0.0036)
+		var on := Vector3(side, 0.25, 0.0).normalized()
+		var bs := Basis(Vector3(0, 0, 1), on.cross(Vector3(0, 0, 1)).normalized(), on)
+		b.paint(Color(1, 1, 1, 1), P_METAL)
+		_box(b, bc, bs, Vector3(0.0105, 0.0075, 0.0013))
+
+
+# (gloat_imp.gd's trainers; his own shoes are _monk's.) A sneaker along the foot (heel at SN_Z0, toe at SN_Z1): rings
+# round it (a rounded box, ends closed round), a thick cupsole under it. `high`: a high-top (its collar up round the
+# ankle). UV.x round (0..1), UV.y along (0 heel, 1 toe).
 const SN_Z0 := -0.13
 const SN_Z1 := 0.228
 const SN_W := [[0.0, 0.037], [0.2, 0.041], [0.45, 0.048], [0.62, 0.052], [0.78, 0.05], [0.9, 0.043], [1.0, 0.03]]
@@ -787,25 +992,25 @@ void fragment() {
 
 # ================================================================ the material
 
-static func material(skin: String, two_sided: bool) -> ShaderMaterial:
+static func material(skin: String, two_sided := false) -> ShaderMaterial:
 	# (a Color sent to a vec3 uniform arrives linearised: send it as seen, the shader turns it linear once)
 	var params := {"skin_col": Color(skin).linear_to_srgb()}
 	for k in PALETTE:
-		if k != "skin":
+		if k != "skin" and not str(k).begins_with("wing") and k != "trace" and k != "tip":
 			params[k + "_col"] = Color(PALETTE[k]).linear_to_srgb()
-	return K.material("sysop_body" + ("2" if two_sided else ""),
+	return K.material("sysop_body3" + ("b" if two_sided else ""),
 			("shader_type spatial;\nrender_mode diffuse_burley%s;\n" % (", cull_disabled" if two_sided else "")) + SHADER, params)
 
 
 const SHADER := """
 uniform vec3 skin_col;
-uniform vec3 shirt_col; uniform vec3 shirt_shade_col; uniform vec3 lining_col;
-uniform vec3 vest_col; uniform vec3 vest_dark_col; uniform vec3 gold_col;
+uniform vec3 shirt_col; uniform vec3 stripe_col; uniform vec3 shirt_shade_col;
+uniform vec3 tie_col; uniform vec3 tie_stripe_col;
+uniform vec3 vest_col; uniform vec3 vest_dark_col; uniform vec3 fleck_col;
 uniform vec3 trouser_col; uniform vec3 trouser_dark_col;
-uniform vec3 leather_col; uniform vec3 leather_dark_col; uniform vec3 metal_col;
-uniform vec3 lanyard_col; uniform vec3 badge_col; uniform vec3 cable_col; uniform vec3 handle_col;
-uniform vec3 sneaker_col; uniform vec3 sole_col; uniform vec3 tab_col;
-uniform vec3 sand_col; uniform vec3 duck_col; uniform vec3 beak_col;
+uniform vec3 suede_col; uniform vec3 suede_dark_col; uniform vec3 strap_col; uniform vec3 sole_col; uniform vec3 metal_col;
+uniform vec3 badge_col; uniform vec3 badge_band_col; uniform vec3 duck_col; uniform vec3 beak_col;
+uniform vec3 watch_face_col; uniform vec3 glance_col;
 varying vec3 rp;
 varying float part;
 varying vec4 vc;
@@ -834,24 +1039,42 @@ float n3(vec3 p) {
 float aa(float d) { float fw = max(fwidth(d), 1e-5); return 1.0 - smoothstep(-fw, fw, d); }
 float lin(float d, float w) { float fw = max(fwidth(d), 1e-5); return 1.0 - smoothstep(w - fw, w + fw, abs(d)); }
 float seg(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h); }
-// fine stripes faded to their average before they shimmer
+// fine stripes (1 on a stripe), faded to their average before they shimmer
 float stripes(float x, float duty) {
 	float fw = fwidth(x);
-	return mix(1.0 - step(duty, fract(x)), 1.0 - duty, smoothstep(0.2, 0.6, fw));
+	return mix(1.0 - step(duty, fract(x)), duty, smoothstep(0.2, 0.6, fw));
+}
+// rib: 0..1 ridges, faded to 0.5 where too fine
+float rib(float x) {
+	float r = 0.5 + 0.5 * sin(x);
+	return mix(r, 0.5, smoothstep(0.3, 1.0, fwidth(x) / 3.0));
 }
 
-// ---- the sweater vest over the shirt (the torso): > 0 inside it; and how near its banded edges
-float vest_in(vec3 p, out float band) {
+// ---- the vest's shape (sysop_seraph.gd _vest_d, line for line): > 0 inside it
+float vest_d(vec3 p) {
 	float ax = abs(p.x);
-	bool front = p.z > -0.02;
-	float top = front ? 1.54 + ax * 2.4 : 1.845;
-	float d_top = top - p.y;
-	float d_hem = p.y - 1.13;
-	vec2 ah = vec2((ax - 0.252) / 0.112, (p.y - 1.835) / 0.215);
-	float d_arm = (length(ah) - 1.0) * 0.1;
-	float d = min(min(d_top, d_hem), d_arm);
-	band = min(min(d_top, d_arm), d_hem + 0.0);
-	return d;
+	float th = atan(ax, p.z);
+	float dv = 1.0;
+	if (th < 1.3) { dv = (ax - 0.27 * (p.y - 1.635)) * 0.965; }
+	float ytop = mix(1.878, 1.871, smoothstep(1.9, 2.9, th));
+	float dt = ytop - p.y;
+	float ph = 1.5707963 - th;
+	float e = length(vec2(ph / 0.6, (p.y - 1.80) / 0.118));
+	float da = (e - 1.0) * 0.1;
+	return min(min(dv, dt), da);
+}
+
+// the shirt's cloth: white with a fine sky-blue pinstripe, `s` across the stripes (metres round)
+vec3 shirt_cloth(float s) {
+	float st = stripes(s * 230.0, 0.22);
+	return mix(shirt_col, stripe_col, 0.7 * st);
+}
+
+// navy trouser twill at p
+vec3 twill(vec3 p) {
+	float w = (p.y * 0.7 + p.x + p.z) * 1500.0;
+	float tw = rib(w);
+	return trouser_col * (0.92 + 0.08 * tw) * (0.95 + 0.08 * n3(p * 70.0));
 }
 
 void fragment() {
@@ -863,138 +1086,135 @@ void fragment() {
 	float ax = abs(rp.x);
 	if (part < 0.5) {
 		c = skin_col * (0.985 + 0.03 * n3(rp * 140.0));
-		// knuckles and nails a touch pinker
 		c = mix(c, c * vec3(1.02, 0.93, 0.9), 0.4 * smoothstep(1.07, 1.1, ax));
 	} else if (part < 1.5) {
-		// ---- the shirt: crisp white, a faint blue hairline check
-		float chk = stripes(rp.y * 260.0, 0.08) * 0.5 + stripes((rp.x + rp.z) * 260.0, 0.08) * 0.5;
-		c = mix(shirt_col, shirt_shade_col, 0.06 + 0.08 * chk);
-		rough = 0.78;
-		spec = 0.3;
+		rough = 0.74;
+		spec = 0.32;
 		if (vc.a > 0.9) {
-			// the torso: skin in the open throat, the placket and buttons, the vest over it, trousers under the belt
-			float th = rp.y - 1.835;
-			if (rp.z > 0.0 && th > 0.0 && ax < th * 0.75 + 0.002) {
-				c = skin_col;
-				rough = 0.55;
-			}
-			float pl = lin(rp.x + 0.004, 0.0009) + lin(rp.x - 0.011, 0.0007);
-			c *= 1.0 - 0.18 * pl * step(0.0, rp.z) * step(rp.y, 1.84);
-			float by = fract((rp.y - 1.6) / 0.085);
-			float btn = 1.0 - smoothstep(0.0045, 0.0055, length(vec2(rp.x - 0.004, (by - 0.5) * 0.085)));
-			c = mix(c, shirt_shade_col * 0.92, btn * step(0.0, rp.z) * step(rp.y, 1.84));
-			float band;
-			float vi = vest_in(rp, band);
-			if (vi > 0.0) {
-				// knit: fine vertical ribs, the bands (neck, armholes, hem) in a denser darker rib with a gold stripe
-				float ang = atan(rp.x, rp.z);
-				float rib = 0.5 + 0.5 * sin(ang * 140.0);
-				rib = mix(rib, 0.5, smoothstep(0.3, 1.0, fwidth(ang * 140.0) / 3.0));
-				c = vest_col * (0.9 + 0.12 * rib) * (0.96 + 0.06 * n3(rp * 300.0));
-				float edge = 1.0 - smoothstep(0.0, 0.016, band);
-				float rb = 0.5 + 0.5 * sin(ang * 260.0);
-				rb = mix(rb, 0.5, smoothstep(0.3, 1.0, fwidth(ang * 260.0) / 3.0));
-				c = mix(c, vest_dark_col * (0.92 + 0.12 * rb), edge);
-				c = mix(c, gold_col, lin(band - 0.008, 0.0016) * 0.9);
-				// (its edge a soft shadow on the shirt)
-				rough = 0.92;
-				spec = 0.2;
-			} else if (vi > -0.004) {
-				c *= 0.86 + 0.14 * smoothstep(-0.004, 0.0, -vi);
-			}
-			if (rp.y < 1.104) {
-				c = trouser_col * (0.94 + 0.08 * n3(rp * 220.0));
-				c *= 1.0 - 0.25 * lin(rp.x, 0.0012) * step(0.0, rp.z);
-				rough = 0.86;
+			// ---- the torso: the shirt above his waist, the trousers' hips below it
+			float ang = atan(rp.x, rp.z + 0.01);
+			if (rp.y < 1.395) {
+				c = twill(rp);
+				rough = 0.84;
+				spec = 0.22;
+				// the waistband's lower seam, the fly's stitched J, slanted side pockets, welt pockets behind
+				c *= 1.0 - 0.22 * lin(rp.y - 1.358, 0.0011);
+				if (rp.z > 0.0) {
+					float fx = 0.022 - 0.022 * smoothstep(1.06, 0.99, rp.y);
+					float fly = lin(rp.x + fx, 0.0008) * step(0.985, rp.y) * step(rp.y, 1.358);
+					fly = max(fly, lin(rp.x, 0.0007) * step(rp.y, 1.358));
+					c *= 1.0 - 0.3 * fly;
+					float pk = seg(vec2(ax, rp.y), vec2(0.128, 1.358), vec2(0.188, 1.235));
+					c *= 1.0 - 0.35 * lin(pk, 0.0011) * step(rp.z, 0.2);
+				} else {
+					float wl = lin(rp.y - 1.262, 0.0012) * step(0.045, ax) * step(ax, 0.128);
+					c *= 1.0 - 0.3 * wl;
+				}
+				// the belt loops (under the vest's hem, seen as he moves)
+				float lp = min(abs(abs(ang) - 0.9), abs(abs(ang) - 2.4));
+				c *= 1.0 - 0.18 * (1.0 - smoothstep(0.03, 0.05, lp)) * step(1.358, rp.y);
+			} else {
+				c = shirt_cloth(ang * 0.17);
+				// the placket and its buttons down his front (seen beside the tie in the vest's V)
+				float pl = lin(rp.x + 0.012, 0.0008) + lin(rp.x - 0.012, 0.0008);
+				c *= 1.0 - 0.12 * pl * step(0.0, rp.z);
+				float by = fract((rp.y - 1.6) / 0.085);
+				float btn = 1.0 - smoothstep(0.0042, 0.0052, length(vec2(rp.x, (by - 0.5) * 0.085)));
+				c = mix(c, shirt_shade_col * 0.95, btn * step(0.0, rp.z));
+				// (a soft fold where it's tucked)
+				c *= 1.0 - 0.1 * smoothstep(1.43, 1.395, rp.y);
 			}
 		} else if (vc.a > 0.55 && vc.a < 0.75) {
-			// an arm: the sleeve to the roll, the forearm bare beyond; soft creases toward the roll
-			if (ax > 0.655) {
+			// an arm: the sleeve to the roll, the forearm bare beyond; soft creases toward the roll and at the elbow
+			if (ax > 0.69) {
 				c = skin_col * (0.985 + 0.03 * n3(rp * 140.0));
 				rough = 0.55;
 				spec = 0.35;
 			} else {
+				float phi = atan(rp.y - 1.8213, rp.z);
+				c = shirt_cloth(phi * 0.055);
 				float cr = n3(vec3(ax * 60.0, rp.y * 90.0, rp.z * 90.0));
-				c *= 1.0 - 0.1 * smoothstep(0.5, 0.65, ax) * smoothstep(0.45, 0.75, cr);
+				c *= 1.0 - 0.08 * smoothstep(0.5, 0.65, ax) * smoothstep(0.45, 0.75, cr);
 			}
 		} else if (vc.a < 0.4) {
-			// a rolled cuff: the sleeve's pale blue lining shows in a band round its middle
-			float m = abs(ax - (0.655 - 0.022));
-			c = mix(c, lining_col, 1.0 - smoothstep(0.008, 0.011, m));
-			c *= 0.93 + 0.07 * n3(rp * 400.0);
+			// a rolled cuff: the stripes on its outside, a band of the plain inside showing at its top
+			float phi = atan(rp.y - 1.8213, rp.z);
+			c = shirt_cloth(phi * 0.055);
+			float m = abs(ax - (0.69 - 0.03));
+			c = mix(c, shirt_col, 1.0 - smoothstep(0.007, 0.0095, m));
+			c *= 0.94 + 0.06 * n3(rp * 400.0);
+		} else {
+			// the collar: its band plain (UV.y -1); a leaf (UV.y 0 its fold .. 1 its edge) rolled at the fold, a topstitch
+			// line near its edge and its edge's underside darker, so white on white it still reads
+			c = shirt_cloth(atan(rp.x, rp.z) * 0.09);
+			rough = 0.7;
+			if (UV.y > -0.5) {
+				float v = UV.y;
+				c *= 1.0 - 0.16 * smoothstep(0.16, 0.0, v);
+				c *= 1.0 - 0.3 * lin(v - 0.84, 0.018);
+				c *= 1.0 - 0.32 * smoothstep(0.93, 1.0, v);
+				if (!FRONT_FACING) { c *= 0.62; }
+			} else {
+				c *= 0.9;
+			}
 		}
 	} else if (part < 2.5) {
-		// ---- cargo trousers: stone twill, a darker side seam and knee
-		float tw = 0.5 + 0.5 * sin((rp.y * 0.7 + rp.x + rp.z) * 1400.0);
-		tw = mix(tw, 0.5, smoothstep(0.3, 0.9, fwidth((rp.y * 0.7 + rp.x + rp.z) * 1400.0) / 3.0));
-		c = trouser_col * (0.93 + 0.06 * tw) * (0.95 + 0.08 * n3(rp * 60.0));
-		rough = 0.88;
-		spec = 0.22;
-		if (vc.a < 0.75) {
-			// pocket and flap: a stitched edge
-			vec2 q = UV;
-			float st = max(abs(q.x), abs(2.0 * q.y - 1.0));
-			c *= 0.97;
-			float stitch = lin(st - 0.86, 0.02) * step(0.5, fract(q.x * 6.0 + q.y * 6.0));
-			c = mix(c, trouser_dark_col, stitch * 0.6);
-		}
+		// ---- the trouser legs: navy twill, the crease catching the light a touch
+		c = twill(rp);
+		rough = 0.82;
+		spec = 0.25;
 	} else if (part < 3.5) {
-		// ---- sneakers: white leather, a sky-blue heel tab, gold eyelets up the throat; the cupsole off-white
 		if (vc.a > 0.75) {
-			c = sneaker_col * (0.95 + 0.06 * n3(rp * 300.0));
+			// ---- suede: soft, matt, its nap mottled; darker toward the welt and the toe's tip
+			float nap = n3(rp * 900.0) * 0.6 + n3(rp * 260.0) * 0.4;
+			c = mix(suede_dark_col, suede_col, 0.72 + 0.28 * nap);
+			c *= 1.0 - 0.18 * smoothstep(0.03, 0.017, rp.y);
+			rough = 0.95;
+			spec = 0.12;
+			// the vamp's seam round the instep
 			float zl = rp.z;
 			float xc = rp.x - sign(rp.x) * 0.145303;
-			// the heel tab
-			if (zl < -0.105 && rp.y > 0.06) { c = tab_col; }
-			// a sky-blue side stripe sweeping from the heel up toward the laces
-			float sweep = abs(rp.y - (0.06 + 0.25 * (zl + 0.08))) ;
-			if (abs(xc) > 0.03 && zl > -0.06 && zl < 0.1) { c = mix(c, tab_col, lin(sweep, 0.006)); }
-			// laces and eyelets
-			if (rp.y > 0.075 && abs(xc) < 0.03 && zl > -0.02 && zl < 0.13) {
-				float lz = fract((zl + 0.02) / 0.022);
-				c = mix(c, shirt_col * 0.97, lin(lz - 0.5, 0.12));
-				float ey = 1.0 - smoothstep(0.0025, 0.0035, length(vec2(abs(xc) - 0.018, (lz - 0.5) * 0.022)));
-				c = mix(c, gold_col, ey);
-				metal = max(metal, ey * 0.6);
-			}
-			rough = 0.5;
+			c *= 1.0 - 0.25 * lin(length(vec2(xc * 1.25, zl - 0.13)) - 0.05, 0.0008) * step(0.05, rp.y);
 		} else {
-			c = sole_col * (0.95 + 0.05 * n3(rp * 500.0));
-			c *= 1.0 - 0.35 * smoothstep(0.008, 0.0, rp.y);
-			rough = 0.75;
+			// the leather sole and heel: dark, a stitched welt line round its top
+			c = sole_col * (0.92 + 0.12 * n3(rp * 500.0));
+			float zl = fract(rp.z * 260.0);
+			c = mix(c, sole_col * 1.6, lin(zl - 0.5, 0.18) * smoothstep(0.009, 0.013, rp.y) * 0.5);
+			rough = 0.55;
+			spec = 0.35;
 		}
 	} else if (part < 4.5) {
-		c = (vc.a > 0.75 ? leather_col : leather_col * 0.9) * (0.88 + 0.16 * n3(rp * 260.0));
-		rough = 0.6;
-		spec = 0.35;
+		// the monk straps: smooth polished leather
+		c = strap_col * (0.92 + 0.12 * n3(rp * 300.0));
+		rough = 0.35;
+		spec = 0.5;
 	} else if (part < 5.5) {
 		c = metal_col * (0.92 + 0.1 * n3(vec3(rp.x * 900.0, rp.y * 40.0, rp.z * 40.0)));
-		rough = 0.32;
+		rough = 0.3;
 		metal = 0.85;
 	} else if (part < 6.5) {
-		// ---- the lanyard: sky blue, little white halos printed along it
-		c = lanyard_col;
-		float s = fract(UV.y / 0.03);
-		vec2 q = vec2((UV.x - 0.5) * 0.013, (s - 0.5) * 0.03);
-		float ring = lin(length(q * vec2(1.0, 1.8)) - 0.0035, 0.0007);
-		c = mix(c, vec3(1.0), ring * 0.85);
-		rough = 0.7;
+		// ---- the tie: navy silk, a fine sky-blue stripe running down to his right at 45 degrees
+		float d = (rp.y + rp.x) * 180.0;
+		float s = stripes(d, 0.16);
+		c = mix(tie_col, tie_stripe_col, 0.7 * s);
+		c *= 0.95 + 0.07 * n3(rp * 600.0);
+		rough = 0.38;
+		spec = 0.55;
 	} else if (part < 7.5) {
 		// ---- the badge: a white card, a sky band across the top with a halo-and-wings mark, a photo silhouette,
-		// a barcode, a green light
+		// a barcode, a green light, and a tiny yellow duck in the corner
 		if (vc.a < 0.75 || !FRONT_FACING) {
 			c = badge_col * 0.9;
 		} else {
 			vec2 q = UV;
 			c = badge_col;
 			if (q.y < 0.24) {
-				c = lanyard_col;
+				c = badge_band_col;
 				vec2 m = vec2((q.x - 0.5) * 6.0, (q.y - 0.12) * 8.6);
 				float halo = lin(length(m * vec2(1.0, 2.6) - vec2(0.0, -0.9) * vec2(1.0, 2.6)) - 0.28, 0.06);
 				float wl = 1.0 - smoothstep(0.0, 0.05, seg(vec2(abs(m.x), m.y), vec2(0.12, 0.15), vec2(0.75, -0.25)) - 0.08);
 				c = mix(c, vec3(1.0), max(halo, wl));
 			}
-			// the photo: a soft grey square, a plain head-and-shoulders shape in it
 			vec2 ph = (q - vec2(0.5, 0.47)) / vec2(0.5, 0.3);
 			if (abs(ph.x) < 0.62 && abs(ph.y) < 0.62) {
 				c = vec3(0.82, 0.86, 0.9);
@@ -1002,34 +1222,62 @@ void fragment() {
 				float body = (length(vec2(ph.x / 0.55, (ph.y - 0.66) / 0.4)) - 1.0) * 0.3;
 				c = mix(c, vec3(0.55, 0.62, 0.7), aa(min(head, body)));
 			}
-			// the barcode
-			if (q.y > 0.8 && q.y < 0.93 && q.x > 0.14 && q.x < 0.86) {
+			if (q.y > 0.8 && q.y < 0.93 && q.x > 0.14 && q.x < 0.7) {
 				float bar = step(0.5, hi(ivec3(int(floor(q.x * 46.0)), 3, 7)));
 				c = mix(c, vec3(0.1), bar);
 			}
-			// the green light
 			float gl = 1.0 - smoothstep(0.035, 0.045, length((q - vec2(0.85, 0.72)) * vec2(1.0, 1.43)));
 			c = mix(c, vec3(0.2, 0.85, 0.35), gl);
 			emit += vec3(0.05, 0.45, 0.12) * gl * 0.6;
+			// the duck: a body, a head, an orange beak
+			vec2 dq = (q - vec2(0.84, 0.88)) * vec2(1.0, 1.43);
+			float dk = min(length((dq - vec2(0.0, 0.01)) * vec2(1.0, 1.6)) - 0.05, length(dq - vec2(0.02, -0.04)) - 0.028);
+			c = mix(c, duck_col, aa(dk));
+			c = mix(c, beak_col, aa(length((dq - vec2(0.05, -0.04)) * vec2(1.0, 2.2)) - 0.014));
 		}
 		rough = 0.25;
 		spec = 0.6;
 	} else if (part < 8.5) {
-		c = cable_col * (0.95 + 0.06 * n3(rp * 400.0));
-		rough = 0.3;
-		spec = 0.55;
-	} else if (part < 9.5) {
-		c = handle_col * (0.9 + 0.1 * n3(rp * 300.0));
-		rough = 0.2;
-		spec = 0.6;
-	} else if (part < 10.5) {
-		c = sand_col * (0.86 + 0.2 * n3(rp * 2200.0));
+		// ---- the vest: charcoal heather knit, fine vertical ribs; the cut edges ribbed in a darker, denser band
+		float d = vest_d(rp);
+		if (d < 0.0) { discard; }
+		float ang = atan(rp.x, rp.z);
+		c = vest_col * (0.9 + 0.12 * rib(ang * 150.0));
+		float fl = n3(rp * 420.0);
+		c = mix(c, fleck_col, 0.35 * smoothstep(0.62, 0.9, fl));
+		c = mix(c, vest_dark_col, 0.3 * smoothstep(0.6, 0.85, n3(rp * 700.0 + 11.0)));
+		float edge = 1.0 - smoothstep(0.0125, 0.0145, d);
+		float hem = 1.0 - smoothstep(1.369, 1.372, rp.y);
+		float band = max(edge, hem);
+		float rb = rib(ang * 300.0);
+		if (edge > 0.0 && hem < 0.5) {
+			// (the neck and armhole bands' ribs run across them)
+			rb = rib((rp.y * 0.7 + ax) * 1900.0);
+		}
+		c = mix(c, vest_dark_col * (0.88 + 0.2 * rb), band);
+		// a soft shade under its edges, a seam line where the band joins the body
+		c *= 1.0 - 0.18 * lin(d - 0.0135, 0.0009) * (1.0 - hem);
+		c *= 1.0 - 0.18 * lin(rp.y - 1.3705, 0.0009);
+		c *= 1.0 - 0.2 * smoothstep(0.003, 0.0, d);
 		rough = 0.95;
-		spec = 0.15;
+		spec = 0.18;
+		if (!FRONT_FACING) { c = vest_dark_col * 0.6; }
+	} else if (part < 9.5) {
+		// the watch's face: dark, steel hands, a soft cyan glance at twelve (steady)
+		vec2 q = UV;
+		c = watch_face_col;
+		float r = length(q);
+		float ticks = lin(fract(atan(q.y, q.x) / 6.2831853 * 12.0) - 0.5, 0.06) * step(0.72, r) * step(r, 0.9);
+		c = mix(c, metal_col, ticks);
+		c = mix(c, metal_col, aa(seg(q, vec2(0.0), vec2(0.0, 0.62)) - 0.04));
+		c = mix(c, metal_col, aa(seg(q, vec2(0.0), vec2(0.42, -0.2)) - 0.05));
+		float gl = 1.0 - smoothstep(0.07, 0.1, length(q - vec2(0.0, 0.82)));
+		c = mix(c, glance_col, gl);
+		emit += pow(glance_col, vec3(2.2)) * gl * 0.4;
+		rough = 0.12;
+		spec = 0.7;
 	} else {
-		c = vc.r > 0.5 ? beak_col : duck_col;
-		rough = 0.35;
-		spec = 0.5;
+		c = duck_col;
 	}
 	ALBEDO = pow(clamp(c, 0.0, 1.0), vec3(2.2));
 	ROUGHNESS = rough;

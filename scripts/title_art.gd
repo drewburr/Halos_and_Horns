@@ -1,9 +1,10 @@
 # The game's look on its opening screens (Ted, Dec 10: "something incredible (and more up-to-date)" for the splash,
 # the loading wait and the title screen). Shared by the boot splash renderer (tools/make_splash.gd), the loading
 # screen (loading_screen.gd) and the title screen (title_screen.gd):
-#   Logo         the wordmark (Sara's brief, Dec 11): the picture tools/make_wordmark.py bakes (gold script "Halos",
-#                a flaming "&", cracked-stone "HORNS" with lava and horns), animated by a shader (lava breathes,
-#                flames flicker, a shine crosses the gold), the live halo with the chapel's star in it, the tagline.
+#   Logo         the wordmark (Dec 14 rebuild to Ted's wife's mock-up): polished gold script "Halos" with swashes, a
+#                gold "&" in fire, carved stone "HORNS" with lava in its cracks, embers running round its edges and
+#                horns on the H, under a thick glossy gold halo with the chapel's star inside it. The shapes are
+#                baked by tools/make_wordmark.py; everything you see of them is lit and animated here, on the GPU.
 #   Motes        halos falling on the left, embers rising on the right (drawn by hand: no particles).
 #   menu_theme() buttons, panels and fields for the title menu.
 # Fonts (assets/fonts, SIL Open Font License, licences beside them): New Rocker (HORNS, baked), Inter for the UI.
@@ -13,8 +14,6 @@ extends RefCounted
 const LOGO_FONT_PATH := "res://assets/fonts/NewRocker-Regular.ttf"
 const UI_FONT_PATH := "res://assets/fonts/Inter-SemiBold.otf"
 const UI_FONT_LIGHT_PATH := "res://assets/fonts/Inter-Regular.otf"
-const TAGLINE := "ANGELS HUNT"
-const TAGLINE_2 := "DEMONS HIDE"
 
 # Where the logo sits on the splash picture (fractions of it): the boot splash has it baked in here, and the loading
 # screen draws the live one on the same spot, so the hand-over from one to the other doesn't jump.
@@ -57,63 +56,277 @@ static func spaced(base: Font, glyph_px: int) -> FontVariation:
 	return v
 
 
-# The wordmark is a picture baked by tools/make_wordmark.py (Sara, Dec 11): "Halos" in gold script with swashes, a
-# flaming gold "&", "HORNS" in cracked stone with lava and a pair of ridged horns. wordmark_fx.png says what the shader
-# animates: R the lava and flame glow (it breathes, and blooms past the letters), G the gold (a shine sweeps across),
-# B the flames (they flicker and waver). The halo over it, with the chapel's star inside, is drawn live.
+# The wordmark's shapes, baked by tools/make_wordmark.py (see its header for every channel): wordmark.png (base colour,
+# coverage), wordmark_nrm.png (surface normal, distance to the edge), wordmark_fx.png (lava, gold, fire, horns),
+# wordmark_flow.png (where round HORNS's outlines each edge pixel is: the embers run on it; read unfiltered).
 const WORDMARK_PATH := "res://assets/splash/wordmark.png"
+const WORDMARK_NRM_PATH := "res://assets/splash/wordmark_nrm.png"
 const WORDMARK_FX_PATH := "res://assets/splash/wordmark_fx.png"
-const WORDMARK_ASPECT := 1600.0 / 1150.0
-const HALO_C := Vector2(0.5, 0.085)    # the halo's centre and half-width, as fractions of the picture
-const HALO_RX := 0.115                 # (make_wordmark.py HALO_C / HALO_RX: keep the two in step)
-const STAR := Color(1.0, 0.9, 0.62)    # the chapel's star colour
-# Sparks in HORNS (Ted, Dec 11: "Little sparks of fire going through them every here and there"): wordmark_flow.png
-# (make_wordmark.py) says how far along its lava crack each crack pixel is; a spark's head runs down every crack (and on
-# into its branches) at FLOW speed, trailing a short tail, and each pass lights or not by a hash of the pass and the
-# picture's column band, so a few at a time are running. Read unfiltered (a blend of two places means nothing).
 const WORDMARK_FLOW_PATH := "res://assets/splash/wordmark_flow.png"
+const WORDMARK_ASPECT := 1600.0 / 1400.0
+const HALO_C := Vector2(0.5, 0.083)    # the halo's centre and radius, as fractions of the picture's width / height
+const HALO_RX := 0.135                 # (make_wordmark.py HALO_C / HALO_RX: keep the two in step)
+const STAR := Color(1.0, 0.9, 0.62)    # the chapel's star colour
+const HALO_EXTENT := Vector2(1.45, 0.82)   # the halo shader's rect, half size in ring radii (room for glow and star)
+
+# Shared by both shaders: gold as a ramp from shadow to highlight (her mock-up's gold: deep amber shadows, yellow
+# body, pale highlights), and the studio it reflects (a bright sky over a dark horizon, a key light up and left,
+# a softer one up and right). Colours are written as seen (2D draws in sRGB). Vectors: x right, y DOWN, z at you.
+const _GOLD_CODE := """
+const vec3 KEY = vec3(-0.52, -0.62, 0.59);
+vec3 gold_ramp(float t) {
+	t = clamp(t, 0.0, 1.25);
+	vec3 c = mix(vec3(0.13, 0.055, 0.01), vec3(0.42, 0.22, 0.04), smoothstep(0.0, 0.22, t));
+	c = mix(c, vec3(0.78, 0.5, 0.13), smoothstep(0.18, 0.45, t));
+	c = mix(c, vec3(0.96, 0.76, 0.3), smoothstep(0.4, 0.68, t));
+	c = mix(c, vec3(1.0, 0.91, 0.6), smoothstep(0.64, 0.9, t));
+	c = mix(c, vec3(1.0, 0.99, 0.9), smoothstep(0.88, 1.15, t));
+	return c;
+}
+// how bright the world is in direction r (what a mirror facing that way shows)
+float studio(vec3 r, float sweep) {
+	vec3 k = normalize(KEY);
+	float up = -r.y;
+	float l = 0.34 + 0.36 * smoothstep(-0.5, 0.8, up) - 0.14 * r.x;
+	l -= 0.2 * exp(-pow((r.y - 0.08) / 0.16, 2.0));                 // the horizon's dark band
+	l += 0.85 * pow(max(dot(r, k), 0.0), 18.0);                       // the key light
+	l += 0.3 * pow(max(dot(r, normalize(vec3(0.7, -0.45, 0.55))), 0.0), 8.0);
+	vec3 s = normalize(vec3(cos(sweep) * 0.9, -0.25 + 0.2 * sin(sweep * 0.7), 0.42));
+	l += 0.7 * pow(max(dot(r, s), 0.0), 60.0);                        // a light drifting slowly round: highlights glide
+	return l;
+}
+"""
+
 const LOGO_SHADER := """
 shader_type canvas_item;
 render_mode blend_premul_alpha;
+uniform sampler2D nrm : filter_linear_mipmap;
 uniform sampler2D fx : filter_linear_mipmap;
 uniform sampler2D flow : filter_nearest, hint_default_black;
-uniform float shine = 1.0;
+uniform float clock = 0.0;       // seconds (the Logo's own clock: the splash renderer picks its moment)
+uniform float bed = 0.6;         // how dark the soft backing behind the lettering is
+uniform vec2 px_size = vec2(1600.0, 1400.0);
 varying vec4 vc;
 void vertex() { vc = COLOR; }
-float hash1(float n) { uint h = uint(int(n) + 1000000) * 747796405u + 2891336453u; h = ((h >> 16u) ^ h) * 73244475u; h = (h >> 16u) ^ h; return float(h & 65535u) / 65535.0; }
-// a spark on the crack pixel at uv: its head runs on at 0.85 flow periods a second, about one pass in three lit
-float spark(vec2 uv) {
-	float v = texture(flow, uv).r;
-	if (v < 0.5 / 255.0) return 0.0;
-	float p = (v * 255.0 - 1.0) / 254.0;
-	float h = TIME * 0.85 - p;
-	float d = fract(h);
-	float on = step(0.6, hash1(floor(h) * 7.0 + floor(uv.x * 9.0) * 131.0));
-	return on * exp(-d / 0.07) * smoothstep(0.0, 0.006, d);
+#GOLD
+uint uh(uint x) { x ^= x >> 16u; x *= 0x7feb352du; x ^= x >> 15u; x *= 0x846ca68bu; x ^= x >> 16u; return x; }
+float h1(float n) { return float(uh(uint(int(floor(n)) + 100000)) & 65535u) / 65535.0; }
+float h2(vec2 p) { return float(uh(uint(int(p.x) + 40000) * 7919u + uint(int(p.y) + 40000)) & 65535u) / 65535.0; }
+float vnoise(vec2 p) {
+	vec2 i = floor(p), f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h2(i), h2(i + vec2(1, 0)), u.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), u.x), u.y);
+}
+float fbm(vec2 p) { return vnoise(p) * 0.55 + vnoise(p * 2.03 + 7.1) * 0.28 + vnoise(p * 4.1 + 3.3) * 0.17; }
+vec3 lava_ramp(float t) {
+	vec3 c = mix(vec3(0.35, 0.02, 0.0), vec3(0.85, 0.16, 0.01), smoothstep(0.0, 0.35, t));
+	c = mix(c, vec3(1.0, 0.45, 0.04), smoothstep(0.3, 0.65, t));
+	c = mix(c, vec3(1.0, 0.78, 0.3), smoothstep(0.6, 0.9, t));
+	return mix(c, vec3(1.0, 0.96, 0.78), smoothstep(0.9, 1.2, t));
+}
+// embers running round HORNS's outlines: one to a slot (FLOW_PERIOD px) on every outline, each its own speed, each
+// fading in and out over many seconds (never a flash). Returns (spark, the heated line behind it, its soft light)
+vec3 embers(vec2 uv, float sd) {
+	vec4 f = texture(flow, uv);
+	if (f.a < 0.5) return vec3(0.0);
+	float u = (f.r * 65280.0 + f.g * 255.0) / 65535.0;
+	float id = f.b * 255.0;
+	vec3 e = vec3(0.0);
+	for (int k = 0; k < 1; k++) {
+		float hk = h1(id * 7.0 + float(k) * 31.0);
+		float speed = 0.12 + 0.1 * hk;                          // slots a second (x 300 px)
+		float head = fract(clock * speed + h1(id * 13.0 + float(k) * 5.0) + float(k) * 0.5);
+		float db = fract(head - u);                             // how far behind this ember's head (0..1 of a slot)
+		float dpx = db * 300.0;
+		float near = min(dpx, (1.0 - db) * 300.0);              // to the head, either way
+		// it burns by where it is: an ember passing through a cool patch dims and comes back (slowly: the patches are
+		// ~280 px and drift, so an ember takes seconds to fade in or out)
+		float amp = smoothstep(0.25, 0.55, vnoise(uv * px_size / 280.0 + vec2(id * 0.37 + hk, clock * 0.05)));
+		float r2 = near * near + sd * sd;
+		float hd = exp(-r2 / 18.0) + exp(-r2 / 110.0) * 0.5;    // a round white-hot spark and its halo
+		float tr = (dpx < 220.0 ? exp(-dpx / 50.0) : 0.0) * exp(-(sd + 1.0) * (sd + 1.0) / 9.0);   // (just outside the rim)   // the heated line it leaves
+		e += amp * vec3(hd, tr, exp(-r2 / 200.0) * smoothstep(15.0, 7.0, abs(sd)));   // (the band ends at 16 px)
+	}
+	return e;
 }
 void fragment() {
 	vec2 uv = UV;
-	float fb = texture(fx, uv).b;
-	uv += vec2(sin(uv.y * 90.0 - TIME * 9.0), sin(uv.x * 70.0 + TIME * 6.0)) * 0.0022 * fb;
-	vec4 c = texture(TEXTURE, uv);
-	vec3 f = texture(fx, uv).rgb;
-	float a = c.a * vc.a;
-	vec3 rgb = c.rgb * a;
-	float pos = fract(TIME * 0.12) * 1.8 - 0.4;
-	float s = exp(-pow((uv.x + uv.y * 0.45 - pos) / 0.03, 2.0));
-	rgb += vec3(1.0, 0.95, 0.8) * s * 0.55 * f.g * a * shine;
-	float breathe = 0.7 + 0.3 * sin(TIME * 1.9 + uv.x * 7.0);
-	float flick = 0.8 + 0.2 * sin(TIME * 17.0 + uv.x * 50.0) * sin(TIME * 11.0 + uv.y * 40.0);
-	rgb += (vec3(1.0, 0.36, 0.06) * f.r * 0.7 * breathe + vec3(1.0, 0.62, 0.18) * f.b * 0.3 * flick) * vc.a;
-	// sparks: the white-hot head on the crack, a flare of orange round it (the four neighbours 3 texels out)
-	vec2 px = 4.0 / vec2(textureSize(flow, 0));
-	float sp = spark(UV);
-	float fl = spark(UV + vec2(px.x, 0.0)) + spark(UV - vec2(px.x, 0.0)) + spark(UV + vec2(0.0, px.y)) + spark(UV - vec2(0.0, px.y));
-	rgb += (vec3(1.0, 0.95, 0.7) * sp * 2.4 + vec3(1.0, 0.52, 0.12) * fl * 0.55) * vc.a;
-	a = max(a, clamp(fl * 0.5, 0.0, 1.0) * vc.a);
-	COLOR = vec4(rgb, a);
+	vec4 base = texture(TEXTURE, uv);
+	vec4 nr = texture(nrm, uv);
+	vec4 f = texture(fx, uv);
+	vec3 n = vec3(nr.rg * 2.0 - 1.0, 0.0);
+	n.z = sqrt(max(0.05, 1.0 - dot(n.xy, n.xy)));
+	n = normalize(n);
+	float sd = (nr.b - 0.5) * 32.0;                 // px inside the letter's edge (negative outside)
+	float cov = base.a;
+	float gold = clamp(f.g * 1.2, 0.0, 1.0);
+	float horn = f.a;
+	float stone = clamp(1.0 - gold - horn, 0.0, 1.0);
+	vec3 k = normalize(KEY);
+	vec3 r = reflect(vec3(0.0, 0.0, -1.0), n);
+	float t = clock;
+	// --- gold: polished, a V-cut down each stroke; a hair of dark at the very edge
+	float lum = studio(r, t * 0.35);
+	lum += 0.025 * (fbm(uv * px_size / vec2(3.0, 40.0)) - 0.5);           // a faint brushed grain
+	vec3 g_col = gold_ramp(lum) * mix(0.35, 1.0, smoothstep(0.0, 1.6, sd));
+	// --- stone: carved and rough, lit from up left, warmed from below by the lava
+	vec4 lava_near = textureLod(fx, uv, 4.0);
+	float dif = max(dot(n, k), 0.0);
+	vec3 s_col = base.rgb * (0.2 + 1.05 * dif) + vec3(0.9, 0.85, 0.8) * pow(max(dot(r, k), 0.0), 14.0) * 0.12;
+	s_col += vec3(1.0, 0.32, 0.05) * lava_near.r * (0.25 + 0.6 * max(n.y, 0.0)) * 0.55;
+	s_col *= mix(0.45, 1.0, smoothstep(0.0, 2.0, sd));
+	// the lava itself: it breathes (slowly) and shimmers as it flows
+	float breathe = 0.85 + 0.15 * sin(t * 1.1 + uv.x * 5.0 + uv.y * 3.0);
+	float flowing = 0.8 + 0.4 * fbm(uv * px_size / 26.0 + vec2(t * 0.25, -t * 0.12));
+	float lv = f.r * breathe * flowing;
+	s_col = mix(s_col, lava_ramp(lv * 1.05), clamp(f.r * 1.3, 0.0, 1.0));
+	// --- horns: dark, polished, ridged
+	vec3 h_col = base.rgb * (0.25 + 0.95 * dif) + vec3(1.0, 0.92, 0.85) * pow(max(dot(r, k), 0.0), 26.0) * 0.55
+			+ vec3(1.0, 0.5, 0.3) * pow(1.0 - n.z, 3.0) * 0.12;
+	vec3 col = g_col * gold + s_col * stone + h_col * horn;
+	// --- around it: a soft dark bed, lava glow, a little gold glow
+	float bedA = clamp(textureLod(TEXTURE, uv, 5.5).a * 1.6, 0.0, 1.0) * bed;
+	vec4 lg = textureLod(fx, uv, 3.0) * 0.5 + textureLod(fx, uv, 5.0) * 0.5;
+	vec3 glow = vec3(1.0, 0.3, 0.04) * lg.r * 0.8 * (0.9 + 0.1 * breathe) + vec3(1.0, 0.75, 0.35) * lg.g * 0.1;
+	vec4 P = vec4(glow, bedA);
+	// --- the &'s fire: tongues licking up off its strokes (fx.b: how much fire is under a place), behind the gold
+	if (f.b > 0.01) {
+		vec2 px = uv * px_size;
+		float sway = fbm(px / 60.0 + vec2(t * 0.35, t * 0.9)) - 0.5;
+		vec2 q = vec2((px.x + sway * 26.0) / 15.0, px.y / 30.0 + t * 1.6);
+		float nf = fbm(q) * 0.7 + fbm(q * 2.3 + vec2(5.0, t * 1.2)) * 0.3;
+		float fi = f.b * 1.15 - nf * 0.85 + 0.1;
+		float fa = smoothstep(0.0, 0.22, fi) * (1.0 - cov * gold);
+		vec3 fc = lava_ramp(0.25 + fi * 0.85) * 1.15;
+		P.rgb = P.rgb * (1.0 - fa) + fc * fa + vec3(1.0, 0.35, 0.05) * f.b * 0.12;
+		P.a = fa + P.a * (1.0 - fa);
+	}
+	P.rgb = P.rgb * (1.0 - cov) + col * cov;
+	P.a = cov + P.a * (1.0 - cov);
+	// --- embers on HORNS's edges: a round white-hot spark, the edge glowing behind it, a soft light round it
+	vec3 e = embers(uv, sd);
+	if (e.x + e.y + e.z > 0.001) {
+		P.rgb += vec3(1.0, 0.95, 0.82) * e.x * 1.6 + mix(vec3(1.0, 0.5, 0.1), vec3(1.0, 0.93, 0.72), e.y * e.y) * e.y * 2.0 + vec3(1.0, 0.42, 0.08) * e.z * 0.55;
+		P.a = max(P.a, clamp(e.x + e.y * 0.6 + e.z * 0.4, 0.0, 1.0));
+	}
+	COLOR = P * vc.a;
 }
 """
+
+# The halo: a gold torus ray-marched in its own shader (a true ring, smooth at any size, seen a little from above),
+# its back half behind the chapel's star and its front half before it. Glossy: it reflects the same studio as the
+# lettering, a glint runs slowly round it, and it glows. The star (ChapelDress._starburst seen face-on): four long
+# faceted rays (the upright pair longer), four short ones between, a bright heart, and eight hair-fine needles that
+# brighten and fade each in its own slow time (as the chapel's do, never a flash).
+const HALO_SHADER := """
+shader_type canvas_item;
+render_mode blend_premul_alpha;
+uniform float clock = 0.0;
+uniform vec2 half_extent = vec2(1.45, 0.82);   // the drawn rect's half size, in ring radii (HALO_EXTENT)
+uniform float tilt = 0.0;          // roll, radians
+uniform float squash = 0.3;        // how far we see down onto it (sin of the angle)
+uniform float tube = 0.095;        // the ring's thickness (radius), in ring radii
+uniform float star_r = 0.48;
+uniform vec3 star_col = vec3(1.0, 0.9, 0.62);
+uniform float bed = 0.6;           // a soft dark backing round the ring (as the lettering's), for bright skies
+varying vec4 vc;
+void vertex() { vc = COLOR; }
+#GOLD
+float torus(vec3 q) { return length(vec2(length(q.xz) - 1.0, q.y)) - tube; }
+// one faceted ray of the star: along d, `len` long, `w` half-wide at the heart; returns (coverage, facet light)
+vec2 star_ray(vec2 p, vec2 d, float len, float w, float aa) {
+	float a = dot(p, d);
+	float b = dot(p, vec2(-d.y, d.x));
+	float half_w = w * (1.0 - a / len);
+	float cov = (a > -w && a < len) ? clamp((half_w - abs(b)) / aa + 0.5, 0.0, 1.0) : 0.0;
+	// the two facets either side of the ray's spine catch the light differently
+	vec3 fn = normalize(vec3(vec2(-d.y, d.x) * sign(b) * 0.9 + d * 0.25, 1.0));
+	return vec2(cov, 0.5 + 0.55 * dot(fn, normalize(KEY)));
+}
+void fragment() {
+	vec2 p = (UV * 2.0 - 1.0) * half_extent;
+	float aa = fwidth(p.x) * 1.2;
+	float t = clock;
+	// the ring's frame: its axis leans toward us by `squash`, rolled by `tilt`
+	float ce = sqrt(1.0 - squash * squash);
+	vec3 X = vec3(cos(tilt), sin(tilt), 0.0);
+	vec3 Y = vec3(ce * sin(tilt), -ce * cos(tilt), squash);   // the ring's axis (up on screen is -y)
+	vec3 Z = cross(X, Y);
+	vec3 o = vec3(p, 3.0);
+	vec3 dir = vec3(0.0, 0.0, -1.0);
+	vec3 oo = vec3(dot(o, X), dot(o, Y), dot(o, Z));
+	vec3 dd = vec3(dot(dir, X), dot(dir, Y), dot(dir, Z));
+	float tt = 0.0, md = 1e3, mt = 0.0;
+	bool hit = false;
+	for (int i = 0; i < 72; i++) {
+		float d = torus(oo + dd * tt);
+		if (d < md) { md = d; mt = tt; }
+		if (d < 0.0004) { hit = true; break; }
+		tt += d * 0.9;
+		if (tt > 6.0) break;
+	}
+	vec3 q = oo + dd * (hit ? tt : mt);
+	vec2 rr = normalize(q.xz);
+	vec3 no = normalize(q - vec3(rr.x, 0.0, rr.y));
+	vec3 n = normalize(X * no.x + Y * no.y + Z * no.z);
+	float zv = 3.0 - (hit ? tt : mt);                     // > 0: in front of the ring's middle (and the star)
+	vec3 r = reflect(vec3(0.0, 0.0, -1.0), n);
+	float lum = studio(r, t * 0.35) * 1.05 + 0.08;
+	// a glint running slowly round the ring
+	float ang = atan(q.z, q.x);
+	float ga = mod(t * 0.5, 6.2831853);
+	float dg = abs(mod(ang - ga + 3.14159265, 6.2831853) - 3.14159265);
+	lum += 0.9 * exp(-pow(dg / 0.16, 2.0)) * smoothstep(0.0, 0.6, -no.y * 0.5 + n.z * 0.7);
+	float fres = pow(1.0 - max(n.z, 0.0), 3.0);
+	vec3 ring = gold_ramp(lum) + vec3(1.0, 0.85, 0.5) * fres * 0.25;
+	float ring_a = hit ? 1.0 : clamp(1.0 - md / aa, 0.0, 1.0);
+	// the glow round it, and round the star
+	float sr = length(p) / star_r;
+	vec3 glow = vec3(1.0, 0.78, 0.32) * (exp(-md / 0.05) * 0.45 + exp(-md / 0.2) * 0.3 + exp(-md / 0.5) * 0.1);
+	glow += star_col * (exp(-sr / 0.18) * 0.9 + exp(-sr / 0.5) * 0.2);
+	vec2 eu = abs(UV * 2.0 - 1.0);
+	glow *= smoothstep(1.0, 0.72, eu.x) * smoothstep(1.0, 0.6, eu.y);   // nothing left at the rect's edges
+	// the star, standing in the ring's middle
+	vec2 sp = p / star_r;
+	float scov = 0.0, slit = 0.0;
+	for (int k = 0; k < 8; k++) {
+		float a = 3.14159265 * 0.25 * float(k);
+		vec2 d = vec2(cos(a), sin(a));
+		float len = (k % 2 == 1) ? 0.52 : ((k == 2 || k == 6) ? 1.05 : 0.95);
+		vec2 c = star_ray(sp, d, len, 0.2, aa / star_r);
+		if (c.x > scov) { slit = c.y; }
+		scov = max(scov, c.x);
+	}
+	float needles = 0.0;
+	for (int k = 0; k < 8; k++) {
+		float a = 3.14159265 * (0.125 + 0.25 * float(k));
+		vec2 d = vec2(cos(a), sin(a));
+		float len = 1.2 + 0.35 * abs(sin(float(k) * 1.7));
+		float fl = smoothstep(0.15, 1.0, 0.5 + 0.5 * sin(t * (0.6 + 0.07 * float(k)) + float(k) * 2.1));
+		vec2 c = star_ray(sp, d, len * (0.65 + 0.35 * fl), 0.035, aa / star_r);
+		needles = max(needles, c.x * fl * smoothstep(len, len * 0.3, length(sp)));
+	}
+	float heart = clamp((0.11 - length(sp)) / (aa / star_r) + 0.5, 0.0, 1.0);
+	vec3 star = mix(vec3(0.7, 0.42, 0.1), vec3(1.0, 0.88, 0.52), smoothstep(0.2, 0.9, slit)) * star_col / vec3(1.0, 0.9, 0.62);   // a deep gold facet and a bright one
+	star = mix(star, vec3(1.0, 0.98, 0.9), smoothstep(0.17, 0.0, length(sp)));
+	star = mix(star, vec3(1.0, 0.99, 0.92), heart);
+	float star_a = max(max(scov, heart), needles * 0.85);
+	star = mix(star, vec3(1.0, 0.97, 0.86), needles * (1.0 - scov));
+	// back to front: glow, the ring behind the star, the star, the ring in front
+	float bl = length(vec2(p.x, p.y / max(squash + 0.3, 0.3)));
+	vec4 P = vec4(glow, bed * 0.5 * smoothstep(1.45, 0.5, bl) * smoothstep(1.0, 0.75, eu.x) * smoothstep(1.0, 0.7, eu.y));
+	if (zv < 0.0) { P = vec4(ring, 1.0) * ring_a + P * (1.0 - ring_a); }
+	P = vec4(star, 1.0) * star_a + P * (1.0 - star_a);
+	if (zv >= 0.0) { P = vec4(ring, 1.0) * ring_a + P * (1.0 - ring_a); }
+	COLOR = P * vc.a;
+}
+"""
+
+
+static func _shader(code: String) -> Shader:
+	var sh := Shader.new()
+	sh.code = code.replace("#GOLD", _GOLD_CODE)
+	return sh
 
 
 class Logo extends Control:
@@ -124,42 +337,60 @@ class Logo extends Control:
 			queue_redraw()
 			if _fg != null:
 				_fg.queue_redraw()
-	var show_tagline := false  # Ted, Dec 11: no "ANGELS HUNT / DEMONS HIDE" anywhere
 	var animate := true
 	var align := 0.5                # where the picture sits across the rect (0 left, 0.5 centred)
+	var bed := 0.6                  # the soft dark backing (the splash's sky is bright)
 	var _t := 0.0
-	var _fg: Control                # the halo and the tagline, drawn over the picture (without its shader)
+	var _fg: Control                # the halo, drawn over the lettering with its own shader
 	var _xf := Transform2D.IDENTITY
 	var _art := Rect2()
 	var _tex: Texture2D             # (held here: a texture only loaded inside _draw is freed before it's drawn)
+	var _white: Texture2D
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		var ta = load("res://scripts/title_art.gd")
 		var mat := ShaderMaterial.new()
-		var sh := Shader.new()
-		sh.code = LOGO_SHADER
-		mat.shader = sh
-		if ResourceLoader.exists(WORDMARK_FX_PATH):
-			mat.set_shader_parameter("fx", load(WORDMARK_FX_PATH))
-		if ResourceLoader.exists(WORDMARK_FLOW_PATH):
-			mat.set_shader_parameter("flow", load(WORDMARK_FLOW_PATH))
+		mat.shader = ta._shader(ta.LOGO_SHADER)
+		for p in [["nrm", ta.WORDMARK_NRM_PATH], ["fx", ta.WORDMARK_FX_PATH], ["flow", ta.WORDMARK_FLOW_PATH]]:
+			if ResourceLoader.exists(p[1]):
+				mat.set_shader_parameter(p[0], load(p[1]))
 		material = mat
-		if ResourceLoader.exists(WORDMARK_PATH):
-			_tex = load(WORDMARK_PATH)
+		if ResourceLoader.exists(ta.WORDMARK_PATH):
+			_tex = load(ta.WORDMARK_PATH)
+		var img := Image.create(4, 4, false, Image.FORMAT_RGBA8)
+		img.fill(Color.WHITE)
+		_white = ImageTexture.create_from_image(img)
 		_fg = Control.new()
 		_fg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_fg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		_fg.set_anchors_preset(Control.PRESET_FULL_RECT)
+		var hm := ShaderMaterial.new()
+		hm.shader = ta._shader(ta.HALO_SHADER)
+		hm.set_shader_parameter("half_extent", HALO_EXTENT)
+		hm.set_shader_parameter("star_col", Vector3(STAR.r, STAR.g, STAR.b))
+		_fg.material = hm
 		add_child(_fg)
 		_fg.draw.connect(_draw_fg)
 		resized.connect(queue_redraw)
+		_tick()
 
 	func _process(delta: float) -> void:
 		if animate and is_visible_in_tree():
 			_t += delta
+			_tick()
 			queue_redraw()
 			_fg.queue_redraw()
+
+	# the shaders' clocks (the Logo's own time, so a still can choose its moment) and the halo's sway
+	func _tick() -> void:
+		(material as ShaderMaterial).set_shader_parameter("clock", _t)
+		(material as ShaderMaterial).set_shader_parameter("bed", bed)
+		var hm := _fg.material as ShaderMaterial
+		hm.set_shader_parameter("clock", _t)
+		hm.set_shader_parameter("bed", bed)
+		hm.set_shader_parameter("tilt", sin(_t * 0.8) * 0.045)
+		hm.set_shader_parameter("squash", 0.29 + 0.02 * sin(_t * 0.6))
 
 	func _layout() -> void:
 		var h := minf(size.y, size.x / WORDMARK_ASPECT)
@@ -178,119 +409,23 @@ class Logo extends Control:
 		draw_texture_rect(_tex, _art, false, Color(1, 1, 1, clampf(reveal * 1.6, 0.0, 1.0)))
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
+	# the halo: dropped on as the logo arrives, then bobbing gently
 	func _draw_fg() -> void:
 		_layout()
 		var r := clampf(reveal, 0.0, 1.0)
 		var a := clampf(r * 1.6, 0.0, 1.0)
-		_fg.draw_set_transform_matrix(_xf)
-		# the halo: dropped on as the logo arrives, then bobbing
 		var drop := clampf((r - 0.3) / 0.7, 0.0, 1.0)
 		var bounce := 1.0 - pow(1.0 - drop, 3.0) * cos(drop * 9.0) if drop < 1.0 else 1.0
-		var c := _art.position + _art.size * HALO_C
-		c.y += -(1.0 - bounce) * _art.size.y * 0.3 + sin(_t * 1.7) * _art.size.y * 0.008
-		_halo(c, _art.size.x * HALO_RX, a * clampf(drop * 3.0, 0.0, 1.0))
-		if show_tagline:
-			_tagline(a)
-		_fg.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-	# a gold ring seen a little from above, the chapel's star floating inside it (the ring's back half behind it)
-	func _halo(c: Vector2, rx: float, a: float) -> void:
+		a *= clampf(drop * 3.0, 0.0, 1.0)
 		if a <= 0.0:
 			return
-		var tilt := sin(_t * 0.8) * 0.05
-		var squash := 0.26
-		var wdt := rx * 0.07
-		var ring := _xf * Transform2D(tilt, Vector2(1.0, squash), 0.0, c)
-		_fg.draw_set_transform_matrix(ring)
-		for g in [[3.6, 0.08], [2.3, 0.14], [1.5, 0.3]]:
-			_fg.draw_arc(Vector2.ZERO, rx, 0.0, TAU, 72, Color(1.0, 0.85, 0.45, g[1] * a), wdt * g[0], true)
-		_fg.draw_arc(Vector2.ZERO, rx, PI, TAU, 40, Color(0.78, 0.55, 0.2, a), wdt, true)
+		var c := _art.position + _art.size * HALO_C
+		c.y += -(1.0 - bounce) * _art.size.y * 0.3 + sin(_t * 1.7) * _art.size.y * 0.006
+		var rx := _art.size.x * HALO_RX
+		var he := HALO_EXTENT
 		_fg.draw_set_transform_matrix(_xf)
-		_star(c + Vector2(0, -rx * 0.02), rx * 0.36, a)
-		_fg.draw_set_transform_matrix(ring)
-		_fg.draw_arc(Vector2.ZERO, rx, 0.0, PI, 40, Color(0.98, 0.78, 0.32, a), wdt, true)
-		_fg.draw_arc(Vector2.ZERO, rx, PI * 0.12, PI * 0.88, 32, Color(1.0, 1.0, 0.9, 0.9 * a), wdt * 0.35, true)
-		_fg.draw_set_transform_matrix(_xf)
-		# a few twinkles riding the ring (as the game's own halo)
-		for i in 4:
-			var ang := _t * 0.55 + TAU * i / 4.0
-			var p := c + Vector2(cos(ang) * rx, sin(ang) * rx * squash).rotated(tilt)
-			var tw := 0.5 + 0.5 * sin(_t * 3.1 + i * 1.7)
-			_sparkle(p, rx * (0.04 + 0.04 * tw), Color(1.0, 0.98, 0.85, a * (0.4 + 0.6 * tw)))
-
-	# ChapelDress._starburst face-on: four long rays (the upright ones longer), four short ones between, a bright
-	# heart, and the twelve hair-fine needles (here eight) flaring each in its own time.
-	func _star(c: Vector2, r: float, a: float) -> void:
-		var pulse := 1.0 + 0.05 * sin(_t * 2.3)
-		r *= pulse
-		for g in 5:   # a soft glow (stacked faint discs)
-			_fg.draw_circle(c, r * (0.3 + 0.22 * g), Color(1.0, 0.9, 0.6, 0.05 * a))
-		for j in 8:
-			var ang := PI * 0.125 + PI * 0.25 * j
-			var fl := clampf(sin(_t * 1.6 + j * 2.1) * 1.4 - 0.2, 0.0, 1.0)
-			if fl > 0.0:
-				var d := Vector2(cos(ang), sin(ang))
-				var len := r * (1.55 + 0.5 * absf(sin(j * 1.7))) * (0.6 + 0.4 * fl)
-				_ray(c, d, len, r * 0.03, Color(1.0, 0.97, 0.85, 0.85 * fl * a))
-		for k in 4:
-			var d := Vector2(cos(PI * 0.5 * k), sin(PI * 0.5 * k))
-			_ray(c, d, r * (1.2 if k % 2 == 1 else 1.0), r * 0.2, Color(STAR, a))
-			var dd := Vector2(cos(PI * 0.25 + PI * 0.5 * k), sin(PI * 0.25 + PI * 0.5 * k))
-			_ray(c, dd, r * 0.56, r * 0.2, Color(STAR, a))
-		for k in 4:
-			var d := Vector2(cos(PI * 0.5 * k), sin(PI * 0.5 * k))
-			_ray(c, d, r * (1.05 if k % 2 == 1 else 0.85), r * 0.07, Color(1.0, 1.0, 0.94, a))
-		_fg.draw_circle(c, r * 0.14, Color(1.0, 1.0, 0.95, a))
-
-	func _ray(c: Vector2, d: Vector2, length: float, w: float, col: Color) -> void:
-		var n := Vector2(-d.y, d.x) * w
-		_fg.draw_colored_polygon(PackedVector2Array([c + n, c + d * length, c - n, c - d * w]), col)
-
-	func _sparkle(p: Vector2, s: float, col: Color) -> void:
-		var pts := PackedVector2Array()
-		for k in 8:
-			var rr := s if k % 2 == 0 else s * 0.28
-			var ang := PI * 0.25 * k
-			pts.append(p + Vector2(cos(ang), sin(ang)) * rr)
-		_fg.draw_colored_polygon(pts, col)
-		_fg.draw_circle(p, s * 0.9, Color(col, col.a * 0.18))
-
-	# ANGELS HUNT (tiny halo over horns) DEMONS HIDE, under HORNS, with rules running out either side
-	func _tagline(a: float) -> void:
-		var ta = load("res://scripts/title_art.gd")
-		var u := _art.size.y
-		var px := maxi(8, int(u * 0.036))
-		var tf: Font = ta.spaced(ta.ui_font(), int(px * 0.22))
-		var w1: float = tf.get_string_size(TAGLINE, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
-		var w2: float = tf.get_string_size(TAGLINE_2, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
-		var mid := _art.get_center().x
-		var gapc := px * 1.5
-		var base := _art.position.y + u * 0.935
-		var pa := Vector2(mid - gapc - w1, base)
-		var pb := Vector2(mid + gapc, base)
-		for p in [[pa, TAGLINE, Color(1.0, 0.93, 0.74, a)], [pb, TAGLINE_2, Color(1.0, 0.66, 0.45, a)]]:
-			_fg.draw_string_outline(tf, p[0], p[1], HORIZONTAL_ALIGNMENT_LEFT, -1, px, maxi(2, int(px * 0.25)), Color(INK, 0.85 * a))
-			_fg.draw_string(tf, p[0], p[1], HORIZONTAL_ALIGNMENT_LEFT, -1, px, p[2])
-		var cy := base - px * 0.36
-		var c := Vector2(mid, cy)
-		var k := px * 0.35
-		_fg.draw_set_transform_matrix(_xf * Transform2D(0.0, Vector2(1, 0.35), 0.0, c + Vector2(0, -k)))
-		_fg.draw_arc(Vector2.ZERO, k, 0, TAU, 32, Color(1.0, 0.85, 0.45, a), k * 0.4, true)
-		_fg.draw_set_transform_matrix(_xf)
-		for s in [-1.0, 1.0]:
-			_fg.draw_colored_polygon(PackedVector2Array([c + Vector2(s * k * 0.3, k * 0.7), c + Vector2(s * k * 1.4, -k * 0.1),
-					c + Vector2(s * k, k * 0.8)]), Color(1.0, 0.45, 0.15, a))
-		var lw := maxf(1.5, px * 0.07)
-		var l_end := _art.position.x + _art.size.x * 0.17
-		var r_end := _art.end.x - _art.size.x * 0.17
-		if pa.x - px * 0.6 > l_end:
-			_rule(Vector2(pa.x - px * 0.6, cy), Vector2(l_end, cy), lw, Color(1.0, 0.85, 0.5, 0.85 * a))
-		if pb.x + w2 + px * 0.6 < r_end:
-			_rule(Vector2(pb.x + w2 + px * 0.6, cy), Vector2(r_end, cy), lw, Color(1.0, 0.5, 0.25, 0.85 * a))
-
-	func _rule(from: Vector2, to: Vector2, w: float, col: Color) -> void:
-		_fg.draw_colored_polygon(PackedVector2Array([from + Vector2(0, -w), to, from + Vector2(0, w)]), col)
-		_fg.draw_circle(from, w * 1.6, col)
+		_fg.draw_texture_rect(_white, Rect2(c - he * rx, he * rx * 2.0), false, Color(1, 1, 1, a))
+		_fg.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 # Halos falling from heaven on the left, embers rising from the ashes on the right. `density` scales how many.

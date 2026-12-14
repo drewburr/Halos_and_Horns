@@ -30,6 +30,7 @@ const SH = preload("res://scripts/tall/squirrel_angel_head.gd")
 const HH = preload("res://scripts/tall/hellhound_head.gd")
 const EQ = preload("res://scripts/tall/eq_halo.gd")
 const Knight = preload("res://scripts/tall/knight.gd")
+const GK = preload("res://scripts/tall/garment_kit.gd")
 
 const NAME := "SquirrelAngel"
 const LABEL := "DJ Sqrltail_"
@@ -601,6 +602,8 @@ static func _hand(b, side: float) -> void:
 # a little roomy below the knee and gathered into the cuff, a cream stripe pair down each outside seam; his fur below.
 const CUFF_Y := 0.158         # the ankle cuff's foot
 const CUFF_TOP := 0.205       # its top
+const TRACK := {"hem": CUFF_TOP - 0.006, "gather": 0.0072, "cuff_top": CUFF_TOP, "ease_top": 0.006, "ease_knee": 0.018,
+		"hang": 0.078, "taper": 0.88, "stack": 0.0048, "knee": 0.0, "fold_h": 0.12}   # (no ripples behind the knee: a loose nylon leg, and the budget)
 
 static func _lower_mesh() -> ArrayMesh:
 	if _cache.has("lower"):
@@ -613,36 +616,19 @@ static func _lower_mesh() -> ArrayMesh:
 	return _cache["lower"]
 
 
-# How far the trouser leg stands off his leg at y: close over the thigh, roomy from the knee down, gathered at the cuff.
-static func _ease(y: float) -> float:
-	var e := 0.006 + maxf(0.0, 0.064 - M.leg_r(y)) * 0.85 * smoothstep(0.66, 0.5, y)
-	return lerpf(e, 0.011, smoothstep(CUFF_TOP + 0.06, CUFF_TOP + 0.004, y))
-
-
 static func _trousers(b) -> void:
 	b.use(M.rule())
 	for side: float in [-1.0, 1.0]:
-		# the leg, down to inside the cuff (column 5 of 20 is the outside: a = PI / 2)
+		# the leg, down to inside the cuff (column 4 of 16 is the outside: a = PI / 2). (Dec 14) a real track-pant leg
+		# now (garment_kit.gd): falling loose from the knee, bloused over the ribbed cuff in stacked folds, ripples
+		# behind the knee; it was a legging
 		b.group()
 		b.paint(Color(1, 0, 0, 0.6), SH.P_LAME)
 		var base: int = b.v.size()
-		var rings := []
-		var ys: Array = M.leg_ys(M.LEG_TOP, CUFF_TOP + 0.03)
-		ys.append(CUFF_TOP + 0.012)
-		ys.append(CUFF_TOP + 0.003)
-		for y: float in ys:
-			var ring := []
-			for j in 20:
-				ring.append(M.leg_point(side, y, TAU * j / 20.0, _ease(y)))
-			rings.append(ring)
-		var tuck := []
-		for j in 20:
-			tuck.append(M.leg_point(side, CUFF_TOP - 0.008, TAU * j / 20.0, 0.0045))
-		rings.append(tuck)
-		b.tube(rings, false)
-		_seam_col(b, base, 20, rings.size(), [5])
+		GK.trouser_leg(b, M, side, M.LEG_TOP, TRACK.merged({"phase": 0.6 if side > 0.0 else 2.0}), 16, false)
+		_seam_col(b, base, 16, (b.v.size() - base) / 16, [4])
 		# the ribbed cuff: snug round the ankle, its foot rolled under onto the fur
-		rings = []
+		var rings := []
 		for e in [[CUFF_Y - 0.004, 0.0015], [CUFF_Y + 0.001, 0.0062], [CUFF_TOP - 0.003, 0.0078], [CUFF_TOP + 0.002, 0.004],
 				[CUFF_TOP - 0.004, 0.001]]:
 			var ring := []

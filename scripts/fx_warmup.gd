@@ -30,6 +30,7 @@ static func sounds() -> void:
 	var kinds: Array = Blessings.names() + ["book", "vacuum"]
 	if not "sara_pixie" in kinds:
 		kinds.append("sara_pixie")   # (Pixie Dust: a blessing not in the everyday list)
+	var neut: GDScript = load("res://scripts/neutralize_fx.gd")   # (the Hatred Neutralizer's pulse and quench, Dec 14)
 	preload("res://scripts/bg_tasks.gd").add(func():
 		# (only the pure _make functions run here; the caches are filled back on the main thread)
 		var made := []
@@ -46,6 +47,8 @@ static func sounds() -> void:
 			made.append([BlessingSounds._cache, "impact_" + k, BlessingSounds._make_impact(k)])
 			made.append([BlessingSounds._cache, "throw_" + k, BlessingSounds._make_throw(k)])
 		made.append([null, "bell", ChapelBell.make_sound()])   # (the chapel's bell: about 0.3 s to make)
+		made.append([neut._cache, "cast", neut._make_cast()])
+		made.append([neut._cache, "quench", neut._make_quench()])
 		_store.call_deferred(made))
 
 
@@ -92,16 +95,17 @@ static func _materials() -> Array:
 	mats.append(load("res://scripts/tall/jess_head.gd").fire_material())
 	# (town buildings' window insides: one shader for every room kind, Dec 13)
 	mats.append(load("res://scripts/town_windows.gd").inside_material())
-	# (the Demon School's flying aeroplanes, their smoke and the chalk outline)
+	# (the Demon School's flying aeroplanes, their smoke, the chalk outline and the burning runes)
 	var school_extras = load("res://scripts/demon_school_extras.gd")
-	for n in ["xs_planes", "xs_smoke", "xs_chalk", "xs_plaster", "xs_tongue"]:
+	for n in ["xs_planes", "xs_smoke", "xs_chalk", "xs_plaster", "xs_tongue", "xs_rune"]:
 		mats.append(school_extras.material(n, false, true))
 	var angel_extras = load("res://scripts/angel_school_extras.gd")   # (the angel school's fliers and holy book)
 	for n in ["ax_fly", "ax_cloud", "ax_book"]:
 		mats.append(angel_extras.material(n, false, true))
 	var classroom = load("res://scripts/classroom.gd")   # (the angel school's page edges, pot soil, crepe borders, ring-toss board)
-	for n in ["pages", "soil", "border", "toss"]:
+	for n in ["pages", "soil", "border", "toss", "tex_spines", "tex_papers"]:   # (Dec 14: the books' titles, the pupils' and teacher's sheets)
 		mats.append(classroom.material(n, false))
+	mats.append_array(load("res://scripts/angel_school_fliers.gd").materials())   # (Dec 14: the fliers' arrows, bolts and sparkles)
 	var store = load("res://scripts/music_store.gd")   # (the music store's DJ booth and its orange neon)
 	for n in ["dj_vinyl", "dj_strobe", "dj_led", "dj_screen", "dj_slip", "neon_orange"]:
 		mats.append(store._mat(n))
@@ -114,6 +118,8 @@ static func _materials() -> Array:
 	var brew = load("res://scripts/demon_store_brew.gd")   # (the Demon Store's stirred cauldron, its bubbles and their rings)
 	for n in brew.BUCKETS:
 		mats.append(brew.material(n))
+	for n in ["mx_halo", "mx_tag", "mx_ink"]:   # (Dec 14: haloes and horns for sale behind both corner-store counters)
+		mats.append(load("res://scripts/merch_display.gd").material(n))
 	# (Dec 10 night: the demon bus's exhaust flames, the Tavern tap's beer and puddle)
 	mats.append(load("res://scripts/school_buses.gd").flame_mat())
 	mats.append(load("res://scripts/refined_village_a.gd")._mat("beer"))
@@ -138,7 +144,7 @@ static func _materials() -> Array:
 	mats.append_array(load("res://scripts/crooked_crypt.gd").materials())   # (the crooked crypt, Dec 13)
 	for n in ["lawn", "soil", "leaf", "snow"]:   # (the monastery cloister, Dec 13)
 		mats.append(load("res://scripts/cloister.gd").material(n))
-	for n in ["lm_suds", "lm_glow", "lm_decal"]:   # (the laundromat, Dec 13)
+	for n in ["lm_suds", "lm_glow", "lm_decal", "lm_brick", "lm_brick_clean"]:   # (the laundromat, Dec 13; far brick Dec 14)
 		mats.append(load("res://scripts/laundromat.gd").material(n))
 	mats.append_array(load("res://scripts/lighthouse.gd").materials())   # (the lighthouse, Dec 13)
 	for n in ["hc_steam", "hc_glow", "hc_cloud"]:   # (the halo café, Dec 13)
@@ -149,7 +155,7 @@ static func _materials() -> Array:
 	for n in ["pw_neon", "pw_haze", "pw_soot"]:   # (the pawn shop, Dec 13)
 		mats.append(load("res://scripts/pawn_shop.gd").material(n))
 	var cshop: GDScript = load("res://scripts/computer_shop.gd")   # (the computer shop's screens, LEDs and firewall: Dec 13)
-	for n in ["cs_screen", "cs_led", "cs_flame"]:
+	for n in ["cs_screen", "cs_led", "cs_flame", "cs_solar"]:   # (cs_solar: the roof's panels, Dec 14)
 		mats.append(cshop.material(n))
 	var disco: GDScript = load("res://scripts/disco.gd")   # (the mirror ball's E action: Dec 13)
 	mats.append(disco.spin_material())
@@ -262,8 +268,9 @@ static func shaders(camera: Camera3D) -> void:
 	camera.add_child(glass)
 	glass.position = Vector3(0, 0, -0.3)
 	dots.append(glass)
-	# (Dec 10: the Frost Demon's trail and the Water Elemental's drips, on MultiMeshes as in a game)
-	for fx_path in ["res://scripts/tall/frost_trail.gd", "res://scripts/tall/drip_fx.gd"]:
+	# (Dec 10: the Frost Demon's trail and the Water Elemental's drips, on MultiMeshes as in a game; Dec 14: the Rainbow
+	# Keeper's rainbow trail)
+	for fx_path in ["res://scripts/tall/frost_trail.gd", "res://scripts/tall/drip_fx.gd", "res://scripts/tall/rainbow_trail.gd"]:
 		var w: Node3D = load(fx_path).warm_node()
 		camera.add_child(w)
 		w.position = Vector3(0, 0, -0.3)
@@ -273,6 +280,11 @@ static func shaders(camera: Camera3D) -> void:
 	camera.add_child(poof)
 	poof.position = Vector3(0, 0, -0.3)
 	dots.append(poof)
+	# (Dec 14: the Hatred Neutralizer's pulse and quench, neutralize_fx.gd, on their MultiMeshes as in a game)
+	var neut: Node3D = load("res://scripts/neutralize_fx.gd").warm_node()
+	camera.add_child(neut)
+	neut.position = Vector3(0, 0, -0.3)
+	dots.append(neut)
 	var tree := camera.get_tree()
 	for i in 4:
 		await tree.process_frame

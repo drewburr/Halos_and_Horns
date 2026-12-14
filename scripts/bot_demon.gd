@@ -24,6 +24,7 @@ var visual: Node3D
 var _fidget_timer := 0.0
 var _taunt_timer := 0.0
 var _last_taunt := ""
+var quiet := false   # (no taunting: a test round from Creative, main._spawn_bot; Ted, Dec 14)
 var _voice: AudioStreamPlayer3D
 var _rng := RandomNumberGenerator.new()
 
@@ -54,7 +55,7 @@ func _reset_fidget() -> void:
 
 func _process(delta: float) -> void:
 	_taunt_timer -= delta
-	if _taunt_timer <= 0.0:
+	if _taunt_timer <= 0.0 and not quiet:
 		_taunt_timer = _rng.randf_range(TAUNT_EVERY_MIN, TAUNT_EVERY_MAX)
 		_last_taunt = Taunts.pick_random("demon", _last_taunt)
 		_voice.stream = Taunts.stream(_last_taunt)

@@ -25,6 +25,7 @@ extends RefCounted
 const K = preload("res://scripts/tall/tall_kit.gd")
 const F = preload("res://scripts/tall/tall_figure.gd")
 const WF = preload("res://scripts/tall/woman_face.gd")
+const TH = preload("res://scripts/tall/trim_hidden.gd")
 
 # As the other tall heads: the head and its hair are BUILT in a design space (head centre DC) and grown GROW times
 # about PIVOT (above the crown), so the chin comes down toward the neck. The shader shrinks rest positions back.
@@ -109,7 +110,8 @@ static func hull() -> PackedVector3Array:
 		return _cache["hull"]
 	var out := PackedVector3Array()
 	var to_bone := K.space("head")
-	for m in [_skin_mesh(), _neck_mesh(), _hair_mesh(), _fall_mesh(), _bits_mesh()]:
+	_skin_mesh()
+	for m in [_cache["skin_full"], _neck_mesh(), _hair_mesh(), _fall_mesh(), _bits_mesh()]:
 		var arr := (m as ArrayMesh).surface_get_arrays(0)
 		var cu: PackedFloat32Array = arr[Mesh.ARRAY_CUSTOM0]
 		var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
@@ -300,7 +302,14 @@ static func _skin_mesh() -> ArrayMesh:
 	b.paint(Color(1, 1, 1), P_SKIN)
 	WF.shell(b, 52, 56, FACE, DC)
 	_grow(b, 0)
-	_cache["skin"] = _renormal(b.commit())
+	_cache["skin_full"] = _renormal(b.commit())
+	# (Dec 14, the triangle trim: the skull well under the hair over her head is never seen: not drawn (trim_hidden.gd),
+	# except round her ears, where the skin shows at her temples; the hull still comes from the whole skin)
+	_cache["skin"] = TH.cull(_cache["skin_full"], func(_c: Vector3, _part: float, cs: Array) -> bool:
+		return cs.all(func(p: Vector3) -> bool: return _under_cap(p)) and not cs.any(func(p: Vector3) -> bool:
+			return absf(p.x) > 0.065 and p.y < 2.17 and p.z > -0.035 and p.z < 0.09))
+	# (and the flat triangles round its poles: trim_hidden.gd drop_flat)
+	_cache["skin"] = TH.drop_flat(_cache["skin"])
 	return _cache["skin"]
 
 
@@ -324,8 +333,10 @@ static func _neck_mesh() -> ArrayMesh:
 	arr[Mesh.ARRAY_NORMAL] = n
 	var out := ArrayMesh.new()
 	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
-	_cache["neck"] = out
-	return out
+	# (Dec 14: its foot, deep under the body's skin, is never seen in any pose: not drawn below NECK_TUCK. trim_hidden.gd)
+	_cache["neck"] = TH.cull(out, func(_c: Vector3, _part: float, cs: Array) -> bool:
+		return cs.all(func(p: Vector3) -> bool: return p.y < NECK_TUCK))
+	return _cache["neck"]
 
 
 static func _neck_build() -> ArrayMesh:
@@ -414,7 +425,7 @@ static func _hair_mesh() -> ArrayMesh:
 	# locks laid over it, whose edges stepped)
 	_cap(b, 20, 96)
 	_grow(b, 0)
-	_cache["hair"] = _renormal(b.commit())
+	_cache["hair"] = TH.drop_flat(_renormal(b.commit()))
 	return _cache["hair"]
 
 
@@ -596,7 +607,7 @@ static func _fall_mesh() -> ArrayMesh:
 			var an := TAU * j / 7.0
 			return Vector2(cos(an) * w * 0.5, sin(an) * h * 0.5), true)
 	_braid(b)
-	_cache["fall"] = _renormal(b.commit())
+	_cache["fall"] = TH.drop_flat(_renormal(b.commit()))
 	return _cache["fall"]
 
 
@@ -878,7 +889,7 @@ static func _bits_mesh() -> ArrayMesh:
 	for e: Array in PINS:
 		var d: Vector3 = (e[0] as Vector3).normalized()
 		_star(b, grow(_over(d, 0.0025)), d, float(e[1]))
-	_cache["bits"] = b.commit()
+	_cache["bits"] = TH.drop_flat(b.commit())
 	return _cache["bits"]
 
 
@@ -1804,3 +1815,15 @@ void fragment() {
 	RIM_TINT = 0.5;
 }
 """
+
+
+# ---------------- the triangle trim (Dec 14) ----------------
+
+const NECK_TUCK := 1.932       # (the neck crosses under the body's skin at ~1.93)
+const CAP_HIDDEN := 0.022      # (the skull this far above the hairline is under the hair everywhere)
+
+
+# A point of her skin (grown, model space) well under the hair over her head.
+static func _under_cap(p: Vector3) -> bool:
+	var q := PIVOT + (p - PIVOT) / GROW - DC
+	return q.y > _hairline(q) + CAP_HIDDEN

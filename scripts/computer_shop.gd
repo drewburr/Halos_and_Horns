@@ -29,6 +29,7 @@ const P = preload("res://scripts/kitchen_parts.gd")
 const CP = preload("res://scripts/classic_props.gd")
 const DK = preload("res://scripts/door_kit.gd")
 const IN = preload("res://scripts/computer_shop_inside.gd")
+const SR = preload("res://scripts/shop_roofs.gd")
 
 const W := 10.0
 const D := 8.0
@@ -37,6 +38,15 @@ const PARAPET := 0.75
 const T := 0.25
 const FLOOR := 0.15
 const CEIL := 3.7       # the ceiling's underside
+# The roof (Dec 14: each shop a roof of its own): a box-profile metal skillion rising from behind the front parapet to
+# the back, over the sides and back by OH. Its top surface is ROOF_Y0 at the parapet's back face, climbing ROOF_PITCH
+# a metre toward the back (first guesses). Solar panels on it face the street (hell: cooling units), a dish at the back.
+const ROOF_Y0 := H + 0.33
+const ROOF_PITCH := 0.18
+const ROOF_TH := 0.14
+const OH := 0.28
+# the roof's metal per look (alpha under 0.5: box-profile sheet)
+const ROOF_COL := [Color("#e3e5e6", 0.3), Color("#2f2a29", 0.3), Color("#5f7d96", 0.3), Color("#7f8f6a", 0.3)]
 # [side, u, width, sill, head, 0 shut / 1 thrown wide open] (house_kit's window list)
 const DISPLAY := ["front", -1.9, 4.6, 0.6, 2.6, 0]   # the shop window: one big fixed pane
 const SIDE_WIN := ["left", -1.95, 1.2, 1.0, 2.4, 1]   # a casement thrown wide (a way out)
@@ -105,17 +115,16 @@ static func build(b, look: int, HB) -> void:
 	var op := ops(HB)
 	var dd := front_door(look)
 	var trim: Color = c["trim"]
-	# the walls, up through the parapet; a footing band; a coping on top
-	b.shell(c["wall_m"], W, D, 0.0, H + PARAPET, K.holes(op), c["wall"], trim, null, true, T, true, MS.PAINT)
+	# the walls up to the roof; a footing band; the front parapet with its coping (the roof rises behind it)
+	b.shell(c["wall_m"], W, D, 0.0, H, K.holes(op), c["wall"], trim, null, true, T, true, MS.PAINT)
 	b.shell(c["base_m"], W + 0.08, D + 0.08, 0.0, 0.45, K.bands(op, 0.0, [dd], 1, DK, 0), c["base"], trim, null, false, 0.24, false)
-	b.shell(MS.PAINT, W + 0.1, D + 0.1, H + PARAPET, H + PARAPET + 0.08, {}, trim, trim, null, false, T + 0.1, false)
+	_roof(b, c, look)
 	# a string course where the roof is, outside
 	b.shell(MS.PAINT, W + 0.06, D + 0.06, H - 0.02, H + 0.1, {}, Color(trim).darkened(0.08), trim, null, false, 0.22, false)
 	K.shut_window(b, W, D, DISPLAY)
 	K.window_collide(b, W, D, SIDE_WIN)
 	DK.collide(b, dd)
-	# the roof slab inside the parapet, the ceiling under it
-	b.ab(MS.SCREED, Vector3(-hw + T, H, -hd + T), Vector3(hw - T, H + 0.12, hd - T), c["roof"])
+	# the ceiling (the roof is over it)
 	b.ab(MS.PAINT_CLEAN, Vector3(-hw + T, CEIL, -hd + T), Vector3(hw - T, H, hd - T), c["ceil"])
 	# the floor and the doorstep
 	b.ab(c["floor_m"], Vector3(-hw + T, 0.0, -hd + T), Vector3(hw - T, FLOOR, hd - T), c["floor"])
@@ -127,6 +136,41 @@ static func build(b, look: int, HB) -> void:
 	b.solid(Vector3(SIGN[0] - 0.12, SIGN[2] - 0.08, hd), Vector3(SIGN[1] + 0.12, SIGN[3] + 0.08, hd + 0.11))
 	_inside_shell(b, HB, look, op, dd)
 	IN.build(b, look, HB)
+
+
+# The roof's top surface over z.
+static func roof_y(z: float) -> float:
+	return ROOF_Y0 + (D * 0.5 - T - z) * ROOF_PITCH
+
+
+# The front parapet and coping; the side walls raked up under the roof and the back wall carried up to it; the
+# skillion; a fascia along the back and flashings down the sides.
+static func _roof(b, c: Dictionary, look: int) -> void:
+	var hw := W * 0.5
+	var hd := D * 0.5
+	var trim: Color = c["trim"]
+	var zf := hd - T   # the parapet's back face
+	b.ab(c["wall_m"], Vector3(-hw, H, zf), Vector3(hw, H + PARAPET, hd), c["wall"])
+	b.ab(MS.PAINT, Vector3(-hw - 0.05, H + PARAPET, zf - 0.06), Vector3(hw + 0.05, H + PARAPET + 0.08, hd + 0.05), trim)
+	var zb := -hd
+	for side: String in ["left", "right"]:
+		SR.infill(b, c["wall_m"], side, W, D, [Vector2(zf, H), Vector2(zb, H), Vector2(zb, roof_y(zb) - 0.06), Vector2(zf, roof_y(zf) - 0.06)], T, c["wall"])
+	b.ab(c["wall_m"], Vector3(-hw + T, H, zb), Vector3(hw - T, roof_y(zb) - 0.06, zb + T), c["wall"])
+	# the sheet: tucked 6 cm into the parapet at the front, out over the sides and the back
+	var x0 := -hw - OH
+	var x1 := hw + OH
+	var z1 := zf + 0.06
+	var z0 := zb - OH
+	var rc: Color = ROOF_COL[look]
+	K.prism(b, K.SEAM, [Vector3(x0, roof_y(z1), z1), Vector3(x1, roof_y(z1), z1), Vector3(x1, roof_y(z0), z0), Vector3(x0, roof_y(z0), z0)], ROOF_TH, rc)
+	# the fascia under the back edge, the flashings down each side's edge (looks only)
+	b.box(MS.PAINT, Vector3(0.0, roof_y(z0) - 0.12, z0 - 0.025), Vector3(x1 - x0 + 0.06, 0.2, 0.05), trim, false)
+	for sx: float in [-1.0, 1.0]:
+		var x := sx * (hw + OH + 0.02)
+		SR.rake(b, MS.PAINT, Vector3(x, roof_y(z1) - 0.04, z1), Vector3(x, roof_y(z0) - 0.04, z0 - 0.04), Vector3.RIGHT, Vector2(0.04, 0.2), trim)
+	# a downpipe off the fascia at the back corner (looks only)
+	b.box(MS.PAINT, Vector3(hw - 0.3, (roof_y(z0) - 0.2) * 0.5, zb - 0.07), Vector3(0.08, roof_y(z0) - 0.2, 0.08), Color(trim).darkened(0.15), false)
+	b.box(MS.PAINT, Vector3(hw - 0.3, roof_y(z0) - 0.22, (zb - 0.07 + z0) * 0.5 - 0.01), Vector3(0.066, 0.07, absf(z0 - zb) + 0.02), Color(trim).darkened(0.15), false)
 
 
 # Linings: plaster (or the look's colour) on every wall, a skirting, a cornice band under the ceiling; each runs 2 mm
@@ -158,6 +202,7 @@ static func dress(root: Node3D, look: int) -> void:
 			0: _outside_heaven(k)
 			1: _outside_hell(k)
 			_: _outside_plain(k, c)
+		_roof_kit(k, look, c)
 		IN.dress(k, look, c)
 		_cache[look] = commit(k)
 	var mi := MeshInstance3D.new()
@@ -180,7 +225,7 @@ static func commit(k: Dictionary) -> ArrayMesh:
 	names.sort()
 	for m: String in names:
 		var st: SurfaceTool = k[m]
-		if m == "cs_screen" or m == "cs_flame":
+		if m == "cs_screen" or m == "cs_flame" or m == "cs_solar":
 			st.commit(mesh)   # (normals and UVs set as drawn)
 		else:
 			st.index()
@@ -234,7 +279,7 @@ static func _outside_heaven(k: Dictionary) -> void:
 	var top := H + PARAPET + 0.08
 	for sx: float in [-1.0, 1.0]:
 		for p: Array in [[Vector3(4.62, top - 0.06, hd - 0.12), Vector3(0.36, 0.26, 0.3)], [Vector3(4.2, top - 0.08, hd - 0.1), Vector3(0.3, 0.2, 0.26)],
-				[Vector3(4.7, top - 0.08, hd - 0.55), Vector3(0.28, 0.2, 0.3)]]:
+				[Vector3(4.7, top - 0.08, hd - 0.3), Vector3(0.28, 0.2, 0.3)]]:
 			var at: Vector3 = p[0]
 			P.blob(puffs, Vector3(at.x * sx, at.y, at.z), p[1], Color(0.98, 0.98, 0.97), 0.05, at.x * sx, Color(1, 1, 1), 6)
 
@@ -269,6 +314,49 @@ static func _outside_plain(k: Dictionary, c: Dictionary) -> void:
 	for sd: float in [-1.0, 1.0]:
 		var face := Transform3D(Basis(Vector3.UP, PI * 0.5 * sd), at + Vector3(sd * 0.0315, 0, 0))
 		power_icon(K.s(k, "cs_led"), face, 0.13, Color(c["ink"], 1.0))
+
+
+# On the roof: a dish on a mast at the back corner; solar panels flush on the slope facing the street (hell: two
+# cooling units with a red glow down in their fans, steady).
+static func _roof_kit(k: Dictionary, look: int, c: Dictionary) -> void:
+	var hd := D * 0.5
+	var hw := W * 0.5
+	var up := Vector3(0.0, 1.0, ROOF_PITCH).normalized()          # the slope's normal
+	var down := Vector3.RIGHT.cross(up)                            # down the slope (toward the street)
+	var metal := Color(0.7, 0.71, 0.73)
+	var zd := -hd + 0.9
+	SR.dish(k, Vector3(hw - 0.9, roof_y(zd) + 0.02, zd), Vector3(-0.35, 0.75, 0.6), 0.42, Color(0.9, 0.9, 0.88) if look != 1 else Color(0.22, 0.2, 0.2), metal)
+	if look == 1:
+		var iron := K.s(k, "iron")
+		for x: float in [-2.6, -0.9]:
+			var z := 1.2
+			var y := roof_y(z)
+			P.hbox(iron, Vector3(x, y + 0.02, z), Vector3(1.2, 0.3, 1.0), Color(0.14, 0.13, 0.13))   # (its foot, into the slope)
+			P.hbox(iron, Vector3(x, y + 0.55, z), Vector3(1.1, 0.8, 0.9), Color(0.2, 0.18, 0.18))
+			for j in 4:
+				P.hbox(iron, Vector3(x, y + 0.3 + j * 0.15, z + 0.452), Vector3(0.9, 0.025, 0.012), Color(0.1, 0.09, 0.09))
+			P.lathe(iron, [[0.36, 0.0, Color(0.12, 0.11, 0.11)], [0.36, 0.06], [0.33, 0.06], [0.33, 0.02], [0.0, 0.02]], Vector3(x, y + 0.95, z), 20)
+			P.lathe(K.s(k, "cs_led"), [[0.31, 0.0, Color(0.95, 0.3, 0.12, 1.0)], [0.0, 0.0]], Vector3(x, y + 0.955, z), 20)
+			for a in 3:
+				var bas := Basis(Vector3.UP, a * TAU / 3.0 + 0.3)
+				P.hbox(iron, Vector3(x, y + 0.99, z) + bas * Vector3(0.15, 0, 0), Vector3(0.28, 0.012, 0.07), Color(0.08, 0.08, 0.08), bas * Basis(Vector3.RIGHT, 0.4))
+		return
+	var bas := Basis(Vector3.RIGHT, up, down)
+	var steel := K.s(k, "steel")
+	var cells := uv_st(k, "cs_solar")
+	for row in 2:
+		for i in 5:
+			var x := -3.2 + i * 1.12
+			var zc := 2.55 - row * 1.78
+			var at := Vector3(x, roof_y(zc), zc) + up * 0.075
+			P.hbox(steel, at, Vector3(1.04, 0.04, 1.68), metal, bas)
+			var t := at + up * 0.0205
+			var hx := Vector3.RIGHT * 0.5
+			var hz := down * 0.82
+			uv_quad(cells, t - hx + hz, t + hx + hz, t + hx - hz, t - hx - hz, up, Vector2(0, 0), Vector2(6, 10), Color.WHITE)
+			# two rails under it
+			for sx: float in [-0.3, 0.3]:
+				P.hbox(steel, at - up * 0.045 + Vector3.RIGHT * sx, Vector3(0.04, 0.06, 1.6), metal.darkened(0.2), bas)
 
 
 # ---------------------------------------------------------------- shared drawing
@@ -535,6 +623,30 @@ void fragment() {
 # to 1 at the top; COLOR.g a phase per layer. Tongues rise and sway slowly (every motion under ~0.8 Hz, the colour
 # set by height, never flashing), at most 0.88 as seen (0.75 linear): under the glow threshold. Double-sided, mixed
 # over what is behind (not additive).
+# Solar cells: UV counts cells (6 x 10 a panel); dark blue-black silicon with a faint crystal sheen per cell, thin
+# silver fingers across each, white gaps between cells. Glossy glass over it.
+const SOLAR_SHADER := """
+shader_type spatial;
+render_mode cull_back;
+float h21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+void fragment() {
+	vec2 c = floor(UV);
+	vec2 f = fract(UV);
+	float px = max(fwidth(UV.x), fwidth(UV.y));
+	float far = smoothstep(0.04, 0.15, px);
+	float gap = 1.0 - smoothstep(0.02, 0.02 + px, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)));
+	float fing = (1.0 - smoothstep(0.006, 0.006 + px * 0.2, abs(fract(f.y * 4.0) - 0.5) * 0.25)) * (1.0 - smoothstep(0.03, 0.08, px));
+	vec3 si = vec3(0.025, 0.04, 0.1) * (0.85 + 0.3 * h21(c));
+	vec3 col = mix(si, vec3(0.32, 0.34, 0.38), fing * 0.35);
+	col = mix(col, vec3(0.55, 0.57, 0.6), mix(gap * 0.8, 0.12, far));
+	ALBEDO = col;
+	ROUGHNESS = 0.12;
+	METALLIC = 0.2;
+	SPECULAR = 0.6;
+}
+"""
+
+
 const FLAME_SHADER := """
 shader_type spatial;
 render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled;
@@ -581,6 +693,10 @@ static func material(m: String) -> Material:
 			sm.shader = _shader("fx", FX_SHADER)
 			sm.set_shader_parameter("mode", 0 if m == "cs_screen" else 1)
 			out = sm
+		"cs_solar":
+			var sm3 := ShaderMaterial.new()
+			sm3.shader = _shader("solar", SOLAR_SHADER)
+			out = sm3
 		"cs_flame":
 			var sm2 := ShaderMaterial.new()
 			sm2.shader = _shader("flame", FLAME_SHADER)

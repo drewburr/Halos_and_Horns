@@ -15,6 +15,20 @@
 # bouncy pads, portals, effects, lamps, trails: things you look for from afar), the backdrop, and Label3D signs.
 # graphics.gd calls `apply(self, quality)` at the end of its own apply(); nothing else needs calling.
 # Perf.enabled = false puts every number back as it was (for measuring).
+#
+# Dec 14 (Ted: "make sure that everyone can play it smoothly", potatoes and beasts alike). Measured in hidden 1080p
+# windows on this PC's integrated Radeon (2 compute units: a real potato) on copies of the shared maps, one setting
+# switched off at a time (tools/_perf/, untracked). On Muffy's Town at Low the costs were, per frame: the grime overlay
+# ~26 ms of 74 (its noise runs even where it can't show), the surface shaders ~20, sun shadows ~7, glow ~5, the map's
+# 164 lamps ~7 near them, FXAA ~3; at Medium SSAO ~35 of 110, sun shadows ~20, MSAA ~15. The sky was ~10 ms of 27 on an
+# empty map. What changed here and in graphics.gd:
+#   - the sky's soft part is drawn at a quarter (Low) or half (Medium, High) resolution: ~1 ms (graphics.gd);
+#   - a Potato preset below Low (Graphics.PRESET_NAMES): no sun shadows, no glow;
+#   - a map's lamps fade out past LIGHT_END (`_tune_light`; the same rules as the pieces they belong to);
+#   - a first launch picks a preset and render scale for the graphics card (`detect`, `first_preset`), and while the
+#     player hasn't picked one by hand the first rounds are watched and it steps down if they run slow (`_process`);
+#   - the day/night cycle re-lights the sky twice a second, not every frame (graphics.gd CYCLE_STEP).
+# The rest is in other files (surface shaders, lamps, LODs): recommendations in the Dec 14 audit report to the lead.
 extends Node
 
 const SHADOW_DIST := [38.0, 55.0, 70.0]   # the sun's shadow reach by quality (first guesses; was 70 on all three)
@@ -24,6 +38,8 @@ const SMALL_END := 40.0      # ...which fades out from here
 const SMALL_PIECE := 1.5     # m: a MultiMesh whose one piece is under this is "small pieces" (leaves, tufts, stones)
 const INSIDE_END := 60.0     # a walk-in building's inside fades out from here (measured to the inside's middle; lead: 60, not 40, so a disguise by the furniture doesn't stand alone at mid range; a first guess)
 const FADE := 6.0            # over this many metres (dithered, so nothing pops)
+const LIGHT_END := [45.0, 70.0, 0.0]   # a map's lamps, candles and glows fade out from here by quality (0: never)
+const LIGHT_FADE := 12.0     # ...over this many metres (Dec 14; first guesses: their pools are small and the fog is thick by then)
 const RENDER_SCALES := [1.0, 0.85, 0.75, 0.67, 0.5]
 const RENDER_NAMES := ["100% (sharpest)", "85%", "75%", "67%", "50% (fastest)"]
 
@@ -106,13 +122,159 @@ static func settings_row(grid: Control, cfg: ConfigFile) -> void:
 	grid.add_child(_pick)
 
 
+# ---- Starting settings for this PC, and a check in the first rounds (Dec 14; Ted: "make sure that everyone can play it
+# smoothly", potatoes included) ----
+# A first launch (no Graphics saved) starts from what the graphics card is: integrated graphics (Intel UHD/Iris, AMD
+# "Radeon Graphics"/Vega, the shared-memory kind in most laptops) on Low at 75% render scale, Potato at 67% when the PC
+# also has 8 GB or less, a software renderer on Potato at 50%; anything else on Medium as before. Then, while the
+# player hasn't picked a Graphics setting by hand ([options] graphics_auto), the first rounds are watched: after
+# AUTO_SETTLE s of hunting, AUTO_SAMPLE s of frames; a median under AUTO_FPS steps down one notch (Medium > Low >
+# Low 75% > Potato 67%), applied when the round is over (a change of anti-aliasing recompiles shaders: never mid-round),
+# with a note saying so. Stops when a round runs smoothly or at the bottom. Numbers are first guesses.
+const AUTO_SETTLE := 8.0
+const AUTO_SAMPLE := 20.0
+const AUTO_FPS := 40.0
+const HIDING := 1                # (main.gd's State: LOBBY, HIDING, HUNTING, ENDED)
+const HUNTING := 2
+const INTEGRATED := ["intel(r) uhd", "intel(r) hd", "intel(r) iris", "iris(r) xe", "intel(r) graphics", "intel(r) arc(tm) graphics",
+	"radeon(tm) graphics", "radeon graphics", "radeon(tm) vega", "radeon vega", "radeon(tm) 610m", "radeon(tm) 660m", "radeon(tm) 680m",
+	"radeon(tm) 740m", "radeon(tm) 760m", "radeon(tm) 780m", "radeon(tm) 880m", "radeon(tm) 890m", "adreno", "mali", "apple m"]
+const SOFTWARE := ["llvmpipe", "swiftshader", "basic render", "lavapipe", "softpipe"]
+
+static var _auto_frames := PackedFloat32Array()
+static var _auto_gpu := PackedFloat32Array()
+static var _auto_clock := 0.0
+static var _auto_step := -1      # preset to step down to once the round is over (-1: none)
+static var _auto_scale := 0.0
+
+
+# What this PC looks like to the game: {"preset": 0..3, "scale": render scale, "why": text for the log}.
+static func detect() -> Dictionary:
+	var name := RenderingServer.get_video_adapter_name().to_lower()
+	var type := RenderingServer.get_video_adapter_type()
+	var ram_gb := float(OS.get_memory_info().get("physical", 0)) / 1073741824.0
+	var why := "%s (type %d), %.0f GB, %d threads" % [RenderingServer.get_video_adapter_name(), type, ram_gb, OS.get_processor_count()]
+	var soft := type == RenderingDevice.DEVICE_TYPE_CPU
+	for s: String in SOFTWARE:
+		soft = soft or name.contains(s)
+	if soft:
+		return {"preset": 0, "scale": 0.5, "why": why}
+	var shared := type == RenderingDevice.DEVICE_TYPE_INTEGRATED_GPU
+	for s: String in INTEGRATED:
+		shared = shared or name.contains(s)
+	if shared:
+		if ram_gb > 0.5 and ram_gb <= 8.5 or OS.get_processor_count() <= 4:
+			return {"preset": 0, "scale": 0.67, "why": why}
+		return {"preset": 1, "scale": 0.75, "why": why}
+	if ram_gb > 0.5 and ram_gb <= 6.5:
+		return {"preset": 1, "scale": 1.0, "why": why}
+	return {"preset": 2, "scale": 1.0, "why": why}
+
+
+# main.gd (through Graphics.first_preset) when it reads its settings: the saved preset, or a first pick.
+static func first_preset(cfg: ConfigFile) -> int:
+	if cfg.has_section_key("options", "graphics"):
+		var q := clampi(int(cfg.get_value("options", "graphics", 1)), 0, 2)
+		return 0 if q == 0 and bool(cfg.get_value("options", "potato", false)) else q + 1
+	if DisplayServer.get_name() == "headless" or RenderingServer.get_rendering_device() == null:
+		return 2   # (tests and bots: Medium, as always)
+	var d := detect()
+	print("[perf] first launch on %s: starting at %s, render scale %d%%" % [d["why"], Graphics.PRESET_NAMES[d["preset"]], roundi(d["scale"] * 100.0)])
+	if not cfg.has_section_key("options", "render_scale"):
+		render_scale = d["scale"]
+		cfg.set_value("options", "render_scale", render_scale)
+	cfg.set_value("options", "graphics_auto", true)
+	return d["preset"]
+
+
+# Graphics.apply_preset: remember Potato, and stop adjusting once the player has picked one.
+static func preset_applied(i: int, by_hand: bool) -> void:
+	if _cfg == null:
+		return
+	_cfg.set_value("options", "potato", i == 0)
+	if by_hand:
+		_cfg.set_value("options", "graphics_auto", false)
+		_auto_step = -1
+
+
+func _process(delta: float) -> void:
+	if _cfg == null or not bool(_cfg.get_value("options", "graphics_auto", false)):
+		return
+	var main := get_tree().root.get_node_or_null("Main")
+	if main == null or not ("state" in main):
+		return
+	var hunting: bool = int(main.state) == HUNTING and main.mode != "menu" and main.mode != "editor"
+	if _auto_step >= 0:
+		if not hunting and int(main.state) != HIDING:
+			_step_down(main)
+		return
+	if not hunting or not get_window().has_focus():
+		_auto_clock = 0.0
+		return
+	_auto_clock += delta
+	if _auto_clock < AUTO_SETTLE:
+		return
+	var vp := get_viewport().get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(vp, true)
+	_auto_frames.append(delta)
+	_auto_gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(vp) / 1000.0)
+	if _auto_clock < AUTO_SETTLE + AUTO_SAMPLE:
+		return
+	RenderingServer.viewport_set_measure_render_time(vp, false)
+	var f := _auto_frames.duplicate()
+	f.sort()
+	var med := f[f.size() / 2]
+	var g := _auto_gpu.duplicate()
+	g.sort()
+	var gmed := g[g.size() / 2]
+	_auto_frames.clear()
+	_auto_gpu.clear()
+	_auto_clock = -1e9   # (one sample a round)
+	var fps := 1.0 / maxf(med, 0.0001)
+	var preset := Graphics.preset_index()
+	print("[perf] auto check: %.0f fps (graphics card %.1f ms of %.1f ms), %s at %d%%" % [fps, gmed * 1000.0, med * 1000.0, Graphics.PRESET_NAMES[preset], roundi(render_scale * 100.0)])
+	if fps >= AUTO_FPS:
+		_cfg.set_value("options", "graphics_auto", false)   # (smooth: done for good)
+		return
+	if gmed < med * 0.6:
+		return   # (the graphics card isn't what holds it back: lower settings wouldn't help much; look again next round)
+	if preset >= 2:
+		_auto_step = preset - 1
+		_auto_scale = render_scale
+	elif preset == 1 and render_scale > 0.8:
+		_auto_step = 1
+		_auto_scale = 0.75
+	elif preset == 1 or render_scale > 0.7:
+		_auto_step = 0
+		_auto_scale = minf(render_scale, 0.67)
+	else:
+		_cfg.set_value("options", "graphics_auto", false)   # (as low as it goes)
+
+
+static func _step_down(main: Node) -> void:
+	var to := _auto_step
+	_auto_step = -1
+	_auto_clock = 0.0
+	render_scale = _auto_scale
+	_cfg.set_value("options", "render_scale", render_scale)
+	main.graphics.apply_preset(to)
+	var pick = main.get("_quality_pick")
+	if pick is OptionButton:
+		(pick as OptionButton).select(to)
+	if main.has_method("_save_settings"):
+		main.call("_save_settings")
+	if main.has_method("_toast"):
+		main.call("_toast", "Graphics lowered to %s (render scale %d%%) to keep things smooth.\nSettings & controls can change it back." % [Graphics.PRESET_NAMES[to], roundi(render_scale * 100.0)], 6.0)
+	print("[perf] auto: stepped down to %s at %d%%" % [Graphics.PRESET_NAMES[to], roundi(render_scale * 100.0)])
+
+
 func _ready() -> void:
 	get_tree().node_added.connect(_on_added)
 	_retune()
 
 
 func _on_added(n: Node) -> void:
-	if not enabled or not (n is GeometryInstance3D):
+	if not enabled or not (n is GeometryInstance3D or n is Light3D and not (n is DirectionalLight3D)):
 		return
 	_queue.append(n)
 	if not _flush_queued:
@@ -126,7 +288,10 @@ func _flush() -> void:
 	_queue = []
 	for n in q:
 		if is_instance_valid(n) and (n as Node).is_inside_tree():
-			_tune(n as GeometryInstance3D)
+			if n is Light3D:
+				_tune_light(n as Light3D)
+			else:
+				_tune(n as GeometryInstance3D)
 
 
 # Every quality change: shadows on Low differ, so go over what the map has built.
@@ -136,6 +301,8 @@ func _retune() -> void:
 		return
 	for gi in world.find_children("*", "GeometryInstance3D", true, false):
 		_tune(gi as GeometryInstance3D)
+	for l in world.find_children("*", "Light3D", true, false):
+		_tune_light(l as Light3D)
 
 
 # The map piece a node belongs to (a child of main's "World"), or null if it isn't the map's.
@@ -163,6 +330,29 @@ static func _fade(gi: GeometryInstance3D, end: float) -> void:
 	gi.visibility_range_end = end
 	gi.visibility_range_end_margin = FADE
 	gi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+
+
+# A map's own lights (lamps, candles, building glows: Muffy's Town has 175) fade out past LIGHT_END: every light in
+# view costs each pixel it reaches, and one 50 m off adds next to nothing through the haze. Scripted pieces' lights too
+# (lamp.gd only sets their brightness); the builder's own fade, if any, is kept in a meta and wins when it is nearer.
+static func _tune_light(l: Light3D) -> void:
+	if not enabled or l is DirectionalLight3D:
+		return
+	var piece := _piece_of(l)
+	if piece == null or piece.name == "Backdrop" or piece.is_in_group("portal") or piece.is_in_group("map_effect"):
+		return
+	if not l.has_meta("perf_fade"):
+		l.set_meta("perf_fade", [l.distance_fade_enabled, l.distance_fade_begin, l.distance_fade_length])
+	var own: Array = l.get_meta("perf_fade")
+	var end: float = LIGHT_END[quality]
+	if end > 0.0 and not (own[0] and own[1] + own[2] <= end + LIGHT_FADE):
+		l.distance_fade_enabled = true
+		l.distance_fade_begin = end
+		l.distance_fade_length = LIGHT_FADE
+	else:
+		l.distance_fade_enabled = own[0]
+		l.distance_fade_begin = own[1]
+		l.distance_fade_length = own[2]
 
 
 static func _tune(gi: GeometryInstance3D) -> void:

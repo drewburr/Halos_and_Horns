@@ -12,9 +12,16 @@
 # the -z face at z = 0, facing +z, from y = 0 up (as hooks.gd). Floor kinds stand on y = 0. Ceiling kinds hang from
 # y = 0 down (as the disco ball: a click on a ceiling hangs it there).
 #
-# Levers and wheels show their link's state (thrown = on; every lever in a link moves together). Buttons, pulls
-# and plates spring back: they show a press. Every move is a short eased tween (nothing snaps, nothing strobes).
-# The status lamp on the modern wall lever is a steady low glow, green or red, never blinking.
+# Only the trigger that was worked moves (Ted, Dec 14: "more like a 3-way switch... the only toggle that should be
+# animated is the one that was used, while all props would be animated"): a lever or wheel keeps its OWN position,
+# flipped each time it is worked, so two levers on one link can stand either way while the link is on or off. Buttons,
+# pulls and plates spring back: they show a press. Every move is a short eased tween (nothing snaps, nothing strobes).
+# The status lamp on the modern wall lever follows its own lever (green thrown, red back), a steady low glow.
+#
+# Sounds (Ted, Dec 14: "way too loud... quietly and brief, and less jarring"): a lever a soft click, a plate a soft
+# click-thunk, a button almost nothing, a pull a small click (the bell pull a faint muffled bell), a wheel a quiet
+# squeak and hiss while it turns. Made in code here (`_make_sound`, SOUNDS), levels measured against the doors' and
+# the E actions' quiet sounds (peak and loudest-50-ms RMS, with each player's volume_db).
 extends Node3D
 
 const CP = preload("res://scripts/classic_props.gd")
@@ -74,7 +81,7 @@ var kind := ""
 var look := 0
 var mode := ""             # "lever", "button", "plate", "pull", "wheel"
 var link := 0              # its link (power_links.gd sets it; a trigger nobody linked has one of its own)
-var on := false            # (levers and wheels) thrown
+var on := false            # (levers and wheels) thrown: its own position, not its link's (see the header)
 var _move: Node3D
 var _rest := Transform3D.IDENTITY
 var _tw: Tween
@@ -256,27 +263,32 @@ func _on_touch(body: Node, entered: bool) -> void:
 	load("res://scripts/power_links.gd").plate_touched(self, body, entered)
 
 
-# The link's state changed (`pressed_here`: this is the one that was worked).
-func show_state(on_now: bool, pressed_here: bool, snap := false) -> void:
+# This trigger was the one worked (its link has already switched everything in it): only this one moves and sounds.
+func used() -> void:
 	match mode:
 		"lever", "wheel":
-			var changed := on != on_now
-			on = on_now
+			on = not on
 			_lamp_show()
-			if snap:
-				_pose(1.0 if on else 0.0)
-			elif changed:
-				_swing()
-				_play()
+			_swing()
+			_play()
 		"button", "pull":
-			if pressed_here and not snap:
-				_spring()
-				_play()
+			_spring()
+			_play()
 		"plate":
-			if pressed_here and not snap:
-				if _touching.is_empty():
-					_spring()   # (someone pressed it on another screen: it dips and comes back)
-				_play()
+			if _touching.is_empty():
+				_spring()   # (someone pressed it on another screen: it dips and comes back)
+			_play()
+
+
+# A lever or wheel put straight to a position, no sound (a round starting: all back; a joiner told how each stands).
+func set_thrown(v: bool) -> void:
+	if mode != "lever" and mode != "wheel":
+		return
+	on = v
+	_lamp_show()
+	if _tw != null and _tw.is_valid():
+		_tw.kill()
+	_set_t(1.0 if on else 0.0)
 
 
 func _lamp_show() -> void:
@@ -355,6 +367,32 @@ func _plate_pose() -> void:
 
 
 # ---------------------------------------------------------------- sounds (made here, their own random numbers)
+# (Ted, Dec 14: "way too loud... quietly and brief, and less jarring". Each is soft-edged and low-passed; the level
+# is the player's volume_db (SOUNDS), the file itself peaks at 0.8. Every number here is a first guess.)
+
+const RATE := 22050
+# name -> [volume_db, seconds]
+const SOUNDS := {
+	"lever_m": [-12.0, 0.4],    # a soft click as the handle seats (and a fainter one as it leaves)
+	"lever_o": [-12.5, 0.42],   # the same in iron on oak: a duller, woodier click
+	"button_m": [-20.0, 0.36],  # barely there: a tiny tick in, a tinier one out
+	"button_o": [-22.0, 0.36],
+	"plate_m": [-15.0, 0.3],    # a soft, damped click-thunk (no ring: it rang like a tapped tray before)
+	"plate_o": [-15.0, 0.32],   # stone settling in its well
+	"pull_m": [-16.0, 0.5],     # a small click down and back
+	"pull_o": [-22.5, 0.9],     # the bell pull: a faint, muffled bell somewhere off
+	"wheel_m": [-9.5, 0.72],   # a valve: a quiet squeak over a hiss while it turns
+	"wheel_o": [-9.0, 0.72],   # a windlass: a quiet wooden squeak, a breath of rope
+}
+
+
+static func sound_names() -> Array:
+	return SOUNDS.keys()
+
+
+static func sound_db(nm: String) -> float:
+	return float(SOUNDS.get(nm, [-20.0, 0.3])[0])
+
 
 func _play() -> void:
 	if DisplayServer.get_name() == "headless":
@@ -363,70 +401,169 @@ func _play() -> void:
 		_snd = AudioStreamPlayer3D.new()
 		_snd.bus = Sfx.BUS
 		_snd.unit_size = 4.0
-		_snd.max_distance = 30.0
+		_snd.max_distance = 24.0
 		add_child(_snd)
 	var nm := _sound_name()
 	if not _sounds.has(nm):
 		_sounds[nm] = _make_sound(nm)
 	_snd.position = to_local(reach_point())
 	_snd.stream = _sounds[nm]
+	_snd.volume_db = sound_db(nm)
 	_snd.pitch_scale = 0.95 + 0.1 * fposmod(key().x * 0.37 + key().z * 0.61, 1.0)
 	_snd.play()
 
 
 func _sound_name() -> String:
-	match mode:
-		"lever": return "clack" if is_modern(kind) else "thunk"
-		"button": return "click" if is_modern(kind) else "grind"
-		"plate": return "plate_m" if is_modern(kind) else "grind"
-		"pull": return "click" if is_modern(kind) else "bell"
-		"wheel": return "ratchet"
-	return "click"
+	return "%s_%s" % [mode, "m" if is_modern(kind) else "o"]
 
 
 static func _make_sound(nm: String) -> AudioStreamWAV:
-	var rate := 22050
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(nm) & 0x7fffffff
-	var secs: float = {"clack": 0.22, "thunk": 0.3, "click": 0.12, "grind": 0.38, "plate_m": 0.26, "bell": 1.4, "ratchet": 0.6}.get(nm, 0.2)
-	var n := int(rate * secs)
+	var b := PackedFloat32Array()
+	b.resize(int(RATE * float(SOUNDS.get(nm, [0.0, 0.3])[1])))
+	match nm:
+		"lever_m":
+			_knock(b, 0.0, [2400.0, 3900.0], 260.0, 0.3, 2200.0, rng)
+			_knock(b, 0.27, [1900.0, 3100.0], 200.0, 1.0, 1800.0, rng)   # (the swing is 0.32 s: it seats here)
+			_knock(b, 0.27, [420.0], 140.0, 0.45, 900.0, rng)
+		"lever_o":
+			_knock(b, 0.0, [900.0, 1700.0], 240.0, 0.25, 1500.0, rng)
+			_knock(b, 0.28, [640.0, 1350.0], 170.0, 1.0, 1200.0, rng)
+			_knock(b, 0.28, [190.0], 110.0, 0.5, 600.0, rng)
+		"button_m":
+			_knock(b, 0.0, [3000.0, 4600.0], 420.0, 1.0, 3000.0, rng)
+			_knock(b, 0.27, [2700.0], 420.0, 0.55, 3000.0, rng)   # (pressed 0.12 s, held 0.15: let go)
+		"button_o":
+			_knock(b, 0.0, [1100.0, 2100.0], 360.0, 1.0, 2500.0, rng)
+			_knock(b, 0.27, [950.0], 360.0, 0.5, 2500.0, rng)
+		"plate_m":
+			_knock(b, 0.0, [150.0, 235.0], 75.0, 1.0, 380.0, rng)   # (the plate going down on its stops: a dull thunk)
+			_knock(b, 0.008, [1700.0], 320.0, 0.35, 2500.0, rng)    # (and a small click in it)
+		"plate_o":
+			_knock(b, 0.0, [105.0, 168.0], 65.0, 1.0, 300.0, rng)
+			_knock(b, 0.006, [1150.0], 300.0, 0.3, 2200.0, rng)
+			_grit(b, 0.0, 0.05, 0.12, rng)
+		"pull_m":
+			_knock(b, 0.0, [2100.0, 3300.0], 320.0, 1.0, 2400.0, rng)
+			_knock(b, 0.33, [1800.0], 320.0, 0.5, 2400.0, rng)
+		"pull_o":
+			_knock(b, 0.0, [1300.0], 300.0, 0.25, 2000.0, rng)
+			_bell(b, 0.02, 760.0, 1.0)
+		"wheel_m":
+			_hiss(b, 0.0, 0.66, 0.8, 1200.0, 3600.0, rng)
+			_squeak(b, 0.05, 0.6, 1450.0, 34.0, 0.7, rng)
+		"wheel_o":
+			_hiss(b, 0.0, 0.66, 0.4, 900.0, 3200.0, rng)
+			_squeak(b, 0.04, 0.62, 620.0, 24.0, 1.0, rng)
+	# soften the very top, then the file peaks at 0.8 with a short fade at its end
+	var lp := 0.0
+	var peak := 0.0001
+	for i in b.size():
+		lp = lerpf(lp, b[i], 0.6)
+		b[i] = lp
+		peak = maxf(peak, absf(lp))
+	var n := b.size()
+	var fade := mini(int(RATE * 0.03), n / 4)
 	var data := PackedByteArray()
 	data.resize(n * 2)
-	var lp := 0.0
-	var modes := [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0]]
-	var freqs: Array = {"clack": [820.0, 1930.0, 3100.0], "thunk": [140.0, 260.0, 410.0], "click": [1800.0, 3400.0, 5200.0],
-			"grind": [95.0, 180.0, 320.0], "plate_m": [310.0, 760.0, 1500.0], "bell": [660.0, 1584.0, 2112.0],
-			"ratchet": [1250.0, 2600.0, 3900.0]}.get(nm, [800.0, 1600.0, 2400.0])
-	var damp_k: float = {"clack": 26.0, "thunk": 22.0, "click": 60.0, "grind": 16.0, "plate_m": 20.0, "bell": 2.2, "ratchet": 45.0}.get(nm, 30.0)
-	# when the knocks come (s): a lever's catch, a button's press and release, a ratchet's teeth
-	var hits: Array = {"clack": [0.0, 0.07], "thunk": [0.0], "click": [0.0, 0.055], "grind": [0.0], "plate_m": [0.0, 0.03],
-			"bell": [0.0], "ratchet": [0.0, 0.09, 0.18, 0.27, 0.36, 0.45]}.get(nm, [0.0])
 	for i in n:
-		var t := float(i) / rate
-		var hit := 0.0
-		for h: float in hits:
-			if t >= h:
-				hit += rng.randf_range(-1.0, 1.0) * exp(-(t - h) * (400.0 if nm != "grind" else 30.0))
-		var s := 0.0
-		for m in 3:
-			var md: Array = modes[m]
-			var w := TAU * float(freqs[m]) / rate
-			var damp := exp(-damp_k * (1.0 + m * 0.7) / rate)
-			var y: float = 2.0 * damp * cos(w) * float(md[0]) - damp * damp * float(md[1]) + hit * 0.05
-			md[1] = md[0]
-			md[0] = y
-			s += y * (1.0 if m == 0 else 0.55 / m)
-		if nm == "grind":
-			s += rng.randf_range(-1.0, 1.0) * 0.18 * sin(minf(t / secs, 1.0) * PI)   # (stone sliding on stone)
-		lp = lerpf(lp, s, 0.55)
-		s = lp * (0.6 if nm == "bell" else 1.4)
-		s *= minf(t / 0.002, 1.0) * minf((secs - t) / 0.03, 1.0)
-		data.encode_s16(i * 2, int(clampf(s * 0.5, -1.0, 1.0) * 32767.0))
+		var g := 0.8 / peak
+		if i > n - fade:
+			g *= float(n - i) / fade
+		data.encode_s16(i * 2, int(clampf(b[i] * g, -1.0, 1.0) * 32767.0))
 	var wav := AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = rate
+	wav.mix_rate = RATE
 	wav.data = data
 	return wav
+
+
+# A soft knock added in at `at` s: a puff of noise (dying at `ex` per s, eased in over 1.5 ms so it never cracks)
+# through a few damped body modes (dying at `decay` per s), scaled so its own peak is `loud`.
+static func _knock(b: PackedFloat32Array, at: float, freqs: Array, decay: float, loud: float, ex: float, rng: RandomNumberGenerator) -> void:
+	var i0 := int(at * RATE)
+	var n := mini(b.size() - i0, int(RATE * 7.0 / decay))
+	if n <= 0:
+		return
+	var tmp := PackedFloat32Array()
+	tmp.resize(n)
+	var modes := []
+	for f in freqs:
+		modes.append([0.0, 0.0])
+	var peak := 0.0001
+	for j in n:
+		var t := float(j) / RATE
+		var e := rng.randf_range(-1.0, 1.0) * exp(-t * ex) * minf(t / 0.0015, 1.0)
+		var s := 0.0
+		for m in freqs.size():
+			var md: Array = modes[m]
+			var w := TAU * float(freqs[m]) / RATE
+			var damp := exp(-decay * (1.0 + m * 0.6) / RATE)
+			var y: float = 2.0 * damp * cos(w) * float(md[0]) - damp * damp * float(md[1]) + e
+			md[1] = md[0]
+			md[0] = y
+			s += y * (1.0 if m == 0 else 0.6 / m)
+		tmp[j] = s
+		peak = maxf(peak, absf(s))
+	for j in n:
+		b[i0 + j] += tmp[j] * loud / peak
+
+
+# Stone grit: a little rough low noise under a stone plate's thunk.
+static func _grit(b: PackedFloat32Array, at: float, secs: float, loud: float, rng: RandomNumberGenerator) -> void:
+	var i0 := int(at * RATE)
+	var lp := 0.0
+	for j in mini(int(secs * RATE), b.size() - i0):
+		var u := float(j) / (secs * RATE)
+		lp = lerpf(lp, rng.randf_range(-1.0, 1.0), 0.15)
+		b[i0 + j] += lp * loud * 2.5 * sin(u * PI) * (0.6 + 0.4 * rng.randf())
+
+
+# A faint bell somewhere off: a few partials, the bright ones dying first, muffled.
+static func _bell(b: PackedFloat32Array, at: float, hz: float, loud: float) -> void:
+	var i0 := int(at * RATE)
+	var parts := [[1.0, 1.0, 4.5], [2.0, 0.35, 7.0], [2.4, 0.22, 9.0], [3.0, 0.12, 12.0]]
+	for j in b.size() - i0:
+		var t := float(j) / RATE
+		var s := 0.0
+		for p: Array in parts:
+			s += sin(TAU * hz * float(p[0]) * t) * float(p[1]) * exp(-t * float(p[2]))
+		b[i0 + j] += s * loud * 0.6 * minf(t / 0.004, 1.0)
+
+
+# A hiss: noise between lo and hi Hz, swelling and dying over the turn.
+static func _hiss(b: PackedFloat32Array, at: float, secs: float, loud: float, lo: float, hi: float, rng: RandomNumberGenerator) -> void:
+	var i0 := int(at * RATE)
+	var a_hi := 1.0 - exp(-TAU * hi / RATE)
+	var a_lo := 1.0 - exp(-TAU * lo / RATE)
+	var l1 := 0.0
+	var l2 := 0.0
+	for j in mini(int(secs * RATE), b.size() - i0):
+		var u := float(j) / (secs * RATE)
+		var x := rng.randf_range(-1.0, 1.0)
+		l1 += (x - l1) * a_hi     # (below hi)
+		l2 += (l1 - l2) * a_lo    # (what is below lo, taken away next)
+		var env := pow(sin(u * PI), 0.8) * (0.85 + 0.15 * sin(u * 31.0))
+		b[i0 + j] += (l1 - l2) * loud * 1.6 * env
+
+
+# A squeak: a thin tone that wanders in pitch and sticks and slips (pulses `slips` times a second), coming and going.
+static func _squeak(b: PackedFloat32Array, at: float, secs: float, hz: float, slips: float, loud: float, rng: RandomNumberGenerator) -> void:
+	var i0 := int(at * RATE)
+	var ph := 0.0
+	var f := hz
+	var lp := 0.0
+	for j in mini(int(secs * RATE), b.size() - i0):
+		var t := float(j) / RATE
+		var u := t / secs
+		f = lerpf(f, hz * (0.88 + 0.3 * u + 0.12 * rng.randf()), 0.003)
+		ph += f / RATE
+		var tone := sin(TAU * ph) + 0.25 * sin(TAU * ph * 2.0) + 0.1 * sin(TAU * ph * 3.0)
+		var slip := 0.35 + 0.65 * pow(maxf(0.0, sin(t * slips * TAU)), 3.0)
+		var env := pow(sin(minf(u, 1.0) * PI), 1.4)
+		lp = lerpf(lp, tone * slip * env, 0.5)
+		b[i0 + j] += lp * loud * 0.45
 
 
 # ---------------------------------------------------------------- building the shapes

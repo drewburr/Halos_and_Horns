@@ -761,6 +761,9 @@ void fragment() {
 	NORMAL = bump(NORMAL, VERTEX, h * 1.6);
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.6);
 	c += sheen_col * rim * 0.25 * fuzz;
+	// (Dec 14) the foil turned away from you darker and deeper, so the folds and the body under it read (it was one even
+	// gold all over, a wetsuit at a distance)
+	c = mix(c, c * mix(vec3(0.55, 0.4, 0.22), vec3(1.0), pow(clamp(dot(NORMAL, VIEW), 0.0, 1.0), 0.8)), 0.6 * foil);
 	// (the foil's own warm sheen toward its edges, and a touch of its own light so it reads gold, not brown, under a
 	// plain sky: the previews' lesson with metallic gold)
 	c = mix(c, lame_hi_col, rim * 0.2 * foil);

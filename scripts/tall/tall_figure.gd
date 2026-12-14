@@ -367,18 +367,35 @@ const PEC := 0.009             # and the pectorals' own round on that slope (so 
 const CHEST_TOP := 1.874       # where it starts (on the collarbones' ridge, so no second hollow under them)
 const CHEST_R := 0.32          # the dome it rounds over into the bust by: its height above the bust's fullest
 const CHEST_K := 0.012         # how softly the slope hands over to that dome
+# (Dec 14, the breastbone filled out: see _upper_chest)
+const UC_MID := 0.9            # the slope over her breastbone, as a share of the sides' (was 0.62)
+const UC_CAP_X := 0.045        # where across its dome is measured from, above the bust's fullest
+const UC_BOW := 0.011          # how far the slope bows forward through its middle
+const VALLEY_FLOOR := 1.0      # the breastbone's floor between them, at their fullest, as a share of its top (was 0.8)
+const FRONT_K := 0.022         # how softly the bust and the upper chest round into each other (was 0.014)
 static func _upper_chest(y: float, ax: float, bridge: float) -> float:
 	if y >= CHEST_TOP or y <= 1.57:
 		return 0.0
 	var u := CHEST_TOP - y
 	var ramp := sqrt(u * u + 0.012 * 0.012) - 0.012             # (no crease where it starts: it leaves level)
 	var round := PEC * g(y - 1.805, 0.055) * smoothstep(0.0, 0.035, u)
-	var across := lerpf(0.62, 1.0, smoothstep(0.0, 0.065, ax)) * smoothstep(0.195, 0.095, ax)
-	var line := (CHEST * ramp + round) * across
+	# (Dec 14, Ted: "the upper-chest/breastbone area ... is a little flat/sucked in. Can we smooth that out downward, so
+	# it curves into the shapes of the breasts a little more naturally?" Over the breastbone the slope was 0.62 of the
+	# sides' and its dome came from the bust's rounds measured right at her middle, so the middle sank 2-3.5 cm behind
+	# the breasts' upper slopes. Above the bust's fullest the middle is now nearly as full as the sides (UC_MID) and its
+	# dome is the one a little way out (UC_CAP_X); under the fullest, between the breasts, it is as it was.)
+	var hi := smoothstep(_by - 0.07, _by + 0.09, y)
+	var across := lerpf(lerpf(0.62, UC_MID, hi), 1.0, smoothstep(0.0, 0.065, ax)) * smoothstep(0.195, 0.095, ax)
+	# (and the slope is bowed a little forward through its middle, so it curves down into the bust's upper rounds
+	# instead of running at them in a straight line)
+	var t := clampf(u / (CHEST_TOP - _by), 0.0, 1.0)
+	var bow := UC_BOW * 4.0 * t * (1.0 - t) * smoothstep(0.0, 0.03, u)
+	var line := (CHEST * ramp + round + bow) * across
 	# Toward the bust it rounds over into the bust's own fullest (a dome through its peak, CHEST_R tall), so the slope
 	# lands on the bust instead of running into its round top (the hollow there read as a second shelf).
 	var dy := (y - _by) / CHEST_R
-	var cap := 0.97 * _bust_top(y, ax, bridge) * maxf(1.0 - dy * dy, 0.0)
+	var bt := maxf(_bust_top(y, ax, bridge), _bust_top(y, sqrt(ax * ax + UC_CAP_X * UC_CAP_X), bridge) * hi)
+	var cap := 0.97 * bt * maxf(1.0 - dy * dy, 0.0)
 	return _smin(line, cap, CHEST_K) * smoothstep(1.57, _by, y)
 
 
@@ -398,9 +415,9 @@ static func _front(y: float, x: float, bridge: float) -> float:
 		# (the breastbone carries on down between them, level, as the floor the cleavage line rises out of: without it
 		# the valley cut the chest's slope away above the crease and left a dent across her, a T over the line)
 		var top := _by + VALLEY_TOP * _bru
-		var floor_z := _upper_chest(top, ax, bridge) * lerpf(1.0, 0.8, smoothstep(top, _by, y))
+		var floor_z := _upper_chest(top, ax, bridge) * lerpf(1.0, VALLEY_FLOOR, smoothstep(top, _by, y))
 		up = lerpf(up, minf(up, floor_z), vl)
-	return bu if up <= 0.0 else _smax(bu, up, 0.014 * smoothstep(0.0, 0.012, maxf(bu, up)))
+	return bu if up <= 0.0 else _smax(bu, up, FRONT_K * smoothstep(0.0, 0.012, maxf(bu, up)))
 
 
 # Between the breasts the upper chest's slope gives way (a share of it, 0..1), from VALLEY_TOP of the way up their
@@ -547,11 +564,13 @@ const SEAT_WO := 0.104         # how far past that it falls away toward her side
 const SEAT_P := 0.044          # how far it stands out behind the base at its fullest
 const SEAT_TOP := 1.235        # where the cheeks begin to rise out of the small of her back
 # the gluteal fold's height by x (out from her middle): low beside the cleft, curving up to her outer hip
-const SEAT_FOLD := [[0.0, 0.976], [0.025, 0.963], [0.055, 0.956], [0.09, 0.959], [0.13, 0.972], [0.17, 0.995],
-		[0.21, 1.03], [0.25, 1.07]]
+# (Dec 14: the inner end rises to meet the cleft, so under its end the cheeks curve in and up to it, an upturned V, and
+# never hang down between her thighs; under it the torso is cut away along gap_line)
+const SEAT_FOLD := [[0.0, 1.014], [0.015, 1.006], [0.03, 0.996], [0.045, 0.987], [0.06, 0.978], [0.075, 0.97], [0.09, 0.964],
+		[0.105, 0.96], [0.12, 0.961], [0.14, 0.971], [0.17, 0.995], [0.21, 1.03], [0.25, 1.07]]
 const SEAT_CLEFT := [0.72, 0.6]     # the dip between the cheeks low down, as a share of their depth: skin, fitted cloth
-const SEAT_GROOVE := [0.0068, 0.006]  # the fine groove down the middle: depth (skin, cloth)
-const SEAT_GROOVE_W := [0.0075, 0.0085]
+const SEAT_GROOVE := [0.005, 0.0045]  # the fine groove down the middle: depth (skin, cloth) (Dec 14: finer, Ted: "(too) thick")
+const SEAT_GROOVE_W := [0.0045, 0.0052]
 # the torso lets go of the thigh between SEAT_YLO and + SEAT_LEN, by the angle round the thigh (degrees: 0 her front,
 # 90 her outside, 180 behind, -90 the inside)
 const SEAT_YLO := [[-180.0, 0.951], [-135.0, 0.95], [-90.0, 0.948], [-45.0, 0.952], [0.0, 0.96], [45.0, 0.966],
@@ -562,6 +581,11 @@ const SEAT_OFF := [-0.006, 0.0085]    # the torso off the thigh (along its norma
 const SEAT_PULL := 0.014              # the legs' tops drawn in above the ramp (seat_pull)
 const SEAT_WRAP_K := 0.01
 const SEAT_HAM := 0.1                 # the back of the thigh a little fuller just under the fold (leg_point)
+const TUCK_X := [0.13, 0.17]          # (Dec 14) under the fold the torso tucks inside the thigh, out to here (fading)
+const TUCK_BACK := [-0.25, -0.55]     # ...behind her (u.y, the way from her middle: -1 straight back)
+const TUCK_SOFT := [0.002, 0.012]     # from just over the fold's line (none) to on it (all), then in over this far
+const TUCK_IN := 0.006                # how far inside the thigh it goes under the fold
+const FOLD_OUT := 0.0025              # the fold's ring this far outside the thigh (the leg's facets and its own are chords)
 
 
 # The ramp at height y, angle phi (radians, round the thigh as above): 0 below, 1 above.
@@ -591,12 +615,13 @@ static func _thigh(side: float, y: float) -> Array:
 
 
 # The cheeks' depth (to push the surface straight back) at x, y.
-static func seat_depth(x: float, y: float, bridge: float) -> float:
+# (fold: [height, weight] of a column's own fold, torso_point's ring map; weight 0 = SEAT_FOLD by x)
+static func seat_depth(x: float, y: float, bridge: float, fold := Vector2.ZERO) -> float:
 	if y >= SEAT_TOP:
 		return 0.0
 	var ax := absf(x)
-	var fold := K.curve(SEAT_FOLD, ax)
-	if y <= fold:
+	var fold_y := lerpf(K.curve(SEAT_FOLD, ax), fold.x, fold.y)
+	if y <= fold_y:
 		return 0.0
 	# across: a round lobe each side, a dip between them (the cleft) deepening downward
 	var lat: float
@@ -618,7 +643,7 @@ static func seat_depth(x: float, y: float, bridge: float) -> float:
 		v = pow(1.0 - t * t, 2.0)
 	else:
 		# (skin tucks into a crease; fitted cloth spans the crease, so its underside turns under more softly)
-		var t := clampf((peak - y) / maxf(peak - fold, 0.01), 0.0, 1.0)
+		var t := clampf((peak - y) / maxf(peak - fold_y, 0.01), 0.0, 1.0)
 		v = pow(1.0 - t * t, lerpf(0.58, 0.8, bri))
 	var d := SEAT_P * lat * v
 	# the groove down the middle (drawn in along the seam), from the cleft's top to the fold
@@ -629,7 +654,7 @@ static func seat_depth(x: float, y: float, bridge: float) -> float:
 
 # The women's lower torso reshaped (see above): p on the plain torso, zc its middle's z at p.y. Returns
 # [point, how much of it is the thigh's wrap (for its shading normal)].
-static func _seat(p: Vector3, zc: float, bridge: float) -> Array:
+static func _seat(p: Vector3, zc: float, bridge: float, fold := Vector2.ZERO) -> Array:
 	var v := Vector2(p.x, p.z - zc)
 	var r := v.length()
 	if r < 1e-6:
@@ -649,20 +674,43 @@ static func _seat(p: Vector3, zc: float, bridge: float) -> Array:
 		var n := Vector2(h.x / (rx * rx), h.y / (rz * rz)).normalized()
 		var phi := atan2(h.x * side, h.y)
 		var off := lerpf(SEAT_OFF[0], SEAT_OFF[1], seat_s(y, phi))
+		# (Dec 14, second pass) where the torso ends on the cheeks' fold (ring_y: tk's place), everything above the fold
+		# stays clear of the thigh too: hugging it a few mm inside there (the ramp, below), the cheek's underside went in
+		# and out of the thigh just over its edge, in shards
+		var ax0 := absf(u.x * maxf(r, te + off))
+		var wk := smoothstep(TUCK_BACK[0], TUCK_BACK[1], u.y) * smoothstep(TUCK_X[1], TUCK_X[0], ax0) \
+				* smoothstep(0.02, 0.045, ax0) * smoothstep(0.6, 0.9, te / maxf(r, 1e-4))
+		off = lerpf(off, maxf(off, FOLD_OUT), wk * fold.y)
 		var target := te + off / maxf(u.dot(n), 0.35) - (1.0 - top) * 0.03
 		var hh := clampf(0.5 + 0.5 * (target - r) / SEAT_WRAP_K, 0.0, 1.0)
 		r = _smax(target, r, SEAT_WRAP_K)
 		share = hh * top
+		# (Dec 14) Under the cheeks' fold, behind her thighs, the torso goes just inside the thigh: the plain torso stood
+		# out behind them down to its bottom ring, so every cheek's lower edge was at CROTCH_Y right across (the "lip").
+		# Now each cheek's underside rounds into the back of the thigh along SEAT_FOLD, low under the cheek's middle and
+		# rising in toward the cut between her thighs (gap_line), where the two meet at the end of the cleft.
+		# (second pass) The fold's own ring (torso_point lays one along it) lies ON the thigh, FOLD_OUT clear of it (the
+		# leg's facets are chords inside its true surface), and the rings under it go inside: so where the cheek meets
+		# the thigh is that one ring, a smooth line, not two coarse meshes crossing at a slant (a sawtooth of teeth).
+		var ax := absf(u.x * r)
+		var fl: float = lerpf(K.curve(SEAT_FOLD, ax), fold.x, fold.y)
+		var below := fl - y
+		var tk := smoothstep(TUCK_BACK[0], TUCK_BACK[1], u.y) * smoothstep(TUCK_X[1], TUCK_X[0], ax) \
+				* smoothstep(0.02, 0.045, ax) * smoothstep(-TUCK_SOFT[0], 0.0, below)
+		tk *= smoothstep(0.6, 0.9, te / maxf(r, 1e-4))     # (only where the ray really meets the thigh)
+		if tk > 0.0:
+			var r_in := te + lerpf(FOLD_OUT, -TUCK_IN, smoothstep(0.0, TUCK_SOFT[1], below)) / maxf(u.dot(n), 0.35)
+			r = lerpf(r, r_in, tk)
 	var q := Vector3(u.x * r, y, zc + u.y * r)
-	var d := seat_depth(q.x, y, bridge) * smoothstep(0.2, -0.45, u.y)
+	var d := seat_depth(q.x, y, bridge, fold) * smoothstep(0.2, -0.45, u.y)
 	if d > 0.0:
 		q.z -= d
 		share *= 1.0 - smoothstep(0.0, 0.004, d)
 	return [q, share]
 
 
-static func seat_lower(p: Vector3, zc: float, bridge: float) -> Vector3:
-	return _seat(p, zc, bridge)[0]
+static func seat_lower(p: Vector3, zc: float, bridge: float, fold := Vector2.ZERO) -> Vector3:
+	return _seat(p, zc, bridge, fold)[0]
 
 
 # The thigh's own outward normal at p (true thigh, no pull): what the torso's wrap shades with.
@@ -704,9 +752,156 @@ static func _smax(a: float, b: float, k: float) -> float:
 # The torso's surface at height y, angle a (0 her left, PI / 2 her front). bridge: see _bust. Round the neck it never
 # falls inside the neck's sheath (see NECK_SHEATH): the chest and the trapezius run up into the neck in a soft fillet.
 static func torso_point(y: float, a: float, bridge := 0.0) -> Vector3:
+	return _torso_point0(ring_y(y, a, bridge), a, bridge, fold_of(a, bridge))
+
+
+# Column a's own fold for _seat: [its height, how much it counts] (see ring_y).
+static func fold_of(a: float, bridge := 0.0) -> Vector2:
+	var fm := _fold_map(a, bridge)
+	return Vector2(fm[0], fm[1])
+
+
+# The height on column `a` that ring height y stands for (torso_point): the cut (below) spreads the rings over what is
+# left above the arch, and behind her (Dec 14, second pass) the torso ENDS at the cheeks' fold: its bottom ring there
+# lies on the fold (SEAT_FOLD where this column crosses it, on the back of the thigh; see _seat) and its rings are
+# spread over the cheek's underside and round up to FOLD_TOP, closest together just over the fold. The fold climbs 5 cm
+# into the arch, so rings at one height crossed it each at its own place: the cheek's underside (nearly level:
+# seat_depth turns under steeply) ended between a different pair of rings on each column, and below it the torso
+# crossed the thigh at a slant, two coarse meshes through each other: a sawtooth of dark teeth all along her lower
+# edge. Now the cheek meets the thigh along one ring, and from behind the lower edge IS the fold: up from the cheeks'
+# lowest under their middles, round into the arch at the end of the cleft.
+const FOLD_TOP := 1.1
+const FOLD_EASE := 1.3         # rings closer together just over the fold, where the underside turns
+static func ring_y(y: float, a: float, bridge := 0.0) -> float:
+	if y >= FOLD_TOP:
+		return y
+	var yc := maxf(y, CROTCH_Y)
+	var b0 := _gap_base(a, bridge)
+	var out := y
+	if y < GAP_TOP and b0 > CROTCH_Y:
+		out = b0 + (yc - CROTCH_Y) * (GAP_TOP - b0) / (GAP_TOP - CROTCH_Y)
+	var fm := _fold_map(a, bridge)
+	var w: float = fm[3]
+	if w <= 0.0:
+		return out
+	var fl: float = fm[2]
+	var yf := fl + (FOLD_TOP - fl) * pow((yc - CROTCH_Y) / (FOLD_TOP - CROTCH_Y), FOLD_EASE)
+	return lerpf(out, yf, w)
+
+
+# [the fold's height on column a, how much the surface follows it (fold_of: the tuck and the cheek's underside), the
+# height the column's bottom ring stands on, how much the rings follow that (ring_y)]. The fold is only behind her
+# (where the cheeks are), fading out toward her sides with the tuck (TUCK_X), where it climbs up the hip and the cheek
+# has all but gone. Past it, round her outer hip, the torso still came down inside the thigh to CROTCH_Y and crossed it
+# at a slant (the crossing climbs 3 cm in four columns there: teeth again, and the thigh's facets standing out of the
+# cheek's corner); so there the rings start where the column's own surface comes out of the thigh (FOLD_RIM: just inside
+# its true surface, so the leg covers the edge), the same surface as ever, with none of it hidden down inside the leg.
+# That fades out toward her side (FOLD_SIDE), where the crossing runs level and rings no longer cut across it.
+const FOLD_RIM := -0.006         # (a share of the thigh's radius: ~0.6 mm INSIDE it, so the leg covers its edge)
+const FOLD_SIDE := [-0.08, -0.3]  # sin(a): from her side (none) to well behind her (all)
+static func _thigh_ratio(p: Vector3) -> float:
+	var side := 1.0 if p.x >= 0.0 else -1.0
+	var t: Array = _thigh(side, p.y)
+	var dx := (p.x - float(t[0])) / float(t[2])
+	var rz: float = t[3] if p.z > float(t[1]) else t[4]
+	var dz := (p.z - float(t[1])) / rz
+	return sqrt(dx * dx + dz * dz)
+
+
+static func _fold_map(a: float, bridge: float) -> Array:
+	var key := "fold_%.6f_%.3f" % [wrapf(a, -PI, PI), bridge]
+	if _cache.has(key):
+		return _cache[key]
+	var out := [CROTCH_Y, 0.0, CROTCH_Y, 0.0]
+	var w := smoothstep(-0.25, -0.55, sin(a))
+	if w > 0.0:
+		var lo := CROTCH_Y
+		var hi := FOLD_TOP - 0.03
+		if K.curve(SEAT_FOLD, absf(_torso_point0(hi, a, bridge, Vector2(hi, 1.0)).x)) < hi:
+			for i in 22:
+				var h := (lo + hi) * 0.5
+				if K.curve(SEAT_FOLD, absf(_torso_point0(h, a, bridge, Vector2(h, 1.0)).x)) > h:
+					lo = h
+				else:
+					hi = h
+			var fl := maxf((lo + hi) * 0.5, _gap_base(a, bridge) + 0.003)
+			w *= smoothstep(1.05, 1.025, fl) * smoothstep(TUCK_X[1], TUCK_X[0], absf(_torso_point0(fl, a, bridge, Vector2(fl, 1.0)).x))
+			out = [fl, w, fl, w]
+	if float(out[3]) < 0.999:
+		var ws: float = out[1]
+		var fo := Vector2(out[0], ws)
+		var wr := smoothstep(FOLD_SIDE[0], FOLD_SIDE[1], sin(a))
+		var rim := 1.0 + FOLD_RIM
+		if wr > 0.0 and _thigh_ratio(_torso_point0(CROTCH_Y, a, bridge, fo)) < rim:
+			var lo := CROTCH_Y
+			var hi := FOLD_TOP - 0.03
+			if _thigh_ratio(_torso_point0(hi, a, bridge, fo)) >= rim:
+				for i in 22:
+					var h := (lo + hi) * 0.5
+					if _thigh_ratio(_torso_point0(h, a, bridge, fo)) < rim:
+						lo = h
+					else:
+						hi = h
+				out[2] = hi
+				out[3] = wr
+	_cache[key] = out
+	return out
+
+# The gap between her thighs from behind (Dec 14; Ted, third time: "Right at the very lowest point of the butt from
+# behind, right where the (too) thick seam ends, it is distending downward still in a convex shape ... The widening
+# gap, just below the end of the buttcrack comes inward, it doesn't extend downward"). The torso's bottom was one ring
+# at CROTCH_Y, so between her thighs its back curled under to an edge at the same height right across: a lip hanging
+# below the cheeks. Now the torso is CUT along an arch (gap_line: GAP_APEX at her middle, the cleft's end, down to
+# CROTCH_Y at GAP_W, the thighs' inner edges): what lay under it is not there, its rings are spread over what is left up
+# to GAP_TOP (the surface above is the same surface, sampled lower down), and the cap closes it from underneath as a
+# short slope up into the crotch, in shade (torso() closes it across, back to front). From behind the gap rises as an
+# inverted U to the end of the cleft (in front, lower, GAP_FRONT), the
+# cheeks' lower inner edges run up into it and the inner thighs are its walls. Every layer built on torso_point (skin,
+# fitted cloth, anything `d` out) is cut the same way, so they stay together.
+const GAP_APEX := 1.012        # the arch's top, at her middle (the cleft's end)
+const GAP_W := 0.05            # its half width at the torso's bottom (where the cheeks' inner corners meet the thighs' backs)
+const GAP_TOP := 1.05          # the rings from CROTCH_Y up to here are spread over what is left above the cut
+const GAP_P := [1.2, 1.0]      # its shape across, (1 - t^p0)^p1 (t = x / GAP_W): a round arch drawn to a soft point
+const GAP_FRONT := 0.55        # in front (the groin, seen from the front) the arch rises this share as high
+
+
+static func gap_line(ax: float) -> float:
+	var t := ax / GAP_W
+	if t >= 1.0:
+		return CROTCH_Y
+	return CROTCH_Y + (GAP_APEX - CROTCH_Y) * pow(1.0 - pow(t, GAP_P[0]), GAP_P[1])
+
+
+# Where column `a` of the torso is cut: the height on it that lies on the arch (CROTCH_Y where it passes clear of it).
+static func _gap_base(a: float, bridge: float) -> float:
+	var s := sin(a)
+	if absf(s) < 0.3:
+		return CROTCH_Y
+	var key := "gap_%.6f_%.3f" % [wrapf(a, -PI, PI), bridge]
+	if _cache.has(key):
+		return _cache[key]
+	var out := CROTCH_Y
+	var wb := smoothstep(0.3, 0.6, absf(s)) * (1.0 if s < 0.0 else GAP_FRONT)
+	if absf(_torso_point0(CROTCH_Y, a, bridge).x) < GAP_W:
+		var lo := CROTCH_Y
+		var hi := GAP_APEX
+		for i in 18:
+			var h := (lo + hi) * 0.5
+			var line := CROTCH_Y + wb * (gap_line(absf(_torso_point0(h, a, bridge).x)) - CROTCH_Y)
+			if line > h:
+				lo = h
+			else:
+				hi = h
+		out = (lo + hi) * 0.5
+	_cache[key] = out
+	return out
+
+
+# The torso before the cut (see torso_point).
+static func _torso_point0(y: float, a: float, bridge := 0.0, fold := Vector2.ZERO) -> Vector3:
 	var p := _torso_raw(y, a, bridge)
 	if y < 1.26:
-		p = seat_lower(p, K.curve(_col(TORSO, 3), y), bridge)
+		p = seat_lower(p, K.curve(_col(TORSO, 3), y), bridge, fold)
 	if y > 1.835:
 		var zc := neck_zc(y)
 		var v := Vector2(p.x, p.z - zc)
@@ -830,7 +1025,78 @@ static func torso(b, segs := 48, bridge := 0.0, d := 0.0, y0 := CROTCH_Y, y1 := 
 				p -= torso_normal(y, a, bridge) * k
 			ring.append(p)
 		rings.append(ring)
-	b.tube(rings, caps)
+	if not caps or y0 > CROTCH_Y + 0.001:
+		b.tube(rings, caps)
+		return
+	# (Dec 14) The bottom closed ACROSS, back to front: the back's bottom edge (the arch between her thighs, then the
+	# cheeks' fold along the backs of the thighs, ring_y) zipped to the front's (the groin's arch, then round the thighs)
+	# by how far out each point is, on each side. Fanned from one middle point, the triangles from the crotch's ridge to
+	# the fold cut across the inner backs of her thighs and hung there as dark sheets; across, every one stands upright
+	# over the gap or lies inside a thigh. From the ring's centroid (down at CROTCH_Y, in the gap itself) it closed the
+	# arch off again.
+	var base: int = b.v.size()
+	b.tube(rings, false)
+	var n: int = angs.size()
+	var r0: Array = rings[0]
+	var jf := 0
+	var js := [0, 0]
+	for j in n:
+		var aj := float(angs[j])
+		if absf(wrapf(aj - PI * 0.5, -PI, PI)) < absf(wrapf(float(angs[jf]) - PI * 0.5, -PI, PI)):
+			jf = j
+		if absf(wrapf(aj, -PI, PI)) < absf(wrapf(float(angs[js[0]]), -PI, PI)):
+			js[0] = j
+		if absf(wrapf(aj - PI, -PI, PI)) < absf(wrapf(float(angs[js[1]]) - PI, -PI, PI)):
+			js[1] = j
+	# (its own corners in its own smoothing group, shaded straight down: sharing the ring's, it took the cheeks' shading
+	# and showed up light; on its own it faces down, in shade, like the fold it is)
+	var g0: int = b.cur_grp
+	b.group()
+	var cb: int = b.v.size()
+	for j in n:
+		b.add(r0[j], Vector2(float(j) / n, 0.0), Vector2(0.0, float(j) / n))
+	for sd in 2:
+		var back := []      # column indices from her back's middle out to her side, then from her front's middle
+		var front := []
+		var j := 0
+		while true:
+			back.append(j)
+			if j == js[sd]:
+				break
+			j = (j + (1 if sd == 0 else n - 1)) % n
+		j = jf
+		while true:
+			front.append(j)
+			if j == js[sd]:
+				break
+			j = (j + (n - 1 if sd == 0 else 1)) % n
+		var i := 0
+		var k := 0
+		while i < back.size() - 1 or k < front.size() - 1:
+			var tri: Array
+			if i < back.size() - 1 and (k == front.size() - 1 \
+					or absf((r0[back[i + 1]] as Vector3).x) <= absf((r0[front[k + 1]] as Vector3).x)):
+				tri = [back[i], back[i + 1], front[k]]
+				i += 1
+			else:
+				tri = [back[i], front[k], front[k + 1]]
+				k += 1
+			if tri[0] != tri[1] and tri[1] != tri[2] and tri[0] != tri[2]:
+				b.tri(cb + tri[0], cb + tri[1], cb + tri[2], Vector3.DOWN)
+	var cap_ids := []
+	cap_ids.resize(n)
+	_mark(b, ["c", cb, cap_ids, 1])
+	b.cur_grp = g0
+	var e := rings.size() - 1
+	var ce := Vector3.ZERO
+	var cp := Vector3.ZERO
+	for p: Vector3 in rings[e]:
+		ce += p / n
+	for p: Vector3 in rings[e - 1]:
+		cp += p / n
+	var mt: int = b.add(ce, Vector2(0.5, 0.5), Vector2(1.0, 0.0))
+	for j in n:
+		b.tri(mt, base + e * n + j, base + e * n + (j + 1) % n, ce - cp)
 
 
 # The angles round the torso its columns sit at (torso_point's): `segs` evenly, from her back round through her left,
@@ -849,6 +1115,11 @@ static func torso_as(segs: int) -> Array:
 		var sub := 4 if (k == -1 or k == 0) else (3 if (k == -2 or k == 1) else (2 if (k == -3 or k == 2 or k == -4 or k == 3) else 1))
 		if s == 0 or s == segs - 1:
 			sub = 3         # (and down her back's middle: the seat's cleft, seat_depth)
+		# (Dec 14: and in halves under each cheek's outer lower corner, where the fold (the torso's lower edge there) climbs
+		# toward her hip and the columns, sweeping round the back of the thigh, lay 4 cm apart along it)
+		var off := absf(wrapf(a + PI / segs + PI * 0.5, -PI, PI))
+		if off > deg_to_rad(44.0) and off < deg_to_rad(60.0):
+			sub = maxi(sub, 2)
 		for q in range(1, sub):
 			out.append(a + TAU / segs * float(q) / sub)
 	_cache[key] = out
@@ -1217,11 +1488,23 @@ static func true_normals(b, m: ArrayMesh, soft_collar := false) -> ArrayMesh:
 					# where the torso wraps a thigh's top it shades as the thigh does, so where it lets go of the thigh
 					# (a shallow crossing of two surfaces) no line shows (_seat)
 					if float(list[i]) < 1.215:
-						var y: float = list[i]
-						var sh: Array = _seat(_torso_raw(y, a, bridge), K.curve(_col(TORSO, 3), y), bridge)
-						if float(sh[1]) > 0.01:
-							n = n.lerp(_thigh_normal(sh[0]), float(sh[1])).normalized()
+						var y: float = ring_y(list[i], a, bridge)      # (the height the ring stands for on this column)
+						var fo := fold_of(a, bridge)
+						var sh: Array = _seat(_torso_raw(y, a, bridge), K.curve(_col(TORSO, 3), y), bridge, fo)
+						# (not along the cheeks' fold behind her (ring_y): there the torso ends on the thigh in a crease, and
+						# its edge taking the thigh's light lit the underside's lower edge up in pale shards)
+						var share: float = float(sh[1]) * (1.0 - fo.y * smoothstep(fo.x + 0.02, fo.x + 0.008, y))
+						if share > 0.01:
+							n = n.lerp(_thigh_normal(sh[0]), share).normalized()
+						# the fold's own ring (the torso's last behind her) shades as the underside just above it: its true
+						# normal is the thigh's way (back and out, in the light) and the strip up to the next ring is the
+						# cheek's underside (down, in shade), so its triangles came out light and dark by turns, in shards
+						if i == 0 and fo.y > 0.0 and list.size() > 1 and float(list[0]) < CROTCH_Y + 0.001:
+							n = n.lerp(torso_normal(list[1], a, bridge), fo.y).normalized()
 					nrm[base + i * n_round + j] = n
+		elif e[0] == "c":     # (the bottom cap: straight down, in shade, whatever slant its fan takes)
+			for i in list.size():
+				nrm[base + i] = Vector3.DOWN
 		elif e[0] == "n":
 			for i in list.size():
 				for j in n_round:

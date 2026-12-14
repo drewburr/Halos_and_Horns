@@ -1,7 +1,7 @@
 # The row of little icons in the top-right corner: one for every effect you're
 # under right now, good (green rim) or bad (red rim), each with a ring that drains
 # as it runs out and its name and seconds underneath.
-#   Bad:  Hellfire (burning), Fear, Vacuumed (skills locked)
+#   Bad:  Hellfire (burning), Fear, Vacuumed (skills locked), Exhausted (Hatred Neutralizer: no throwing)
 #   Good: every timed power-up (Cherub Sense, Quick Blessings, Quick Skills,
 #         Endless Sprint, Hatred Surge, Invisibility)
 # main.gd calls show_effects() every frame with what's active. The icons are drawn
@@ -17,6 +17,7 @@ const INFO := {
 	"burning": ["Hellfire", Color(1.0, 0.45, 0.05), false],
 	"feared": ["Fear", Color(0.65, 0.2, 0.75), false],
 	"skill_lock": ["Vacuumed", Color(0.6, 0.35, 1.0), false],
+	"exhausted": ["Exhausted", Color(0.72, 0.84, 1.0), false],   # (the Hatred Neutralizer's cost: no throwing)
 	"sense": ["Cherub Sense", Color(1.0, 0.88, 0.35), true],
 	"quick_throw": ["Quick Blessings", Color(1.0, 0.9, 0.45), true],
 	"quick_skills": ["Quick Skills", Color(0.5, 0.85, 1.0), true],
@@ -90,7 +91,8 @@ class Icon extends VBoxContainer:
 		if _label:
 			_label.text = "%s %ds" % [INFO[id][0], int(ceil(left))]
 			# Blink in the last two seconds, so you see it's about to end.
-			modulate.a = 0.45 + 0.55 * absf(sin(left * 6.0)) if left < 2.0 else 1.0
+			# (not effects that only last ~2 s anyway, Fear and Exhausted: they'd blink their whole life. Dec 14)
+			modulate.a = 0.45 + 0.55 * absf(sin(left * 6.0)) if left < 2.0 and total > 2.5 else 1.0
 		if _face:
 			_face.queue_redraw()
 
@@ -122,6 +124,11 @@ class Icon extends VBoxContainer:
 				f.draw_circle(m + Vector2(0, 9), 4.5, c)
 				f.draw_line(m + Vector2(-13, -13), m + Vector2(-9, -10), c, 2.0)
 				f.draw_line(m + Vector2(13, -13), m + Vector2(9, -10), c, 2.0)
+			"exhausted":   # an emptied blessing orb with a sweat drop
+				f.draw_arc(m + Vector2(-2, 2), 9.0, 0.0, TAU, 24, c, 2.5, true)
+				f.draw_line(m + Vector2(-9, 9), m + Vector2(5, -5), c, 2.5)
+				f.draw_colored_polygon(PackedVector2Array([m + Vector2(11, -14), m + Vector2(14, -7), m + Vector2(12, -4),
+						m + Vector2(10, -4), m + Vector2(8, -7)]), Color(0.55, 0.8, 1.0))
 			"skill_lock":   # a swirl
 				for i in 3:
 					f.draw_arc(m, 4.0 + i * 4.0, i * 1.3, i * 1.3 + PI * 1.4, 16, c, 2.5, true)

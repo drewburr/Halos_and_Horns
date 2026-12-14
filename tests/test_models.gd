@@ -1296,6 +1296,10 @@ func _run() -> void:
 	for n29_id: String in N29Vehicles.BUILDERS:
 		n29_plates[N29Vehicles.PLATES.get(n29_id, "")] = true
 	check(n29_plates.size() == N29Vehicles.BUILDERS.size() and not n29_plates.has(""), "every vehicle has a number plate of its own (%d)" % n29_plates.size())
+	var n29_across := []
+	for n29_id: String in N29Vehicles.BUILDERS:
+		n29_across.append_array(N29Vehicles.across_wheels(n29_id).map(func(s: String) -> String: return n29_id + ": " + s))
+	check(n29_across.is_empty(), "nothing is drawn across any vehicle's wheel openings (Ted, Dec 14: the grey bars down through the buses' front wheel wells) %s" % str(n29_across))
 	check(S28Refined.has("halloween/bench") and S28Refined.has("halloween/crypt") and S28Refined.has("halloween/pumpkin_orange")
 			and not S28Refined.has("halloween/bone_B") and not S28Refined.has("halloween/path_A")
 			and S28Refined.has("halloween/post_lantern") and S28Refined.has("halloween/lantern_standing"),

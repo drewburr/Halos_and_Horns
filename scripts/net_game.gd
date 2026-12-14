@@ -348,7 +348,8 @@ func _check_still_demons() -> void:
 	var t := now()
 	for id in peers:
 		var rec: Dictionary = peers[id]
-		if phase != "hunting" or not rec["in_round"] or rec["role"] != "demon":
+		# (not in a test round from Creative: Ted, Dec 14, "When in test mode, please turn off the automated demon-taunting")
+		if phase != "hunting" or test_round or not rec["in_round"] or rec["role"] != "demon":
 			rec.erase("still_pos")
 			continue
 		var pos: Vector3 = rec["pos"]
@@ -481,7 +482,7 @@ func _reset_round_mirrors(rec: Dictionary) -> void:
 	rec["active_at"] = now()
 	rec["dash_until"] = 0.0
 	rec["locked_until"] = 0.0
-	for k in ["fast_hatred_until", "quick_throw_until", "quick_skills_until", "sense_until", "vanish_until"]:
+	for k in ["fast_hatred_until", "quick_throw_until", "quick_skills_until", "sense_until", "vanish_until", "exhausted_until"]:
 		rec[k] = 0.0
 	rec["sense_near"] = false
 
@@ -1368,15 +1369,9 @@ func c_throw(origin: Vector3, velocity: Vector3, kind: String, gravity: float, s
 	# Mirror the blessing stamina so a hacked client can't throw endlessly.
 	# (A little slack for network timing.)
 	var t := now()
-	var regen := THROW_REGEN * (6.0 if t < rec.get("quick_throw_until", 0.0) else 1.0) * GameRules.f("throw_regen")
-	regen *= TeamLean.allow("angel", "blessing")   # (team ahead: Steady Grace)
-	rec["stamina"] = minf(rec["stamina"] + regen * (t - rec["stamina_time"]), THROW_STAMINA_MAX)
-	rec["stamina_time"] = t
-	var cost := THROW_COST * GameRules.f("throw_cost")
-	if rec["stamina"] < -cost:
-		_note_cheat(id, "throwing faster than stamina allows")
+	if not throw_stamina_ok(rec, t):
+		_note_cheat(id, "throwing while exhausted" if t < rec.get("exhausted_until", 0.0) else "throwing faster than stamina allows")
 		return
-	rec["stamina"] -= cost
 	rec["throws"] += 1
 	# Remember the throw: it can hurt a demon once, either by the host's own copy
 	# hitting, or by the thrower's claim that it hit on their screen (checked below).
@@ -1398,6 +1393,35 @@ func c_throw(origin: Vector3, velocity: Vector3, kind: String, gravity: float, s
 	for other in _client_ids():
 		if other != id:
 			s_projectile.rpc_id(other, origin, velocity, kind, gravity)
+
+
+# The host's copy of an angel's blessing stamina: may a throw go now? If so it's paid for. Refused outright while
+# the Hatred Neutralizer has them exhausted (Dec 14). (Its own function so test_skills can check it offline.)
+func throw_stamina_ok(rec: Dictionary, t: float) -> bool:
+	if t < rec.get("exhausted_until", 0.0):
+		return false
+	var regen := THROW_REGEN * (6.0 if t < rec.get("quick_throw_until", 0.0) else 1.0) * GameRules.f("throw_regen")
+	regen *= TeamLean.allow("angel", "blessing")   # (team ahead: Steady Grace)
+	# (stamina_time can be ahead of now: exhaustion holds the stamina at 0 until it ends)
+	rec["stamina"] = minf(rec["stamina"] + regen * maxf(t - rec["stamina_time"], 0.0), THROW_STAMINA_MAX)
+	rec["stamina_time"] = maxf(t, rec["stamina_time"])
+	var cost := THROW_COST * GameRules.f("throw_cost")
+	if rec["stamina"] < -cost:
+		return false
+	rec["stamina"] -= cost
+	return true
+
+
+# The Hatred Neutralizer's cost, in the host's mirror: no stamina and no throws until it wears off. The angel's own game
+# started its exhaustion before the skill got here, so the host's ends a little early (NEUTRALIZE_HOST_SLACK).
+func exhaust(rec: Dictionary, t: float) -> void:
+	var e := Skills.exhaust_time()
+	if e <= 0.0:
+		return
+	var until := t + maxf(e - Skills.NEUTRALIZE_HOST_SLACK, 0.0)
+	rec["exhausted_until"] = maxf(rec.get("exhausted_until", 0.0), until)
+	rec["stamina"] = 0.0
+	rec["stamina_time"] = until
 
 
 func _use_throw(id: int, seq: int) -> bool:
@@ -1917,6 +1941,25 @@ func strike_down(id: int, seconds: float) -> void:
 	s_struck.rpc_id(id, seconds)
 
 
+# The Hatred Neutralizer washed over this demon: all its Hatred is gone (the host's mirror too), and it fills back up
+# from nothing at whatever rate it would anyway (a Hatred Surge's, if it has one).
+func wipe_hatred(id: int) -> void:
+	if not peers.has(id):
+		return
+	var rec: Dictionary = peers[id]
+	rec["hatred"] = 0.0   # (their game empties its own when this arrives: the mirror is never behind it)
+	if id == 1:
+		main.online_neutralized()
+	else:
+		s_neutralized.rpc_id(id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func s_neutralized() -> void:
+	print("[net] Hatred neutralized!")
+	main.online_neutralized()
+
+
 @rpc("authority", "call_remote", "reliable")
 func s_struck(seconds: float) -> void:
 	print("[net] struck down!")
@@ -2357,6 +2400,8 @@ func _skill_allowed(id: int, skill: String, origin: Vector3) -> bool:
 		rec["leap_peak"] = peak
 	var cd := Skills.cooldown(skill, true) / (3.0 if t < rec.get("quick_skills_until", 0.0) else 1.0)   # (true: team ahead's Swift Skills, leniently)
 	rec["skill_ready"][skill] = t + cd
+	if skill == "neutralize":
+		exhaust(rec, t)   # (the Hatred Neutralizer's cost: no throws for a moment)
 	return true
 
 

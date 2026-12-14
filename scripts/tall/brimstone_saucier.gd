@@ -26,6 +26,7 @@ const K = preload("res://scripts/tall/tall_kit.gd")
 const M = preload("res://scripts/tall/tall_figure_m.gd")
 const H = preload("res://scripts/tall/brimstone_head.gd")
 const SW = preload("res://scripts/tall/sugarwing_seraph.gd")
+const GK = preload("res://scripts/tall/garment_kit.gd")
 const DemonWings = preload("res://scripts/demon_wings.gd")
 const DT = preload("res://scripts/tall/demon_tail.gd")
 
@@ -41,6 +42,7 @@ const PALETTE := {
 	"steel": "#b9bec6", "steel_dark": "#5a5e66", "wood": "#4a2a18",
 	"mitt": "#cf5420", "mitt_dark": "#7a2a10",
 	"trouser": "#1c1819", "tooth": "#8a2018", "clog": "#151314", "sole": "#3a2b22",
+	"towel": "#d9d2c4", "scarf": "#b3261a",
 }
 
 const P_SKIN := 0.0
@@ -54,6 +56,8 @@ const P_CLOG := 7.0        # COLOR.a: 1 the upper, 0.5 the sole
 const P_MITT := 8.0        # COLOR.a: 1 the mitt, 0.5 its cuff
 const P_STEEL := 9.0       # COLOR.a: 1 the blade, 0.5 a rivet
 const P_WOOD := 10.0
+const P_TOWEL := 11.0      # (Dec 14) the towel over the strings (UV.y down it)
+const P_SCARF := 12.0      # the neckerchief; COLOR.a 0.5 the basting brush's bristles
 
 const HEM_Y := 1.095
 const CUFF_X := 0.9
@@ -63,8 +67,16 @@ const BTN_X := 0.05
 const BTN_YS := [1.8, 1.715, 1.63, 1.545, 1.46]
 const BELT_Y := 1.37
 const APRON_HEM := 0.6
+# (Dec 14) how much of the animated leg swing he keeps with the apron on, standing and crouched (first guesses; the
+# Alchemist's long coat keeps 0.8 and 0.5)
+const LEG_SWING := {
+	"keep": {"upperleg.l": 0.85, "upperleg.r": 0.85, "lowerleg.l": 0.9, "lowerleg.r": 0.9},
+	"crouched": {"upperleg.l": 0.38, "upperleg.r": 0.38, "lowerleg.l": 0.6, "lowerleg.r": 0.6},
+}
 const APRON_TH := 1.6
 const TROUSER_HEM := 0.165
+const TROUSERS := {"hem": TROUSER_HEM, "ease_top": 0.006, "ease_knee": 0.017, "hang": 0.077, "taper": 0.93, "stack": 0.0045,
+		"knee": 0.0026, "drop": 0.015, "fold_h": 0.17}
 const MITT_SIDE := 1.0     # the oven mitt on his left hand
 
 static var _cache := {}
@@ -91,6 +103,7 @@ const DEMON_TAIL := {
 static func add(sk: Skeleton3D, slot: String, role: String, skin_hex: String) -> void:
 	var skin: String = skin_hex if skin_hex != "" else str(PALETTE["skin"])
 	var tail := DT.Sway.ensure_bones(sk)   # (before the first K.put makes the skin)
+	var panels: bool = GK.KR.CoatPanels.ensure_bones(sk)    # (and the coat panels: Dec 14, the apron hangs on them)
 	match slot:
 		"head":
 			var pal := {}
@@ -100,9 +113,18 @@ static func add(sk: Skeleton3D, slot: String, role: String, skin_hex: String) ->
 		"upper":
 			K.put(sk, "Brimstone_Body", _body_mesh(), material(skin))
 			K.put(sk, "Brimstone_Trim", _trim_mesh(), material(skin))
+			K.put(sk, "Brimstone_Shell", _shell_mesh(), material(skin, true))
 		"lower":
 			K.put(sk, "Brimstone_Legs", _legs_mesh(), material(skin))
-			K.put(sk, "Brimstone_Apron", _apron_mesh(), material(skin, true))
+			GK.put_paneled(sk, "Brimstone_Apron", _apron_mesh(), material(skin, true), panels)
+			# (Dec 14: the knee-length apron shortens his stride a little and his sneak's knee lift more, as the long coats
+			# do: gown_modifier.gd, before the rig's crouch; past ~49 degrees the coat panels stop and a thigh came through)
+			if sk.get_node_or_null("CoatStride") == null:
+				var swing: SkeletonModifier3D = load("res://scripts/tall/gown_modifier.gd").new()
+				swing.name = "CoatStride"
+				swing.keep = LEG_SWING["keep"]
+				swing.crouched = LEG_SWING["crouched"]
+				sk.add_child(swing)
 			DT.put(sk, "Brimstone_Tail", DEMON_TAIL if skin_hex == "" else DEMON_TAIL.merged({"col": skin, "col2": skin}, true), tail)
 
 
@@ -118,11 +140,17 @@ static func _body_mesh() -> ArrayMesh:
 	var b := K.Bag.new()
 	b.use(M.rule())
 	b.paint(Color(1, 1, 1, 1), P_JACKET)
-	M.torso(b, 48, 1.0)
+	# (Dec 14) the jacket's body hangs as its own shell from under his chest (_shell_mesh): the figure is drawn only where
+	# it shows (above the shell's top; his hips and seat in the trousers under its hem)
+	M.torso(b, 48, 1.0, 0.0, SHELL_TOP - 0.03, M.TOP_Y)
+	b.group()
+	M.torso(b, 36, 1.0, 0.0, M.CROTCH_Y, HEM_Y + 0.06)
 	for side: float in [-1.0, 1.0]:
 		b.group()
 		b.paint(Color(1, 1, 1, 0.6), P_JACKET)
-		M.arm(b, side, P_JACKET)
+		# (the arm under the sleeve's shell is left out: only its root and the wrist out of the cuff are drawn)
+		M.arm_tube(b, side, M.ARM_X0, M.ARM_JOIN + 0.03, 0.0, 22, false)
+		M.arm_tube(b, side, CUFF_X - 0.03, 0.985, 0.0, 22, false)
 		b.group()
 		if side == MITT_SIDE:
 			# (the mitt: the hand made fuller, quilted and singed in the shader)
@@ -133,6 +161,122 @@ static func _body_mesh() -> ArrayMesh:
 			M.hand(b, side)
 	_cache["body"] = M.true_normals(b, b.commit())
 	return _cache["body"]
+
+
+# ================================================================ (Dec 14) the jacket's shell and sleeves
+
+const SHELL_TOP := 1.56       # the hanging jacket from under his chest to HEM_Y
+
+
+# How far the jacket stands off him at (y, th): lying on him under the chest, bloused a little over the apron strings
+# and drawn in under them, then easing out over his hips to the hem; held inside the apron where it covers it.
+static func _shell_d(y: float, th: float) -> float:
+	var thw := wrapf(th, -PI, PI)
+	var d := 0.0015
+	if y >= BELT_Y:
+		d += 0.0062 * smoothstep(SHELL_TOP, BELT_Y + 0.05, y)
+		d = lerpf(d, 0.0036, smoothstep(BELT_Y + 0.035, BELT_Y + 0.004, y))
+	else:
+		d = lerpf(0.0036, 0.0125, smoothstep(BELT_Y - 0.004, HEM_Y + 0.02, y))
+	var near := absf(y - BELT_Y)
+	d += 0.0024 * GK.g(near, 0.045) * smoothstep(0.006, 0.018, near) * (0.5 + 0.5 * sin(thw * 23.0 + 0.7 * sin(thw * 5.0) + 1.3))
+	if y < BELT_Y:
+		var ease := lerpf(0.0065, 0.012, smoothstep(BELT_Y - 0.004, M.HIP_Y, y))
+		var w := smoothstep(APRON_TH + 0.3, APRON_TH + 0.06, absf(thw))
+		d = lerpf(d, minf(d, ease - 0.0032), w)
+	return d
+
+
+static func _sleeve_d(x: float, phi: float) -> float:
+	var t := smoothstep(M.ARM_JOIN, 0.46, x)
+	var gather := smoothstep(CUFF_X - 0.1, CUFF_X, x)
+	var d := 0.0015 + 0.0095 * t * (1.0 - 0.6 * gather)
+	return d + GK.sleeve_folds(M, x, phi, CUFF_X, 1.1) * t * (1.0 - smoothstep(CUFF_X - 0.035, CUFF_X - 0.005, x))
+
+
+# A point on the jacket's front at (y, x), `lift` off it (on the shell below SHELL_TOP): for the lapped edge and buttons.
+static func _on_jacket(y: float, x: float, lift: float) -> Vector3:
+	var d := lift
+	if y < SHELL_TOP:
+		d += _shell_d(y, PI * 0.5 - M.front_a(y, x))
+	return M.torso_front(y, x, d, 1.0)
+
+
+static func _shell_mesh() -> ArrayMesh:
+	if _cache.has("shell"):
+		return _cache["shell"]
+	var b := K.Bag.new()
+	b.use(M.rule())
+	b.paint(Color(1, 1, 1, 0.95), P_JACKET)
+	b.group()
+	GK.shell(b, M, SHELL_TOP, HEM_Y, 52, _shell_d, 24, 0.016)
+	for side: float in [-1.0, 1.0]:
+		b.paint(Color(1, 1, 1, 0.6), P_JACKET)
+		b.group()
+		GK.sleeve(b, M, side, M.ARM_JOIN, CUFF_X + 0.004, 22, _sleeve_d)
+	_neckerchief(b)
+	_sleeve_pocket(b, -1.0)
+	_cache["shell"] = b.commit()
+	return _cache["shell"]
+
+
+# A rag-red neckerchief knotted at the front of his collar, its short ends fanned out over the jacket.
+static func _neckerchief(b) -> void:
+	b.paint(Color(1, 1, 1, 1), P_SCARF)
+	var kc := neck_at(1.872, 0.018, PI * 0.5)
+	b.group()
+	b.blob(kc, 6, 12, func(dv: Vector3) -> Vector3:
+		return Vector3(dv.x * 0.018, dv.y * 0.013, dv.z * 0.01))
+	for s: float in [-1.0, 1.0]:
+		var pts := []
+		for i in 9:
+			var t := float(i) / 8.0
+			var y := 1.866 - t * 0.08
+			var x := s * (0.009 + t * 0.034)
+			pts.append(M.torso_front(y, x, 0.0065 + 0.004 * (1.0 - t), 1.0))
+		b.group()
+		var cnt := pts.size()
+		b.sweep(pts, Vector3.FORWARD, 8, func(i: int, j: int) -> Vector2:
+			var t := float(i) / (cnt - 1)
+			var an := TAU * j / 8.0
+			var w := lerpf(0.01, 0.021, sqrt(t)) * (1.0 - 0.85 * smoothstep(0.85, 1.0, t))
+			return Vector2(cos(an) * w, sin(an) * 0.0019), true)
+
+
+# A pocket on his right sleeve's upper arm: a probe thermometer and a basting brush stuck in it.
+static func _sleeve_pocket(b, side: float) -> void:
+	b.paint(Color(1, 1, 1, 0.7), P_TRIM)
+	var rows := []
+	for i in 7:
+		var u := float(i) / 6.0
+		var x := lerpf(0.39, 0.49, u)
+		var row := []
+		for j in 9:
+			var v := float(j) / 8.0
+			var phi := lerpf(-0.42, 0.38, v)
+			var lift := (0.0068 * (1.0 - 0.6 * u)) * sqrt(maxf(1.0 - pow(absf(2.0 * v - 1.0), 6.0), 0.0)) * sqrt(maxf(1.0 - pow(u, 8.0), 0.0)) + 0.0007
+			row.append(M.arm_point(side, x, phi, _sleeve_d(x, phi) + lift))
+		rows.append(row)
+	b.group()
+	var c := M.arm_center(side, 0.44)
+	b.grid(rows, func(p: Vector3) -> Vector3: return Vector3(0.0, p.y - c.y, p.z - c.z), false)
+	var up := Vector3(-side, 0.0, 0.0)
+	# the thermometer: a thin steel stem, a dial on its end
+	var base := M.arm_point(side, 0.405, 0.16, _sleeve_d(0.405, 0.16) + 0.0036)
+	var o := (base - M.arm_center(side, 0.405)).normalized()
+	b.paint(Color(1, 1, 1, 0.5), P_STEEL)
+	b.group()
+	SW.lathe(b, base - up * 0.02, up, [[0.0, 0.0], [0.0022, 0.0], [0.0022, 0.071], [0.0, 0.076]], 8)
+	b.group()
+	SW.lathe(b, base + up * 0.055 - o * 0.002, o, [[0.0, 0.0], [0.0115, 0.0], [0.012, 0.003], [0.0105, 0.0048], [0.0, 0.0052]], 16)
+	# the basting brush: a dark wooden handle, singed bristles
+	base = M.arm_point(side, 0.405, -0.14, _sleeve_d(0.405, -0.14) + 0.004)
+	b.paint(Color(1, 1, 1, 1), P_WOOD)
+	b.group()
+	SW.lathe(b, base - up * 0.02, up, [[0.0, 0.0], [0.0034, 0.0], [0.0036, 0.05], [0.0048, 0.056], [0.0048, 0.064], [0.0, 0.066]], 10)
+	b.paint(Color(1, 1, 1, 0.5), P_SCARF)
+	b.group()
+	SW.lathe(b, base + up * 0.066, up, [[0.0, 0.0], [0.0062, 0.0], [0.0068, 0.012], [0.0052, 0.024], [0.0, 0.026]], 10)
 
 
 # ================================================================ the jacket's trim, the mitt's cuff
@@ -171,7 +315,7 @@ static func _trim_mesh() -> ArrayMesh:
 		for j in 7:
 			var v := -1.0 + 2.0 * j / 6.0
 			var lift := 0.0028 * sqrt(maxf(1.0 - pow(absf(v), 4.0), 0.0)) + 0.0009
-			row.append(M.torso_front(y, x + v * 0.0065, lift, 1.0))
+			row.append(_on_jacket(y, x + v * 0.0065, lift))
 		rows.append(row)
 	b.grid(rows, func(p: Vector3) -> Vector3: return Vector3(p.x, 0.0, p.z + 0.2), false)
 	# the buttons: dull black knots, a red ring round each (painted)
@@ -180,7 +324,7 @@ static func _trim_mesh() -> ArrayMesh:
 			var x := BTN_X * s
 			var a := M.front_a(y, x)
 			var nrm := M.torso_normal(y, a, 1.0)
-			var c := M.torso_front(y, x, 0.0005, 1.0)
+			var c := _on_jacket(y, x, 0.0005)
 			b.group()
 			b.paint(Color(1, 1, 1, 1), P_BUTTON)
 			SW.lathe(b, c, nrm, [[0.0, -0.001], [0.0092, -0.001], [0.0098, 0.0012], [0.009, 0.003], [0.0062, 0.0046], [0.0, 0.0052]], 14)
@@ -206,16 +350,7 @@ static func _trim_mesh() -> ArrayMesh:
 					r.append(M.arm_point(side, float(e[0]), TAU * j / 24.0, float(e[1])))
 				rings.append(r)
 			b.tube(rings, false)
-	# the hem
-	b.group()
-	b.paint(Color(1, 1, 1, 0.3), P_TRIM)
-	rows = []
-	for e in [[0.012, 0.001], [0.009, 0.0045], [-0.004, 0.0052], [-0.009, 0.0044], [-0.011, 0.001]]:
-		var row := []
-		for k in 72:
-			row.append(M.torso_th(HEM_Y + float(e[0]), TAU * k / 72.0, float(e[1]), 1.0))
-		rows.append(row)
-	b.grid(rows, func(p: Vector3) -> Vector3: return Vector3(p.x, 0.0, p.z), true)
+	# (the hem is the shell's own now, turned in: _shell_mesh)
 	_cache["trim"] = b.commit()
 	return _cache["trim"]
 
@@ -230,21 +365,9 @@ static func _legs_mesh() -> ArrayMesh:
 	for side: float in [-1.0, 1.0]:
 		b.group()
 		b.paint(Color(1, 1, 1, 1), P_TROUSER)
-		var rings := []
-		var uv2s := []
-		for y: float in M.leg_ys(M.LEG_TOP, TROUSER_HEM):
-			var r := []
-			var d := 0.007 + 0.009 * smoothstep(0.62, 0.3, y) + 0.004 * smoothstep(0.26, TROUSER_HEM, y)
-			for j in 24:
-				r.append(M.leg_point(side, y, TAU * j / 24.0, d))
-			rings.append(r)
-			uv2s.append(Vector2(y, side))
-		var inner := []
-		for j in 24:
-			inner.append(M.leg_point(side, TROUSER_HEM + 0.012, TAU * j / 24.0, 0.005))
-		rings.append(inner)
-		uv2s.append(Vector2(TROUSER_HEM, side))
-		b.tube(rings, false, uv2s)
+		# (Dec 14) baggy chef's trousers: straight from the knee, breaking over the clogs in stacked folds (lower behind),
+		# ripples behind the knee (garment_kit.gd); they were leggings
+		GK.trouser_leg(b, M, side, M.LEG_TOP, TROUSERS.merged({"phase": 1.1 if side > 0.0 else 2.6}), 18)
 		SW.clog(b, M, side, P_CLOG, 1.04)
 	_cache["legs"] = b.commit()
 	return _cache["legs"]
@@ -252,14 +375,24 @@ static func _legs_mesh() -> ArrayMesh:
 
 # ================================================================ the apron, its strings, bow and cleaver
 
+# (Dec 14) How much further off him the apron hangs at (y, th): across his front, from the hip joint down (a first guess,
+# checked on tall_motion strips).
+static func _apron_off(y: float, th: float) -> float:
+	var over := smoothstep(1.5, 1.1, absf(th))
+	return 0.045 * over * smoothstep(1.24, 1.12, y)
+
+
 static func _apron_mesh() -> ArrayMesh:
 	if _cache.has("apron"):
 		return _cache["apron"]
 	var b := K.Bag.new()
-	b.use(M.skirt_rule())
+	# (Dec 14: on the coat panels only, no thigh share, so a lifted knee carries it and a thigh swinging back leaves it
+	# be; it stands 4.5 cm further off his front below the hip joint, _apron_off, and LEG_SWING shortens his stride, so
+	# a thigh at the top of its swing stays under the cloth)
+	b.use(GK.panel_rule(M.rule(), 1.22, 1.0))
 	b.group()
 	b.paint(Color(1, 1, 1, 1), P_APRON)
-	SW.apron_slab(b, M, BELT_Y - 0.004, APRON_HEM, APRON_TH, 44, 22, 0.0035)
+	SW.apron_slab(b, M, BELT_Y - 0.004, APRON_HEM, APRON_TH, 44, 22, 0.0035, _apron_off)
 	b.use(M.rule())
 	b.group()
 	b.paint(Color(1, 1, 1, 1), P_STRING)
@@ -272,6 +405,9 @@ static func _apron_mesh() -> ArrayMesh:
 	b.grid(rows, func(p: Vector3) -> Vector3: return Vector3(p.x, 0.0, p.z), true)
 	SW.bow(b, M, BELT_Y, -1.0, 1.1, APRON_HEM)
 	_cleaver(b)
+	# (Dec 14) a scorched kitchen towel tucked over the strings at his left side
+	b.use(GK.panel_rule(M.rule(), 1.22, 1.0))   # (with the apron it hangs over)
+	SW.towel(b, M, BELT_Y, 1.85, APRON_HEM, P_TOWEL, 1.05)
 	_cache["apron"] = b.commit()
 	return _cache["apron"]
 
@@ -716,7 +852,7 @@ static func material(skin: String, two_sided := false) -> ShaderMaterial:
 			params[k + "_col"] = Color(PALETTE[k]).linear_to_srgb()
 	var head := "shader_type spatial;\nrender_mode diffuse_burley%s;\n" % [", cull_disabled" if two_sided else ""]
 	var code := SHADER.replace("$HEM_Y", "%.4f" % HEM_Y).replace("$CUFF_X", "%.4f" % CUFF_X).replace("$CUFF_W", "%.4f" % CUFF_W) \
-			.replace("$PANEL_X", "%.4f" % PANEL_X).replace("$APRON_HEM", "%.4f" % APRON_HEM)
+			.replace("$PANEL_X", "%.4f" % PANEL_X).replace("$APRON_HEM", "%.4f" % APRON_HEM).replace("$CLOTH", GK.CLOTH)
 	return K.material("brimstone" + ("2" if two_sided else ""), head + code, params)
 
 
@@ -727,6 +863,7 @@ uniform vec3 apron_col; uniform vec3 apron_dark_col; uniform vec3 char_col; unif
 uniform vec3 steel_col; uniform vec3 steel_dark_col; uniform vec3 wood_col;
 uniform vec3 mitt_col; uniform vec3 mitt_dark_col;
 uniform vec3 trouser_col; uniform vec3 tooth_col; uniform vec3 clog_col; uniform vec3 sole_col;
+uniform vec3 towel_col; uniform vec3 scarf_col;
 varying vec3 rp;
 varying float part;
 varying vec4 vc;
@@ -782,6 +919,8 @@ vec2 scorch(vec3 p, float k) {
 	return vec2(ch, edge);
 }
 
+$CLOTH
+
 void fragment() {
 	vec3 c = skin_col;
 	float rough = 0.6;
@@ -789,15 +928,18 @@ void fragment() {
 	float metal = 0.0;
 	vec3 emit = vec3(0.0);
 	float ax = abs(rp.x);
+	vec3 nv = normalize(NORMAL);
 	if (part < 0.5) {
 		c = skin_col * (0.985 + 0.03 * n3(rp * 140.0));
 		c = mix(c, c * vec3(0.8, 0.7, 0.66), 0.4 * smoothstep(1.07, 1.1, ax));
 		rough = 0.5;
 		spec = 0.4;
 	} else if (part < 1.5) {
-		if (rp.y < HEM_Y && ax < 0.3) {
-			float m = hound(vec2(rp.x * 110.0, rp.y * 110.0));
-			c = mix(trouser_col, tooth_col, m * 0.7);
+		bool shell = vc.a > 0.9 && vc.a < 0.99;
+		if (rp.y < HEM_Y && ax < 0.3 && !shell && vc.a > 0.9) {
+			float m = hound(vec2(rp.x * 60.0, rp.y * 60.0));
+			c = mix(trouser_col, tooth_col, m * 0.8);
+			c = gk_cloth(c, nv, VIEW, 0.1);
 			rough = 0.85;
 			spec = 0.2;
 		} else if (ax > CUFF_X + CUFF_W - 0.002) {
@@ -814,10 +956,35 @@ void fragment() {
 			c = mix(c, ash_col * 0.45, sc.y * 0.4);
 			c = mix(c, vec3(0.03, 0.025, 0.02), sc.x * 0.8);
 			emit += L(ember_col) * sc.y * 0.08;
-			if (rp.z > 0.0 && ax < 0.3 && rp.y > HEM_Y) {
+			if (rp.z > 0.0 && ax < 0.3) {
 				float ex = rp.x - (PANEL_X - 0.034 * smoothstep(1.8, 1.868, rp.y));
 				c *= 1.0 - 0.3 * smoothstep(0.012, 0.0, -ex) * step(ex, 0.0);
 			}
+			// (Dec 14) the seams, each a pressed line with a row of ember-red stitches beside it: down his front and back
+			// either side, the side seams, over each shoulder; the sleeve set in round the armhole, a crease in the elbow
+			if (ax < 0.3) {
+				float px = 0.11 - 0.012 * smoothstep(1.5, 1.4, rp.y) * smoothstep(1.2, 1.35, rp.y);
+				float ps = (ax - px) * step(rp.y, 1.86);
+				float ang = atan(rp.x, rp.z);
+				float sd = abs(abs(ang) - 1.5708) * 0.15;
+				float sh = (rp.y - (1.876 - 0.45 * max(ax - 0.07, 0.0))) * step(0.07, ax);
+				float seam = min(abs(ps) * step(0.02, abs(rp.z)), min(sd, abs(sh)));
+				c *= 1.0 - 0.35 * lin(seam, 0.0009);
+				c = mix(c, piping_col * 0.75, gk_stitch(seam - 0.003, rp.y + rp.x, 0.0005, 0.005) * 0.55);
+			} else {
+				float arm = (ax - 0.262) * step(ax, 0.35);
+				c *= 1.0 - 0.35 * lin(arm, 0.0009);
+				c = mix(c, piping_col * 0.75, gk_stitch(arm - 0.003, rp.y + rp.z, 0.0005, 0.005) * 0.55);
+				float ex = ax - 0.629;
+				c *= 1.0 - 0.15 * gk_crease(ex - (rp.y - 1.82) * 0.3, 0.006) * smoothstep(-0.02, 0.03, rp.z) * exp(-pow(ex / 0.05, 2.0));
+			}
+			if (shell) {
+				// the hem's turn: a pressed line a finger's width up, piped, stitched
+				c = mix(c, piping_col, lin(rp.y - (HEM_Y + 0.004), 0.0016) * 0.85);
+				c = mix(c, piping_col * 0.75, gk_stitch(rp.y - (HEM_Y + 0.014), rp.x + rp.z, 0.0005, 0.005) * 0.55);
+			}
+			if (!FRONT_FACING) { c *= 0.55; }
+			c = gk_cloth(c, nv, VIEW, 0.45);
 			rough = 0.8;
 			spec = 0.22;
 		}
@@ -827,12 +994,19 @@ void fragment() {
 		spec = 0.25;
 		if (vc.a > 0.9) {
 			c = mix(c, piping_col, smoothstep(1.919, 1.923, rp.y));
+		} else if (vc.a > 0.65 && vc.a < 0.75) {
+			// (Dec 14) the sleeve's pocket: stitched round in ember red, piped along its open top
+			float e = min(min(UV.x, 1.0 - UV.x) * 0.032, (1.0 - UV.y) * 0.1);
+			c = mix(c, piping_col * 0.75, gk_stitch(e - 0.003, UV.x * 0.032 + UV.y * 0.1, 0.0005, 0.005) * 0.6);
+			c = mix(c, piping_col, lin(UV.y * 0.1 - 0.0015, 0.0012));
 		} else if (vc.a > 0.7) {
 			c = mix(c, piping_col, 0.85);
 			rough = 0.6;
 		} else if (vc.a > 0.4) {
 			c = mix(c, piping_col, lin(ax - (CUFF_X + CUFF_W - 0.004), 0.003));
+			c = mix(c, piping_col * 0.75, gk_stitch(ax - (CUFF_X + 0.004), rp.y + rp.z, 0.0005, 0.005) * 0.55);
 		}
+		c = gk_cloth(c, normalize(NORMAL), VIEW, 0.4);
 	} else if (part < 3.5) {
 		// buttons: dull black, a red ring round each
 		vec3 nrm = normalize(NORMAL);
@@ -862,6 +1036,8 @@ void fragment() {
 		float burnt = smoothstep(-0.018, 0.0, hole);
 		c = mix(c, char_col, burnt);
 		emit += L(ember_col) * smoothstep(-0.006, 0.0, hole) * 0.3;
+		if (!FRONT_FACING) { c *= 0.7; }
+		c = gk_cloth(c, nv, VIEW, 0.1);
 		rough = 0.88;
 		spec = 0.15;
 	} else if (part < 5.5) {
@@ -869,9 +1045,13 @@ void fragment() {
 		rough = 0.85;
 		spec = 0.2;
 	} else if (part < 6.5) {
-		float m = hound(vec2(UV.x * 52.0, rp.y * 110.0));
-		c = mix(trouser_col, tooth_col, m * 0.7);
+		// (Dec 14) the houndstooth bigger (it read as plain dark at any distance), seams down both sides, cloth shading
+		float m = hound(vec2(UV.x * 28.0, rp.y * 60.0));
+		c = mix(trouser_col, tooth_col, m * 0.8);
 		c *= 0.92 + 0.1 * n3(rp * 300.0);
+		float sd = min(abs(UV.x - 0.25), abs(UV.x - 0.75)) * 0.45;
+		c *= 1.0 - 0.3 * lin(sd, 0.0008);
+		c = gk_cloth(c, nv, VIEW, 0.15);
 		rough = 0.85;
 		spec = 0.2;
 	} else if (part < 7.5) {
@@ -916,12 +1096,37 @@ void fragment() {
 			rough = 0.25;
 			spec = 0.6;
 		}
-	} else {
+	} else if (part < 10.5) {
 		float gr = n3(vec3(rp.x * 40.0, rp.y * 400.0, rp.z * 40.0));
 		gr = mix(gr, 0.5, smoothstep(0.3, 1.0, fwidth(rp.y * 400.0) / 3.0));
 		c = wood_col * (0.75 + 0.45 * gr);
 		rough = 0.5;
 		spec = 0.35;
+	} else if (part < 11.5) {
+		// (Dec 14) the towel: soft terry gone grey with soot, two ember-red bands across its end, a scorched corner
+		float tr = n3(rp * 1800.0);
+		tr = mix(tr, 0.5, smoothstep(0.3, 1.0, length(fwidth(rp)) * 1800.0));
+		c = towel_col * (0.84 + 0.18 * tr);
+		c = mix(c, apron_dark_col, smoothstep(0.45, 0.8, n3(rp * 20.0)) * 0.35);
+		c = mix(c, piping_col, max(lin(UV.y - 0.8, 0.018), lin(UV.y - 0.87, 0.009)) * 0.9);
+		vec2 sc = scorch(rp + vec3(0.4, 0.0, 0.0), 0.7);
+		c = mix(c, char_col, sc.x * 0.85 * smoothstep(0.6, 0.9, UV.y));
+		c = gk_cloth(c, nv, VIEW, 0.05);
+		rough = 0.95;
+		spec = 0.15;
+	} else {
+		if (vc.a > 0.75) {
+			// the neckerchief: rag-red cotton, a faint twill, soot in its folds
+			float tw = 0.5 + 0.5 * sin((rp.x - rp.y) * 1600.0);
+			tw = mix(tw, 0.5, smoothstep(0.3, 1.0, fwidth((rp.x - rp.y) * 1600.0) / 3.0));
+			c = scarf_col * (0.9 + 0.1 * tw);
+			c = gk_cloth(c, nv, VIEW, 0.3);
+			rough = 0.65;
+		} else {
+			// the basting brush's bristles: singed, dark at the tips
+			c = mix(towel_col * 0.8, char_col, smoothstep(0.4, 0.95, UV.y));
+			rough = 0.9;
+		}
 	}
 	ALBEDO = L(clamp(c, 0.0, 1.0));
 	ROUGHNESS = rough;

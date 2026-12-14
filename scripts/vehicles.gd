@@ -751,6 +751,7 @@ static func _window(b: Dictionary, fr: Array, corners: Array, glass := GLASS, ri
 # A wheel: a fat tyre with round shoulders and tread blocks, a dished rim with a raised hub and five holes.
 # Its outside faces along x (s = +1) or -x. `inner`: draw the inside wall too (a motorcycle's is two halves).
 static func _wheel(st: SurfaceTool, c: Vector3, r: float, w: float, s: float, hub := GREY, inner := true) -> void:
+	wheel_log.append([c.z, c.y, r, s])
 	var n := 28 if r < 0.45 else 32
 	var ax := Vector3(s, 0, 0)
 	var tyre: Array = [Vector2(0.0, -0.5 * w), Vector2(0.86 * r, -0.5 * w), Vector2(0.95 * r, -0.43 * w), Vector2(0.99 * r, -0.32 * w)] if inner else []
@@ -768,8 +769,64 @@ static func _wheel(st: SurfaceTool, c: Vector3, r: float, w: float, s: float, hu
 		_spin(st, hc, ax, [Vector2(0.085 * r, 0.0), Vector2(0.0, 0.0)], 8, DARK)
 
 
+# Every arch drawn, [z, y, radius, side x, sill], and every wheel, [z, y, radius, side]: `across_wheels` looks for
+# anything laid across a wheel opening (Ted, Dec 14, the third time: "remove these silver vertical bars... that go
+# through the wheel-well": the buses' bonnet shut line ran down through the front opening, in front of the tyre).
+static var arch_log: Array = []
+static var wheel_log: Array = []
+
+
+# What a vehicle draws across its wheel openings, built afresh (not from the cache): ["bucket at z, side", ...].
+# Anything within a wheel's own circle is the wheel's (the demon bus's spiked hubs); the tyres are skipped.
+static func across_wheels(id: String) -> Array:
+	var make: Callable
+	match str(BUILDERS.get(id, "")):
+		"_car": make = func() -> Array: return _car_meshes(id)
+		"_pickup": make = func() -> Array: return _pickup_meshes()
+		"_ambulance": make = func() -> Array: return _ambulance_meshes()
+		"_firetruck": make = func() -> Array: return _firetruck_meshes()
+		"_bus": make = func() -> Array: return _bus_meshes("angel" if id.ends_with("_angel") else ("demon" if id.ends_with("_demon") else ""))
+		_: return []   # (the motorcycle has mudguards, not arches; the wrecks are cut from the cars)
+	arch_log.clear()
+	wheel_log.clear()
+	var parts: Array = make.call()
+	var out := {}
+	for i in parts.size():
+		var mesh := parts[i] as ArrayMesh
+		if i == 3 or mesh == null or mesh.get_surface_count() == 0:
+			continue
+		var f := mesh.get_faces()
+		for t in range(0, f.size(), 3):
+			var box := AABB(f[t], Vector3.ZERO).expand(f[t + 1]).expand(f[t + 2])
+			for ar: Array in arch_log:
+				var xs: float = ar[3]
+				var R: float = ar[2]
+				if (xs > 0.0 and (box.end.x < xs - 0.12 or box.position.x > xs + 0.3)) or (xs < 0.0 and (box.position.x > xs + 0.12 or box.end.x < xs - 0.3)) \
+						or box.end.y < float(ar[4]) or box.position.y > float(ar[1]) + R or box.end.z < float(ar[0]) - R or box.position.z > float(ar[0]) + R:
+					continue
+				var probes: Array[Vector3] = [(f[t] + f[t + 1] + f[t + 2]) / 3.0]
+				for e in 3:
+					for q in 9:
+						probes.append(f[t + e].lerp(f[t + (e + 1) % 3], q / 8.0))
+				var wheel_own := true
+				var hit := false
+				for p: Vector3 in probes:
+					var on_wheel := false
+					for wl: Array in wheel_log:
+						if signf(wl[3]) == signf(p.x) and Vector2(p.z - float(wl[0]), p.y - float(wl[1])).length() < float(wl[2]) + 0.005:
+							on_wheel = true
+					wheel_own = wheel_own and on_wheel
+					if absf(p.x) > absf(float(ar[3])) - 0.12 and absf(p.x) < absf(float(ar[3])) + 0.3 and signf(p.x) == signf(float(ar[3])) \
+							and p.y > float(ar[4]) + 0.005 and Vector2(p.z - float(ar[0]), p.y - float(ar[1])).length() < float(ar[2]) - 0.02:
+						hit = true
+				if hit and not wheel_own:
+					out["%s at z %.2f, side %+d" % [BUCKETS[i] if i < BUCKETS.size() else "extra", float(ar[0]), int(signf(float(ar[3])))]] = true
+	return out.keys()
+
+
 # The lip round a wheel arch: a soft half-round bead on the body side, over the wheel from sill to sill.
 static func _arch_lip(st: SurfaceTool, az: float, ay: float, R: float, x: float, s: float, col: Color, sill: float, wid := 0.07, proud := 0.032) -> void:
+	arch_log.append([az, ay, R, s * x, sill])
 	var phi := asin(clampf((sill - ay) / R, -1.0, 1.0))
 	var steps := 18
 	var across := 5
@@ -1827,7 +1884,9 @@ static func _bus_meshes(theme := "") -> Array:
 		else:
 			_window(b, fr, [[Vector2(uf - 1.46, yb), 0.06], [Vector2(uf - 0.5, yb), 0.06], [Vector2(uf - 0.5, yt), 0.06], [Vector2(uf - 1.46, yt), 0.06]], glass, rim, rim_b)
 			side_windows.append([s, uf - 1.46, uf - 0.5])
-		_stroke(b["marks"], lf, [Vector2(uf + 0.1, sill + 0.08), Vector2(uf + 0.1, belt - sh - 0.04)], 0.014, 0.0025, seam)   # the bonnet's shut line
+		# (no bonnet shut line down the side: it stood 25 cm behind the front axle, so it ran down through the wheel
+		# opening as a thin grey bar in front of the tyre. Ted, Dec 14, asking the third time: "Just remove them."
+		# test_models checks nothing is laid across any vehicle's wheel openings: `across_wheels`.)
 		for az: float in [ax_r, ax_f]:
 			_wheel(b["tyres"], Vector3(s * (hw - 0.03 - ww * 0.5), wr, az), wr, ww, s, th["hub"])
 			_arch_lip(b["marks"], az, wr, arch, hw, s, th["lip"] if th.has("lip") else yellow.darkened(0.1), sill, 0.09, 0.04)

@@ -55,9 +55,7 @@ uniform int mode = 0;     // 0 flagstones, 1 earth, 2 boards (along x), 3 leaves
 varying vec3 lp;
 varying vec3 ln;
 varying float org;
-uniform sampler2D stone_tex : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;   // (a stone grain, grey: tileable spectral noise, no lattice; assets/textures/castle/stone.png)
-uniform float has_tex = 0.0;
-""" + M.G.LIB + """
+""" + M.G.LIB + M.MZ.LIB + """
 float h21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float vn(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -126,8 +124,8 @@ void fragment() {
 		stone *= mix(vec3(1.0), vec3(1.05, 1.0, 0.92), smoothstep(0.6, 1.0, fract(id * 13.7)) * 0.8);
 		float mot = vn(q * 11.0 + id * 9.0) * 0.55 + vn(q * 23.0 + 4.0) * 0.45;
 		stone *= 0.88 + 0.24 * mix(0.5, mot, 1.0 - smoothstep(0.004, 0.015, px));
-		float tx = has_tex > 0.5 ? texture(stone_tex, q / 0.9 + vec2(id * 13.1, id * 5.7 + org)).r : 0.5;   // (refined_masonry.gd)
-		stone *= 0.8 + 0.4 * tx;
+		float tx = mix(0.5, vn(q * 13.0 + id * 7.3) * 0.4 + vn(q * 36.0 + org) * 0.35 + vn(q * 88.0) * 0.25, 1.0 - smoothstep(0.003, 0.012, px));   // (refined_masonry.gd; Dec 14: no castle texture)
+		stone *= 0.88 + 0.24 * tx;
 		height += (tx - 0.5) * 0.002 * face * (1.0 - smoothstep(0.004, 0.02, px));
 		float pit = dots(q * 31.0, 0.06 + 0.3 * fract(id * 5.3), 0.12, 0.3) * (1.0 - smoothstep(0.004, 0.012, px));   // (at 23 a metre they read as camouflage blots)
 		stone *= 1.0 - 0.14 * pit;
@@ -142,7 +140,10 @@ void fragment() {
 		stone *= 1.0 - 0.42 * crk;
 		col = mix(mix(col, vec3(0.56, 0.52, 0.45), 0.5) * 0.48 * (0.75 + 0.5 * fine), stone, face);   // (lime mortar, sunk)
 		float moss = smoothstep(0.52, 0.68, sn(q * 2.3 + org + 5.0) + 0.14 * sn(q * 17.0 + 3.0)) * (0.25 + 0.75 * (1.0 - face));
-		col = mix(col, mix(vec3(0.16, 0.2, 0.09), vec3(0.27, 0.3, 0.13), fine), moss * 0.55);
+		float mh;   // (Dec 14: fuzzy, moss_glsl.gd)
+		vec4 mz = moss_fuzz(q + org, moss, px, vec3(0.16, 0.2, 0.09), vec3(0.27, 0.3, 0.13), mh);
+		col = mix(col, mz.rgb, mz.a * 0.55);
+		height += mh * 0.55;
 		float wear = smoothstep(0.55, 0.8, vn(q * 1.1 + org * 2.3));      // trodden smooth
 		rough -= wear * 0.16 * face;
 		height += (fine * 0.0025 - pit * 0.003) * fk - crk * 0.006;
@@ -152,8 +153,11 @@ void fragment() {
 		col *= 0.66 + 0.45 * n + 0.22 * (fine - 0.5);
 		col = mix(col, vec3(0.43, 0.39, 0.34) * (0.6 + 0.6 * h21(floor(q * 14.0) + org)), max(peb * 0.6, peb2 * 0.4));
 		col = mix(col, col * 0.62, smoothstep(0.56, 0.75, vn(q * 2.7 + org + 8.0)) * 0.7);   // damp
-		col = mix(col, vec3(0.2, 0.23, 0.1), smoothstep(0.55, 0.9, vn(q * 2.1 + org + 21.0) + 0.1 * fine) * 0.4);
 		height = n * 0.012 + peb * 0.012 + (peb2 * 0.004 + fine * 0.004) * fk;
+		float mh;   // (Dec 14: fuzzy, moss_glsl.gd)
+		vec4 mz = moss_fuzz(q + org, smoothstep(0.55, 0.9, vn(q * 2.1 + org + 21.0) + 0.1 * fine), px, vec3(0.15, 0.19, 0.08), vec3(0.26, 0.29, 0.12), mh);
+		col = mix(col, mz.rgb, mz.a * 0.6);
+		height += mh * 0.6;
 	} else if (mode == 2) {
 		float bw = 0.1875;
 		float row = floor(q.y / bw + 40.0);
@@ -209,9 +213,6 @@ static func _mat(m: String) -> Material:
 			var sm := ShaderMaterial.new()
 			sm.shader = _mats["shader"]
 			sm.set_shader_parameter("mode", ["flag", "earth", "planks", "leaf"].find(m))
-			if ResourceLoader.exists(M.STONE_TEX):
-				sm.set_shader_parameter("stone_tex", load(M.STONE_TEX))
-				sm.set_shader_parameter("has_tex", 1.0)
 			_mats[m] = sm
 		return _mats[m]
 	if m in ["stone", "unseen"]:

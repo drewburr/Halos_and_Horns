@@ -27,11 +27,21 @@ const CP = preload("res://scripts/classic_props.gd")
 const DK = preload("res://scripts/door_kit.gd")
 const DD = preload("res://scripts/demon_den.gd")
 const IN = preload("res://scripts/pawn_shop_inside.gd")
+const SR = preload("res://scripts/shop_roofs.gd")
 
 const W := 10.0
 const D := 8.0
 const H := 4.2          # the walls' height to the roof slab (the parapet stands on above it)
 const PARAPET := 0.7
+# The roof (Dec 14: each shop a roof of its own): a hipped roof of clay pantiles rising behind the front parapet and
+# the false front, its eaves out over the sides and back by OH; a brick chimney through the back slope (first guesses).
+const OH := 0.35
+const ROOF_PITCH := 0.62
+const ROOF_TH := 0.12
+const EAVE_Y := H - 0.06     # the tiles' top surface at the eaves' edge (over the wall, clear of the string course)
+const CHIMNEY := [3.0, 3.65, -2.5, -1.9, 7.05]   # x from, to, z from, to, top
+# the tiles per look (alpha under 0.5: glazed): charred red-black, pale gold glaze, terracotta, sky-blue glaze
+const ROOF_COL := [Color("#4a2721", 1.0), Color("#e2c47c", 0.3), Color("#a8462a", 1.0), Color("#8fb6da", 0.3)]
 const T := 0.25
 const FLOOR := 0.15
 const CEIL := 3.95      # the ceiling's underside
@@ -130,11 +140,13 @@ static func build(b, look: int, HB) -> void:
 	var trim: Color = c["trim"]
 	# the walls, up through the parapet; a footing band (none inside the mouth: the throat comes down to the ground
 	# there); a coping on top; a string course where the roof is
-	b.shell(c["wall_m"], W, D, 0.0, H + PARAPET, K.holes(op), c["wall"], trim, null, true, T, true, MS.PAINT)
+	b.shell(c["wall_m"], W, D, 0.0, H, K.holes(op), c["wall"], trim, null, true, T, true, MS.PAINT)
 	var foot := K.bands(op, 0.0, [dd], 1, DK, 0)
 	foot["front"] = [HB._op(0.0, MW * 2.0 - 0.1, -1.0, 1.0, "hole")]
 	b.shell(c["base_m"], W + 0.08, D + 0.08, 0.0, 0.45, foot, c["base"], trim, null, false, 0.24, false)
-	b.shell(MS.PAINT, W + 0.1, D + 0.1, H + PARAPET, H + PARAPET + 0.08, {}, trim, trim, null, false, T + 0.1, false)
+	b.ab(c["wall_m"], Vector3(-hw, H, hd - T), Vector3(hw, H + PARAPET, hd), c["wall"])
+	b.ab(MS.PAINT, Vector3(-hw - 0.05, H + PARAPET, hd - T - 0.05), Vector3(hw + 0.05, H + PARAPET + 0.08, hd + 0.05), trim)
+	_roof(b, c, look)
 	b.shell(MS.PAINT, W + 0.06, D + 0.06, H - 0.02, H + 0.1, {}, Color(trim).darkened(0.08), trim, null, false, 0.22, false)
 	# the false front: the middle of the parapet raised for the neon, standing 6 cm proud of the front, with its own cap
 	var ff: Array = FALSE_FRONT
@@ -147,8 +159,7 @@ static func build(b, look: int, HB) -> void:
 		K.shut_window(b, W, D, win)
 	K.window_collide(b, W, D, SIDE_WIN)
 	DK.collide(b, dd)
-	# the roof slab inside the parapet, the ceiling under it
-	b.ab(MS.SCREED, Vector3(-hw + T, H, -hd + T), Vector3(hw - T, H + 0.12, hd - T), c["roof"])
+	# the ceiling (the roof is over it)
 	b.ab(MS.PAINT_CLEAN, Vector3(-hw + T, CEIL, -hd + T), Vector3(hw - T, H, hd - T), c["ceil"])
 	# the floor and the doorstep (the tongue lies over it)
 	b.ab(c["floor_m"], Vector3(-hw + T, 0.0, -hd + T), Vector3(hw - T, FLOOR, hd - T), c["floor"])
@@ -159,6 +170,36 @@ static func build(b, look: int, HB) -> void:
 		b.solid(Vector3(sx * (MW - 0.12), 0.6, hd), Vector3(sx * (MW + 0.14), MS_Y + 0.6, hd + 0.22))
 	_inside_shell(b, HB, look, op, dd)
 	IN.build(b, look, HB)
+
+
+# The hipped roof: tiles from the eaves to a short ridge along x, its front slope starting inside the parapet; caps
+# along the hips and the ridge, gutters along the sides and the back, the chimney.
+static func _roof(b, c: Dictionary, look: int) -> void:
+	var hw := W * 0.5
+	var hd := HD
+	var x0 := -hw - OH
+	var x1 := hw + OH
+	var z0 := -hd - OH
+	var z1 := hd - T + 0.08
+	var rc: Color = ROOF_COL[look]
+	var r: Array = SR.hip(b, K.PANTILE, x0, x1, z0, z1, EAVE_Y, ROOF_PITCH, ROOF_TH, rc)
+	var ra: Vector3 = r[1]
+	var rb: Vector3 = r[2]
+	var cap := Color(rc.darkened(0.12), rc.a)
+	for e: Array in [[Vector3(x0, EAVE_Y, z0), ra], [Vector3(x0, EAVE_Y, z1), ra], [Vector3(x1, EAVE_Y, z0), rb], [Vector3(x1, EAVE_Y, z1), rb], [ra - Vector3(0.1, 0, 0), rb + Vector3(0.1, 0, 0)]]:
+		var a: Vector3 = e[0]
+		var bb: Vector3 = e[1]
+		var dir := (bb - a).normalized()
+		SR.rake(b, K.PANTILE, a + Vector3(0, 0.05, 0), bb + Vector3(0, 0.05, 0), dir.cross(Vector3.UP), Vector2(0.2, 0.11), cap)
+	# gutters (looks only) a little under the tiles' edge
+	var gut := Color(c["trim"]).darkened(0.1)
+	b.box(MS.PAINT, Vector3(0.0, EAVE_Y - 0.1, z0 - 0.05), Vector3(x1 - x0 + 0.1, 0.11, 0.12), gut, false)
+	for sx: float in [-1.0, 1.0]:
+		b.box(MS.PAINT, Vector3(sx * (hw + OH + 0.05), EAVE_Y - 0.1, (z0 + 0.01 + z1 - 0.1) * 0.5), Vector3(0.1, 0.1, z1 - 0.1 - z0 - 0.01), gut, false)
+	# the chimney: brick from inside the roof up past the ridge, a stone cap
+	var ch: Array = CHIMNEY
+	b.ab(c["wall_m"], Vector3(ch[0], H, ch[2]), Vector3(ch[1], ch[4], ch[3]), c["wall"])
+	b.ab(MS.PAINT, Vector3(ch[0] - 0.06, ch[4], ch[2] - 0.06), Vector3(ch[1] + 0.06, ch[4] + 0.1, ch[3] + 0.06), c["trim"])
 
 
 # Linings: plaster (or the look's colour) on every wall, a skirting, a cornice band under the ceiling; each runs 2 mm
@@ -195,6 +236,7 @@ static func dress(root: Node3D, look: int) -> void:
 		_neon(k, look, c)
 		_three_balls(k, look, c)
 		_crown(k, look, c)
+		_chimney_pots(k, look)
 		IN.dress(k, look, c)
 		_cache[key] = commit(k, low)
 	var mi := MeshInstance3D.new()
@@ -591,6 +633,17 @@ static func _three_balls(k: Dictionary, look: int, c: Dictionary) -> void:
 
 
 # The top of the false front: horns in hell, cloud puffs in heaven.
+# Two clay pots on the chimney's cap (hell: a dull ember glow down in them, steady).
+static func _chimney_pots(k: Dictionary, look: int) -> void:
+	var ch: Array = CHIMNEY
+	var top := float(ch[4]) + 0.1
+	var pot := Color("#a4532f") if not holy(look) else Color("#e9e2d2")
+	for i in 2:
+		var at := Vector3(lerpf(float(ch[0]), float(ch[1]), 0.3 + 0.4 * i), top - 0.01, (float(ch[2]) + float(ch[3])) * 0.5)
+		P.lathe(K.s(k, "paint"), [[0.0, 0.0, pot.darkened(0.1)], [0.11, 0.0], [0.09, 0.12, pot], [0.085, 0.3], [0.1, 0.33], [0.1, 0.36], [0.075, 0.36],
+				[0.075, 0.2, Color(0.05, 0.04, 0.04)], [0.0, 0.2]], at, 14)
+
+
 static func _crown(k: Dictionary, look: int, c: Dictionary) -> void:
 	var ff: Array = FALSE_FRONT
 	var top: float = float(ff[2]) + 0.09

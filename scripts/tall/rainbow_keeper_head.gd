@@ -3,10 +3,12 @@
 # here with her own colours and face), on the shared women's face (woman_face.gd). An ORIGINAL face from general traits
 # only, never anyone's likeness. Model space at rest: KayKit units, +Z her front, +X her left.
 #
-# The face: sweet and cheerful. Fair, peachy skin; big sky-blue eyes with a soft gold ring round the pupil and bright
-# catchlights, a pink shimmer on the lids; soft honey brows; a wide happy closed smile (the corners turned well up), rosy
-# lips, round rosy cheeks. No freckles (Friskers wears those). A soft rounded U chin.
-# The hair: long, soft, wavy honey-blonde from a side parting on her left. Over her head it is ONE smooth shell (the
+# The face: sweet and cheerful. Fair, peachy skin; big warm brown/hazel eyes (Ted, Dec 14) with a soft green-gold ring
+# round the pupil and bright catchlights, a pink shimmer on the lids; soft brown brows; a wide happy closed smile (the
+# corners turned well up), rosy lips, round rosy cheeks. No freckles (Friskers wears those). A soft rounded U chin.
+# The hair: long, soft, wavy light brown (Ted, Dec 14; her first head, honey-blonde with sky-blue eyes, is kept for a
+# future angel in scripts/tall/archive/rainbow_keeper_head_original.gd), from a side parting on her left, lifting off
+# her forehead in a soft sweep (Dec 14: it lay flat to the skull there). Over her head it is ONE smooth shell (the
 # strands drawn by the shader, as vesper_head.gd's that passed review); the long waves fall from under it past her
 # shoulders. Toward the ends it melts into pastel rainbow tips, the colour going round her (RAINBOW_CODE: pink at her
 # left, through peach, butter, mint and sky, to lilac at her right), so from behind the ends read as a little rainbow.
@@ -41,9 +43,9 @@ static func grow(p: Vector3) -> Vector3:
 # Colours as seen (the shader turns them linear).
 const PALETTE := {
 	"skin": "#f5d8c4",
-	"hair": "#f5dfae", "hair_dark": "#c99c64", "hair_light": "#fffaea", "hair_gold": "#fbe6b0",
-	"eyes": "#5fa6e0", "eyes_ring": "#1f4670", "amber": "#f0d98e",
-	"brows": "#a87442", "lashes": "#3a2416", "lids": "#eaa6b4",
+	"hair": "#b48c66", "hair_dark": "#6e4c34", "hair_light": "#f4e2c8", "hair_gold": "#d2b088",
+	"eyes": "#7e5a34", "eyes_ring": "#2e1c10", "amber": "#a9a256",
+	"brows": "#6e4a30", "lashes": "#2e1c12", "lids": "#eaa6b4",
 	"lips": "#ec8c9a", "lips_dark": "#b4566a", "blush": "#f78ea2",
 	"freckle": "#c47a52",
 }
@@ -61,6 +63,7 @@ const MOUTH_Y := WF.MOUTH_Y
 const MOUTH_W := 0.0232
 const SMILE := 0.0062
 const CHIN_Y := WF.CHIN_Y
+const FRONT_LIFT := 0.011                # the sweep's extra lift off her forehead (Dec 14)
 
 # The hairline: its height (from DC) by the SIGNED angle round the head (0 the front, + her left, - her right, +-PI the
 # back), one smooth curve through every row (K.curve, the same sum in the shader's `hairline`). Highest just by her
@@ -220,12 +223,16 @@ static func _cap_r(d: Vector3) -> Vector3:
 	vol += 0.006 * smoothstep(0.35, 0.95, d.y) * smoothstep(-0.6, 0.2, d.z)
 	vol += 0.013 * smoothstep(0.35, 0.95, absf(d.x)) * smoothstep(-0.7, 0.1, d.y) * smoothstep(0.95, 0.35, d.y)
 	vol += 0.007 * smoothstep(0.2, -0.6, d.z) * smoothstep(-0.8, 0.0, d.y)
+	# (Dec 14: the front lay flat to the skull. The hair now lifts off her forehead in a soft sweep, fullest on her right
+	# where it crosses from the parting toward her temple (the long side), easing off over the crown and at the parting)
+	var front := smoothstep(0.05, 0.55, d.z) * smoothstep(-0.12, 0.3, d.y) * smoothstep(0.98, 0.6, d.y)
+	vol += FRONT_LIFT * front * lerpf(1.0, 0.55, smoothstep(-0.02, 0.1, d.x))
 	# (a soft groove along the parting, the hair rising away from it either side)
 	vol -= 0.0035 * _on_part(d)
-	# (over the forehead the hair grows from a fine edge; down the sides it lies over the temples and in front of the
-	# ears with a soft rolled edge of its own, standing out past the cheekbones)
+	# (over the forehead the hair grows from a fine edge, rising quickly into the sweep; down the sides it lies over the
+	# temples and in front of the ears with a soft rolled edge of its own, standing out past the cheekbones)
 	var side := smoothstep(0.7, 1.05, absf(atan2(d.x, d.z)))
-	vol *= lerpf(lerpf(0.15, 0.62, side), 1.0, smoothstep(line, line + 0.03, p.y))
+	vol *= lerpf(lerpf(0.15, 0.62, side), 1.0, smoothstep(line, line + lerpf(0.016, 0.03, side), p.y))
 	return p + d * lerpf(-0.012, vol, m)
 
 
@@ -679,7 +686,8 @@ static func _fall_mesh() -> ArrayMesh:
 				_smooth_path(path, 2)
 				var pc := path.size()
 				var wide := lerpf(0.04, 0.05, seed)
-				var thick := lerpf(0.009, 0.012, 1.0 - seed)
+				# (Dec 14: fuller than the 9-12 mm they were, which read as flat ribbons framing her face)
+				var thick := lerpf(0.0125, 0.0155, 1.0 - seed)
 				b.group()
 				b.paint(Color(seed, 0, 0, 1.0), P_FALL)
 				b.sweep(path, facing, 6, func(i: int, j: int) -> Vector2:

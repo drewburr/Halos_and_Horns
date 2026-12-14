@@ -14,6 +14,7 @@ const O = preload("res://scripts/angel_school_outside.gd")
 const K = preload("res://scripts/demon_den.gd")
 const P = preload("res://scripts/kitchen_parts.gd")
 const XS = preload("res://scripts/angel_school_extras.gd")
+const LT = preload("res://scripts/angel_school_lettering.gd")
 
 const STEEL := Color(0.72, 0.74, 0.77)
 const WHITE := Color(0.97, 0.965, 0.95)
@@ -38,23 +39,15 @@ const SHELF_SETS := [
 	[[5, 2, 0.055, 0.28, 0.23, 4], [4, 8, 0.035, 0.26, 0.21, 1], [2, 6, 0.04, 0.25, 0.2, 0], [6, 7, 0.035, 0.24, 0.2, 3]],
 	[[0, 10, 0.03, 0.23, 0.19, 1], [7, 8, 0.032, 0.21, 0.18, 0], [1, 6, 0.04, 0.2, 0.2, 2]],
 ]
-# Each set's titles, as SHELF_SETS (invented: nothing here is a real book). One title for a whole set is every
-# volume's, numbered (style 3: the number in the band; else after the title). x runs right to left seen from the room,
-# so a set is listed (and numbered) last volume first: it reads 1, 2, 3 from the left.
-const SET_TITLES := [
-	[["Encyclopaedia Angelica"], ["Wings Through the Ages  III", "Wings Through the Ages  II", "Wings Through the Ages  I"],
-		["Feather Care", "Stars & Their Names", "Rainbow Science", "Cloud Shapes"]],
-	[["Halo Care & Polish", "Harps for Little Hands"], ["Hymns"], ["Gentle Giants", "The Brave Lamb", "Little Lights", "Kind Words", "Good Deeds", "Sunbeams"],
-		["Flying Lessons"]],
-	[["Songs"], ["Seasons", "Weather", "Telling Time", "Colours", "Shapes", "Sums", "Reading", "Spelling"], ["Atlas"]],
-]
+# Every title is a picture (Ted, Dec 14: the spines were "way too uniform. Some of it should be pretty"): each set in a
+# face of its own (engraved capitals, a calligraphic hand, blackletter, copperplate, a storybook face...), baked by
+# tools/make_angel_school_writing.py into spines.png; angel_school_lettering.gd (generated) says where each lies.
 # Where a style's title runs up the spine (shares of the height) and in what: [from, to, ink (false: gilt)]
 const SPINE_TEXT := {0: [0.14, 0.83, false], 1: [0.52, 0.84, true], 2: [0.47, 0.84, false], 3: [0.3, 0.93, false], 4: [0.13, 0.87, false]}
 const GILT_INK := Color(1.0, 0.86, 0.5)
 const DARK_INK := Color(0.16, 0.12, 0.1)
-# the books lying on the teacher's desk (bottom first) and on the pupils' desks: their titles
-const PILE_TITLES := ["Lesson Plans", "Class Register", "Marking Guide"]
-const DESK_TITLES := ["My First Reader", "Sums & Numbers", "Spelling Words", "Wing Drills", "Harp Studies"]
+# the sheets on the pupils' desks (by floor and desk number): papers.png's [left page, right page]
+const EXERCISES := {"0_1": ["sums_l", "sums_r"], "0_2": ["spell_l", "spell_r"], "0_5": ["grow_l", "grow_r"], "1_2": ["pen_l", "pen_r"], "1_3": ["fly_l", "fly_r"]}
 
 
 static func _floors() -> Array:
@@ -107,6 +100,7 @@ static func dress(k: Dictionary, look: int) -> void:
 	_alphabet(k)
 	_teacher(k, gold)
 	_bookshelf(k)
+	_titles(k)
 	_reading_table(k)
 	_hooks(k)
 	for x: float in [-0.6, 1.6, 3.8]:
@@ -365,9 +359,9 @@ static func _desk(k: Dictionary, c: Vector3, fi: int, n: int, look: int, gold: C
 		0:
 			pass
 		1:
-			_exercise(k, at + Vector3(0.33, 0, 0), -0.2, fi)
+			_exercise(k, at + Vector3(0.33, 0, 0), -0.2, fi, "%d_%d" % [fi, n])
 		2:
-			_exercise(k, at + Vector3(-0.32, 0, 0), 0.15, fi)
+			_exercise(k, at + Vector3(-0.32, 0, 0), 0.15, fi, "%d_%d" % [fi, n])
 		_:
 			_pencil_case(k, at + Vector3(-0.3, 0.0, -0.08), BOOKS[(n + 5) % BOOKS.size()])
 
@@ -418,25 +412,40 @@ static func _chair(k: Dictionary, c: Vector3, seat: Color, fi: int, gold: Color)
 		K._ring(K._st(k, "ch_gilt"), tip + Vector3(0, 0.04, 0), Vector3.RIGHT, Vector3.BACK, 0.075, 0.009, gold, 8, 3)
 
 
-# An exercise book lying open: two pages on a card cover, ruled, a pencil beside it.
-static func _exercise(k: Dictionary, at: Vector3, yaw: float, fi: int) -> void:
+# An exercise book lying open: two pages on a card cover, a pencil beside it. The pages are pictures (papers.png, Ted,
+# Dec 14: "legible writing... the kids' work on the kids' desks"): ruled, written in a child's best hand (sums with
+# the teacher's ticks and stars, spellings, "When I Grow Up", penmanship in copperplate, flying notes), `which` says
+# whose (EXERCISES).
+static func _exercise(k: Dictionary, at: Vector3, yaw: float, fi: int, which: String) -> void:
 	var bas := Basis(Vector3.UP, yaw)
-	var paper := K._st(k, "paper")
 	# (Ted, Dec 10, T13: no gap down the middle) a card cover flat under both halves, the pages meeting in the fold and
-	# rounding down into it, ruled across the flat of each page
+	# rounding down into it
 	var pw := 0.2
-	var h := _spread(k, at, bas, pw, 0.285, 0.0025, 0.0045, 0.02, 0.0, Color("#5a8fd8") if fi == 0 else Color("#e7c45a"), paper, paper,
-			Color(0.98, 0.98, 0.95), Color(0.93, 0.93, 0.9))
-	var lines := K._st(k, "gloss")
-	var ly: float = h.call(pw) + 0.0004
-	K._flat(lines)
-	for s: float in [-1.0, 1.0]:
-		var x0 := s * 0.026
-		var x1 := s * (pw - 0.012)
-		for i in 8:   # (ruled lines, printed on the page)
-			var z := -0.11 + i * 0.03
-			K._q(lines, at + bas * Vector3(x0, ly, z - 0.0009), at + bas * Vector3(x1, ly, z - 0.0009), at + bas * Vector3(x1, ly, z + 0.0009), at + bas * Vector3(x0, ly, z + 0.0009), Color(0.6, 0.72, 0.9), bas * Vector3.UP)
+	var pages: Array = EXERCISES.get(which, ["sums_l", "sums_r"])
+	_spread(k, at, bas, pw, 0.285, 0.0025, 0.0045, 0.02, 0.0, Color("#5a8fd8") if fi == 0 else Color("#e7c45a"), K._st(k, "tex_papers"), K._st(k, "paper"),
+			Color.WHITE, Color(0.93, 0.93, 0.9), false, [paper_uv(pages[0]), paper_uv(pages[1])])
 	pencil(k, at + bas * Vector3(0.11, 0.0042, 0.19), bas * Vector3(1.0, 0.0, -0.25).normalized(), 0.15, PENCILS[0], true)
+
+
+# Where a sheet lies in papers.png, as a UV rectangle.
+static func paper_uv(name: String) -> Rect2:
+	var r: Rect2i = LT.PAPERS[name]
+	var sz := Vector2(LT.PAPERS_SIZE)
+	return Rect2(Vector2(r.position) / sz, Vector2(r.size) / sz)
+
+
+# A sheet's picture lying flat: c its middle, `right` the reader's right along the sheet, `far` from its foot toward its
+# head (both unit, level), w x h, the picture `name` from papers.png on it.
+static func _sheet(k: Dictionary, c: Vector3, right: Vector3, far: Vector3, w: float, h: float, name: String) -> void:
+	var st := K._st(k, "tex_papers")
+	var r := paper_uv(name)
+	var tl := c - right * w * 0.5 + far * h * 0.5
+	var tr := c + right * w * 0.5 + far * h * 0.5
+	var br := c + right * w * 0.5 - far * h * 0.5
+	var bl := c - right * w * 0.5 - far * h * 0.5
+	K._flat(st)
+	K._t(st, tl, tr, br, Color.WHITE, Vector3.UP, r.position, r.position + Vector2(r.size.x, 0), r.end)
+	K._t(st, tl, br, bl, Color.WHITE, Vector3.UP, r.position, r.end, r.position + Vector2(0, r.size.y))
 
 
 # A pencil case on a desk (Ted, Dec 9: "make it look like something"): a soft zipped pouch, unzipped, coloured pencils
@@ -591,6 +600,10 @@ static func _teacher(k: Dictionary, gold: Color) -> void:
 		var base := pot + Vector3(cos(a) * 0.018, 0.02, sin(a) * 0.018)
 		pencil(k, base, Vector3(cos(a) * 0.03, 0.17, sin(a) * 0.03).normalized(), 0.15 + 0.012 * (i % 3), PENCILS[i], false)
 	_marking(k, top + Vector3(-0.15, 0.0, -0.05))
+	# a sticky note by the pencil pot, to herself
+	var nb := Basis(Vector3.UP, -0.3)
+	K._box(K._st(k, "paper"), top + Vector3(0.27, 0.0005, -0.27), Vector3(0.076, 0.001, 0.076), Color(1.0, 0.93, 0.55), nb)
+	_sheet(k, top + Vector3(0.27, 0.0013, -0.27), nb * Vector3.LEFT, nb * Vector3.BACK, 0.076, 0.076, "sticky")
 	K._lathe(K._st(k, "ch_gold"), [[0.0, 0.0], [0.06, 0.0, true], [0.05, 0.03], [0.03, 0.06], [0.012, 0.075], [0.012, 0.09], [0.0, 0.095]], top + Vector3(-0.6, 0, -0.2), 12, gold)
 	_coffee(k, top + Vector3(0.62, 0, 0.22), gold)
 
@@ -626,27 +639,18 @@ static func _coffee(k: Dictionary, at: Vector3, gold: Color) -> void:
 	K._blob(K._st(k, "steel"), sp + Vector3(0.045, 0.0, 0.013), Vector3(0.014, 0.004, 0.009), STEEL, {"lat": 2, "lon": 8}, Basis(Vector3.UP, -0.2))
 
 
-# The stack of marking on the teacher's desk, squared up: the top sheet written in a child's hand, ticked in red,
-# a gold star stuck on it; one more sheet laid beside it, half done.
+# The stack of marking on the teacher's desk, squared up: the top sheet a pupil's "Three Kind Things", ticked in red,
+# "Lovely!" ringed, a gold star stuck on it; beside it the teacher's own lesson notes, half written in her calligraphic
+# hand, a pencil on them (pictures from papers.png: Ted, Dec 14, "legible writing to the notes on the teacher's desk").
+# The teacher reads them from her chair (-z): her right is -x.
 static func _marking(k: Dictionary, c: Vector3) -> void:
 	for i in 6:
 		K._box(K._st(k, "paper"), c + Vector3(0.002 * sin(i * 2.1), i * 0.004 + 0.0015, 0.002 * cos(i * 1.7)), Vector3(0.24, 0.003, 0.32), Color(0.98, 0.98, 0.96).darkened(0.02 * (i % 2)), Basis(Vector3.UP, 0.015 * sin(i * 2.1)))
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 3302
 	var bas := Basis(Vector3.UP, 0.015 * sin(5 * 2.1))
-	_writing(k, c + Vector3(0, 0.0236, 0), bas, 0.2, 0.28, 10, rng, Color("#22305e"))
-	var ink := K._st(k, "gloss")
-	var red := Color("#d12b2b")
-	var tk := c + Vector3(0, 0.0242, 0) + bas * Vector3(0.07, 0, 0.11)
-	K._ring(ink, tk, bas * Vector3.RIGHT, bas * Vector3.BACK, 0.022, 0.0016, red, 10, 3)
-	K._flat(ink)
-	for e: Array in [[Vector3(-0.012, 0, 0.0), Vector3(-0.003, 0, -0.01)], [Vector3(-0.003, 0, -0.01), Vector3(0.014, 0, 0.012)]]:
-		var a: Vector3 = tk + bas * (e[0] as Vector3)
-		var b2: Vector3 = tk + bas * (e[1] as Vector3)
-		var n := (b2 - a).cross(Vector3.UP).normalized() * 0.0017
-		K._q(ink, a - n, b2 - n, b2 + n, a + n, red, Vector3.UP)
-	# a gold star sticker
-	var st := c + Vector3(0, 0.0242, 0) + bas * Vector3(-0.08, 0, 0.12)
+	var top := c + Vector3(0.002 * sin(5 * 2.1), 0.0236, 0.002 * cos(5 * 1.7))
+	_sheet(k, top, bas * Vector3.LEFT, bas * Vector3.BACK, 0.24, 0.32, "mark_top")
+	# a gold star sticker, by the "Lovely!"
+	var st := top + Vector3(0, 0.0006, 0) + bas * Vector3(-0.092, 0, -0.04)
 	var g := K._st(k, "ch_gold")
 	K._flat(g)
 	for i in 5:
@@ -656,33 +660,12 @@ static func _marking(k: Dictionary, c: Vector3) -> void:
 		var pr := st + Vector3(cos(a0 + 0.63), 0, sin(a0 + 0.63)) * 0.006
 		K._t(g, st, pl, p0, Color(0.95, 0.78, 0.3), Vector3.UP)
 		K._t(g, st, p0, pr, Color(0.95, 0.78, 0.3), Vector3.UP)
-	# the sheet beside, half written, a pencil on it
+	# the lesson notes beside, a pencil on them
 	var c2 := c + Vector3(0.02, 0.0, 0.26)
 	var b2s := Basis(Vector3.UP, 0.2)
 	K._box(K._st(k, "paper"), c2 + Vector3(0, 0.0015, 0), Vector3(0.24, 0.003, 0.32), Color(0.98, 0.98, 0.96), b2s)
-	_writing(k, c2 + Vector3(0, 0.0036, 0), b2s, 0.2, 0.28, 5, rng, Color("#22305e"))
-	pencil(k, c2 + Vector3(0, 0.008, 0) + b2s * Vector3(-0.06, 0, -0.04), (b2s * Vector3(1, 0, 0.35)).normalized(), 0.15, PENCILS[0], true)
-
-
-# Lines of handwriting on a sheet lying flat (c its top's middle, turned by bas; w x h): words of uneven lengths,
-# a stroke of ink each, a title on the first line.
-static func _writing(k: Dictionary, c: Vector3, bas: Basis, w: float, h: float, lines: int, rng: RandomNumberGenerator, ink_col: Color) -> void:
-	var ink := K._st(k, "gloss")
-	K._flat(ink)
-	var up := bas * Vector3.UP
-	for li in lines:
-		var z := -h * 0.5 + 0.03 + li * 0.024 + (0.008 if li > 0 else 0.0)
-		var x := -w * 0.5 + (0.05 if li == 0 else 0.0)
-		var end := w * 0.5 - (0.05 if li == 0 else rng.randf_range(0.0, 0.03))
-		var th := 0.0032 if li == 0 else 0.0022
-		while x < end - 0.01:
-			var ln := minf(rng.randf_range(0.012, 0.04), end - x)
-			var wob := rng.randf_range(-0.0015, 0.0015)
-			var a := c + bas * Vector3(x, 0, z + wob)
-			var b := c + bas * Vector3(x + ln, 0, z - wob)
-			var n := bas * Vector3(0, 0, th * 0.5)
-			K._q(ink, a - n, b - n, b + n, a + n, ink_col, up)
-			x += ln + rng.randf_range(0.006, 0.01)
+	_sheet(k, c2 + Vector3(0, 0.0036, 0), b2s * Vector3.LEFT, b2s * Vector3.BACK, 0.24, 0.32, "notes")
+	pencil(k, c2 + Vector3(0, 0.008, 0) + b2s * Vector3(-0.07, 0, -0.1), (b2s * Vector3(1, 0, 0.35)).normalized(), 0.15, PENCILS[0], true)
 
 
 # A sharpened pencil from `base` along `dir`: a painted hexagonal body, the bare wood cone, the lead's point; `ends`
@@ -746,17 +729,17 @@ static func _bookend(k: Dictionary, at: Vector3) -> void:
 		K._blob(g, at + Vector3(0.012, 0.1, 0.01) + dir * 0.04, Vector3(0.042 - j * 0.006, 0.011, 0.004), gc, {"lat": 2, "lon": 6}, Basis(dir, Vector3(1, 0, 0).cross(dir).normalized(), Vector3(1, 0, 0)).orthonormalized())
 
 
-# Every book's title (Ted, Dec 10, T10: "either all the Angel School books should have writing on the bindings, or
-# none of them... I'm in favor of all of them"): Label3D, since the dressing mesh can't carry text. On the shelf, one
-# label a set: a line a spine, the lines spaced exactly one book apart (a set's books are all one thickness), so a
-# whole row of titles costs one draw. The volume numbers in the style-3 bands the same way. The books lying on the
-# desks get one each, along the spine.
-static func titles(root: Node3D) -> void:
-	var font: Font = ThemeDB.fallback_font
+# Every book's title (Ted, Dec 10, T10: "all the Angel School books should have writing on the bindings"; Dec 14:
+# "way too uniform. Some of it should be pretty"): a picture of it from spines.png on a quad just off the spine, in
+# the dressing ("tex_spines": the letters gilt, with a struck edge, or printed ink). On the shelf the titles read up the
+# spine, every book of a set the same size of letter; the volume numbers stand upright in the style-3 bands. The books
+# lying on desks carry theirs along the spine. (These were Label3Ds, a draw each: now one surface for all of them.)
+static func _titles(k: Dictionary) -> void:
+	var st := K._st(k, "tex_spines")
+	K._flat(st)
 	var z0 := C.FZ - C.T - 0.04 - 0.34
 	var shelves := [C.F1 + 0.08, C.F1 + 0.48, C.F1 + 0.88]
-	var px := 0.00029
-	var spine_basis := Basis(Vector3.UP, PI) * Basis(Vector3.BACK, -PI * 0.5)
+	var bas := Basis(Vector3.UP, PI)
 	for si in shelves.size():
 		var x: float = SHELF[0] + 0.03
 		for j in SHELF_SETS[si].size():
@@ -764,27 +747,32 @@ static func titles(root: Node3D) -> void:
 			var n := int(s[1])
 			var th: float = s[2]
 			var hgt: float = s[3]
+			var dp: float = s[4]
 			var style := int(s[5])
-			var names: Array = SET_TITLES[si][j]
-			var lines := []
-			var nums := []
-			for i in n:
-				var vol := n - i   # (listed last volume first: they read 1, 2, 3 from the left)
-				if names.size() == n:
-					lines.append(names[i])
-				elif style == 3:
-					lines.append(names[0])
-					nums.append(str(vol))
-				else:
-					lines.append("%s %d" % [names[0], vol])
 			var zone: Array = SPINE_TEXT[style]
-			var mid := Vector3(x + (n - 1) * (th + 0.0025) * 0.5 + th * 0.5, float(shelves[si]), z0 + 0.012 - 0.0022)
-			_spine_label(root, font, lines, th + 0.0025, mid + Vector3(0, hgt * (float(zone[0]) + float(zone[1])) * 0.5, 0), spine_basis,
-					hgt * (float(zone[1]) - float(zone[0])), th, _ink(zone[2], BOOKS[int(s[0])]), px)
-			if not nums.is_empty():
-				_spine_label(root, font, nums, th + 0.0025, mid + Vector3(0, hgt * 0.19, 0), spine_basis, hgt * 0.1, th, DARK_INK, px)
-			x += n * (th + 0.0025) + 0.004
-	# the books lying on desks: along the spine (at the book's -x, rounded), between its raised bands
+			var vols: Array = LT.SHELF[si][j]
+			var ink := _ink(zone[2], BOOKS[int(s[0])])
+			var mode := 1.0 if ink == GILT_INK else 0.0
+			# (each as big as its spine allows: a long title goes on two lines in the picture)
+			var along := hgt * (float(zone[1]) - float(zone[0])) * 0.92
+			var across := th * (0.6 if style == 1 else 0.72)
+			for i in n:
+				var at := Vector3(x + th * 0.5, float(shelves[si]), z0 + 0.012 + dp * 0.5)
+				var face := dp * 0.5 + 0.0022   # (just off the spine, its bands and labels)
+				var ym := hgt * (float(zone[0]) + float(zone[1])) * 0.5
+				var tr: Rect2i = vols[i][0]
+				var lh := minf(across, along * float(tr.size.y) / float(tr.size.x))
+				var ln := lh * float(tr.size.x) / float(tr.size.y)
+				# reading up the spine: the letters' tops toward the book's -x (the reader's left)
+				_glyphs(st, at, bas, Vector3(-lh * 0.5, ym - ln * 0.5, face), Vector3(0, ln, 0), Vector3(lh, 0, 0), tr, ink, mode)
+				if vols[i][1] != null:   # the number in the band at the foot, upright, printed
+					var nr: Rect2i = vols[i][1]
+					var nh := minf(hgt * 0.14 * 0.62, th * 0.7 * float(nr.size.y) / float(nr.size.x))
+					var nl := nh * float(nr.size.x) / float(nr.size.y)
+					_glyphs(st, at, bas, Vector3(-nl * 0.5, hgt * 0.19 + nh * 0.5, face), Vector3(nl, 0, 0), Vector3(0, -nh, 0), nr, DARK_INK, 0.0)
+				x += th + 0.0025
+			x += 0.004
+	# the books lying on desks and the teacher's pile: along the spine (the book's -x, rounded), between its bands
 	var flat := []
 	for fi in 2:
 		var f: float = _floors()[fi]
@@ -793,51 +781,45 @@ static func titles(root: Node3D) -> void:
 			for dx: float in _desk_x(fi):
 				var db := _desk_book(Vector3(dx, f, z), fi, n)
 				if not db.is_empty():
-					db.append(DESK_TITLES[flat.size() % DESK_TITLES.size()])
+					db.append(LT.DESK[flat.size() % LT.DESK.size()])
 					flat.append(db)
 				n += 1
 	var pile := _pile()
 	for i in pile.size():
 		var b: Array = pile[i]
-		b.append(PILE_TITLES[i])
+		b.append(LT.PILE[i])
 		flat.append(b)
 	for b: Array in flat:
 		var sz: Vector3 = b[1]
-		var bas: Basis = b[3]
 		var t := sz.y
-		var sx := -sz.x * 0.5 + 0.0035 + 0.001 - t * 0.5 * 0.55 - 0.0012
-		var on := Basis(bas * Vector3.BACK, bas * Vector3.UP, bas * Vector3.LEFT)   # (text along the spine, facing out of it)
-		_spine_label(root, font, [b[4]], t, (b[0] as Vector3) + bas * Vector3(sx, t * 0.5, 0.0), on, sz.z * 0.27, t, _ink(false, b[2]), px)
+		var r: Rect2i = b[4]
+		var lh := minf(t * 0.46, sz.z * 0.3 * float(r.size.y) / float(r.size.x))
+		var ln := lh * float(r.size.x) / float(r.size.y)
+		var sx := -sz.x * 0.5 + 0.0035 + 0.001 - t * 0.5 * 0.55 - 0.0014
+		var ink := _ink(false, b[2])
+		# (read from the spine's side: along +z, the letters' tops up)
+		_glyphs(st, b[0], b[3], Vector3(sx, t * 0.5 + lh * 0.5, -ln * 0.5), Vector3(0, 0, ln), Vector3(0, -lh, 0), r, ink, 1.0 if ink == GILT_INK else 0.0)
+
+
+# One picture of lettering from spines.png: from the corner `o` (the letters' start, at their top: in `bas` about `at`)
+# `run` along the line and `down` from their tops to their feet; the colour says the ink, its alpha 1 gilt, 0 ink.
+static func _glyphs(st: SurfaceTool, at: Vector3, bas: Basis, o: Vector3, run: Vector3, down: Vector3, r: Rect2i, ink: Color, mode: float) -> void:
+	var sz := Vector2(LT.SPINES_SIZE)
+	var u0 := Vector2(r.position) / sz
+	var u1 := Vector2(r.end) / sz
+	var a := at + bas * o
+	var b := at + bas * (o + run)
+	var c := at + bas * (o + run + down)
+	var d := at + bas * (o + down)
+	var out := (bas * down).cross(bas * run).normalized()
+	var col := Color(ink.r, ink.g, ink.b, mode)
+	K._t(st, a, b, c, col, out, u0, Vector2(u1.x, u0.y), u1)
+	K._t(st, a, c, d, col, out, u0, u1, Vector2(u0.x, u1.y))
 
 
 # The letters' colour: ink on a paper label; else gilt, or dark where gilt would vanish on a bright cloth (yellow, pink, orange).
 static func _ink(paper: bool, cloth: Color) -> Color:
 	return DARK_INK if paper or cloth.v > 0.8 else GILT_INK
-
-
-# One Label3D: `lines` one under another `pitch` metres apart (the books' spacing), centred on `at`, turned by `bas`,
-# each line no longer than `room` and its letters no taller than suits a spine `th` thick.
-static func _spine_label(root: Node3D, font: Font, lines: Array, pitch: float, at: Vector3, bas: Basis, room: float, th: float, ink: Color, px: float) -> void:
-	var widest := 0.0
-	for s: String in lines:
-		widest = maxf(widest, font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 40).x)
-	var fs := int(minf(40.0 * room / maxf(widest * px, 0.001), th * 0.42 / px))
-	fs = clampi(fs, 8, 48)
-	var l := Label3D.new()
-	l.text = "\n".join(PackedStringArray(lines))
-	l.font_size = fs
-	l.pixel_size = px
-	l.line_spacing = pitch / px - font.get_height(fs)
-	l.modulate = ink
-	l.outline_size = 0
-	l.shaded = true
-	l.double_sided = false
-	l.alpha_cut = Label3D.ALPHA_CUT_OPAQUE_PREPASS
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	l.position = at
-	l.basis = bas
-	root.add_child(l)
 
 
 static func _globe(k: Dictionary, g: Vector3) -> void:
@@ -956,7 +938,7 @@ static func _reading_table(k: Dictionary) -> void:
 # tail and fore-edge into `edges` (alpha 1: the leaves lie flat). Returns the page top's height at a distance x out
 # from the gutter (a Callable), for anything drawn on the pages.
 static func _spread(k: Dictionary, at: Vector3, bas: Basis, pw: float, pd: float, bt: float, th: float, dip: float, ease: float, cover: Color,
-		top: SurfaceTool, edges: SurfaceTool, top_col: Color, edge_col: Color, atlas := false) -> Callable:
+		top: SurfaceTool, edges: SurfaceTool, top_col: Color, edge_col: Color, atlas := false, pics := []) -> Callable:
 	var h := func(x: float) -> float:
 		var u := clampf(x / dip, 0.0, 1.0)
 		return bt + th * (0.2 + 0.8 * sin(u * PI * 0.5)) * (1.0 - ease * pow(x / pw, 2.0))
@@ -968,7 +950,7 @@ static func _spread(k: Dictionary, at: Vector3, bas: Basis, pw: float, pd: float
 	var up := bas * Vector3.UP
 	for s: float in [-1.0, 1.0]:
 		K._grp(top)
-		for i in xs.size() - 1:
+		for i in (xs.size() - 1 if pics.is_empty() else 0):
 			var xa: float = xs[i]
 			var xb: float = xs[i + 1]
 			var a := at + bas * Vector3(s * xa, h.call(xa), -hz)
@@ -979,6 +961,8 @@ static func _spread(k: Dictionary, at: Vector3, bas: Basis, pw: float, pd: float
 			var ub := Vector2(s * xb / pw, -1.0) if atlas else Vector2(0, 0.6)
 			K._t(top, a, b, c, top_col, up, ua, ub, ub + Vector2(0, 2) if atlas else ub)
 			K._t(top, a, c, d, top_col, up, ua, ub + Vector2(0, 2) if atlas else ub, ua + Vector2(0, 2) if atlas else ua)
+		if not pics.is_empty():   # (each page its own picture: [left, right] UV rectangles)
+			_page_pic(top, at, bas, s, xs, h, pw, hz, pics[0 if s < 0.0 else 1])
 		# the head and the tail: the block's section (the leaves' edges), and the fore-edge
 		K._flat(edges)
 		for sz: float in [-1.0, 1.0]:
@@ -995,6 +979,26 @@ static func _spread(k: Dictionary, at: Vector3, bas: Basis, pw: float, pd: float
 		var hf: float = h.call(pw)
 		K._q(edges, at + bas * Vector3(s * pw, bt, -hz), at + bas * Vector3(s * pw, bt, hz), at + bas * Vector3(s * pw, hf, hz), at + bas * Vector3(s * pw, hf, -hz), edge_col, bas * Vector3(s, 0, 0))
 	return h
+
+
+# One page's top as a picture (for _spread): the same strips as a plain page, the picture's left edge at the fore-edge
+# of the left page and at the gutter of the right one, its top at the head (-z).
+static func _page_pic(top: SurfaceTool, at: Vector3, bas: Basis, s: float, xs: Array, h: Callable, pw: float, hz: float, r: Rect2) -> void:
+	var up := bas * Vector3.UP
+	var u := func(x: float) -> float:
+		return r.position.x + r.size.x * ((1.0 - x / pw) if s < 0.0 else x / pw)
+	for i in xs.size() - 1:
+		var xa: float = xs[i]
+		var xb: float = xs[i + 1]
+		var a := at + bas * Vector3(s * xa, h.call(xa), -hz)
+		var b := at + bas * Vector3(s * xb, h.call(xb), -hz)
+		var c := at + bas * Vector3(s * xb, h.call(xb), hz)
+		var d := at + bas * Vector3(s * xa, h.call(xa), hz)
+		var ua := Vector2(u.call(xa), r.position.y)
+		var ub := Vector2(u.call(xb), r.position.y)
+		var dv := Vector2(0, r.size.y)
+		K._t(top, a, b, c, Color.WHITE, up, ua, ub, ub + dv)
+		K._t(top, a, c, d, Color.WHITE, up, ua, ub + dv, ua + dv)
 
 
 # Coat hooks on the front wall by the door, two backpacks and a raincoat on them.
@@ -1585,6 +1589,36 @@ void fragment() {
 	ALBEDO = c * pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2)) * 1.08;
 	ROUGHNESS = 0.16;
 	SPECULAR = 0.6;
+}
+"""
+
+# The books' titles (spines.png: white letters on clear, mipmapped so small type stays whole): the vertex colour is
+# the ink, its alpha 1 for gilt (metal with a struck edge: the letter's rim catches light on one side, falls into
+# shade on the other, from the picture's own slope) or 0 for printing. Blended over the spine, a depth prepass so
+# it sorts like the solid book under it.
+const SPINE_SHADER := """
+shader_type spatial;
+render_mode diffuse_burley, depth_prepass_alpha;
+uniform sampler2D pic : source_color, filter_linear_mipmap_anisotropic;
+void fragment() {
+	float a = texture(pic, UV).a;
+	vec2 d = max(fwidth(UV), vec2(1e-5)) * 0.75;
+	float gx = texture(pic, UV + vec2(d.x, 0.0)).a - texture(pic, UV - vec2(d.x, 0.0)).a;
+	float gy = texture(pic, UV + vec2(0.0, d.y)).a - texture(pic, UV - vec2(0.0, d.y)).a;
+	vec3 c = COLOR.rgb;
+	if (COLOR.a > 0.5) {
+		float edge = clamp(0.5 + 0.9 * (gx - gy), 0.0, 1.0);
+		c *= mix(0.7, 1.25, edge);
+		METALLIC = 0.8;
+		ROUGHNESS = 0.32;
+		SPECULAR = 0.6;
+		EMISSION = pow(COLOR.rgb, vec3(2.2)) * 0.1;
+	} else {
+		ROUGHNESS = 0.7;
+		SPECULAR = 0.3;
+	}
+	ALBEDO = pow(clamp(c, vec3(0.0), vec3(1.0)), vec3(2.2));
+	ALPHA = a;
 }
 """
 

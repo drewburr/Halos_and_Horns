@@ -15,6 +15,7 @@ const CP = preload("res://scripts/classic_props.gd")
 const RM = preload("res://scripts/refined_models.gd")
 const P = preload("res://scripts/kitchen_parts.gd")
 const G = preload("res://scripts/stone_glsl.gd")
+const MZ = preload("res://scripts/moss_glsl.gd")
 
 static var live := true
 
@@ -42,7 +43,6 @@ const BUILDERS := {
 	"dungeon/wall_doorway_sides": "_piece", "dungeon/wall_doorway_Tsplit": "_piece",
 }
 
-const STONE_TEX := "res://assets/textures/castle/stone.png"
 
 const SHADER := """
 shader_type spatial;
@@ -50,9 +50,7 @@ render_mode diffuse_burley;
 varying vec3 lp;
 varying vec3 ln;
 varying vec3 shift;   // where the piece stands, along its own axes: one bond of stone runs on from piece to piece
-uniform sampler2D stone_tex : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;   // (a stone grain, grey: tileable spectral noise, no lattice; assets/textures/castle/stone.png)
-uniform float has_tex = 0.0;
-""" + G.LIB + """
+""" + G.LIB + MZ.LIB + """
 float h21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float vn(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -138,8 +136,8 @@ void fragment() {
 		stone *= 0.88 + 0.24 * mix(0.5, mot, 1.0 - smoothstep(0.004, 0.015, px));
 		stone *= 1.0 - 0.08 * (1.0 - smoothstep(0.0, 0.12, d)) * (rows ? 1.0 : 0.0);
 		// (Ted, Dec 6: "too cartoony". A stone grain picture under the maths, each stone its own patch of it)
-		float tx = has_tex > 0.5 ? texture(stone_tex, q / 0.9 + vec2(id * 13.1, id * 5.7 + s * 3.0)).r : 0.5;
-		stone *= 0.8 + 0.4 * tx;
+		float tx = mix(0.5, vn(q * 13.0 + id * 7.3) * 0.4 + vn(q * 36.0 + s * 5.1) * 0.35 + vn(q * 88.0) * 0.25, 1.0 - smoothstep(0.003, 0.012, px));   // (Dec 14, Ted: the castle stone picture "is awful... completely removed from modeling": a fine grain of its own, no blotches)
+		stone *= 0.88 + 0.24 * tx;
 		height += (tx - 0.5) * 0.0025 * face * (1.0 - smoothstep(0.004, 0.02, px));
 		float pit = dots(q * 31.0, 0.06 + 0.3 * fract(id * 5.3), 0.12, 0.3) * (1.0 - smoothstep(0.004, 0.012, px));   // (Ted, Dec 6: at 24 a metre they read as camouflage blots)
 		stone *= 1.0 - 0.16 * pit;
@@ -169,12 +167,23 @@ void fragment() {
 		col *= 1.0 - 0.28 * low;                                                       // damp
 		float moss = smoothstep(0.53, 0.7, sn(q * 3.7 + 5.0) + 0.16 * sn(q * 17.0 + 3.0)) * (0.6 * low + 0.45 * (1.0 - face) * smoothstep(1.6, 0.4, lp.y));
 		if (ln.y > 0.6) { moss = max(moss, smoothstep(0.52, 0.7, sn(q * 2.9 + 9.0) + 0.14 * sn(q * 17.0 + 3.0)) * 0.5); }
-		col = mix(col, mix(vec3(0.16, 0.21, 0.09), vec3(0.27, 0.31, 0.13), fine), moss * 0.8);
-		float run = smoothstep(0.62, 0.85, vn(vec2(q.x * 4.0, q.y * 0.4 + 3.0))) * smoothstep(1.2, 2.4, lp.y) * step(lp.y, 2.41) * (wallk ? 1.0 : 0.0);
+		float mh;   // (Dec 14: fuzzy, moss_glsl.gd)
+		vec4 mz = moss_fuzz(q, moss, px, vec3(0.16, 0.21, 0.09), vec3(0.27, 0.31, 0.13), mh);
+		col = mix(col, mz.rgb, mz.a * 0.8);
+		height += mh * 0.8;
+		float run =smoothstep(0.62, 0.85, vn(vec2(q.x * 4.0, q.y * 0.4 + 3.0))) * smoothstep(1.2, 2.4, lp.y) * step(lp.y, 2.41) * (wallk ? 1.0 : 0.0);
 		col *= 1.0 - 0.25 * run;                                                       // what has run down from the coping
 		// rain-washed and dirt-streaked: faint vertical streaks over the whole face, a little lighter high up
 		float stk = vn(vec2(q.x * 6.0 + line, q.y * 0.3)) * 0.6 + mix(0.5, vn(vec2(q.x * 17.0, q.y * 0.6 + 2.0)), 1.0 - smoothstep(0.01, 0.03, px)) * 0.4;
 		col *= (0.86 + 0.24 * stk) * (0.95 + 0.08 * smoothstep(0.6, 2.2, lp.y));
+		if (COLOR.a < 0.45) {
+			// (Dec 14) a break's own face (alpha 0.4: refined_rubble.gd `_broken`): the stone's inside, paler and warmer
+			// than its weathered skin, a coarse sugary grain, only a little of the weather on it
+			float gr = mix(0.5, vn(q * 70.0 + 3.0) * 0.6 + vn(q * 150.0 + 9.0) * 0.4, 1.0 - smoothstep(0.002, 0.008, px));
+			vec3 inside = COLOR.rgb * vec3(1.08, 1.04, 0.96) * (0.88 + 0.22 * n) * (0.86 + 0.28 * gr) * (0.85 + 0.3 * tx);
+			col = mix(inside, col, 0.25 + 0.35 * mz.a);
+			height = height * 0.4 + gr * 0.0025 * fk;
+		}
 	} else {
 		col *= (0.8 + 0.3 * n) * (0.9 + 0.16 * fine);
 	}
@@ -207,9 +216,6 @@ static func _mat(m: String) -> Material:
 		sh.code = SHADER
 		var sm := ShaderMaterial.new()
 		sm.shader = sh
-		if ResourceLoader.exists(STONE_TEX):
-			sm.set_shader_parameter("stone_tex", load(STONE_TEX))
-			sm.set_shader_parameter("has_tex", 1.0)
 		_mats["stone"] = sm
 	return _mats["stone"]
 

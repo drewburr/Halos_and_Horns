@@ -14,6 +14,7 @@ const BK = preload("res://scripts/bakery_kitchen.gd")   # (its tube_caps)
 const RM = preload("res://scripts/refined_models.gd")
 const DK = preload("res://scripts/door_kit.gd")
 const HK = preload("res://scripts/house_kit.gd")
+const SR = preload("res://scripts/shop_roofs.gd")
 
 const W := 11.0
 const D := 9.0
@@ -28,6 +29,15 @@ const IVORY := Color(0.95, 0.94, 0.89)
 const DOOR_X := 0.4
 const STAGE := 0.6      # the stage's top
 const SHOW := 0.64      # the display windows' floors
+# The roof (Dec 14: each shop a roof of its own): a sawtooth of SAW_N slated teeth behind the stepped front, each
+# slope rising toward the back and dropping down a glazed face that looks back (a north light, as over a workshop).
+# The flat slab under them stays as the room's ceiling. First guesses: each tooth rises SAW_RISE.
+const SAW_N := 3
+const SAW_Y0 := H + 0.12     # a slope's top surface at its foot
+const SAW_RISE := 1.3
+const SAW_OH := 0.2
+const SAW_TH := 0.12
+const SAW_COL := [Color("#4a4d55"), Color("#3a4048"), Color("#575069"), Color("#4d5a50")]
 
 # The store's own Bld materials (HollowBuildings._mat sends 300 and up here; Ted, Dec 1: "a pretty clean look, but at
 # least some variability... an appropriate amount for a slightly aging building that has still been pretty well
@@ -91,7 +101,13 @@ void fragment() {
 			br *= 0.84 + 0.18 * vn(q * vec2(26.0, 40.0)) + 0.16 * fine;
 			float pit = smoothstep(0.74, 0.84, vn(q * 75.0));
 			br *= 1.0 - 0.12 * pit;
-			float face = smoothstep(0.0045, 0.0075 + px, d);
+			// (Dec 14: the joints are filtered round their true width. They used to widen by a pixel's width with
+			// distance, so past ~15 m most of a wall was drawn in the pale mortar and dark brick went grey-pink: the
+			// laundromat, computer shop, halo café, pawn shop, bakery, townhouse and corner shop. Up close it is the
+			// same; far off the joints average out to their real share of the wall, about a sixth.)
+			float jw = max(px, 0.003);
+			float face = smoothstep(0.006 - jw * 0.5, 0.006 + jw * 0.5, d);
+			face = mix(face, 0.84, smoothstep(0.03, 0.08, px));   // (past a brick's height a pixel: the joints' share)
 			// a corner chipped
 			vec2 cr = vec2(min(fr.x, 1.0 - fr.x) * 0.3, min(fr.y, 1.0 - fr.y) * 0.1);
 			float cut = 0.03 * step(0.9, fract(k * 5.3 + (fr.x > 0.5 ? 0.5 : 0.0) + (fr.y > 0.5 ? 0.27 : 0.0))) - cr.x - cr.y + (fine - 0.5) * 0.01;
@@ -409,8 +425,9 @@ static func build(b, look: int, HB) -> void:
 	var stone := Color("#a29f98")
 	b.ab(SCREED, Vector3(-hw + T, H - 0.25, -hd + T), Vector3(hw - T, H - 0.05, hd - T), stone)
 	b.shell(PAINT, W + 0.3, D + 0.3, H - 0.3, H + 0.05, {}, trim, trim, null, false, T + 0.15, false)
-	b.shell(BRICKW, W, D, H + 0.05, H + 0.55, {}, wall, trim)
-	b.shell(PAINT, W + 0.12, D + 0.12, H + 0.55, H + 0.67, {}, trim, trim, null, false, T + 0.12, false)
+	b.ab(BRICKW, Vector3(-hw, H + 0.05, hd - T), Vector3(hw, H + 0.55, hd), wall)
+	b.ab(PAINT, Vector3(-hw - 0.06, H + 0.55, hd - T - 0.06), Vector3(hw + 0.06, H + 0.67, hd + 0.06), trim)
+	_saw(b, look, wall)
 	b.ab(BRICKW, Vector3(DOOR_X - 1.78, H + 0.67, hd - T - 0.02), Vector3(DOOR_X + 1.78, H + 1.62, hd + 0.02), wall)
 	b.ab(PAINT, Vector3(DOOR_X - 1.87, H + 1.62, hd - T - 0.1), Vector3(DOOR_X + 1.87, H + 1.74, hd + 0.1), trim, false)
 	for sx: float in [-1.0, 1.0]:
@@ -734,6 +751,55 @@ static func _wider(ops: Dictionary, by: float) -> Dictionary:
 
 # ---------------------------------------------------------------- the fine work
 
+# The sawtooth's teeth, front to back: [z at the foot, z at the top].
+static func saw_teeth() -> Array:
+	var z0 := D * 0.5 - T
+	var ln := (z0 + D * 0.5) / SAW_N
+	var out := []
+	for i in SAW_N:
+		out.append([z0 - i * ln, z0 - (i + 1) * ln])
+	return out
+
+
+# Each tooth: the slated slope (its first one starting inside the front parapet), the side walls carried up under it,
+# the glazed face under its top edge (a pane to bump into; the glass and its bars are dress()'s). Behind the last
+# tooth's glass the back wall comes up to its sill.
+static func _saw(b, look: int, wall: Color) -> void:
+	var hw := W * 0.5
+	var x0 := -hw - SAW_OH
+	var x1 := hw + SAW_OH
+	var yt := SAW_Y0 + SAW_RISE
+	var teeth := saw_teeth()
+	for i in teeth.size():
+		var zf: float = teeth[i][0] + (0.06 if i == 0 else 0.0)
+		var zb: float = teeth[i][1]
+		HK.prism(b, HK.SLATE, [Vector3(x0, SAW_Y0, zf), Vector3(x1, SAW_Y0, zf), Vector3(x1, yt, zb), Vector3(x0, yt, zb)], SAW_TH, SAW_COL[look])
+		var zi: float = teeth[i][0]
+		for side: String in ["left", "right"]:
+			SR.infill(b, BRICKW, side, W, D, [Vector2(zi, H), Vector2(zb, H), Vector2(zb, yt - 0.06), Vector2(zi, SAW_Y0 - 0.06)], T, wall)
+		var g0 := SAW_Y0 if i < teeth.size() - 1 else H + 0.3
+		b.cbox(Vector3(0.0, (g0 + yt - 0.14) * 0.5, zb + 0.06), Vector3(W - T * 2.0, yt - 0.14 - g0, 0.05))
+	b.ab(BRICKW, Vector3(-hw + T, H, -D * 0.5), Vector3(hw - T, H + 0.3, -D * 0.5 + T), wall)
+
+
+# The north lights' glass and bars, under each tooth's top edge, looking back.
+static func _north_lights(k: Dictionary) -> void:
+	var hw := W * 0.5
+	var yt := SAW_Y0 + SAW_RISE
+	var teeth := saw_teeth()
+	var bar := Color(0.16, 0.17, 0.18)
+	for i in teeth.size():
+		var zb: float = teeth[i][1] + 0.06
+		var g0 := SAW_Y0 if i < teeth.size() - 1 else H + 0.3
+		var g1 := yt - 0.14
+		P.hbox(_s(k, "kglass"), Vector3(0.0, (g0 + g1) * 0.5, zb), Vector3(W - T * 2.0, g1 - g0, 0.012), Color.WHITE)
+		P.hbox(_s(k, "iron"), Vector3(0.0, g0 + 0.03, zb - 0.01), Vector3(W - T * 2.0, 0.06, 0.06), bar)
+		P.hbox(_s(k, "iron"), Vector3(0.0, g1 - 0.03, zb - 0.012), Vector3(W - T * 2.0 + 0.004, 0.06, 0.064), bar)
+		for j in 11:
+			var x := lerpf(-hw + T + 0.03, hw - T - 0.03, j / 10.0)
+			P.hbox(_s(k, "iron"), Vector3(x, (g0 + g1) * 0.5, zb - 0.016), Vector3(0.045, g1 - g0 - 0.12, 0.05), bar)
+
+
 static func _s(k: Dictionary, m: String) -> SurfaceTool:
 	if not k.has(m):
 		k[m] = P.begin()
@@ -812,6 +878,7 @@ static func dress(root: Node3D, look := -1) -> void:
 		_awning(k)
 		_clef(k, Vector3(DOOR_X, H + 1.16, D * 0.5 + 0.12), 1.0)
 		_columns(k)
+		_north_lights(k)
 		var q := {}
 		_stave(q)
 		_lamps(q)

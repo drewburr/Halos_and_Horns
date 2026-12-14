@@ -8,7 +8,8 @@
 #   tools\render_hidden.ps1 -s res://tools/make_splash.gd '--' --only=splash --dir=res://tools/_ag_splash
 # Options: --only=splash|sprites, --dir=<folder> (somewhere else, for trying things), --anims (animation names).
 # Re-run it when the chapel, the Den or the default outfits change a lot, and after `py tools/make_wordmark.py`
-# (the wordmark picture, Dec 11) since the boot splash has the logo baked in.
+# (the wordmark's shapes; Dec 14) or a change to title_art.gd's logo shaders, since the boot splash has the logo baked
+# in. --logo_t=<seconds> picks the logo's moment (embers, highlights).
 extends SceneTree
 
 const HollowBuildings = preload("res://scripts/hollow_buildings.gd")
@@ -98,8 +99,13 @@ func _splash(dir: String) -> void:
 	# (the wordmark pictures straight from disk: right after `py tools/make_wordmark.py` the imported copies are still
 	# the old ones until the editor re-imports them, and a -s run never does; Dec 13, the S-curve horns)
 	logo._tex = _fresh(TitleArt.WORDMARK_PATH)
+	(logo.material as ShaderMaterial).set_shader_parameter("nrm", _fresh(TitleArt.WORDMARK_NRM_PATH))
 	(logo.material as ShaderMaterial).set_shader_parameter("fx", _fresh(TitleArt.WORDMARK_FX_PATH))
 	(logo.material as ShaderMaterial).set_shader_parameter("flow", _fresh(TitleArt.WORDMARK_FLOW_PATH))
+	# (Dec 14: the logo is lit and animated by its shaders; the still is taken at a moment with embers on the move
+	# round HORNS and the highlights well placed on the gold)
+	logo._t = float(args.get("logo_t", "3.2"))
+	logo._tick()
 	logo.queue_redraw()
 	for f in 6:
 		await process_frame

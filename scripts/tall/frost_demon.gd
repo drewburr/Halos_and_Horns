@@ -28,6 +28,7 @@ extends RefCounted
 const K = preload("res://scripts/tall/tall_kit.gd")
 const M = preload("res://scripts/tall/tall_figure_m.gd")
 const FH = preload("res://scripts/tall/frost_demon_head.gd")
+const TH = preload("res://scripts/tall/trim_hidden.gd")
 const DemonWings = preload("res://scripts/demon_wings.gd")
 const WingMotion = preload("res://scripts/wing_motion.gd")
 const MouthRig = preload("res://scripts/mouth_rig.gd")
@@ -167,7 +168,10 @@ static func _upper_mesh() -> ArrayMesh:
 	arr[Mesh.ARRAY_CUSTOM1] = c1
 	var out := ArrayMesh.new()
 	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT))
-	_cache["upper"] = out
+	# (Dec 14, the triangle trim: one ring of his trunk round the neck's foot is under it in every pose: not drawn.
+	# trim_hidden.gd)
+	_cache["upper"] = TH.cull(out, func(_c: Vector3, part: float, cs: Array) -> bool:
+		return part == P_FUR and cs.all(func(p: Vector3) -> bool: return p.y > 1.92 and p.y < 1.935))
 	return _cache["upper"]
 
 
@@ -292,12 +296,15 @@ static func _upper_fur() -> ArrayMesh:
 			var a := PI * 0.5 + u * spread
 			var mid := 1.0 - absf(u)
 			var ln: float = lerpf(0.08, 0.2, mid * mid) * [1.0, 0.86, 0.74, 0.62][row] * rng.randf_range(0.85, 1.12)
-			_drape(b, y0 + rng.randf_range(-0.008, 0.008), a, ln, 0.038 - 0.004 * row, 0.008, 0.016 + 0.008 * row, u * 0.12)
+			# (4 segments, not 6, since the Dec 14 triangle trim: side by side a row's locks overlap by up to two-thirds
+			# of their width (the lowest row barely), and each row lies under the one above for its upper half)
+			_drape(b, y0 + rng.randf_range(-0.008, 0.008), a, ln, 0.038 - 0.004 * row, 0.008, 0.016 + 0.008 * row, u * 0.12, 4)
 	# the top of his back, between his shoulder blades (clear of the wings' roots)
 	for k in 7:
 		var u := float(k) / 6.0 * 2.0 - 1.0
 		var a := -PI * 0.5 + u * 0.7
-		_drape(b, 1.93, a, lerpf(0.1, 0.07, absf(u)) * rng.randf_range(0.9, 1.1), 0.024, 0.007, 0.01, -u * 0.1)
+		# (4 segments since the Dec 14 triangle trim: they lie close, each half under its neighbours)
+		_drape(b, 1.93, a, lerpf(0.1, 0.07, absf(u)) * rng.randf_range(0.9, 1.1), 0.024, 0.007, 0.01, -u * 0.1, 4)
 	# the cuff where his forearm turns to ice: locks laid out along the arm over the ice, all the way round
 	for side: float in [-1.0, 1.0]:
 		for k in 13:
@@ -313,7 +320,8 @@ static func _upper_fur() -> ArrayMesh:
 			var phi := -PI * 0.5 + (k - 1) * 0.45
 			var root := arm_out(side, 0.62, phi, -0.002)
 			var nrm := arm_nrm(side, 0.62, phi)
-			FH.lock_at(b, root, nrm, Vector3(-side * 0.55, -0.1, -0.85), 0.05, 0.016, 0.005, 0.45)
+			# (4 segments since the Dec 14 triangle trim: in among the elbow's tufts below)
+			FH.lock_at(b, root, nrm, Vector3(-side * 0.55, -0.1, -0.85), 0.05, 0.016, 0.005, 0.45, Vector3.ZERO, P_LOCK, 4)
 		# tufts on the shoulder's cap under the crystals
 		for k in 4:
 			var phi := -0.9 + k * 0.6
@@ -339,7 +347,7 @@ static func _upper_fur() -> ArrayMesh:
 		for k in 5:
 			var a := (0.0 if side > 0.0 else PI) + side * (k - 2) * 0.32
 			_drape(b, 1.34 + rng.randf_range(-0.01, 0.01), a, 0.1 * rng.randf_range(0.85, 1.15), 0.03, 0.008, 0.035, side * (k - 2) * 0.04)
-	_cache["upper_fur"] = FH.finish(b.commit())
+	_cache["upper_fur"] = TH.drop_flat(FH.finish(b.commit()))
 	return _cache["upper_fur"]
 
 
@@ -352,14 +360,14 @@ static func _tuft(b, root: Vector3, nrm: Vector3, dir: Vector3, ln: float, wid: 
 
 
 # A lock draped down his torso from (y0, a): its points on the surface, lifting off it toward the tip, turning by `da`.
-static func _drape(b, y0: float, a: float, ln: float, wid: float, thick: float, lift: float, da := 0.0) -> void:
+static func _drape(b, y0: float, a: float, ln: float, wid: float, thick: float, lift: float, da := 0.0, segs := 6) -> void:
 	var pts := []
 	for i in 4:
 		var t := float(i) / 3.0
 		var y := y0 - ln * t
 		var d := lerpf(-0.003, lift, smoothstep(0.0, 1.0, t))
 		pts.append(torso_out(clampf(y, M.CROTCH_Y + 0.01, M.TOP_Y - 0.005), a + da * t, d))
-	FH.lock(b, pts, torso_nrm(clampf(y0, M.CROTCH_Y + 0.01, M.TOP_Y - 0.005), a), wid, thick)
+	FH.lock(b, pts, torso_nrm(clampf(y0, M.CROTCH_Y + 0.01, M.TOP_Y - 0.005), a), wid, thick, P_LOCK, segs)
 
 
 # The ice on him: the crystal clusters on his shoulders (a glyph plate in each), the crystals jutting from his
@@ -424,7 +432,7 @@ static func _upper_ice() -> ArrayMesh:
 		# are still taken, so the other arm's crystals stay as he has seen them.)
 		for k in 16:
 			rng.randf()
-	_cache["upper_ice"] = FH.finish(b.commit())
+	_cache["upper_ice"] = TH.drop_flat(FH.finish(b.commit()))
 	return _cache["upper_ice"]
 
 
@@ -651,7 +659,7 @@ static func _snow_mesh() -> ArrayMesh:
 	for k in 3:
 		var rows := []
 		var uvs := []
-		var nr := 36
+		var nr := 24      # (36 before the Dec 14 triangle trim: still under 2 mm off the curve)
 		for i in nr + 1:
 			var t := float(i) / nr
 			var y := lerpf(1.27, 0.93, t)
@@ -675,7 +683,7 @@ static func _snow_mesh() -> ArrayMesh:
 		for k in 3:
 			var rows := []
 			var uvs := []
-			var nr := 34
+			var nr := 28      # (34 before the Dec 14 triangle trim)
 			for i in nr + 1:
 				var t := float(i) / nr
 				var y := lerpf(0.93, 0.08, t)
@@ -706,17 +714,17 @@ static func _snow_mesh() -> ArrayMesh:
 			var r := float(i) / 5.0
 			var row := []
 			var urow := []
-			for j in 33:
-				var an := TAU * j / 32.0
+			for j in 25:
+				var an := TAU * j / 24.0
 				var rx := lerpf(0.08, 0.17, r)
 				var rz := lerpf(0.15, 0.24, r)
 				row.append(fc + Vector3(cos(an) * rx * side, lerpf(0.012, 0.085, r * r), sin(an) * rz))
-				urow.append(Vector2(float(j) / 32.0, r))
+				urow.append(Vector2(float(j) / 24.0, r))
 			rows.append(row)
 			uvs.append(urow)
 		b.group()
 		b.grid(rows, func(_p: Vector3) -> Vector3: return Vector3.UP, false, uvs)
-	_cache["snow"] = FH.finish(b.commit())
+	_cache["snow"] = TH.drop_flat(FH.finish(b.commit()))
 	return _cache["snow"]
 
 

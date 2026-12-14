@@ -563,8 +563,8 @@ static func _deck(k: Dictionary, shapes: Array, P: Dictionary, look: int, rng: R
 		if plates:   # the transverse processes, down and out under the side bones
 			for sx: float in [-1.0, 1.0]:
 				var p0 := c + ax * (sx * 0.85) - nrm * 0.03
-				DD._sweep(st, [p0, p0 + ax * (sx * 0.22) - nrm * 0.1, p0 + ax * (sx * 0.34) - nrm * 0.2],
-						[0.05, 0.036, 0.018], 5, col, {"squash": Vector2(1.0, 0.6), "side": t})
+				_bone_sweep(st, _curve([p0, p0 + ax * (sx * 0.22) - nrm * 0.1, p0 + ax * (sx * 0.34) - nrm * 0.2], 5),
+						[0.05, 0.043, 0.035, 0.027, 0.02], 6, col, {"squash": Vector2(1.0, 0.6), "side": t, "round1": true, "dome": [0.7, 1.35]})
 	# collision: slabs whose tops are the curve itself, meeting edge to edge
 	var zs := []
 	for i in 19:
@@ -635,11 +635,12 @@ static func _spine(k: Dictionary, shapes: Array, look: int, rng: RandomNumberGen
 			continue
 		var bas := Basis(Vector3.RIGHT, t, Vector3.RIGHT.cross(t))
 		DD._lathe(st, [[0.0, -0.11], [0.14, -0.11, true], [0.165, -0.085], [0.148, 0.0], [0.165, 0.085], [0.14, 0.11], [0.0, 0.11, true]], p, 10, col, bas)
-		DD._sweep(st, [p - nrm * 0.1, p - nrm * 0.3 - t * 0.06, p - nrm * 0.44 - t * 0.13], [0.05, 0.034, 0.012], 5, col,
-				{"squash": Vector2(0.45, 1.0), "side": Vector3.RIGHT})
+		# (Dec 14: the processes smooth, eight sides, tapering on a curve to a rounded tip: `_bone_sweep`)
+		_bone_sweep(st, _curve([p - nrm * 0.08, p - nrm * 0.3 - t * 0.06, p - nrm * 0.44 - t * 0.13], 5), [0.052, 0.043, 0.033, 0.023, 0.014], 8, col,
+				{"squash": Vector2(0.45, 1.0), "side": Vector3.RIGHT, "round1": true, "dome": [0.7, 1.35]})
 		for sx: float in [-1.0, 1.0]:
-			DD._sweep(st, [p + Vector3.RIGHT * (sx * 0.1), p + Vector3.RIGHT * (sx * 0.3) - nrm * 0.07, p + Vector3.RIGHT * (sx * 0.4) - nrm * 0.05],
-					[0.05, 0.034, 0.016], 5, col, {"squash": Vector2(1.0, 0.55), "side": t})
+			_bone_sweep(st, _curve([p + Vector3.RIGHT * (sx * 0.09), p + Vector3.RIGHT * (sx * 0.3) - nrm * 0.07, p + Vector3.RIGHT * (sx * 0.4) - nrm * 0.05], 5),
+					[0.052, 0.042, 0.034, 0.026, 0.019], 8, col, {"squash": Vector2(1.0, 0.55), "side": t, "round1": true, "dome": [0.7, 1.35]})
 	for i in 4:
 		var za: float = lerpf(-3.85, 3.85, i / 4.0)
 		var zb: float = lerpf(-3.85, 3.85, (i + 1) / 4.0)
@@ -694,8 +695,9 @@ static func _arch(k: Dictionary, shapes: Array, s: float, bb: String, look: int,
 			continue
 		var x := s * (ARCH_X + 0.04)
 		var c2 := PEARL if look == 2 else OLD_BONE.lerp(PALE, rng.randf_range(0.3, 0.8))
-		DD._sweep(st, [Vector3(x, y0 - 0.04, z), Vector3(x, y0 + 0.06, z), Vector3(x, (y0 + y1) * 0.5, z), Vector3(x, y1 - 0.06, z), Vector3(x, y1 + 0.04, z)],
-				[0.06, 0.055, 0.038, 0.055, 0.06], 6, c2)
+		# (Dec 14: smooth, a knob at each end bedded in the arch below and the side bone above: `_strut`)
+		var ra := 0.13 + 0.05 * u * u
+		_strut(st, Vector3(x, ARCH_Y * (1.0 - u * u) + ra * 0.62, z), Vector3(x, surf(z) - 0.17, z), 0.042, c2, Vector3.BACK)
 		_cyl(shapes, Vector3(x, (y0 + y1) * 0.5, z), 0.05, y1 - y0)
 
 
@@ -727,7 +729,7 @@ static func _railing(k: Dictionary, shapes: Array, s: float, bb: String, look: i
 				var u := v / 5.0
 				rp.append(Vector3(s * (SX + 0.13 * sin(PI * u)), surf(z) + 0.02 + u * (RAIL_H - 0.04), z - signf(z) * 0.03 * sin(PI * u)))
 				rr.append(0.03 + 0.012 * sin(PI * u))
-			DD._sweep(st, rp, rr, 5, _bone_col(rng, look), {"squash": Vector2(1.0, 0.5), "side": Vector3.BACK})
+			_bone_sweep(st, rp, rr, 6, _bone_col(rng, look), {"squash": Vector2(1.0, 0.5), "side": Vector3.BACK, "uv": Vector2(0.55, 0.75)})
 		# collision, in pieces no longer than ~0.7 m so the slab follows the curve
 		var cuts := maxi(1, int(ceil((zb - za) / 0.7)))
 		for c in cuts:
@@ -896,3 +898,107 @@ void fragment() {
 	}
 }
 """
+
+
+# ---------------------------------------------------------------- the smaller bones, smooth (Dec 14)
+# Ted, Dec 14: "The bone bridge is amazing, but the smaller support-bones... need some smoothing". They were five- and
+# six-sided den sweeps (DD._sweep) with flat cut ends, and the den's bone shader draws growth lines and a brown root by
+# UV.y running 0..1 along a sweep: on a 40 cm bone that is eleven bands, which read as stripes. These are swept here
+# with more sides and rings, round ends (a short dome, not a flat cap), and UV.y kept to a narrow stretch past the
+# root's stain (`uv`), so the growth lines run long and faint as they do on the big bones.
+#   pts / radii  the centre line and the radius at each point; o: "squash" Vector2, "side" (angle 0 at the start),
+#   "uv" Vector2 (UV.y at the first and last point), "round0" / "round1" (dome that end; else a flat cap)
+static func _bone_sweep(st: SurfaceTool, pts: Array, radii: Array, sides: int, col: Color, o := {}) -> void:
+	var squash: Vector2 = o.get("squash", Vector2.ONE)
+	var side: Vector3 = o.get("side", Vector3.RIGHT)
+	var uvr: Vector2 = o.get("uv", Vector2(0.55, 0.68))
+	var P := pts.duplicate()
+	var R := radii.duplicate()
+	# round ends: rings stepping in over a dome as deep as the end's radius, to a tiny last ring
+	for e in 2:
+		if not o.get("round0" if e == 0 else "round1", false):
+			continue
+		var i0 := 0 if e == 0 else P.size() - 1
+		var i1 := 1 if e == 0 else P.size() - 2
+		var end: Vector3 = P[i0]
+		var away: Vector3 = (end - (P[i1] as Vector3)).normalized()
+		var r: float = R[i0]
+		var cap := []
+		var cr := []
+		for a: float in o.get("dome", [0.5, 1.0, 1.45]):
+			cap.append(end + away * r * sin(a) * 0.85)
+			cr.append(maxf(r * cos(a), r * 0.08))
+		if e == 0:
+			cap.reverse()
+			cr.reverse()
+			P = cap + P
+			R = cr + R
+		else:
+			P = P + cap
+			R = R + cr
+	var n := P.size()
+	var rings := []
+	var us := []
+	var total := 0.0
+	var dist := [0.0]
+	for i in range(1, n):
+		total += (P[i] as Vector3).distance_to(P[i - 1])
+		dist.append(total)
+	for i in n:
+		var tg: Vector3 = ((P[mini(i + 1, n - 1)] as Vector3) - (P[maxi(i - 1, 0)] as Vector3)).normalized()
+		side = side - tg * side.dot(tg)
+		if side.length() < 0.01:
+			side = tg.cross(Vector3.FORWARD) if absf(tg.z) < 0.9 else tg.cross(Vector3.UP)
+		side = side.normalized()
+		var up := tg.cross(side)
+		var ring := []
+		for j in sides:
+			var a := TAU * j / sides
+			ring.append((P[i] as Vector3) + (side * cos(a) * squash.x + up * sin(a) * squash.y) * float(R[i]))
+		rings.append(ring)
+		us.append(lerpf(uvr.x, uvr.y, float(dist[i]) / maxf(total, 0.001)))
+	DD._grp(st)
+	for j in sides:
+		var j1 := (j + 1) % sides
+		for i in n - 1:
+			var a: Vector3 = rings[i][j]
+			var b: Vector3 = rings[i + 1][j]
+			var c: Vector3 = rings[i + 1][j1]
+			var d: Vector3 = rings[i][j1]
+			var out: Vector3 = (a + c) * 0.5 - ((P[i] as Vector3) + (P[i + 1] as Vector3)) * 0.5
+			var ua := Vector2(float(j) / sides, us[i])
+			var ub := Vector2(float(j) / sides, us[i + 1])
+			var uc := Vector2(float(j + 1) / sides, us[i + 1])
+			var ud := Vector2(float(j + 1) / sides, us[i])
+			DD._t(st, a, b, c, col, out, ua, ub, uc)
+			DD._t(st, a, c, d, col, out, ua, uc, ud)
+	# the tiny last rings closed (and a flat cap on an end not rounded)
+	for e: int in [0, n - 1]:
+		var away: Vector3 = ((P[0] as Vector3) - (P[1] as Vector3)) if e == 0 else ((P[n - 1] as Vector3) - (P[n - 2] as Vector3))
+		var uv := Vector2(0.5, us[e])
+		for j in sides:
+			DD._t(st, P[e], rings[e][j], rings[e][(j + 1) % sides], col, away, uv, uv, uv)
+
+
+# A short bone from a to b (radius r at its waist): a shaft that swells to a knobbed end at each end, the knob a
+# little two-lobed across (`across`), domed.
+static func _strut(st: SurfaceTool, a: Vector3, b: Vector3, r: float, col: Color, across: Vector3) -> void:
+	var pts := []
+	var radii := []
+	var prof := [[0.0, 1.38], [0.06, 1.42], [0.16, 1.22], [0.28, 1.02], [0.4, 0.92], [0.5, 0.9], [0.6, 0.92], [0.72, 1.02], [0.84, 1.22], [0.94, 1.42], [1.0, 1.38]]
+	for p: Array in prof:
+		pts.append(a.lerp(b, float(p[0])))
+		radii.append(r * float(p[1]))
+	_bone_sweep(st, pts, radii, 10, col, {"side": across, "squash": Vector2(1.08, 0.94), "uv": Vector2(0.56, 0.66), "round0": true, "round1": true})
+
+
+# n points on the smooth curve through three (a parabola through the middle one).
+static func _curve(p3: Array, n: int) -> Array:
+	var a: Vector3 = p3[0]
+	var c: Vector3 = p3[2]
+	var m: Vector3 = (p3[1] as Vector3) * 2.0 - (a + c) * 0.5
+	var out := []
+	for i in n:
+		var t := float(i) / (n - 1)
+		out.append(a * (1.0 - t) * (1.0 - t) + m * 2.0 * t * (1.0 - t) + c * t * t)
+	return out

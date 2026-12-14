@@ -418,17 +418,52 @@ void fragment() {
 			height = texture(paving_h, uv / 4.5).r * 0.006;
 			rough = 0.85;
 		} else if (mode == 2 || mode == 8 || mode == 23) {
-			vec2 cell = mode == 8 ? vec2(0.8, 0.8) : vec2(0.62, 0.34);
-			vec2 b = uv / cell;
-			float row = floor(b.y);
-			b.x += h21(vec2(row, 3.1));
-			vec2 id = floor(b);
-			vec2 f = fract(b);
-			float e = min(min(f.x, 1.0 - f.x) * cell.x, min(f.y, 1.0 - f.y) * cell.y);
-			float mortar = 1.0 - smoothstep(0.015, 0.035, e);
-			vec3 sc = base * (0.8 + 0.28 * h21(id)) * (0.84 + 0.22 * n);
-			sc *= 0.84 + 0.16 * smoothstep(0.02, 0.1, e);
-			base = mix(sc, base * 0.5, mortar);
+			// (Ted, Dec 14: "This texture ... is awful. It's a remnant from an old version that I hated": flat blocks
+			// mottled by two big octaves of noise, in soft grey joints, on every STONE band and footing, every FLAG
+			// floor and the sides and fronts of every PAVED step. Gone.) FLAG floors are the AI flagstones (the
+			// doorsteps' and the paving block's), scaled to their own colour; everything else is sawn, dressed stone:
+			// courses of stones of different lengths in fine joints, a small arris on every edge catching the light, a
+			// fine tooled grain, each stone a shade of its own. No mottling. Far off the joints fade to their share.
+			float pxs = max(fwidth(uv.x), fwidth(uv.y));
+			if (mode == 8 && up_y > 0.5) {
+				vec2 fu = uv / 3.6;
+				vec3 t = texture(paving_tex, fu).rgb;
+				vec3 avg = textureLod(paving_tex, vec2(0.5), 11.0).rgb;
+				base = t * base / max(avg, vec3(0.02));
+				height = texture(paving_h, fu).r * 0.006;
+				rough = 0.8;
+			} else {
+				float ch = 0.3;   // a course
+				float L = 0.8;    // a cell along it: one stone, or two
+				float row = floor(uv.y / ch);
+				float x = uv.x / L + h21(vec2(row, 3.1)) * 3.0;
+				float cell = floor(x);
+				float fx = fract(x);
+				float cut = h21(vec2(cell, row) + 2.7) > 0.55 ? 0.35 + 0.3 * h21(vec2(cell, row) + 8.1) : 1.0;
+				float sid = cell * 2.0 + step(cut, fx);
+				float lx = (fx < cut ? fx : fx - cut) * L;
+				float wx = (fx < cut ? cut : 1.0 - cut) * L;
+				float fy = fract(uv.y / ch) * ch;
+				float e = min(min(lx, wx - lx), min(fy, ch - fy));
+				vec2 id = vec2(sid, row);
+				if (abs(up_y) > 0.5) {   // a top or an underside (a cap, a coping, a sill, a footing's top): one stone
+					e = 1.0;
+					id = floor(uv / 1.6);
+				}
+				float g = h21(id + 0.37);
+				float g2 = h21(id + 5.1);
+				vec3 sc = base * (0.9 + 0.16 * g) * mix(vec3(0.97, 0.99, 1.03), vec3(1.03, 1.0, 0.95), g2);
+				float far = smoothstep(0.003, 0.015, pxs);
+				float grain = mix(vn(uv * 38.0 + id * 3.7) * 0.5 + vn(uv * 95.0) * 0.5, 0.5, far);
+				sc *= (0.94 + 0.12 * grain) * (0.97 + 0.06 * vn(uv * 2.2 + id * 1.9));
+				float jw = 0.003;
+				float fw = max(pxs, 0.0015) * 0.5;
+				float face = mix(smoothstep(jw - fw, jw + fw, e), 0.93, smoothstep(0.02, 0.06, pxs));
+				float arris = smoothstep(jw, jw + 0.012, e);
+				base = mix(base * 0.55 + vec3(0.035), sc * (0.9 + 0.1 * arris), face);
+				height = face * 0.002 + arris * 0.0015 + grain * 0.0004 * (1.0 - far);
+				rough = 0.82;
+			}
 		} else if (mode == 3 || mode == 7) {
 			vec2 p = mode == 3 ? uv : uv.yx;
 			float w = mode == 3 ? 0.2 : 0.3;
@@ -1424,7 +1459,7 @@ static func _mat(m: int, low: bool) -> ShaderMaterial:
 	sm.shader = _shader
 	sm.set_shader_parameter("mode", m)
 	sm.set_shader_parameter("detail", not low)
-	if m == PAVED and not low:
+	if (m == PAVED or m == FLAG) and not low:
 		sm.set_shader_parameter("paving_tex", load("res://assets/textures/ground_ai/flagstones.png"))
 		sm.set_shader_parameter("paving_h", load("res://assets/textures/ground_ai/flagstones_h.png"))
 	_mats[key] = sm

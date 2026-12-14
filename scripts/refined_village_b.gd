@@ -26,6 +26,7 @@ const M = preload("res://scripts/refined_masonry.gd")
 const S = preload("res://scripts/refined_stonework.gd")
 const Rubble = preload("res://scripts/refined_rubble.gd")
 const G = preload("res://scripts/stone_glsl.gd")
+const MossGL = preload("res://scripts/moss_glsl.gd")   # (Dec 14: fuzzy moss)
 const T = preload("res://scripts/refined_timber.gd")
 
 const BUILDERS := {
@@ -629,7 +630,7 @@ render_mode diffuse_burley;
 uniform int mode = 0;
 varying vec3 lp;
 varying vec3 ln;
-""" + G.LIB + """
+""" + G.LIB + MossGL.LIB + """
 float h21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float vn(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -690,13 +691,16 @@ void fragment() {
 		float yel = dots(lq * 15.0 + 3.0, 0.035, 0.1, 0.3) * fade;
 		s = mix(s, vec3(0.7, 0.6, 0.32), yel * 0.4);
 		float moss = smoothstep(0.58, 0.8, fbm(lq * 1.4) + COLOR.a * 0.3 - 0.05) * (0.35 + 0.65 * smoothstep(0.55, 0.05, f));
-		s = mix(s, vec3(0.19, 0.24, 0.1) * (0.75 + 0.5 * vn(lq * 40.0)), moss * 0.85);
+		float mzh;   // (Dec 14: fuzzy, moss_glsl.gd)
+		vec4 mzf = moss_fuzz(lq, moss, px, vec3(0.15, 0.19, 0.08), vec3(0.25, 0.3, 0.12), mzh);
+		moss = mzf.a;
+		s = mix(s, mzf.rgb, moss * 0.85);
 		// streaks the rain leaves down the roof
 		s *= 0.92 + 0.12 * vn(vec2(UV.x * 3.0, lq.y * 0.4));
 		s *= mix(0.55, 1.0, smoothstep(0.0, 0.3, f));
 		col = mix(tint * 0.22, s, face);
 		col = mix(col, tint * 0.3, gone);
-		height = f * 0.004 * face + grain * 0.0008 * fade - gone * 0.003;
+		height = f * 0.004 * face + grain * 0.0008 * fade - gone * 0.003 + mzh * 0.85 * face;
 		rough = 0.76 - 0.1 * id + moss * 0.2;
 		spec = 0.34;
 	} else if (mode == 2) {
@@ -740,9 +744,12 @@ void fragment() {
 			float lich = dots(tq * 3.0 + layer, 0.2, 0.12, 0.35) * fade;
 			col = mix(col, vec3(0.66, 0.68, 0.58), lich * 0.45 * an.y + lich * 0.25);
 			float moss = smoothstep(0.55, 0.75, n1 + an.y * 0.25 - 0.1) * an.y;
-			col = mix(col, vec3(0.2, 0.26, 0.11) * (0.8 + 0.4 * n2), moss * 0.8);
+			float mzh;   // (Dec 14: fuzzy, moss_glsl.gd)
+			vec4 mzf = moss_fuzz(tq, moss, max(fwidth(tq.x), fwidth(tq.y)), vec3(0.16, 0.21, 0.09), vec3(0.26, 0.32, 0.13), mzh);
+			moss = mzf.a;
+			col = mix(col, mzf.rgb, moss * 0.8);
 			col *= 0.92 + 0.16 * mix(0.5, n2, fade);
-			height = n2 * 0.01 - seam * 0.01 - crk * 0.004;
+			height = n2 * 0.01 - seam * 0.01 - crk * 0.004 + mzh * 0.8;
 			rough = 0.88 - lich * 0.1 + moss * 0.1;
 			spec = 0.3;
 		}
@@ -2249,6 +2256,12 @@ static func _mirror_all(holes: Array, ln: float) -> Array:
 
 # A heap of what a burnt stone house leaves: its cut stones whole and broken, lumps, a few charred boards, on a core
 # of dust (refined_rubble.gd's way of growing a heap, with fewer and bigger pieces). Along x from ridge[0][0].
+static func _brng(seed: int, n: int) -> RandomNumberGenerator:
+	var r := RandomNumberGenerator.new()
+	r.seed = seed * 7919 + n
+	return r
+
+
 static func _heap(k: Dictionary, size: Vector3, ridge: Array, seed: int, count: int, xf: Transform3D) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
@@ -2274,13 +2287,16 @@ static func _heap(k: Dictionary, size: Vector3, ridge: Array, seed: int, count: 
 				var col := LIME.darkened(rng.randf_range(0.0, 0.2))
 				if rng.randf() < 0.3:
 					col = col.lerp(Color(0.14, 0.13, 0.12), rng.randf_range(0.3, 0.7))   # (sooted)
-				Rubble._stone(tmp["stone"], at, dims, _c(col, SLAB), rng, 0.05 if half else 0.03, 0.008)
+				Rubble._burn(rng, 36)   # (Dec 14: broken, not boxes; its own generator so the heap lies as before)
+				Rubble._broken(tmp["stone"], at, dims, _c(col, SLAB), _brng(seed, placed), 0.05 if half else 0.03, 0.008, "half" if half else "block")
 				placed += 1
 		elif pick < 0.88:
 			var s := Vector3(rng.randf_range(0.14, 0.3), rng.randf_range(0.1, 0.18), rng.randf_range(0.12, 0.26))
 			var at = Rubble._jiggle(Rubble._drop(hp, x, z, rng.randf() * TAU, s.x * 0.9, s.z * 0.9, s.y * 0.9, 0.1), rng)
 			if at != null:
-				Rubble._stone(tmp["stone"], at, s, _c(LIME_D.darkened(rng.randf_range(0.0, 0.25)), SLAB), rng, minf(s.x, s.z) * 0.35, 0.02)
+				var lc := LIME_D.darkened(rng.randf_range(0.0, 0.25))
+				Rubble._burn(rng, 36)
+				Rubble._broken(tmp["stone"], at, s, _c(lc, SLAB), _brng(seed, placed), minf(s.x, s.z) * 0.35, 0.02, "lump")
 				placed += 1
 		else:
 			var ln := rng.randf_range(0.6, 1.6)

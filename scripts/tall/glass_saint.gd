@@ -28,6 +28,7 @@ extends RefCounted
 const K = preload("res://scripts/tall/tall_kit.gd")
 const F = preload("res://scripts/tall/tall_figure.gd")
 const H = preload("res://scripts/tall/glass_saint_head.gd")
+const TH = preload("res://scripts/tall/trim_hidden.gd")
 const NAME := "GlassSaint"
 const LABEL := "Stained-glass Saint"
 const ROLE := "angel"
@@ -205,7 +206,15 @@ static func _body_mesh() -> ArrayMesh:
 		b.paint(Color(1, 1, 1), P_SKIN)
 		F.hand(b, side)
 	_split_bare(F.true_normals(b, b.commit(), true))
+	# (Dec 14, the triangle trim: the bare skin up her neck under her head's own neck mesh is never seen in any pose: not
+	# drawn. trim_hidden.gd)
+	_cache["bare"] = TH.cull(_cache["bare"], func(_c: Vector3, _part: float, cs: Array) -> bool:
+		return cs.all(func(p: Vector3) -> bool: return p.y > NECK_HIDDEN))
 	return _cache["body"]
+
+
+const THIGH_HIDDEN := 1.05     # (her stockings above this never come out from under the gown, in any pose)
+const NECK_HIDDEN := 1.935     # (the head's neck mesh stands outside her skin above this: glass_saint_head.gd)
 
 
 # Her bare skin (above the neckline and its tracery, round her neck and shoulders) is its own mesh, drawn with the same
@@ -354,7 +363,7 @@ static func _trims_mesh() -> ArrayMesh:
 		var q := cp + (up.normalized() * cos(a) + rt * sin(a)) * 0.036 + cn * 0.001
 		b.group()
 		b.blob(q, 4, 8, func(d: Vector3) -> Vector3: return d * 0.0045)
-	_cache["trims"] = b.commit()
+	_cache["trims"] = TH.drop_flat(b.commit())
 	return _cache["trims"]
 
 
@@ -434,7 +443,9 @@ static func _legs_mesh() -> ArrayMesh:
 		b.group()
 		b.paint(Color(1, 1, 1, 1), P_GOLD)
 		F.foot(b, side, 0.003)
-	_cache["legs"] = b.commit()
+	# (the thighs never come out from under the gown, in any pose: not drawn. trim_hidden.gd)
+	_cache["legs"] = TH.cull(b.commit(), func(_c: Vector3, part: float, cs: Array) -> bool:
+		return part == P_STOCK and cs.all(func(p: Vector3) -> bool: return p.y > THIGH_HIDDEN))
 	return _cache["legs"]
 
 
@@ -509,7 +520,7 @@ static func _lantern_mesh() -> ArrayMesh:
 		var p := (top + up * 0.012).lerp(piv, t)
 		_torus(b, p, od if k % 2 == 0 else tg, 0.0042, 0.0011, 8, 4)
 	_torus(b, piv, tg, 0.0065, 0.0014, 10, 4)
-	_cache["lantern"] = b.commit_rigid()
+	_cache["lantern"] = TH.drop_flat(b.commit_rigid())
 	return _cache["lantern"]
 
 
@@ -596,7 +607,7 @@ static func _rose_mesh() -> ArrayMesh:
 		var a := TAU * (k + 0.5) / 16.0
 		b.group()
 		b.blob(Vector3(cos(a), sin(a), 0.0) * (R + 0.012), 3, 6, func(d: Vector3) -> Vector3: return d * 0.0075)
-	_cache["rose"] = b.commit_rigid()
+	_cache["rose"] = TH.drop_flat(b.commit_rigid())
 	return _cache["rose"]
 
 
@@ -1050,7 +1061,7 @@ static func _wing_meshes(side: float) -> Array:
 	_edge_tube(bags, side)
 	var out := []
 	for bg in bags:
-		out.append(bg.commit_rigid())
+		out.append(TH.drop_flat(bg.commit_rigid()))
 	_cache[key] = out
 	return out
 

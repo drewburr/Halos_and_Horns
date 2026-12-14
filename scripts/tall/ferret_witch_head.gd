@@ -490,10 +490,14 @@ static func _whiskers(b, s: float) -> void:
 
 
 # A small round ear low on the side of her head, tipped out: cream-rimmed, pink inside.
+const EAR_Y := 0.016
+const EAR_UP := 0.66
 static func _ear(b, s: float) -> void:
-	var d0 := Vector3(0.082 * s, 0.03, -0.05).normalized()
+	# (Dec 14: set a little lower and tipped further out than at first: their tops came up through her hat's brim just
+	# outside the crown's foot, a cream sliver under the band seen up close)
+	var d0 := Vector3(0.082 * s, EAR_Y, -0.05).normalized()
 	var c := C + d0 * _radius(d0) * 0.9
-	var along := Vector3(0.8 * s, 0.85, -0.15).normalized()
+	var along := Vector3(0.8 * s, EAR_UP, -0.15).normalized()
 	var fn := Vector3(0.35 * s, 0.05, 1.0)
 	fn = (fn - along * fn.dot(along)).normalized()
 	var across := along.cross(fn).normalized()
@@ -559,7 +563,9 @@ static func _head_locks(b) -> void:
 # scales and seats it on any other head the hull describes.
 
 const HAT_TILT := Vector3(-0.1, 0.0, 0.1)    # tipped back and toward her left, rakish
-const HAT_R := Vector2(0.116, 0.13)          # the crown's foot (half width, half depth)
+# the crown's foot (half width, half depth; Dec 14: a little roomier, 0.116 x 0.13 before: the back of her skull came out
+# through the felt just above the brim)
+const HAT_R := Vector2(0.12, 0.137)
 const BRIM_R := Vector2(0.25, 0.262)
 const HAT_H := 0.33
 
@@ -666,11 +672,12 @@ static func hat_mesh() -> ArrayMesh:
 			if i > kr:
 				c.r = 1.0
 			b.col[base + j * m + i] = c
-	# the band: a mustard ribbon round the crown's foot, a brass buckle on its front
+	# the band: a mustard ribbon round the crown's foot, a brass buckle on its front. (Dec 14: its lower edge goes down
+	# into the brim: it stopped 3.6 mm above it, and in that slit, seen up close, the fur under the hat showed through)
 	var band := []
 	for k in 5:
 		var u := float(k) / 4.0
-		var t := lerpf(0.02, 0.075, u)
+		var t := lerpf(0.0, 0.075, u)
 		var i := int(t * (path.size() - 1))
 		var r := _cone_r(t) + Vector2.ONE * (0.003 + 0.0015 * pow(sin(PI * u), 0.4))
 		var ring := []

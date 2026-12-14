@@ -2,7 +2,9 @@
 #   board_down.png, board_up.png   chalk on the two blackboards (RGBA: chalk colour, how much chalk)
 #   atlas.png                      the posters, the children's drawings, the clock face, the alphabet cards...
 #   sign.png                       the board over the door
-# Run from the project folder:  python tools/make_demon_school_textures.py
+#   notes.png                      papers to read close up (Ted, Dec 14): the lesson plan, the detention list, lines,
+#                                  marked homework, a field-trip slip, a passed note; and the bookcase's spine titles
+# Run from the project folder:  python tools/make_demon_school_textures.py  (--only=notes|atlas|boards|sign: just those)
 # Writing is set letter by letter from handwriting faces, every letter turned, sized and dropped a little on its
 # own, then broken up the way chalk, crayon or marker breaks up, so nothing reads as typed (Ted, Dec 6, note 20).
 # The faces only shape the letters here; nothing of them ships but these pictures.
@@ -595,10 +597,471 @@ def sign():
     img.save(os.path.join(OUT, "sign.png"))
 
 
+# ---------------------------------------------------------------- papers to read close up (Ted, Dec 14)
+# "Can you do something similar [to the angel school's legible writing] but for the Demon school?" Each paper is
+# a sheet of 512 x 704 px (21 x 29.7 cm: about 2.4 px a millimetre, enough to read with your nose to it), written in
+# the same hands as the posters; the bookcase's spine titles are 512 x 128 strips under them. Everything here is
+# invented (the pupils are the same little horrors as on the posters and the board).
+
+NOTES = 2048
+# name: (x, y, w, h) in notes.png: scripts/demon_school_room.gd NOTES has the same table for the UVs
+NOTE_RECTS = {
+    "lesson": (0, 0, 512, 704),
+    "detention": (512, 0, 512, 704),
+    "lines": (1024, 0, 512, 704),
+    "sums": (1536, 0, 512, 704),
+    "spelling": (0, 704, 512, 704),
+    "essay": (512, 704, 512, 704),
+    "trip": (1024, 704, 512, 704),
+    "passed": (1536, 704, 512, 352),
+}
+SPINE_Y = 1408           # the spine titles: SPINE_W x SPINE_H strips, four a row, from here down (demon_school_room.gd
+SPINE_W, SPINE_H = 512, 128   # SPINE_TITLES lists them in this order)
+
+INK = (34, 40, 92, 255)          # blue-black fountain pen
+PENCIL = (64, 64, 72, 255)
+RED = (196, 22, 22, 255)         # the teachers' marking pen
+MARKER = (26, 22, 24, 255)
+OXBLOOD = (132, 20, 20, 255)
+
+
+def fit(text, px, hand, maxw):
+    """the size (no bigger than px) at which text fits in maxw"""
+    w = text_width(text, px, hand)
+    return px if w <= maxw else px * maxw / w
+
+
+def say(L, text, x, y, px, hand, fill, seed, maxw=430, **kw):
+    """write(), shrunk to fit maxw; returns the end x"""
+    return write(L, text, x, y, fit(text, px, hand, maxw), hand, fill, seed, **kw)
+
+
+def ruled(w, h, seed, top, gap, margin=58, col=(246, 243, 233), stains=1, holes=False):
+    """School paper: pale blue rules, a red margin; `holes` punched for a ring binder."""
+    img = paper(w, h, col, seed, burnt=0.0, stains=stains, holes=False)
+    d = ImageDraw.Draw(img)
+    y = top
+    while y < h - 18:
+        d.line([(6, y), (w - 6, y)], fill=(152, 176, 220, 255), width=2)
+        y += gap
+    d.line([(margin, 6), (margin, h - 6)], fill=(222, 122, 132, 255), width=2)
+    if holes:
+        for hy in (h * 0.18, h * 0.5, h * 0.82):
+            d.ellipse([16, hy - 9, 34, hy + 9], fill=(58, 46, 40, 255))
+    return img
+
+
+def graphite(layer, seed):
+    """Pencil: a little grain in the strokes."""
+    a = np.asarray(layer, np.float32)
+    h, w = a.shape[:2]
+    grain = np.random.default_rng(seed).random((h, w)).astype(np.float32)
+    a[..., 3] *= 0.72 + 0.28 * grain
+    return Image.fromarray(a.clip(0, 255).astype(np.uint8))
+
+
+def tick(L, x, y, s, seed, col=RED):
+    stroke(L, [(x, y - s * 0.25), (x + s * 0.32, y + s * 0.12), (x + s, y - s * 0.75)], max(3, int(s * 0.13)), col, seed, 1.0)
+
+
+def cross(L, x, y, s, seed, col=RED):
+    w = max(3, int(s * 0.12))
+    stroke(L, [(x, y - s * 0.7), (x + s * 0.8, y + s * 0.05)], w, col, seed, 1.0)
+    stroke(L, [(x + s * 0.8, y - s * 0.7), (x, y + s * 0.05)], w, col, seed + 1, 1.0)
+
+
+def n_lesson(w, h):
+    img = ruled(w, h, 1501, 150, 34, holes=True)
+    L = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    say(L, "LESSON PLAN", 70, 64, 48, "bradley", OXBLOOD, 1502)
+    say(L, "Mischief 101  -  week 6  -  Mr. Grimble", 72, 104, 21, "teacher", INK, 1503)
+    say(L, "Topic: Intro to Temptation", 70, 146, 31, "teacher", OXBLOOD, 1504)
+    stroke(L, [(70, 155), (448, 151)], 3, OXBLOOD, 1505)
+    rows = ["Aim: by the bell, every imp can make an",
+            "angel WANT something it shouldn't.",
+            "1. Warm-up: evil laugh drills (5 min)",
+            "2. The apple. A classic. Why it works.",
+            "3. \"Go on... just one.\"  (tone of voice!)",
+            "4. Free samples (they are never free)",
+            "5. Pairs: tempt your partner off their",
+            "     diet. Then swap.",
+            "6. Practise on the dummy, NOT on",
+            "     real angels (yet)",
+            "Homework: tempt a sibling.",
+            "Bring snacks (for tempting)."]
+    for i, r in enumerate(rows):
+        say(L, r, 70, 184 + i * 34 - 5, 23, "teacher", INK, 1510 + i, maxw=425)
+    say(L, "NB: hide the good biscuits!!", 70, 626 - 5, 26, "scrawl", RED, 1530)
+    # an apple with a worm looking out of it, doodled in the corner
+    stroke(L, [(436, 632), (418, 626), (402, 640), (400, 664), (412, 684), (430, 690), (436, 686), (442, 690), (460, 684), (472, 664),
+               (470, 640), (454, 626), (436, 632)], 3, INK, 1532)
+    stroke(L, [(436, 632), (440, 614)], 3, INK, 1533)
+    stroke(L, [(440, 620), (458, 610), (450, 626)], 3, INK, 1534)
+    stroke(L, [(458, 662), (474, 652), (486, 656), (490, 646)], 4, INK, 1535)
+    stroke(L, [(489, 641), (491, 643)], 4, INK, 1536)
+    img.alpha_composite(L)
+    return img
+
+
+def n_detention(w, h):
+    img = paper(w, h, (241, 237, 227), 1601, stains=0)
+    L = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    say(L, "DETENTION", 62, 96, 76, "bradley", (170, 18, 18, 255), 1602, maxw=390)
+    stroke(L, [(60, 110), (448, 104)], 5, (170, 18, 18, 255), 1603)
+    say(L, "this week, for being NICE:", 62, 148, 28, "scrawl", MARKER, 1604)
+    rows = [("Gnash", "was polite to a visitor"), ("Snivel", "helped an old lady across the road (TWICE)"),
+            ("Grizzle", "shared his lunch"), ("Pip", "said \"please\" AND \"thank you\""),
+            ("Smudge", "handed homework in ON TIME"), ("Murk", "was caught petting a kitten"),
+            ("Hex", "smiled. Genuinely.")]
+    S = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    y = 196
+    for i, (nm, why) in enumerate(rows):
+        say(L, nm, 62, y, 32, "teacher", MARKER, 1610 + i)
+        say(S, "- " + why, 92, y + 29, 24, "scrawl", MARKER, 1620 + i, maxw=392)
+        y += 61
+    say(L, "Room 13, after the last bell.", 62, y + 20, 26, "teacher", (170, 18, 18, 255), 1630)
+    say(S, "No talking. No crying. No hugging.", 62, y + 56, 24, "scrawl", MARKER, 1631)
+    img.alpha_composite(crayon(L, 1632))
+    img.alpha_composite(S)
+    return img
+
+
+def n_lines(w, h):
+    img = ruled(w, h, 1701, 96, 34, stains=0)
+    L = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    say(L, "Lines  -  Pip", 70, 76, 32, "kid", PENCIL, 1702)
+    line = "I will not be nice."
+    for i in range(15):
+        y = 130 + i * 34 - 5
+        wob = 1.0 + i * 0.07
+        if i == 8:   # a slip, put right in red
+            x1 = write(L, "I wil", 70, y, 26, "kid", PENCIL, 1710 + i, wobble=wob)
+            write(L, " not be nice.", x1, y, 26, "kid", PENCIL, 1730 + i, wobble=wob)
+            stroke(L, [(x1 - 5, y + 8), (x1 + 1, y - 2), (x1 + 7, y + 8)], 3, RED, 1750)
+            write(L, "l", x1 - 2, y - 15, 22, "scrawl", RED, 1751)
+        elif i == 14:
+            x1 = write(L, line, 70, y, 26, "kid", PENCIL, 1710 + i, wobble=wob)
+            x2 = write(L, " (sorry)", x1, y, 26, "kid", PENCIL, 1752, wobble=wob)
+            stroke(L, [(x1 + 6, y - 8), (x2 + 2, y - 10)], 3, RED, 1753)
+        else:
+            write(L, line, 70, y, 26, "kid", PENCIL, 1710 + i, wobble=wob)
+    say(L, "Don't apologise! Write it again.", 70, 660, 26, "scrawl", RED, 1754)
+    img.alpha_composite(graphite(L, 1755))
+    return img
+
+
+def n_sums(w, h):
+    img = ruled(w, h, 1801, 140, 66, stains=1)
+    L = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    say(L, "Name: Smudge", 70, 56, 28, "kid", PENCIL, 1802)
+    say(L, "SUMS  -  homework", 70, 118, 34, "kid", PENCIL, 1803, maxw=270)
+    probs = ["3 + 3 = 6", "60 + 6 = 66", "600 + 60 + 6 = 666", "2 + 2 = 5", "13 - 7 = 6", "6 x 111 = 666", "1 + 1 = 11"]
+    R = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    for i, s in enumerate(probs):
+        y = 140 + (i + 1) * 66 - 6
+        if y > 600:
+            break
+        x = say(L, "%d)  %s" % (i + 1, s), 70, y, 32, "kid", PENCIL, 1810 + i)
+        tick(R, x + 18, y - 4, 26, 1820 + i)
+        if s == "2 + 2 = 5":
+            say(R, "lying - lovely!", x + 56, y - 2, 22, "scrawl", RED, 1830, maxw=440 - x)
+    # the mark: circled, top right
+    stroke(R, circle_pts(426, 92, 62, 44, -100, 250, 28), 4, RED, 1840)
+    say(R, "666", 384, 108, 44, "scrawl", RED, 1841)
+    say(R, "WICKED!", 250, 640, 46, "scrawl", RED, 1842)
+    say(R, "see me (for a gold star)", 230, 676, 20, "scrawl", RED, 1843)
+    img.alpha_composite(graphite(L, 1850))
+    img.alpha_composite(R)
+    return img
+
+
+def n_spelling(w, h):
+    img = ruled(w, h, 1901, 140, 58, stains=0, holes=True)
+    L = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    R = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    say(L, "Spelling test  -  Pip", 70, 66, 32, "kid", PENCIL, 1902, maxw=250)
+    words = ["brimstone", "pitchfork", "cauldron", "mayhem", "kindness", "sulfur", "smoulder"]
+    for i, wd in enumerate(words):
+        y = 140 + (i + 1) * 58 - 8
+        x = say(L, "%d.  %s" % (i + 1, wd), 70, y, 34, "kid", PENCIL, 1910 + i)
+        if wd == "kindness":
+            cross(R, x + 16, y - 4, 26, 1920)
+            say(R, "we don't use that word here!", 150, y + 25, 23, "scrawl", RED, 1921, maxw=320)
+        else:
+            tick(R, x + 16, y - 4, 26, 1930 + i)
+    stroke(R, circle_pts(420, 84, 70, 44, -100, 250, 28), 4, RED, 1940)
+    say(R, "666/7", 364, 100, 40, "scrawl", RED, 1941)
+    say(R, "Fiendish!", 300, 676, 40, "scrawl", RED, 1942)
+    img.alpha_composite(graphite(L, 1950))
+    img.alpha_composite(R)
+    return img
+
+
+def n_essay(w, h):
+    img = ruled(w, h, 2001, 150, 40, stains=1)
+    L = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    R = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    say(L, "What I Did On My Holidays", 70, 70, 34, "scrawl", INK, 2002)
+    say(L, "by Murk", 300, 110, 24, "scrawl", INK, 2003)
+    body = ["I went to the Lake of Fire with my",
+            "nan. We toasted marshmallows, then",
+            "we toasted a cloud. I tripped a",
+            "cherub (by accident) (not by",
+            "accident). It rained, so I set the",
+            "rain on fire. Nan says I am her",
+            "favourite little menace.",
+            "Best holiday EVER.     THE END"]
+    for i, r in enumerate(body):
+        say(L, r, 70, 150 + (i + 1) * 40 - 6, 25, "scrawl", INK, 2010 + i, maxw=420)
+    # the marking
+    stroke(R, [(288, 312), (382, 310)], 3, RED, 2030)
+    stroke(R, [(68, 352), (166, 350)], 3, RED, 2031)
+    say(R, "Honesty?!  -10", 250, 504, 28, "scrawl", RED, 2032)
+    stroke(R, [(300, 480), (250, 420), (180, 360)], 3, RED, 2037)
+    stroke(R, [(176, 376), (180, 360), (196, 366)], 3, RED, 2038)
+    stroke(R, circle_pts(104, 588, 40, 40, -100, 250, 24), 4, RED, 2033)
+    say(R, "F", 88, 606, 54, "scrawl", RED, 2034)
+    say(R, "= Fantastic!", 156, 600, 30, "scrawl", RED, 2035)
+    say(R, "More arson next time.", 156, 640, 26, "scrawl", RED, 2036)
+    img.alpha_composite(L)
+    img.alpha_composite(R)
+    return img
+
+
+def n_trip(w, h):
+    # a printed form from the office, filled in by hand
+    img = paper(w, h, (248, 246, 240), 2101, stains=1)
+    d = ImageDraw.Draw(img)
+    ser = ImageFont.truetype(os.path.join(FONTS, "georgia.ttf"), 21)
+    serb = ImageFont.truetype(os.path.join(FONTS, "georgiab.ttf"), 27)
+    old = ImageFont.truetype(os.path.join(FONTS, "OLDENGL.TTF"), 44)
+    ink = (36, 30, 30, 255)
+    t = "Pandemonium Prep"
+    d.text(((w - old.getlength(t)) / 2, 28), t, font=old, fill=(120, 18, 18, 255))
+    t = "FIELD TRIP PERMISSION SLIP"
+    d.text(((w - serb.getlength(t)) / 2, 92), t, font=serb, fill=ink)
+    d.line([(40, 132), (w - 40, 132)], fill=ink, width=2)
+    lines = ["Destination:  the Lake of Fire",
+             "When:  Friday the 13th, all day",
+             "Bring:  a packed lunch, sun cream",
+             "            (SPF 666) and a spare tail",
+             "Cost:  3 souls (non-refundable)",
+             "Pupils who come back must be",
+             "signed for at the gate."]
+    for i, s in enumerate(lines):
+        d.text((44, 150 + i * 34), s, font=ser, fill=ink)
+    d.text((44, 420), "Pupil:", font=ser, fill=ink)
+    d.line([(116, 442), (w - 44, 442)], fill=ink, width=1)
+    d.text((44, 486), "Parent/guardian signature:", font=ser, fill=ink)
+    d.line([(44, 548), (w - 44, 548)], fill=ink, width=1)
+    for x in range(30, w - 30, 16):   # cut here
+        d.line([(x, 600), (x + 8, 600)], fill=(90, 90, 90, 255), width=2)
+    d.text((40, 614), "Return this half to Mrs. Cinderwick.", font=ImageFont.truetype(os.path.join(FONTS, "georgiai.ttf"), 18), fill=(90, 84, 80, 255))
+    L = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    say(L, "Snivel", 132, 438, 34, "kid", PENCIL, 2110)
+    # a signature, rather wobbly
+    write(L, "Mum", 90, 540, 46, "scrawl", INK, 2111, wobble=2.2, slant=-8)
+    stroke(L, [(84, 548), (190, 544), (240, 552)], 3, INK, 2112, 3.0)
+    say(L, "(forgeries welcome)", 250, 540, 22, "scrawl", RED, 2113)
+    img.alpha_composite(L)
+    return img
+
+
+def n_passed(w, h):
+    # a note passed under the desks: folded in four, pencil, a doodle
+    img = paper(w, h, (244, 240, 228), 2201, stains=0, holes=False)
+    a = np.asarray(img).astype(np.float32)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    crease = np.exp(-((xx - w * 0.5) / 3.0) ** 2) * 0.12 + np.exp(-((yy - h * 0.5) / 3.0) ** 2) * 0.1
+    a[..., :3] *= (1.0 - crease)[..., None]
+    img = Image.fromarray(a.clip(0, 255).astype(np.uint8))
+    L = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    say(L, "Do you like me?", 40, 74, 44, "kid", PENCIL, 2202)
+    for i, (box, opt) in enumerate([(" ", "yes"), (" ", "no"), ("x", "go to Heck")]):
+        y = 140 + i * 58
+        stroke(L, [(52, y - 30), (84, y - 30), (84, y + 2), (52, y + 2), (52, y - 30)], 3, PENCIL, 2210 + i, 1.0)
+        if box == "x":
+            stroke(L, [(56, y - 26), (80, y - 2)], 4, PENCIL, 2220)
+            stroke(L, [(80, y - 26), (56, y - 2)], 4, PENCIL, 2221)
+        say(L, opt, 100, y, 36, "kid", PENCIL, 2230 + i)
+    # a heart with horns
+    cx, cy = 400, 200
+    lobe_l = circle_pts(cx - 24, cy - 12, 25, 24, 160, 360, 12)
+    lobe_r = circle_pts(cx + 24, cy - 12, 25, 24, 180, 380, 12)
+    stroke(L, [(cx, cy + 52)] + lobe_l + lobe_r + [(cx, cy + 52)], 4, PENCIL, 2240)
+    stroke(L, [(cx - 30, cy - 32), (cx - 46, cy - 66), (cx - 18, cy - 38)], 4, PENCIL, 2241)
+    stroke(L, [(cx + 30, cy - 32), (cx + 46, cy - 66), (cx + 18, cy - 38)], 4, PENCIL, 2242)
+    say(L, "- S.", 380, 318, 28, "kid", PENCIL, 2243)
+    img.alpha_composite(graphite(L, 2250))
+    return img
+
+
+# The spine titles, in the order of demon_school_room.gd's SPINE_TITLES: [title, style, face]. Styles: gilt (gold
+# leaf with a rule at each end), bone (bone-white lettering), label (a printed or hand-written paper label).
+SPINES = [
+    ["Hexes for Beginners", "gilt", "georgiab.ttf"],
+    ["Advanced Lurking", "label", "georgia.ttf"],
+    ["1001 Taunts", "bone", "BRADHITC.TTF"],
+    ["Brimstone & You", "gilt", "CASTELAR.TTF"],
+    ["The Imp's Almanac", "gilt", "OLDENGL.TTF"],
+    ["Lying: A Primer", "label", "georgia.ttf"],
+    ["Pranks   I", "gilt", "georgiab.ttf"],
+    ["Pranks   II", "gilt", "georgiab.ttf"],
+    ["Pranks   III", "gilt", "georgiab.ttf"],
+    ["Fire Safety (ignore)", "label", "segoepr.ttf"],
+    ["Possession Made Easy", "bone", "georgiab.ttf"],
+    ["Curses & Cusses", "gilt", "BRADHITC.TTF"],
+    ["Atlas of the Nine Rings", "gilt", "georgia.ttf"],
+    ["Grudges: A History", "bone", "CASTELAR.TTF"],
+    ["Snacks of the Underworld", "label", "georgia.ttf"],
+    ["Halos: Why They Itch", "gilt", "georgiai.ttf"],
+    ["Cackling Exercises", "bone", "georgiab.ttf"],
+    ["Horn Care", "gilt", "OLDENGL.TTF"],
+    ["How to Ruin a Picnic", "label", "segoepr.ttf"],
+    ["REGISTER", "gilt", "CASTELAR.TTF"],
+]
+GILT = (226, 182, 84, 255)
+BONE_INK = (232, 222, 196, 255)
+
+
+def spine(title, style, face, seed):
+    w, h = SPINE_W, SPINE_H
+    L = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(L)
+    pad = 14
+    room = w - pad * 2 - (44 if style == "gilt" else 24)
+    if style == "label":
+        lab = paper(w - 2 * pad - 20, h - 36, (236, 228, 204), seed, stains=0, holes=False)
+        ld = ImageDraw.Draw(lab)
+        ld.rectangle([3, 3, lab.size[0] - 4, lab.size[1] - 4], outline=(70, 50, 40, 255), width=2)
+        L.alpha_composite(lab, (pad + 10, 18))
+        room = lab.size[0] - 30
+    ink = {"gilt": GILT, "bone": BONE_INK, "label": (30, 24, 24, 255)}[style]
+    px = 64 if style != "label" else 54
+    f = ImageFont.truetype(os.path.join(FONTS, face), px)
+    while f.getlength(title) > room and px > 14:
+        px -= 2
+        f = ImageFont.truetype(os.path.join(FONTS, face), px)
+    tw = f.getlength(title)
+    asc, desc = f.getmetrics()
+    T = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    ImageDraw.Draw(T).text(((w - tw) / 2, (h - asc - desc * 0.4) / 2), title, font=f, fill=ink)
+    if style == "gilt":   # a rule each end, and the gold rubbed thin in places
+        for x in (pad + 4, w - pad - 10):
+            ImageDraw.Draw(T).rectangle([x, 16, x + 5, h - 17], fill=GILT)
+        a = np.asarray(T).astype(np.float32)
+        wear = noise(w, h, 4, seed + 1, 2)
+        a[..., 3] *= np.clip(0.35 + wear * 1.1, 0.0, 1.0)
+        T = Image.fromarray(a.clip(0, 255).astype(np.uint8))
+    L.alpha_composite(T)
+    return L
+
+
+# ---- two burning runes (Ted, Dec 14: "maybe a burning rune or two"), in the corner under the passed note. Not
+# colours: R is the glyph's burning core, G its glow, B the scorch round it ("xs_rune" in demon_school_extras.gd).
+# An invented script, all curls and hooks: nothing like a real alphabet's runes or any sign people already use
+# (no straight-stick runes, no wheels, crosses, stars, crescents or three-way spirals).
+RUNE_RECTS = [(1552, 1104, 224, 224), (1808, 1104, 224, 224)]
+
+
+def _bez(p0, p1, p2, p3, n=24):
+    out = []
+    for i in range(n + 1):
+        t = i / n
+        a = (1 - t) ** 3
+        b = 3 * (1 - t) ** 2 * t
+        c = 3 * (1 - t) * t * t
+        d = t ** 3
+        out.append((a * p0[0] + b * p1[0] + c * p2[0] + d * p3[0], a * p0[1] + b * p1[1] + c * p2[1] + d * p3[1]))
+    return out
+
+
+def _spiral(cx, cy, r0, r1, a0, turns, n=40):
+    return [(cx + math.cos(a0 + turns * math.tau * i / n) * (r0 + (r1 - r0) * i / n),
+             cy + math.sin(a0 + turns * math.tau * i / n) * (r0 + (r1 - r0) * i / n)) for i in range(n + 1)]
+
+
+def _rune_strokes(which):
+    # in a 0..1 square, y down
+    if which == 0:
+        # the wall's: a ring broken at the top right; in it a wavy base with two tongues of flame rising off it (a tall
+        # one leaning left, a short one curling right), a drop hanging under the base, and a nick in the ring
+        ring = circle_pts(0.5, 0.5, 0.43, 0.43, -20, 290, 40)
+        base = _bez((0.2, 0.62), (0.36, 0.54), (0.52, 0.72), (0.8, 0.6))
+        tall = _bez((0.38, 0.6), (0.24, 0.44), (0.5, 0.32), (0.36, 0.14)) + _bez((0.36, 0.14), (0.3, 0.2), (0.3, 0.26), (0.34, 0.28))[1:]
+        short = _bez((0.6, 0.64), (0.68, 0.5), (0.54, 0.44), (0.64, 0.34)) + _bez((0.64, 0.34), (0.72, 0.36), (0.72, 0.42), (0.68, 0.44))[1:]
+        drop = _bez((0.5, 0.68), (0.42, 0.78), (0.46, 0.84), (0.5, 0.84)) + _bez((0.5, 0.84), (0.56, 0.84), (0.58, 0.78), (0.5, 0.68))[1:]
+        nick = [(0.86, 0.66), (0.95, 0.72)]
+        return [(ring, 0.034), (base, 0.04), (tall, 0.05), (short, 0.042), (drop, 0.026), (nick, 0.03)]
+    # the floor's: a serpent of a stroke, its head a forked tongue at the top right and its tail a small closed loop,
+    # two ticks across its body at odd angles, and a wavy dash off to one side
+    snake = (_bez((0.3, 0.8), (0.78, 0.82), (0.16, 0.5), (0.5, 0.4)) + _bez((0.5, 0.4), (0.76, 0.32), (0.5, 0.2), (0.66, 0.16))[1:])
+    fork_a = [(0.66, 0.16), (0.76, 0.1), (0.8, 0.12)]
+    fork_b = [(0.66, 0.16), (0.78, 0.18), (0.81, 0.23)]
+    loop = circle_pts(0.24, 0.8, 0.065, 0.055, 0, 360, 20)
+    t1 = [(0.28, 0.6), (0.48, 0.7)]
+    t2 = [(0.44, 0.47), (0.58, 0.55)]
+    dash = _bez((0.7, 0.62), (0.76, 0.56), (0.8, 0.7), (0.88, 0.62))
+    return [(snake, 0.05), (fork_a, 0.026), (fork_b, 0.026), (loop, 0.034), (t1, 0.032), (t2, 0.032), (dash, 0.03)]
+
+
+def rune(which, size):
+    ss = 4
+    S = size * ss
+    core = Image.new("L", (S, S), 0)
+    d = ImageDraw.Draw(core)
+    rng = random.Random(4100 + which)
+    for pts, wid in _rune_strokes(which):
+        P = [(x * S, y * S) for x, y in pts]
+        w = wid * S
+        for i in range(len(P) - 1):
+            # a brushed stroke: a touch thicker in the middle of its run, thinner at its ends
+            u = i / max(1, len(P) - 2)
+            ww = w * (0.7 + 0.45 * math.sin(math.pi * u)) * (0.92 + 0.16 * rng.random())
+            d.line([P[i], P[i + 1]], fill=255, width=int(ww))
+            d.ellipse([P[i][0] - ww / 2, P[i][1] - ww / 2, P[i][0] + ww / 2, P[i][1] + ww / 2], fill=255)
+        d.ellipse([P[-1][0] - w * 0.35, P[-1][1] - w * 0.35, P[-1][0] + w * 0.35, P[-1][1] + w * 0.35], fill=255)
+    core = core.resize((size, size), Image.LANCZOS)
+    c = np.asarray(core, np.float32) / 255.0
+    # the core is hottest down the middle of each stroke
+    inner = np.asarray(core.filter(ImageFilter.GaussianBlur(size * 0.008)), np.float32) / 255.0
+    r = np.clip(c * (0.55 + 0.45 * inner), 0, 1)
+    g = np.asarray(core.filter(ImageFilter.GaussianBlur(size * 0.035)), np.float32) / 255.0
+    g = np.clip(g / max(g.max(), 1e-3) * 1.2, 0, 1)
+    sc = np.asarray(core.filter(ImageFilter.GaussianBlur(size * 0.07)), np.float32) / 255.0
+    sc = sc / max(sc.max(), 1e-3)
+    ragged = noise(size, size, 10, 4200 + which, 3)
+    b = np.clip((sc * 1.6 + (ragged - 0.5) * 0.55 - 0.12) * 1.5, 0, 1)
+    b = np.maximum(b, g * 0.8)
+    a = np.maximum(np.maximum(r, g), b)
+    rgba = np.stack([r, g, b, a], -1) * 255.0
+    return Image.fromarray(rgba.clip(0, 255).astype(np.uint8), "RGBA")
+
+
+def notes():
+    img = Image.new("RGBA", (NOTES, NOTES), (0, 0, 0, 0))
+    makers = {"lesson": n_lesson, "detention": n_detention, "lines": n_lines, "sums": n_sums, "spelling": n_spelling,
+              "essay": n_essay, "trip": n_trip, "passed": n_passed}
+    for name, (x, y, w, h) in NOTE_RECTS.items():
+        img.alpha_composite(makers[name](w, h), (x, y))
+    for i, (title, style, face) in enumerate(SPINES):
+        img.alpha_composite(spine(title, style, face, 2300 + i), ((i % 4) * SPINE_W, SPINE_Y + (i // 4) * SPINE_H))
+    for i, (x, y, w, h) in enumerate(RUNE_RECTS):
+        img.paste(rune(i, w), (x, y))
+    img.save(os.path.join(OUT, "notes.png"))
+
+
 if __name__ == "__main__":
+    import sys
     os.makedirs(OUT, exist_ok=True)
-    board("board_down.png", 2048, 512, 21, down_board)
-    board("board_up.png", 2048, 512, 22, up_board)
-    atlas()
-    sign()
+    only = [a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--only=")]
+    if not only or "boards" in only:
+        board("board_down.png", 2048, 512, 21, down_board)
+        board("board_up.png", 2048, 512, 22, up_board)
+    if not only or "atlas" in only:
+        atlas()
+    if not only or "sign" in only:
+        sign()
+    if not only or "notes" in only:
+        notes()
     print("demon school textures written to", os.path.abspath(OUT))

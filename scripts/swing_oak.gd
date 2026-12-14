@@ -15,6 +15,7 @@
 # About 25,000 triangles (STRUCTURE_TRIANGLES is 40,000). Origin: the foot of the trunk, the swing limb toward +x.
 extends RefCounted
 
+const MossGL = preload("res://scripts/moss_glsl.gd")   # (Dec 14: fuzzy moss)
 const Flora = preload("res://scripts/flora.gd")
 const ClassicProps = preload("res://scripts/classic_props.gd")
 
@@ -55,6 +56,7 @@ float bh(vec2 uv, float per) {
 	float brk = smoothstep(0.0, 0.07, b) * smoothstep(1.0, 0.93, b);
 	return plate * mix(0.55, 1.0, brk) * (0.86 + 0.14 * vn(uv * vec2(6.0, 9.0), per * 6.0));
 }
+""" + MossGL.LIB + """
 void vertex() {
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -74,7 +76,10 @@ void fragment() {
 	float up = smoothstep(0.35, 0.85, wn.y) * smoothstep(0.35, 0.65, vn(uv * vec2(1.3, 0.9) + 51.0, per));
 	float foot = 0.7 * smoothstep(0.6, 0.0, wp.y - (MODEL_MATRIX[3].y)) * smoothstep(0.3, 0.7, vn(uv * vec2(1.1, 0.8) + 77.0, per) + 0.2 * h);
 	float mo = clamp(max(up, foot) * smoothstep(0.1, 0.5, h + 0.2), 0.0, 1.0);
-	col = mix(col, moss * (0.75 + 0.45 * vn(uv * 7.0 + 3.0, per * 7.0)), mo);
+	vec2 mq = moss_q(wp, wn);   // (Dec 14: fuzzy, moss_glsl.gd; by world place: uv wraps round the limb)
+	float mzh;
+	vec4 mzf = moss_fuzz(mq, mo, max(fwidth(mq.x), fwidth(mq.y)), moss * 0.62, moss * 1.08, mzh);
+	col = mix(col, mzf.rgb, mzf.a);
 	ALBEDO = pow(col, vec3(2.2));
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.2;

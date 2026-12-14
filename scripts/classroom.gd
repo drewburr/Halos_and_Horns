@@ -20,6 +20,7 @@ const Graphics = preload("res://scripts/graphics.gd")
 const DK = preload("res://scripts/door_kit.gd")
 const XS = preload("res://scripts/angel_school_extras.gd")
 const ChapelBell = preload("res://scripts/chapel_bell.gd")
+const Fliers = preload("res://scripts/angel_school_fliers.gd")
 
 const W := 12.0
 const D := 10.0
@@ -488,7 +489,10 @@ static func dress(root: Node3D, look: int) -> void:
 	mi.mesh = _cache[key]
 	mi.set_meta("no_collide", true)
 	root.add_child(mi)
-	INS.titles(root)   # (the titles on the bookshelf's spines: Label3D)
+	# the fliers upstairs come alive in a game: they wander, and stop to shoot at this screen's own demon (Dec 14)
+	var watch := Fliers.new()
+	watch.name = "FlierWatch"
+	root.add_child(watch)
 	# the school bell in the cupola (Dec 10: "make it work like the bell on the chapel"): the chapel's own bell, smaller,
 	# swinging and ringing when someone visible bumps it (each screen swings its copy from what it sees, as the chapel's
 	# does), and solid
@@ -544,11 +548,15 @@ static func material(m: String, low: bool) -> Material:
 		"glass": return _shader(INS.GLASS, "glass")
 		"marble": return _tex_mat(INS.MARBLE_SHADER, "marble", ["marble"], low)
 		"plinth": return _tex_mat(OUT.PLINTH_SHADER, "plinth", ["plinth"], low)
-		"tex_board_ground", "tex_board_upper", "tex_postings", "tex_alphabet":
+		"tex_board_ground", "tex_board_upper", "tex_postings", "tex_alphabet", "tex_papers":
 			var sm := _shader(INS.PICTURE, m)
 			sm.set_shader_parameter("pic", load("res://assets/textures/angel_school/%s.png" % m.substr(4)))
 			sm.set_shader_parameter("ink", m.begins_with("tex_board"))
 			return sm
+		"tex_spines":   # (every book's title: INS._titles)
+			var sp := _shader(INS.SPINE_SHADER, m)
+			sp.set_shader_parameter("pic", load("res://assets/textures/angel_school/spines.png"))
+			return sp
 		"cork": return _shader(INS.CORK_SHADER, "cork")
 		"art": return _shader(INS.ART_SHADER, "art")
 		"atlas": return _shader(INS.ATLAS_SHADER, "atlas")

@@ -24,6 +24,7 @@ extends RefCounted
 
 const K = preload("res://scripts/tall/tall_kit.gd")
 const M = preload("res://scripts/tall/tall_figure_m.gd")
+const TH = preload("res://scripts/tall/trim_hidden.gd")
 
 # Colours as seen (the shaders turn them linear).
 const PALETTE := {
@@ -424,13 +425,13 @@ static func lock(b, pts: Array, nrm: Vector3, wid: float, thick: float, part := 
 # A lock from `root` (on a surface whose outward normal is `nrm`) along `dir`, `len` long, curling by `curl` (toward
 # `nrm` at the end: + lifts it off, - lays it down) and bending sideways by `bend`.
 static func lock_at(b, root: Vector3, nrm: Vector3, dir: Vector3, len: float, wid: float, thick: float, curl := 0.0,
-		bend := Vector3.ZERO, part := P_LOCK) -> void:
+		bend := Vector3.ZERO, part := P_LOCK, segs := 6) -> void:
 	var d := dir.normalized()
 	var n := nrm.normalized()
 	var r0 := root - n * thick * 0.6
 	var pts := [r0, r0 + d * len * 0.35 + n * thick * 0.5, r0 + d * len * 0.7 + n * curl * len * 0.25 + bend * len * 0.3,
 			r0 + d * len + n * curl * len * 0.6 + bend * len]
-	lock(b, pts, n, wid, thick, part)
+	lock(b, pts, n, wid, thick, part, segs)
 
 
 # ---------------- the head's surface: a polar bear's (Dec 10, Ted's T15) ----------------
@@ -646,7 +647,9 @@ static func head_mesh() -> ArrayMesh:
 		q.x *= 1.0 - 0.32 * smoothstep(0.2, -1.0, d.y)
 		q.z += 0.004 * smoothstep(-0.2, 0.8, d.y) * smoothstep(-0.2, 0.6, d.z)
 		return q)
-	_cache["head"] = finish(b.commit())
+	# (Dec 14, the triangle trim: only its flat triangles go, trim_hidden.gd drop_flat. The eyes' blobs are NOT hidden: they
+	# lie on the skin's own depth and their glow shows, though an ID render called them covered)
+	_cache["head"] = TH.drop_flat(finish(b.commit()))
 	return _cache["head"]
 
 
@@ -719,7 +722,7 @@ static func shadow_mesh() -> ArrayMesh:
 	b.paint(Color(1, 1, 1, 1), P_HEAD)
 	b.blob(HEAD_C + Vector3(0.0, -0.005, 0.0), 8, 12, func(d: Vector3) -> Vector3:
 		return d * Vector3(0.1, 0.085, 0.11) + Vector3(0.0, 0.0, 0.035 * smoothstep(0.3, 1.0, d.z)))
-	_cache["shadow"] = finish(b.commit())
+	_cache["shadow"] = TH.drop_flat(finish(b.commit()))
 	return _cache["shadow"]
 
 
@@ -923,7 +926,7 @@ static func jaw_mesh() -> ArrayMesh:
 		var root := HEAD_C + jaw_point(z, a)
 		var nrm := (jaw_point(z, a) - Vector3(0.0, mouth_y(z) - 0.03, z)).normalized()
 		lock_at(b, root, nrm, Vector3(u * 0.4, -0.75, -0.55), lerpf(0.05, 0.035, absf(u)) * rng.randf_range(0.9, 1.1), 0.02, 0.0065, 0.3)
-	_cache["jaw"] = finish_rigid(b.commit())
+	_cache["jaw"] = TH.drop_flat(finish_rigid(b.commit()))
 	return _cache["jaw"]
 
 
@@ -970,6 +973,7 @@ const HORN := [Vector3(0.056, 0.058, 0.012), Vector3(0.085, 0.085, -0.012), Vect
 const ANTLER := [Vector3(0.03, 0.07, 0.05), Vector3(0.05, 0.12, 0.04), Vector3(0.072, 0.17, 0.025), Vector3(0.08, 0.215, 0.012),
 		Vector3(0.076, 0.25, 0.005)]
 const TINES := [[0.35, Vector3(0.55, 0.75, 0.25), 0.05], [0.6, Vector3(-0.35, 0.9, 0.1), 0.045], [0.78, Vector3(0.75, 0.6, -0.1), 0.04]]
+const HORN_SIDES := 10   # (12 before the Dec 14 triangle trim: the horn is about 2 cm across drawn, a facet ~0.5 mm off it)
 
 
 static func _crown_mesh() -> ArrayMesh:
@@ -991,16 +995,16 @@ static func _crown_mesh() -> ArrayMesh:
 		b.group()
 		b.paint(Color(1, 1, 1, 1), P_HORN)
 		var base: int = b.v.size()
-		b.sweep(path, tb.basis * Vector3.UP, 12, func(i: int, j: int) -> Vector2:
+		b.sweep(path, tb.basis * Vector3.UP, HORN_SIDES, func(i: int, j: int) -> Vector2:
 			var t := float(i) / (cnt - 1)
-			var a := TAU * j / 12.0
+			var a := TAU * j / float(HORN_SIDES)
 			var r := lerpf(0.021, 0.004, pow(t, 0.85))
 			var ridge := 1.0 + 0.1 * pow(absf(sin(t * 42.0)), 3.0) * (1.0 - 0.7 * t)
 			# flatter on its outer face (a ram's horn is a rounded triangle)
 			var flat := 1.0 - 0.15 * maxf(cos(a), 0.0)
 			return Vector2(cos(a) * r * ridge * flat, sin(a) * r * ridge), true)
 		for i in range(base, b.v.size()):
-			var t := float((i - base) / 12) / (cnt - 1) if i - base < cnt * 12 else (0.0 if i == b.v.size() - 2 else 1.0)
+			var t := float((i - base) / HORN_SIDES) / (cnt - 1) if i - base < cnt * HORN_SIDES else (0.0 if i == b.v.size() - 2 else 1.0)
 			b.uv2[i] = Vector2(clampf(t, 0.0, 1.0), 0.0)
 		# the antler: a faceted beam of ice up off the brow, three tines, crystals at their points
 		var ap := []

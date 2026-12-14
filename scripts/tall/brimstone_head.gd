@@ -740,7 +740,20 @@ float lip_top(float x) {
 }
 float lip_bot(float x) { float m = mm(x); return mline(x) - 0.0082 * pw(max(1.0 - m * m, 0.0), 0.62); }
 
-vec3 skin_base(vec3 p) { return skin_col * (0.985 + 0.03 * n3(p * 140.0)); }
+// (Dec 14) his skin: not one flat red. Broad warm and cool shifts, sooty blotches darker and browner, fine pores up
+// close (faded to their average where they'd shimmer), darker toward the crown and the back of the neck.
+vec3 skin_base(vec3 p) {
+	vec3 c = skin_col * (0.94 + 0.12 * n3(p * 45.0)) * (0.985 + 0.03 * n3(p * 140.0));
+	c = mix(c, c * vec3(1.08, 0.94, 0.88), smoothstep(0.35, 0.75, n3(p * 18.0 + vec3(2.3))) * 0.5);
+	c = mix(c, c * vec3(0.7, 0.58, 0.55), smoothstep(0.6, 0.88, n3(p * 26.0 + vec3(7.1))) * 0.35);
+	float k = 1100.0;
+	float po = n3(p * k);
+	po = mix(po, 0.5, smoothstep(0.3, 1.0, length(fwidth(p)) * k));
+	c *= 0.96 + 0.08 * po;
+	vec3 q = p - DC;
+	c *= 1.0 - 0.12 * smoothstep(0.05, 0.12, q.y) - 0.1 * smoothstep(0.0, -0.08, q.z) * smoothstep(-0.05, -0.2, q.y);
+	return c;
+}
 
 // ---- the beard's mask (sysop_head.gd's beard_sd)
 float strap_top(float az) {
@@ -919,6 +932,19 @@ vec3 face(vec3 base, vec3 p, inout float rough, inout float spec) {
 	float ax = abs(f.x);
 	float side = f.x < 0.0 ? -1.0 : 1.0;
 	vec3 c = base;
+	// (Dec 14) a demon's contour, strong enough to read on deep red: dark sockets under the brow, hollows under the
+	// cheekbones, a shade down the sides of the nose and under the lower lip, the jaw's edge; warm light on the brow,
+	// the bridge, the cheekbones' tops and the chin
+	c *= 1.0 - 0.32 * exp(-pw((ax - EYE.x) / 0.024, 2.0) - pw((f.y - EYE.y - 0.004) / 0.016, 2.0));
+	c *= 1.0 - 0.24 * exp(-pw((ax - 0.07) / 0.022, 2.0) - pw((f.y + 0.036) / 0.02, 2.0));
+	c *= 1.0 - 0.1 * exp(-pw((ax - 0.016) / 0.006, 2.0) - pw((f.y - NOSE_Y - 0.012) / 0.018, 2.0));
+	c *= 1.0 - 0.12 * exp(-pw(f.x / 0.02, 2.0) - pw((f.y - MOUTH_Y + 0.016) / 0.006, 2.0));
+	c *= 1.0 - 0.22 * smoothstep(0.075, 0.1, ax) * smoothstep(-0.03, -0.08, f.y);
+	vec3 warm = c * vec3(1.3, 1.12, 1.0);
+	c = mix(c, warm, exp(-pw(f.x / 0.045, 2.0) - pw((f.y - 0.065) / 0.028, 2.0)) * 0.45);
+	c = mix(c, warm, exp(-pw(f.x / 0.007, 2.0) - pw((f.y - 0.01) / 0.03, 2.0)) * 0.4);
+	c = mix(c, warm, exp(-pw((ax - 0.062) / 0.018, 2.0) - pw((f.y + 0.008) / 0.012, 2.0)) * 0.45);
+	c = mix(c, warm, exp(-pw(f.x / 0.016, 2.0) - pw((f.y - CHIN_Y - 0.012) / 0.012, 2.0)) * 0.3);
 	// a light outdoor tan: a touch more sun across the nose and the cheekbones, the forehead
 	float sun = exp(-pw(f.x / 0.07, 2.0) - pw((f.y + 0.012) / 0.03, 2.0)) * 0.7 + exp(-pw(f.x / 0.05, 2.0) - pw((f.y - 0.06) / 0.025, 2.0)) * 0.3;
 	c = mix(c, tan_col, sun * 0.22);

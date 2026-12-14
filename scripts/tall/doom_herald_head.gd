@@ -1,19 +1,19 @@
 # The Doom Herald's head (his character is doom_herald.gd: a heavy-plated angel meant to strike fear into demons). An
-# ORIGINAL face, no one's likeness: general traits only (the glasses and the goatee are the nods). Built from a copy of
+# ORIGINAL face, no one's likeness: general traits only (the goatee is the nod). Built from a copy of
 # amari_head.gd (the men's head on man_face.gd, MF: the same skull, jaw, HEAD_C / HEAD_R, so every crown fits), with:
 #   - warm light-tan skin; MF's squared jaw and soft U chin;
 #   - a stern, set face: the mouth closed and level, its corners pressed a touch down; the brows low and drawn in toward
 #     the nose (a frown), the upper lids lowered a little over a level, focused stare; steel blue-grey eyes;
 #   - short dark-brown hair: Amari's crop shell and fade (a crisp line-up, the sides faded), a little fuller on top,
-#     painted as fine straight hair instead of coils;
+#     painted smooth (Dec 14: soft broad tone, faint combed-back strands that fade out with distance; the old fine
+#     noise read as speckle);
 #   - a goatee: a moustache joined down round the mouth's corners to a full chin beard (Amari's beard without its jaw
 #     and sideburns), the skin pushed out where it grows (no shell: shells read as masks), with a stubble fade at its
-#     edge;
-#   - wire-rim glasses (glasses_mesh / lens_mesh, rigid on the head bone): thin gold-steel rims round softly squared
-#     lenses, a keyhole bridge with nose pads, arms back over the ears.
+#     edge.
+#   (No glasses since Dec 14: Ted, "glasses on this guy do not make him look like a badass".)
 # Model space at rest, KayKit units, +Z his front, +X his left; skinned by tall_kit.gd's Bag.
 #
-#   add(sk, role, palette)   the head, ears, neck, hair and glasses on the skeleton (palette overrides PALETTE keys)
+#   add(sk, role, palette)   the head, ears, neck and hair on the skeleton (palette overrides PALETTE keys)
 #   hull()                   head and hair points above y 1.97 in head-bone space (crowns, halos, horns fit to it)
 #   surface(dir)             the skin's surface point the way `dir` points from HEAD_C (model space)
 #   material(palette)        its shader (one for skin and hair)
@@ -36,12 +36,10 @@ const PALETTE := {
 	"brows": "#2e2017", "lashes": "#120c08", "lids": "#a8745a",
 	"lips": "#b0705e", "lips_low": "#bf7e6a", "blush": "#d08870",
 	"teeth": "#f5f0e6", "mouth": "#4a1c16",
-	"rim": "#c9a35a", "rim_dark": "#5e4620", "lens": "#e4eef4",
 }
 
 const P_SKIN := 0.0
 const P_HAIR := 1.0
-const P_RIM := 2.0       # the glasses' wire (gold-steel)
 
 # Where the face's features are (from HEAD_C).
 const EYE := MF.EYE
@@ -79,9 +77,6 @@ static func add(sk: Skeleton3D, _role: String, palette := {}) -> void:
 	var one := material(palette)
 	K.put(sk, "Herald_Skin", _skin_mesh(), one)
 	K.put(sk, "Herald_Hair", _hair_mesh(), one)
-	K.put(sk, "Herald_Glasses", glasses_mesh(), one)
-	var lens := K.put(sk, "Herald_Lenses", lens_mesh(), lens_material())
-	lens.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 static func hull() -> PackedVector3Array:
@@ -264,8 +259,8 @@ static func _hair_mesh() -> ArrayMesh:
 	b.use(K.HEAD)
 	b.paint(Color(1, 1, 1, 1), P_HAIR)
 	var pts := PackedVector3Array()
-	var lat := 22
-	var lon := 72
+	var lat := 18
+	var lon := 56
 	var rows := []
 	for i in lat + 1:
 		rows.append([])
@@ -351,176 +346,6 @@ static func _ear(b, s: float) -> void:
 		return out * (u * 0.012 - bowl + rim + 0.003) + up * (v * 0.03) + fwd * (w * 0.0175 * lobe))
 
 
-# ---------------- the glasses (rigid on the head bone) ----------------
-
-const LENS_HW := 0.0272        # a lens's half width and half height (a softly squared oval)
-const LENS_HH := 0.0196
-const LENS_E := 3.2            # (the superellipse's power: 2 an oval, higher squarer)
-const LENS_OUT := 0.0175       # the lens's middle in front of the skin at the eye
-const RIM_R := 0.0019          # the wire's radius (not thinner: a thinner wire shimmers at game distance)
-
-
-# The skin's front point at (x, y) from HEAD_C (a few steps of aiming the ray).
-static func _front_at(x: float, y: float) -> Vector3:
-	var d := Vector3(x, y, 0.12).normalized()
-	var p := Vector3.ZERO
-	for k in 4:
-		p = _head_r(d)
-		d = Vector3(x, y, maxf(p.z, 0.02)).normalized()
-	return _head_r(d)
-
-
-# A lens's frame: [centre (model space), facing, across (toward his outside), up].
-static func lens_frame(s: float) -> Array:
-	var ex := EYE.x * 1.04
-	var ey := EYE.y + 0.0012
-	var front := _front_at(ex * s, ey)
-	var c := DC + Vector3(ex * s, ey, front.z + LENS_OUT)
-	# turned a little out round the face (a wrap) and tilted so the lens's foot sits a touch nearer the cheek
-	var fwd := Vector3(0.0, 0.0, 1.0).rotated(Vector3.UP, 0.1 * s).rotated(Vector3(1, 0, 0), -0.08)
-	var across := Vector3.UP.cross(fwd).normalized() * -1.0
-	if across.x * s < 0.0:
-		across = -across
-	var up := fwd.cross(across).normalized()
-	if up.y < 0.0:
-		up = -up
-	return [c, fwd, across, up]
-
-
-# The lens outline's point at angle a (0 his outside, PI/2 up), `grow` out from it.
-static func _rim_pt(f: Array, a: float, grow := 0.0) -> Vector3:
-	var ca := cos(a)
-	var sa := sin(a)
-	var r := pow(pow(absf(ca) / LENS_HW, LENS_E) + pow(absf(sa) / LENS_HH, LENS_E), -1.0 / LENS_E)
-	# (the top line a little straighter and the outer corner a touch higher: a firm, squared look)
-	r *= 1.0 + 0.04 * maxf(sa, 0.0) * maxf(ca, 0.0)
-	return (f[0] as Vector3) + ((f[2] as Vector3) * ca + (f[3] as Vector3) * sa) * (r + grow)
-
-
-# A point beside his head: `az` round from the front (toward side s), height y from HEAD_C, `off` off the hair/skin.
-static func _beside(s: float, az: float, y: float, off: float) -> Vector3:
-	var d := Vector3(sin(az) * s, 0.0, cos(az))
-	var hz := 0.12
-	var dd := Vector3(d.x * hz, y, d.z * hz).normalized()
-	for k in 4:
-		var p := _cap_r(dd)
-		hz = Vector2(p.x, p.z).length()
-		dd = Vector3(d.x * hz, y, d.z * hz).normalized()
-	var q := _head_r(dd)
-	var qc := _cap_r(dd)
-	if qc.length() > q.length():
-		q = qc
-	var n := Vector3(q.x, 0.0, q.z).normalized()
-	return DC + q + n * off
-
-
-static func glasses_mesh() -> ArrayMesh:
-	if _cache.has("glasses"):
-		return _cache["glasses"]
-	var b := K.Bag.new()
-	b.use(K.HEAD)
-	b.paint(Color(1, 1, 1, 1), P_RIM)
-	var inner := []
-	for s: float in [-1.0, 1.0]:
-		var f := lens_frame(s)
-		# the rim: a round wire all the way round the lens (a closed loop, no seam)
-		var path := []
-		for i in 30:
-			path.append(_rim_pt(f, TAU * i / 30.0, RIM_R * 0.4))
-		b.group()
-		_loop_tube(b, path, f[1], 5, RIM_R)
-		inner.append(_rim_pt(f, PI - 0.38, RIM_R * 0.4))
-		# the hinge: a little block at the outer top corner, and the arm back along his head over the ear
-		var hinge := _rim_pt(f, 0.42, RIM_R * 1.2)
-		var hb := (hinge - (f[0] as Vector3)).normalized()
-		b.group()
-		b.round_tube([hinge - hb * 0.002, hinge + hb * 0.003 - (f[1] as Vector3) * 0.003, hinge + hb * 0.004 - (f[1] as Vector3) * 0.007],
-				Vector3.UP, 6, func(_t: float) -> float: return 0.0026)
-		var h0 := hinge + hb * 0.004 - (f[1] as Vector3) * 0.007
-		var arm := [h0, _beside(s, 0.98, EYE.y + 0.006, 0.0042), _beside(s, 1.28, 0.017, 0.0036), _beside(s, 1.55, 0.022, 0.0034),
-				_beside(s, 1.78, 0.024, 0.0034), _beside(s, 1.98, 0.006, 0.0028), _beside(s, 2.08, -0.016, 0.0026)]
-		b.group()
-		b.round_tube(K.spline(arm, 14), Vector3.UP, 5, func(t: float) -> float: return lerpf(0.0021, 0.0017, t))
-		# a nose pad on a little arm from the inner rim, resting on the side of his nose
-		var pad_at := _rim_pt(f, PI + 0.55, 0.0)
-		var nose := DC + _front_at(0.0115 * s, NOSE_Y + 0.023) + Vector3(0.0022 * s, 0.0, 0.0)
-		b.group()
-		b.round_tube([pad_at, pad_at.lerp(nose, 0.5) + Vector3(0, 0, 0.003), nose], Vector3.UP, 5, func(_t: float) -> float: return 0.0011)
-		b.group()
-		var pn := Vector3(s * 0.8, 0.0, 0.6).normalized()
-		b.blob(nose, 4, 8, func(d: Vector3) -> Vector3:
-			return Vector3(d.x * 0.0018 + pn.x * 0.0, d.y * 0.0042, d.z * 0.0028))
-	# the bridge: a keyhole arch over his nose between the two rims
-	var mid := DC + _front_at(0.0, EYE.y + 0.004) + Vector3(0, 0.004, 0.009)
-	var br := [inner[0], (inner[0] as Vector3).lerp(mid, 0.55) + Vector3(0, 0.0025, 0.002), mid,
-			(inner[1] as Vector3).lerp(mid, 0.55) + Vector3(0, 0.0025, 0.002), inner[1]]
-	b.group()
-	b.round_tube(K.spline(br, 14), Vector3.UP, 6, func(_t: float) -> float: return RIM_R * 1.05)
-	_cache["glasses"] = b.commit()
-	return _cache["glasses"]
-
-
-# A round tube carried round a closed loop (no seam where it starts), its section turned by `up0`'s side.
-static func _loop_tube(b, path: Array, fwd: Vector3, sides: int, r: float) -> void:
-	var n := path.size()
-	var rings := []
-	for i in n + 1:
-		var k := i % n
-		var p: Vector3 = path[k]
-		var t: Vector3 = ((path[(k + 1) % n] as Vector3) - (path[(k + n - 1) % n] as Vector3)).normalized()
-		var up := (fwd - t * fwd.dot(t)).normalized()
-		var side := t.cross(up).normalized()
-		var ring := []
-		for j in sides:
-			var a := TAU * j / sides
-			ring.append(p + (side * cos(a) + up * sin(a)) * r)
-		rings.append(ring)
-	b.tube(rings, false)
-
-
-# The lenses: a softly domed disc in each rim.
-static func lens_mesh() -> ArrayMesh:
-	if _cache.has("lens"):
-		return _cache["lens"]
-	var b := K.Bag.new()
-	b.use(K.HEAD)
-	b.paint(Color(1, 1, 1, 1), 0.0)
-	for s: float in [-1.0, 1.0]:
-		var f := lens_frame(s)
-		var rows := []
-		for i in 5:
-			var k := float(i) / 4.0
-			var row := []
-			for j in 20:
-				var a := TAU * j / 20.0
-				var p := (f[0] as Vector3).lerp(_rim_pt(f, a, RIM_R * 0.2), k)
-				row.append(p + (f[1] as Vector3) * 0.0016 * (1.0 - k * k))
-			rows.append(row)
-		b.group()
-		var fw: Vector3 = f[1]
-		b.grid(rows, func(_p: Vector3) -> Vector3: return fw, true)
-	_cache["lens"] = b.commit()
-	return _cache["lens"]
-
-
-static func lens_material() -> ShaderMaterial:
-	return K.material("herald_lens", LENS_SHADER, {"tint_col": Color(PALETTE["lens"]).linear_to_srgb()})
-
-
-const LENS_SHADER := """
-shader_type spatial;
-render_mode blend_mix, cull_disabled, depth_draw_opaque, diffuse_burley;
-uniform vec3 tint_col;
-void fragment() {
-	float fr = pow(1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 3.0);
-	ALBEDO = pow(tint_col, vec3(2.2));
-	ROUGHNESS = 0.05;
-	SPECULAR = 0.85;
-	ALPHA = 0.06 + 0.5 * fr;
-}
-"""
-
-
 # ---------------- the material ----------------
 
 static func material(palette := {}) -> ShaderMaterial:
@@ -567,7 +392,6 @@ uniform vec3 skin_col;
 uniform vec3 hair_col; uniform vec3 hair_dark_col; uniform vec3 hair_light_col;
 uniform vec3 eyes_col; uniform vec3 eyes_ring_col; uniform vec3 brows_col; uniform vec3 lashes_col; uniform vec3 lids_col;
 uniform vec3 lips_col; uniform vec3 lips_low_col; uniform vec3 blush_col; uniform vec3 teeth_col; uniform vec3 mouth_col;
-uniform vec3 rim_col; uniform vec3 rim_dark_col; uniform vec3 lens_col;
 varying vec3 rp;
 varying float part;
 varying vec4 vcol;
@@ -627,18 +451,17 @@ float beard_sd(vec3 q) {
 	return sd;
 }
 
-// short straight hair: fine strands running back over the head (along the meridians), a soft sheen; `beard` combs
-// them down instead
+// short straight hair, smooth (Dec 14): a soft broad tone, and faint strands combed back over the top (fine across his
+// width, long front to back), fading to their average before they could shimmer; a soft sheen where it's lit
 vec3 coils(vec3 p, float lit) {
 	vec3 q = p - DC;
-	float az = at2(q.x, q.z);
-	vec3 sc = vec3(az * 0.13 * 1100.0, q.y * 140.0, 0.0);
-	float fw = length(fwidth(sc.xy));
-	float n1 = mix(n3(sc), 0.5, smoothstep(0.5, 1.4, fw));
-	float n2 = n3(p * 260.0 + 7.0);
-	vec3 col = mix(hair_dark_col, hair_col * 1.2, 0.4 + 0.6 * n2);
-	col *= 0.8 + 0.4 * n1;
-	col = mix(col, hair_light_col * 0.7, lit * smoothstep(0.55, 0.95, n1) * 0.4);
+	vec3 sc = vec3(q.x * 700.0, q.y * 55.0, q.z * 55.0);
+	float n1 = n3(sc) * 0.65 + n3(sc * vec3(1.9, 1.3, 1.3) + 5.0) * 0.35;
+	n1 = mix(n1, 0.5, smoothstep(0.25, 0.8, fwidth(sc.x)));
+	float n2 = n3(p * 38.0 + 7.0);
+	vec3 col = mix(hair_dark_col, hair_col * 1.12, 0.62 + 0.22 * n2);
+	col *= 0.93 + 0.14 * n1;
+	col = mix(col, hair_light_col * 0.62, lit * smoothstep(0.55, 0.9, n1) * 0.18);
 	return col;
 }
 
@@ -655,7 +478,7 @@ vec4 scalp(vec3 p, vec3 q) {
 	float hl = smoothstep(-0.0012 - fw, 0.0012 + fw, dl);
 	float lo_a = mix(0.9, 0.6, smoothstep(1.35, 1.75, az)) + 0.1 * (1.0 - smoothstep(0.6, 0.8, az)) - 0.08 * smoothstep(2.4, 3.0, az);
 	float fade = mix(lo_a, 1.0, smoothstep(line, max(top, line + 0.004), q.y));
-	float grain = 0.75 + 0.5 * n3(p * 1600.0);
+	float grain = mix(0.82 + 0.36 * n3(p * 520.0), 1.0, smoothstep(0.3, 0.9, length(fwidth(p * 520.0))));
 	float a = clamp(fade * mix(grain, 1.0, fade * fade), 0.0, 1.0);
 	return vec4(coils(p, 0.3 + 0.7 * smoothstep(0.03, 0.12, q.y)), hl * a);
 }
@@ -830,17 +653,6 @@ void fragment() {
 	float hair_a = 0.0;
 	vec3 hair_c = vec3(0.0);
 	bool neck = vcol.a < 0.75;
-	if (part > 1.5) {
-		// the glasses' wire: gold-steel, polished, a bright edge where it turns toward the light
-		vec3 r = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, nv), 0.0)).xyz;
-		float sky = smoothstep(-0.3, 0.6, r.y);
-		vec3 m = mix(rim_dark_col, rim_col, 0.35 + 0.65 * sky);
-		ALBEDO = pow(clamp(m, 0.0, 1.0), vec3(2.2));
-		METALLIC = 0.75;
-		ROUGHNESS = 0.28;
-		SPECULAR = 0.6;
-		RIM = 0.0;
-	} else {
 	if (part < 0.5) {
 		c = skin_base(rp);
 		if (!neck && q.y > -0.18 && q.z > 0.02 && abs(q.x) < 0.14) {
@@ -897,6 +709,5 @@ void fragment() {
 	BACKLIGHT = pow(clamp(back, 0.0, 1.0), vec3(2.2));
 	RIM = rim;
 	RIM_TINT = 0.5;
-	}
 }
 """

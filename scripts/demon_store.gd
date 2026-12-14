@@ -5,7 +5,8 @@
 # banded fish-scale slates with two dormers that glare like eyes, iron cresting and a pair of horns on top. The
 # awnings are bat wings. Inside, dark and lit by caged candles and a bubbling cauldron: a counter with a register,
 # bare shelves (Ted, Dec 9, S1: the potions are props now, placed by the map), candles and skulls, bins of
-# brimstone, a case of cursed trinkets, pitchforks on a rack, three paintings of its own (HouseKit.hang). All of it
+# brimstone, a case of cursed trinkets, pitchforks on a rack, three paintings of its own (HouseKit.hang), horns for
+# sale over the back shelves (merch_display.gd: velvet board, price tags on sixes). All of it
 # is the building (static, not props); the floor is left wide for play. Round the back a downpipe comes down the
 # wall and leaves it as a demon's tail, its spade tip the spout over a splash basin (Ted, Dec 9, S12).
 #   build(b, look, HB)  what you bump into, drawn with HollowBuildings' Bld (the Den's and the music store's
@@ -29,6 +30,7 @@ const Graphics = preload("res://scripts/graphics.gd")
 const DK = preload("res://scripts/door_kit.gd")
 const HK = preload("res://scripts/house_kit.gd")
 const DSB = preload("res://scripts/demon_store_brew.gd")   # (the cauldron's paddle, swirl and bubbles, moved by their shaders)
+const MX = preload("res://scripts/merch_display.gd")   # (the horns for sale over the back shelves, Ted, Dec 14)
 
 const W := 11.0
 const D := 9.0
@@ -489,6 +491,8 @@ static func _dressing(look: int, low: bool) -> ArrayMesh:
 	_register(k)
 	_potions(k)
 	_back_shelf(k)
+	# horns for sale on a velvet board over the back shelves, eight pairs from $666.66 down to $0.66 (Ted, Dec 14)
+	MX.horns(k, -D * 0.5 + T, float(COUNTER[0]) + 0.72, W * 0.5 - T - 0.07, 3.18, 4.14, Color(VELVET[look]).darkened(0.5))
 	_rack(k)
 	_bins(k)
 	_vitrine(k)
@@ -1018,6 +1022,8 @@ static func _material(m: String, low: bool) -> Material:
 		mat = MS._mat("gold")
 	elif m == "paint":
 		mat = RM._paint(Color.WHITE, 0.6, 0.0)
+	elif m.begins_with("mx_"):
+		mat = MX.material(m, low)
 	elif m == "gloss":
 		mat = RM._paint(Color.WHITE, 0.25, 0.0)
 	else:
@@ -2389,8 +2395,8 @@ static func _potions(k: Dictionary) -> void:
 	_candle(k, Vector3(lx + 0.2, 2.7, 0.05), 0.2, 0.035)
 
 
-# Behind the counter: the shelves are bare for the map's props too, but for a skull, candles, and up on the wall
-# over them, horns for sale on plaques.
+# Behind the counter: the shelves are bare for the map's props too, but for a skull and candles (the horns for sale
+# hang on the wall over them: merch_display.gd).
 static func _back_shelf(k: Dictionary) -> void:
 	var z := -D * 0.5 + T + 0.2
 	var x0 := float(COUNTER[0]) + 0.75
@@ -2401,19 +2407,7 @@ static func _back_shelf(k: Dictionary) -> void:
 	# anything"; two of these clusters stood in an upright)
 	_candles(k, Vector3(x0 + 2.0, 1.82, z), 1)
 	_candles(k, Vector3(x0 + 0.6, 2.42, z), 2)
-	# horns on plaques over the shelves
-	for i in 3:
-		var c := Vector3(x0 + 0.4 + i * 1.25, 3.55, -D * 0.5 + T + 0.03)
-		DD._block(_st(k, "wood"), c + Vector3(0, -0.12, 0), Vector2(0.18, 0.02), c + Vector3(0, 0.12, 0), Vector2(0.14, 0.02), Color(0.2, 0.12, 0.08, 0.0), Basis(), true, 3.0)
-		for sx: float in [-1.0, 1.0]:
-			var hp := []
-			var hr := []
-			for j in 7:
-				var u := j / 6.0
-				var curl: float = [1.0, 2.2, 3.0][i]
-				hp.append(c + Vector3(sx * (0.06 + 0.25 * sin(u * curl * 0.8)), 0.3 * sin(u * 1.6) * (1.0 if i != 1 else 0.6) - 0.08 * u, 0.04 + 0.12 * (1.0 - cos(u * curl)) * 0.5))
-				hr.append(maxf(0.05 * pow(1.0 - u, 0.9), 0.003))
-			DD._sweep(_st(k, "horn"), hp, hr, 5, [BONE.darkened(0.15), Color(0.2, 0.17, 0.15), Color(0.5, 0.32, 0.2)][i])
+	# (the three trophy plaques that hung over the shelves gave way to the horns for sale: merch_display.gd, Dec 14)
 
 
 # A cluster of pillar candles (Ted, Dec 9, S2: the flat polish tins that stood here "look like petri dishes"): three

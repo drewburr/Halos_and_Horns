@@ -143,6 +143,8 @@ static func _upper_mesh() -> ArrayMesh:
 	for side: float in [-1.0, 1.0]:
 		_hand_claws(b2, side)
 	_neck_ruff(b2)
+	for side: float in [-1.0, 1.0]:
+		_arm_tufts(b2, side)
 	_wristband(b2, -1.0)
 	var out := _join([m0, b2.commit()])
 	_cache["upper"] = SH.finish(out)
@@ -211,6 +213,39 @@ static func _neck_ruff(b) -> void:
 					nrm, 0.03 - 0.003 * row, 0.011, P_LOCK, 6, 6)
 
 
+# (Dec 14) Fur that breaks her outline (she read as a smooth black body suit): tufts flaring back off each elbow and
+# along the back of the forearm, a fringe down the back of each shoulder; on her legs (_leg_tufts) a fringe down the
+# back of each calf. Locks like the ruff's (SH.lock), their flow in COLOR so the fur shader combs them.
+static func _arm_tufts(b, side: float) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5101 + int(side)
+	var spots := [[0.6, -1.55, 0.055], [0.625, -1.75, 0.06], [0.645, -1.4, 0.05], [0.615, -1.95, 0.045],
+			[0.72, -1.6, 0.042], [0.8, -1.65, 0.038], [0.33, -1.45, 0.048], [0.37, -1.65, 0.044], [0.41, -1.5, 0.04]]
+	for e: Array in spots:
+		var x: float = e[0]
+		var phi: float = float(e[1]) + rng.randf_range(-0.08, 0.08)
+		var root := F.arm_point(side, x, phi, -0.003)
+		var c := F.arm_center(side, x)
+		var out := Vector3(0.0, root.y - c.y, root.z - c.z).normalized()
+		var dir := (out * 0.9 + Vector3(side * 0.45, -0.15, 0.0)).normalized()
+		var L: float = float(e[2]) * rng.randf_range(0.9, 1.1)
+		SH.lock(b, [root, root + dir * L * 0.5 + out * 0.008, root + dir * L + out * 0.004], out, 0.026, 0.009, P_LOCK, 6, 6)
+
+
+static func _leg_tufts(b, side: float) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 6203 + int(side)
+	for k in 6:
+		var y := 0.5 - 0.055 * k + rng.randf_range(-0.008, 0.008)
+		var a := PI + (0.35 if k % 2 == 0 else -0.35) + rng.randf_range(-0.1, 0.1)
+		var root := F.leg_point(side, y, a, -0.003)
+		var c := F.leg_center(side, y)
+		var out := Vector3(root.x - c.x, 0.0, root.z - c.z).normalized()
+		var dir := (out * 0.4 + Vector3(0, -0.92, 0)).normalized()
+		var L := (0.05 - 0.003 * k) * rng.randf_range(0.9, 1.1)
+		SH.lock(b, [root, root + dir * L * 0.5 + out * 0.009, root + dir * L + out * 0.004], out, 0.036, 0.01, P_LOCK, 6, 6)
+
+
 # The DJ-orange terry wristband round her right wrist (side -1), its edges rolled.
 static func _wristband(b, side: float) -> void:
 	var rings := []
@@ -243,6 +278,7 @@ static func _lower_mesh() -> ArrayMesh:
 		F.foot(b, side, 0.007)
 		_paw_claws(b, side)
 		_ankle_tufts(b, side)
+		_leg_tufts(b, side)
 	b.use(_skirt_weights)
 	_tier(b, 0.93, 0.62, 0.0)
 	_tier(b, 1.02, 0.5, 0.012)

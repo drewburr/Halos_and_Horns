@@ -495,6 +495,47 @@ static func half_width(type_name: String) -> float:
 	return d["radius"]
 
 
+# Half its height when turned like `b`: how far the middle of its collision shape stands above its lowest point.
+# (Dec 14: a disguise squeezing through a gap stands on edge, and its shape turns with it: player._fit_to_gaps,
+# remote_player.set_pose.)
+static func half_tall(type_name: String, b: Basis) -> float:
+	if not TYPES.has(type_name):
+		return 0.0
+	b = b.orthonormalized()
+	var d: Dictionary = TYPES[type_name]
+	if d["shape"] == "box":
+		var s: Vector3 = d["size"]
+		return absf(b.x.y) * s.x * 0.5 + absf(b.y.y) * s.y * 0.5 + absf(b.z.y) * s.z * 0.5
+	return absf(b.y.y) * float(d["height"]) * 0.5 + float(d["radius"]) * sqrt(maxf(0.0, 1.0 - b.y.y * b.y.y))
+
+
+# The nearest way its box can lie flat on one face to a prop drawn turned like `b`: whichever of its own axes is
+# most nearly upright made exactly upright (or downright), turned about the upright as `b` is. How a disguise's
+# collision shape lies on other screens (remote_player.set_pose), so a shot at what you see hits what is there.
+static func lying(b: Basis) -> Basis:
+	b = b.orthonormalized()
+	var up := 1
+	for i: int in [0, 2]:
+		if absf(b[i].y) > absf(b[up].y):
+			up = i
+	var tip := Basis()
+	var unit: Array[Vector3] = [Vector3.RIGHT, Vector3.UP, Vector3.BACK]
+	var to := Vector3.UP if b[up].y > 0.0 else Vector3.DOWN
+	if unit[up] != to:
+		var axis := unit[up].cross(to)
+		if axis.length() < 0.001:
+			axis = Vector3.RIGHT   # (upside down)
+		tip = Basis(axis.normalized(), unit[up].angle_to(to))
+	# ...turned about the upright the way `b` is: line up one of its level axes
+	var level := 0 if up != 0 else 2
+	var want := Vector3(b[level].x, 0.0, b[level].z)
+	var have: Vector3 = tip * unit[level]
+	have.y = 0.0
+	if want.length() < 0.001 or have.length() < 0.001:
+		return tip
+	return Basis(Vector3.UP, have.signed_angle_to(want, Vector3.UP)) * tip
+
+
 static func _add_mesh(root: Node3D, mesh: Mesh, color: Color, pos: Vector3, surface := "") -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
