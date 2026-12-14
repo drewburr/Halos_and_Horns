@@ -29,7 +29,8 @@ const KINDS := {
 	"tavern": "Tavern",   # (Ted, Dec 10: "we should be able to enter a Tavern": tavern.gd)
 	"computer_shop": "Computer Shop",   # (Ted, Dec 13: a tribute to a friend in IT; heaven, hell and plain looks: computer_shop.gd)
 	"wayside_shrine": "Wayside shrine (holy or unholy)",   # (Dec 13: wayside_shrine.gd, four looks)
-	"pawn_shop": "Hellmouth Pawn Shop",   # (Dec 13: pawn_shop.gd; looks 0/2 hell, 1/3 heaven)
+	"pawn_shop": "Hellmouth Pawn Shop",
+	"forge": "Brimstone Forge",   # (Dec 13: brimstone_forge.gd; looks 0-1 hell, 2 Celestial Smithy, 3 dawn)   # (Dec 13: pawn_shop.gd; looks 0/2 hell, 1/3 heaven)
 	"cloud_cottage": "Cloud cottage (heavenly, timber and plaster)",   # (Dec 13: cloud_houses.gd, not walk-in)
 	"cloud_villa": "Cloud villa (heavenly, modern, domed)",
 	"cloud_tower": "Cloud tower (heavenly, round, winged roof)",
@@ -229,6 +230,7 @@ const Tavern = preload("res://scripts/tavern.gd")
 const ComputerShop = preload("res://scripts/computer_shop.gd")
 const WaysideShrine = preload("res://scripts/wayside_shrine.gd")
 const PawnShop = preload("res://scripts/pawn_shop.gd")
+const BrimstoneForge = preload("res://scripts/brimstone_forge.gd")
 const CloudHouses = preload("res://scripts/cloud_houses.gd")
 const CLOUD_HOUSES := ["cloud_cottage", "cloud_villa", "cloud_tower"]
 
@@ -1176,6 +1178,8 @@ static func make(kind: String, look: int = 0, sign = null) -> Node3D:
 		ComputerShop.dress(root, look)
 	if kind == "pawn_shop":
 		PawnShop.dress(root, look)
+	if kind == "forge":
+		BrimstoneForge.dress(root, look)
 	if b["marks"].has("bell"):
 		var bell := ChapelBell.new()
 		bell.name = "Bell"
@@ -1198,7 +1202,7 @@ static func make(kind: String, look: int = 0, sign = null) -> Node3D:
 # [the middle of the clear opening on its sill, out] in building space, from the kind's own `open_windows(look)`.
 static func open_windows(kind: String, look := 0) -> Array:
 	var scr: GDScript = {"bakery": Bakery, "classroom": Classroom, "demon_school": DemonSchool, "demon_store": DemonStore,
-			"shop": HouseShop, "cottage": HouseCottage, "townhouse": HouseTownhouse, "barn": HouseBarn, "tavern": Tavern, "computer_shop": ComputerShop, "pawn_shop": PawnShop, "music": MusicStore,
+			"shop": HouseShop, "cottage": HouseCottage, "townhouse": HouseTownhouse, "barn": HouseBarn, "tavern": Tavern, "computer_shop": ComputerShop, "pawn_shop": PawnShop, "forge": BrimstoneForge, "music": MusicStore,
 			"ruin": RuinHouse, "den": DemonDen}.get(kind)
 	if scr == null:
 		return []
@@ -1227,6 +1231,7 @@ static func coplanar_faces(kind: String, look := 0) -> Array:
 		"tavern": Tavern.build(b, look, load("res://scripts/hollow_buildings.gd"))
 		"computer_shop": ComputerShop.build(b, look, load("res://scripts/hollow_buildings.gd"))
 		"pawn_shop": PawnShop.build(b, look, load("res://scripts/hollow_buildings.gd"))
+		"forge": BrimstoneForge.build(b, look, load("res://scripts/hollow_buildings.gd"))
 		"chapel": _chapel(b, look)
 		"den": _den(b, look)
 		"ruin": _ruin(b, look)
@@ -1293,6 +1298,7 @@ static func _built(kind: String, look: int) -> Dictionary:
 		"tavern": Tavern.build(b, look, load("res://scripts/hollow_buildings.gd"))
 		"computer_shop": ComputerShop.build(b, look, load("res://scripts/hollow_buildings.gd"))
 		"pawn_shop": PawnShop.build(b, look, load("res://scripts/hollow_buildings.gd"))
+		"forge": BrimstoneForge.build(b, look, load("res://scripts/hollow_buildings.gd"))
 		"chapel": _chapel(b, look)
 		"den": _den(b, look)
 		"ruin": _ruin(b, look)
