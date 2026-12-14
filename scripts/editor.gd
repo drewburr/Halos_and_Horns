@@ -3901,7 +3901,7 @@ func _build_ui() -> void:
 			bcats = ["Lighting", "Decorations"]   # (Dec 13: holy_lights.gd)
 		elif bk in HollowBuildings.WaysideShrine.KINDS:
 			bcats = ["Buildings", "Heavenly garden", "Hell garden"]
-		elif bk == "computer_shop":
+		elif bk == "computer_shop" or bk == "pawn_shop":
 			bcats = ["Buildings"]
 		built_in.append([HollowBuildings.KINDS[bk], "building:" + bk, bcats])
 	built_in.append(["Ice (slippery)", "ice", ["Ground"]])

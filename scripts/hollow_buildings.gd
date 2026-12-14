@@ -28,7 +28,8 @@ const KINDS := {
 	"barn": "Barn",
 	"tavern": "Tavern",   # (Ted, Dec 10: "we should be able to enter a Tavern": tavern.gd)
 	"computer_shop": "Computer Shop",
-	"wayside_shrine": "Wayside shrine (holy or unholy)",   # (Dec 13: wayside_shrine.gd, four looks)   # (Ted, Dec 13: a tribute to a friend in IT; heaven, hell and plain looks: computer_shop.gd)
+	"wayside_shrine": "Wayside shrine (holy or unholy)",
+	"pawn_shop": "Hellmouth Pawn Shop",   # (Dec 13: pawn_shop.gd; looks 0/2 hell, 1/3 heaven)   # (Dec 13: wayside_shrine.gd, four looks)   # (Ted, Dec 13: a tribute to a friend in IT; heaven, hell and plain looks: computer_shop.gd)
 	"chapel": "Chapel",
 	"den": "Demon Den",   # (Sara, Nov 28: "The angels have a chapel. The demons don't have any building.")
 	"ruin": "Ruined House",
@@ -224,6 +225,7 @@ const HouseBarn = preload("res://scripts/house_barn.gd")
 const Tavern = preload("res://scripts/tavern.gd")
 const ComputerShop = preload("res://scripts/computer_shop.gd")
 const WaysideShrine = preload("res://scripts/wayside_shrine.gd")
+const PawnShop = preload("res://scripts/pawn_shop.gd")
 
 const T := 0.25 # wall thickness
 const FLOOR := 0.15 # ground floor top
@@ -1163,6 +1165,8 @@ static func make(kind: String, look: int = 0, sign = null) -> Node3D:
 		Tavern.dress(root, look)
 	if kind == "computer_shop":
 		ComputerShop.dress(root, look)
+	if kind == "pawn_shop":
+		PawnShop.dress(root, look)
 	if b["marks"].has("bell"):
 		var bell := ChapelBell.new()
 		bell.name = "Bell"
@@ -1185,7 +1189,7 @@ static func make(kind: String, look: int = 0, sign = null) -> Node3D:
 # [the middle of the clear opening on its sill, out] in building space, from the kind's own `open_windows(look)`.
 static func open_windows(kind: String, look := 0) -> Array:
 	var scr: GDScript = {"bakery": Bakery, "classroom": Classroom, "demon_school": DemonSchool, "demon_store": DemonStore,
-			"shop": HouseShop, "cottage": HouseCottage, "townhouse": HouseTownhouse, "barn": HouseBarn, "tavern": Tavern, "computer_shop": ComputerShop, "music": MusicStore,
+			"shop": HouseShop, "cottage": HouseCottage, "townhouse": HouseTownhouse, "barn": HouseBarn, "tavern": Tavern, "computer_shop": ComputerShop, "pawn_shop": PawnShop, "music": MusicStore,
 			"ruin": RuinHouse, "den": DemonDen}.get(kind)
 	if scr == null:
 		return []
@@ -1213,6 +1217,7 @@ static func coplanar_faces(kind: String, look := 0) -> Array:
 		"barn": _barn(b, look)
 		"tavern": Tavern.build(b, look, load("res://scripts/hollow_buildings.gd"))
 		"computer_shop": ComputerShop.build(b, look, load("res://scripts/hollow_buildings.gd"))
+		"pawn_shop": PawnShop.build(b, look, load("res://scripts/hollow_buildings.gd"))
 		"chapel": _chapel(b, look)
 		"den": _den(b, look)
 		"ruin": _ruin(b, look)
@@ -1278,6 +1283,7 @@ static func _built(kind: String, look: int) -> Dictionary:
 		"barn": _barn(b, look)
 		"tavern": Tavern.build(b, look, load("res://scripts/hollow_buildings.gd"))
 		"computer_shop": ComputerShop.build(b, look, load("res://scripts/hollow_buildings.gd"))
+		"pawn_shop": PawnShop.build(b, look, load("res://scripts/hollow_buildings.gd"))
 		"chapel": _chapel(b, look)
 		"den": _den(b, look)
 		"ruin": _ruin(b, look)
