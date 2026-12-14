@@ -89,6 +89,7 @@ const TALL := {
 	"Jess": "res://scripts/tall/jess.gd",
 	# Dec 13: a sysadmin angel and a gamer imp on the men's figure
 	"SysopSeraph": "res://scripts/tall/sysop_seraph.gd", "GloatImp": "res://scripts/tall/gloat_imp.gd",
+	"SugarwingSeraph": "res://scripts/tall/sugarwing_seraph.gd", "BrimstoneSaucier": "res://scripts/tall/brimstone_saucier.gd",   # (Dec 13: the chef pair, a bakery owner's tribute)
 	# the starter sets (Dec 8): four per team on a unisex body of each team's own, every piece swaps with every other
 	"AngelNovice": "res://scripts/tall/starter/angel_novice.gd", "AngelSentinel": "res://scripts/tall/starter/angel_sentinel.gd",
 	"AngelPilgrim": "res://scripts/tall/starter/angel_pilgrim.gd", "AngelHerald": "res://scripts/tall/starter/angel_herald.gd",
@@ -103,7 +104,7 @@ const TALL := {
 const TALL_FIGURE := {
 	"TallKnight": "man", "TallKnightBare": "man", "TallKnightAmari": "man", "TallBarbarian": "man", "TallBarbarianBare": "man", "TallBarbarianRowan": "man",
 	"TallMage": "woman", "TallMageBare": "woman", "TallMageLiora": "woman", "TallRogue": "woman", "TallRogueHooded": "woman",
-	"Treetopper": "woman", "Lightkeeper": "woman", "LightkeeperSolenne": "woman", "DeepLure": "woman", "DeepLureVesper": "woman", "StormSeraph": "woman", "GlassSaint": "woman", "GuardianPaladin": "man", "FallenPaladin": "man", "HellReceptionist": "woman", "PearlyBouncer": "man", "ChoirCherub": "woman", "RisingPhoenix": "woman", "PegasusKnight": "woman", "SeasonSpring": "woman", "SeasonSummer": "man", "SeasonAutumn": "woman", "SeasonWinter": "man", "PrismaticSeraph": "woman", "SunPriestess": "woman", "LanternGuide": "man", "Alchemist": "man", "Boop": "man", "SysopSeraph": "man", "GloatImp": "man", "VeiledWarden": "man", "PlagueDoctor": "man", "Friskers": "woman", "Jess": "woman", "SkunkDemon": "woman", "SaraAngel": "woman", "SaraDemon": "woman",
+	"Treetopper": "woman", "Lightkeeper": "woman", "LightkeeperSolenne": "woman", "DeepLure": "woman", "DeepLureVesper": "woman", "StormSeraph": "woman", "GlassSaint": "woman", "GuardianPaladin": "man", "FallenPaladin": "man", "HellReceptionist": "woman", "PearlyBouncer": "man", "ChoirCherub": "woman", "RisingPhoenix": "woman", "PegasusKnight": "woman", "SeasonSpring": "woman", "SeasonSummer": "man", "SeasonAutumn": "woman", "SeasonWinter": "man", "PrismaticSeraph": "woman", "SunPriestess": "woman", "LanternGuide": "man", "Alchemist": "man", "Boop": "man", "SysopSeraph": "man", "GloatImp": "man", "SugarwingSeraph": "woman", "BrimstoneSaucier": "man", "VeiledWarden": "man", "PlagueDoctor": "man", "Friskers": "woman", "Jess": "woman", "SkunkDemon": "woman", "SaraAngel": "woman", "SaraDemon": "woman",
 	"TallSkeletonWarrior": "skeleton", "TallSkeletonWarriorBare": "skeleton", "TallSkeletonMage": "skeleton",
 	"TallSkeletonMageBare": "skeleton", "TallSkeletonRogue": "skeleton", "TallSkeletonRogueBare": "skeleton",
 	"TallSkeletonMinion": "skeleton",
@@ -132,14 +133,14 @@ const LISTED_HEADS := {
 		["GlassSaint", "Stained-glass Saint"], ["GuardianPaladin", "Guardian Paladin"], ["PearlyBouncer", "Pearly-gates Bouncer"],
 		["ChoirCherub", "Choir Cherub"], ["RisingPhoenix", ""], ["PegasusKnight", ""],
 		["SeasonSpring", ""], ["SeasonSummer", ""], ["SeasonAutumn", ""], ["SeasonWinter", ""], ["PrismaticSeraph", ""],
-		["SunPriestess", ""], ["LanternGuide", ""], ["Alchemist", ""], ["VeiledWarden", ""], ["SquirrelAngel", ""], ["Friskers", ""], ["Boop", ""], ["SysopSeraph", ""],
+		["SunPriestess", ""], ["LanternGuide", ""], ["Alchemist", ""], ["VeiledWarden", ""], ["SquirrelAngel", ""], ["Friskers", ""], ["Boop", ""], ["SysopSeraph", ""], ["SugarwingSeraph", ""],
 		["AngelNovice", ""], ["AngelSentinel", ""], ["AngelPilgrim", ""], ["AngelHerald", ""],
 		["TallKnightBare", "Plain head (man)"], ["TallMageBare", "Plain head (woman)"]],
 	"demon": [["Krampus", "Krampus"], ["DeepLure", "Deep Lure"], ["DeepLureVesper", "Vesper"], ["MagmaGolem", "Magma Golem"],
 		["Gargoyle", "Cathedral Gargoyle"], ["FallenPaladin", "Fallen Paladin"], ["ImpBandleader", "Imp Bandleader"],
 		["TallSkeletonMinion", "Skeleton Minion"], ["HellReceptionist", "Karen"], ["InfernalDragon", ""], ["Hellhound", ""],
 		["ElementalFire", ""], ["ElementalWater", ""], ["ElementalEarth", ""], ["ElementalAir", ""], ["PrismaticFiend", ""],
-		["ZombieDemon", ""], ["MummyDemon", ""], ["FrostDemon", ""], ["VenomDemon", "Poison Arrow Demon"], ["LanternGhost", ""], ["BogBrute", ""], ["PlagueDoctor", ""], ["FoxfireSwindler", ""], ["SkunkDemon", ""], ["Jess", ""], ["GloatImp", ""],
+		["ZombieDemon", ""], ["MummyDemon", ""], ["FrostDemon", ""], ["VenomDemon", "Poison Arrow Demon"], ["LanternGhost", ""], ["BogBrute", ""], ["PlagueDoctor", ""], ["FoxfireSwindler", ""], ["SkunkDemon", ""], ["Jess", ""], ["GloatImp", ""], ["BrimstoneSaucier", ""],
 		["DemonScamp", ""], ["DemonBrawler", ""], ["DemonCultist", ""], ["DemonTrickster", ""],
 		["TallSkeletonRogueBare", "Swashbuckler's skull"], ["TallSkeletonWarriorBare", "Mended skull"]],
 }
@@ -157,7 +158,7 @@ const LISTED_BODIES := {
 		["PegasusKnight", "PegasusKnight"], ["SeasonSpring", "SeasonSpring"], ["SeasonSummer", "SeasonSummer"],
 		["SeasonAutumn", "SeasonAutumn"], ["SeasonWinter", "SeasonWinter"], ["PrismaticSeraph", "PrismaticSeraph"],
 		["SunPriestess", "SunPriestess"], ["LanternGuide", "LanternGuide"], ["Alchemist", "Alchemist"], ["VeiledWarden", "VeiledWarden"],
-		["SquirrelAngel", "SquirrelAngel"], ["Friskers", "Friskers"], ["Boop", "Boop"], ["SysopSeraph", "SysopSeraph"],
+		["SquirrelAngel", "SquirrelAngel"], ["Friskers", "Friskers"], ["Boop", "Boop"], ["SysopSeraph", "SysopSeraph"], ["SugarwingSeraph", "SugarwingSeraph"],
 		["AngelNovice", "AngelNovice"], ["AngelSentinel", "AngelSentinel"], ["AngelPilgrim", "AngelPilgrim"], ["AngelHerald", "AngelHerald"]],
 	"demon": [["Krampus", "Krampus"], ["DeepLure", "DeepLureVesper"], ["MagmaGolem", "MagmaGolem"], ["Gargoyle", "Gargoyle"],
 		["FallenPaladin", "FallenPaladin"], ["ImpBandleader", "ImpBandleader"], ["TallSkeletonMinion", "TallSkeletonMinion"],
@@ -166,7 +167,7 @@ const LISTED_BODIES := {
 		["ElementalAir", "ElementalAir"], ["PrismaticFiend", "PrismaticFiend"],
 		["ZombieDemon", "ZombieDemon"], ["MummyDemon", "MummyDemon"], ["FrostDemon", "FrostDemon"],
 		["VenomDemon", "VenomDemon"], ["LanternGhost", "LanternGhost"], ["BogBrute", "BogBrute"],
-		["PlagueDoctor", "PlagueDoctor"], ["FoxfireSwindler", "FoxfireSwindler"], ["SkunkDemon", "SkunkDemon"], ["Jess", "Jess"], ["GloatImp", "GloatImp"],
+		["PlagueDoctor", "PlagueDoctor"], ["FoxfireSwindler", "FoxfireSwindler"], ["SkunkDemon", "SkunkDemon"], ["Jess", "Jess"], ["GloatImp", "GloatImp"], ["BrimstoneSaucier", "BrimstoneSaucier"],
 		["DemonScamp", "DemonScamp"], ["DemonBrawler", "DemonBrawler"], ["DemonCultist", "DemonCultist"], ["DemonTrickster", "DemonTrickster"]],
 }
 # The helper bones a swaying piece hangs from ([script, its class]), added to every tall skeleton in this order before
@@ -647,6 +648,7 @@ const SKIN_TWINS := {
 	"own:Friskers": "peach",
 	"own:Boop": "peach",
 	"own:SysopSeraph": "peach",
+	"own:SugarwingSeraph": "peach",
 }
 
 
@@ -719,7 +721,7 @@ static func own_outfit(o, role: String) -> Dictionary:
 			if SaraSet.accepts(slot, out[slot], role):
 				out[slot] = d[slot]
 		out = _lock_trail(_fit_body(out, "head", role), role)   # (a default piece next to pieces of another body)
-	return out
+	return load("res://scripts/unlocks.gd").owned_outfit(out, role)   # (unlocks, v0.13.0: what you don't own falls back to what you do)
 
 
 static func trail_color(role: String, outfit: Dictionary) -> Color:

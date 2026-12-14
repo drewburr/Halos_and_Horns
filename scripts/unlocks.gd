@@ -1,0 +1,382 @@
+# What there is to own, what you own, and what you may wear (Ted, Dec 13, v0.13.0). progress.gd keeps the numbers and
+# the sealed save; voucher_panel.gd draws it.
+#
+# An item is "<team>:<kind>:<value>", one of:
+#   body   a linked body: head, upper and lower together, ONLY for a skin on a body of its own (no Characters.TALL_FIGURE
+#          entry: Krampus, the Elementals, the Gargoyle...), whose pieces can't mix with anyone else's;
+#   head / upper / lower   one piece of a skin on a shared body (men's, women's, skeletons', the starter bodies);
+#   crown  a halo or horns;  trail  a blessing or demon flame;  skin  a skin colour (a Skin tab card).
+# Ted: winning a linked set does NOT bring its crown, blessing, flame or colour; those are unlocks of their own.
+# Free for everyone: "No halo" and "natural" (a head's own colour). The owner-only set is never an item: its own PC
+# check decides it, as before, and nothing here (vouchers, codes) ever names or offers it.
+#
+# Everyone starts with two full sets (Ted): a random angel starter (Novice, Sentinel, Pilgrim, Herald) and a random
+# demon one (Scamp, Brawler, Cultist, Trickster), each with its own crown, blessing or flame and colour (STARTER_KITS).
+# Those are your "home" looks: anything you wear that you don't own falls back to them (owned_outfit).
+#
+# Headless runs (the tests) and the `-s` tools see everything unlocked, so nothing they check changes.
+#
+# Tester codes (Ted): "HHV1|<label>|<item ids, or all>|<date>" signed with the update key (the private half never
+# leaves Ted's PC: tools/make_grant_code.gd reads it only when he runs it). The game checks the signature with the
+# public key in update_key.gd. The "HHV1|" start means a code's signature can never pass for an update's (the updater
+# signs a statement starting "Halos & Horns update"), and the other way round. A code grants its items once.
+extends RefCounted
+
+const Characters = preload("res://scripts/characters.gd")
+const SaraSet = preload("res://scripts/sara/sara_set.gd")
+const Progress = preload("res://scripts/progress.gd")
+const UpdateKey = preload("res://scripts/update_key.gd")
+
+const KINDS := ["body", "head", "upper", "lower", "crown", "trail", "skin"]
+const KIND_LABELS := {"body": "Whole body", "head": "Head", "upper": "Upper body", "lower": "Lower body",
+		"crown": "", "trail": "", "skin": "Skin colour"}
+# Each starter set's own crown and blessing / flame (its colour is its head's own: Characters.natural_card).
+const STARTERS := {"angel": ["AngelNovice", "AngelSentinel", "AngelPilgrim", "AngelHerald"],
+		"demon": ["DemonScamp", "DemonBrawler", "DemonCultist", "DemonTrickster"]}
+const STARTER_KITS := {
+	"AngelNovice": ["halo", "holy_light"], "AngelSentinel": ["halo_double", "blessed_water"],
+	"AngelPilgrim": ["halo_thorn", "feather"], "AngelHerald": ["halo_star", "choir"],
+	"DemonScamp": ["horns_nubs", "fire"], "DemonBrawler": ["horns_ram", "crimson"],
+	"DemonCultist": ["horns_goat", "purple"], "DemonTrickster": ["horns_twist", "green"],
+}
+const CODE_TAG := "HHV1"
+
+static var force_all = null          # tests and the preview tool: true / false instead of asking the run
+static var _catalogue := {}          # role -> [item, ...]  (item: {id, role, kind, value, label})
+static var _ids := {}                # id -> item
+
+
+# ---------------- what there is ----------------
+
+static func all_unlocked() -> bool:
+	if force_all != null:
+		return bool(force_all)
+	if DisplayServer.get_name() == "headless":
+		return true
+	var a := OS.get_cmdline_args()
+	return ("-s" in a or "--script" in a) and not OS.has_feature("template")
+
+
+static func catalogue(role: String) -> Array:
+	if _catalogue.has(role):
+		return _catalogue[role]
+	var out := []
+	for o in Characters.options("head", role):
+		var v := str(o[0])
+		if SaraSet.accepts("head", v, role) or not Characters.is_tall(v):
+			continue
+		var own_body := not Characters.TALL_FIGURE.has(v)
+		out.append(_item(role, "body" if own_body else "head", v, str(o[1])))
+	for slot in ["upper", "lower"]:
+		for o in Characters.options(slot, role):
+			var v := str(o[0])
+			if SaraSet.accepts(slot, v, role) or not Characters.is_tall(v) or not Characters.TALL_FIGURE.has(v):
+				continue   # (a body of its own comes whole, with its head)
+			out.append(_item(role, slot, Characters.body_piece(v), str(o[1])))
+	for slot in ["crown", "trail", "skin"]:
+		for o in Characters.options(slot, role):
+			var v := str(o[0])
+			if SaraSet.accepts(slot, v, role) or v in ["none", "natural"]:
+				continue
+			out.append(_item(role, slot, v, str(o[1])))
+	_catalogue[role] = out
+	for it in out:
+		_ids[it["id"]] = it
+	return out
+
+
+static func every_item() -> Array:
+	return catalogue("angel") + catalogue("demon")
+
+
+static func item(id: String) -> Dictionary:
+	every_item()
+	return _ids.get(id, {})
+
+
+static func _item(role: String, kind: String, value: String, label: String) -> Dictionary:
+	return {"id": "%s:%s:%s" % [role, kind, value], "role": role, "kind": kind, "value": value, "label": label}
+
+
+# The item a worn value is ("" for something free, or not an item: clean_outfit already said it may be worn).
+static func item_for(role: String, slot: String, value) -> String:
+	var v := str(value)
+	var id := ""
+	match slot:
+		"head", "upper", "lower":
+			var n := v.get_slice(":", 0)
+			if not Characters.is_tall(n):
+				return ""
+			if not Characters.TALL_FIGURE.has(n):
+				id = "%s:body:%s" % [role, Characters.body_kind(n)]
+			else:
+				id = "%s:%s:%s" % [role, slot, n if slot == "head" else Characters.body_piece(n)]
+		"skin":
+			id = "%s:skin:%s" % [role, Characters.skin_card(v)]
+		"crown", "trail":
+			id = "%s:%s:%s" % [role, slot, v]
+	return id if item(id) != {} else ""
+
+
+# ---------------- what you own ----------------
+
+static func owns(role: String, slot: String, value) -> bool:
+	if all_unlocked() or SaraSet.accepts(slot, value, role):
+		return true
+	var id := item_for(role, slot, value)
+	if id == "":
+		return true
+	ensure_started()
+	return id in Progress.data()["owned"]
+
+
+static func owns_id(id: String) -> bool:
+	if all_unlocked():
+		return true
+	ensure_started()
+	return id in Progress.data()["owned"]
+
+
+# How many things you own past what you started with (what makes levels slower).
+static func owned_extra() -> int:
+	ensure_started()
+	var d := Progress.data()
+	return maxi(0, d["owned"].size() - int(d["start"]))
+
+
+# A fresh progress gets its two starter sets (Ted: "Everyone starts with 2 full sets").
+static func ensure_started() -> void:
+	var d := Progress.data()
+	if not d["home"].is_empty():
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	for role in ["angel", "demon"]:
+		var s: String = STARTERS[role][rng.randi_range(0, 3)]
+		d["home"][role] = s
+		grant(starter_items(role, s), false)
+	d["start"] = d["owned"].size()
+	Progress.save()
+
+
+# A starter set's items: its head, upper and lower, its crown, its blessing or flame, its colour.
+static func starter_items(role: String, s: String) -> Array:
+	var ids := ["%s:head:%s" % [role, s], "%s:upper:%s" % [role, s], "%s:lower:%s" % [role, s],
+			"%s:crown:%s" % [role, STARTER_KITS[s][0]], "%s:trail:%s" % [role, STARTER_KITS[s][1]]]
+	var c := Characters.natural_card(s, role)
+	if c != "":
+		ids.append("%s:skin:%s" % [role, c])
+	return ids.filter(func(i): return item(i) != {})
+
+
+# The look you fall back to: your starter set, whole.
+static func home_outfit(role: String) -> Dictionary:
+	ensure_started()
+	var s := str(Progress.data()["home"].get(role, STARTERS[role][0]))
+	var o := Characters.classic_outfit(role)
+	for slot in Characters.BODY_SLOTS:
+		o[slot] = s
+	o["crown"] = STARTER_KITS[s][0]
+	o["trail"] = STARTER_KITS[s][1]
+	o["skin"] = "natural"
+	return o
+
+
+static func grant(ids: Array, save := true) -> Array:
+	var d := Progress.data()
+	var added := []
+	for id in ids:
+		if item(str(id)) != {} and not str(id) in d["owned"]:
+			d["owned"].append(str(id))
+			added.append(str(id))
+	if save:
+		Progress.save()
+	return added
+
+
+# ---------------- what you may wear ----------------
+
+# Your outfit with anything you don't own swapped for what you do (Characters.own_outfit calls this, so settings,
+# saved looks, the Wardrobe and what goes online all pass through it): a head you don't own puts your starter set's
+# body on; an upper or lower you don't own becomes one you own for that body (or the starter's whole body if none);
+# a crown, blessing or colour you don't own becomes `keep`'s (when you own that) or the starter's. Never fails.
+static func owned_outfit(o: Dictionary, role: String, keep := {}) -> Dictionary:
+	if all_unlocked():
+		return o
+	var home := home_outfit(role)
+	var out := o.duplicate()
+	if not owns(role, "head", out.get("head", "")):
+		for s in Characters.BODY_SLOTS:
+			out[s] = home[s]
+	else:
+		for s in ["upper", "lower"]:
+			if owns(role, s, out.get(s, "")):
+				continue
+			var alt := _owned_piece(role, s, Characters.body_kind(str(out["head"])))
+			if alt == "":
+				for s2 in Characters.BODY_SLOTS:
+					out[s2] = home[s2]
+				break
+			out[s] = alt
+	for s in ["crown", "trail", "skin"]:
+		var v = out.get(s, "")
+		if owns(role, s, v) or (s == "trail" and str(v) == Characters.locked_trail(out, role)):
+			continue   # (a blessing an outfit is never without comes with the piece that locks it: the Warden's orb)
+		out[s] = keep[s] if keep.has(s) and owns(role, s, keep[s]) else home[s]
+	return out
+
+
+static func _owned_piece(role: String, slot: String, kind: String) -> String:
+	for e in Characters.options(slot, role):
+		if Characters.body_kind(str(e[0])) == kind and owns(role, slot, e[0]):
+			return str(e[0])
+	return ""
+
+
+# May the whole body of this look be worn (the shrine and the matching sets only offer those)?
+static func look_owned(o: Dictionary, role: String) -> bool:
+	for s in Characters.BODY_SLOTS:
+		if not owns(role, s, o.get(s, "")):
+			return false
+	return true
+
+
+# A Wardrobe card: is what it puts on (`wear`, the outfit after picking it) locked?
+static func card_locked(role: String, slot: String, value, wear: Dictionary) -> bool:
+	if all_unlocked():
+		return false
+	if slot in Characters.BODY_SLOTS:
+		return not look_owned(wear, role)
+	return not owns(role, slot, value)
+
+
+static func how_to_get(role: String, slot: String, value) -> String:
+	var id := item_for(role, slot, value)
+	var whole := id.contains(":body:")
+	return ("Locked. %sPlay online rounds with 3 or more players to earn XP: every level gives a voucher, and a voucher "
+			+ "lets you pick one of three things you don't own yet (Rewards).") % ["It comes as a whole body (head, upper and lower together). " if whole else ""]
+
+
+# ---------------- vouchers ----------------
+
+# The current voucher's three choices (made once and kept, so closing and opening again never re-rolls them).
+static func voucher_offer() -> Array:
+	var d := Progress.data()
+	if int(d["vouchers"]) <= 0:
+		return []
+	if d["offer"].is_empty():
+		var rng := RandomNumberGenerator.new()
+		rng.randomize()
+		d["offer"] = roll_offer(rng)
+		Progress.save()
+	return d["offer"].map(func(i): return item(str(i))).filter(func(i): return i != {})
+
+
+# Three things you don't own, of different kinds where it can.
+static func roll_offer(rng: RandomNumberGenerator, n := 3) -> Array:
+	var pool := every_item().filter(func(i): return not owns_id(i["id"]))
+	for i in range(pool.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var t = pool[i]
+		pool[i] = pool[j]
+		pool[j] = t
+	var out := []
+	var kinds := {}
+	for it in pool:
+		var k := "piece" if it["kind"] in ["head", "upper", "lower"] else str(it["kind"])
+		if not kinds.has(k) and out.size() < n:
+			kinds[k] = true
+			out.append(it["id"])
+	for it in pool:
+		if out.size() >= n:
+			break
+		if not it["id"] in out:
+			out.append(it["id"])
+	return out
+
+
+static func pick(id: String) -> bool:
+	var d := Progress.data()
+	if int(d["vouchers"]) <= 0 or not id in d["offer"]:
+		return false
+	grant([id], false)
+	d["vouchers"] = int(d["vouchers"]) - 1
+	d["offer"] = []
+	Progress.save()
+	return true
+
+
+# What the host sent, applied (the only way XP comes in): see Progress.apply_award.
+static func take_award(a) -> Dictionary:
+	return Progress.apply_award(a, owned_extra())
+
+
+# ---------------- tester codes ----------------
+
+static func payload(label: String, items: String, date: String) -> String:
+	return "%s|%s|%s|%s" % [CODE_TAG, label.replace("|", "/").strip_edges(), items.replace(" ", ""), date]
+
+
+static func make_code(text: String, key: CryptoKey) -> String:
+	var sig := Crypto.new().sign(HashingContext.HASH_SHA256, text.sha256_buffer(), key)
+	return _b64url(text.to_utf8_buffer()) + "." + _b64url(sig)
+
+
+static func public_key() -> CryptoKey:
+	var k := CryptoKey.new()
+	return k if k.load_from_string(UpdateKey.PEM, true) == OK else null
+
+
+# A code's contents if its signature checks out ({} if not): {"label", "items" (ids), "date", "payload"}.
+static func read_code(code: String, key: CryptoKey = null) -> Dictionary:
+	var c := code.strip_edges().replace("\n", "").replace("\r", "").replace(" ", "")
+	var parts := c.split(".")
+	if parts.size() != 2:
+		return {}
+	var body := _unb64url(parts[0])
+	var sig := _unb64url(parts[1])
+	if body.is_empty() or sig.is_empty():
+		return {}
+	var text := body.get_string_from_utf8()
+	var f := text.split("|")
+	if f.size() != 4 or f[0] != CODE_TAG:
+		return {}
+	if key == null:
+		key = public_key()
+	if key == null or not Crypto.new().verify(HashingContext.HASH_SHA256, text.sha256_buffer(), sig, key):
+		return {}
+	var ids := []
+	for i in f[2].split(",", false):
+		if i in ["all", "all-but-owner"]:   # (the same: the owner-only set is never an item)
+			ids = every_item().map(func(e): return e["id"])
+			break
+		if item(i) != {}:
+			ids.append(i)
+	return {"label": f[1], "items": ids, "date": f[3], "payload": text}
+
+
+# Redeems a code: [ok, what to tell the player].
+static func redeem_code(code: String, key: CryptoKey = null) -> Array:
+	var r := read_code(code, key)
+	if r.is_empty():
+		return [false, "That code isn't valid (check it was pasted whole)."]
+	var d := Progress.data()
+	var h := str(r["payload"]).sha256_text()
+	if h in d["codes"]:
+		return [false, "That code has already been used here."]
+	ensure_started()
+	d["codes"].append(h)
+	var added := grant(r["items"], false)
+	Progress.save()
+	return [true, "Code accepted: %d new thing%s unlocked." % [added.size(), "" if added.size() == 1 else "s"]]
+
+
+static func _b64url(b: PackedByteArray) -> String:
+	return Marshalls.raw_to_base64(b).replace("+", "-").replace("/", "_").replace("=", "")
+
+
+static func _unb64url(s: String) -> PackedByteArray:
+	var t := s.replace("-", "+").replace("_", "/")
+	while t.length() % 4 != 0:
+		t += "="
+	return Marshalls.base64_to_raw(t)

@@ -32,6 +32,7 @@ const Bodies = preload("res://scripts/bodies.gd")
 const Characters = preload("res://scripts/characters.gd")
 const PowerUps = preload("res://scripts/powerups.gd")
 const Skills = preload("res://scripts/skills.gd")
+const TeamLean = preload("res://scripts/team_lean.gd")   # (team ahead: the team behind's helps, Dec 13)
 const DoorLeaf = preload("res://scripts/door_leaf.gd")
 
 const ANGEL_SPEED := 6.0
@@ -588,7 +589,7 @@ func _physics_process(delta: float) -> void:
 	# Hatred always refills; flying spends it faster than it refills (unless boosted).
 	if role == "demon":
 		flying = want_fly and "fly" in loadout["demon"] and not frozen and hatred > 0.5 and skill_lock <= 0.0 and not _struck_down
-		hatred += HATRED_REGEN * hatred_regen_multiplier * GameRules.f("hatred_regen") * delta
+		hatred += HATRED_REGEN * hatred_regen_multiplier * GameRules.f("hatred_regen") * TeamLean.mult("demon", "hatred") * delta
 		if flying:
 			hatred -= HATRED_FLY_DRAIN * GameRules.f("fly_drain") * delta
 		hatred = clampf(hatred, 0.0, HATRED_MAX)
@@ -660,6 +661,7 @@ func _physics_process(delta: float) -> void:
 		direction.y = 0.0
 		direction = direction.normalized()
 		var speed := ANGEL_SPEED * GameRules.f("angel_speed") if role == "angel" else PropLib.speed(possessed_type) * GameRules.f("demon_speed")
+		speed *= TeamLean.mult(role, "speed")   # (team ahead: Fleet Feet)
 		if burning > 0.0:
 			speed *= maxf(1.0 - (1.0 - Skills.FIRE_SLOW) * GameRules.f("fire_slow"), 0.1)
 		if running:
@@ -1705,14 +1707,14 @@ func _update_sprint(delta: float, wants_to_run: bool) -> void:
 	elif _sprint_regen_wait > 0.0:
 		_sprint_regen_wait -= delta
 	else:
-		sprint_stamina = minf(sprint_stamina + SPRINT_REGEN * GameRules.f("angel_sprint" if role == "angel" else "demon_sprint") * delta, SPRINT_MAX)
+		sprint_stamina = minf(sprint_stamina + SPRINT_REGEN * GameRules.f("angel_sprint" if role == "angel" else "demon_sprint") * TeamLean.mult(role, "stamina") * delta, SPRINT_MAX)
 
 
 func _update_throw_stamina(delta: float) -> void:
 	if _throw_regen_wait > 0.0:
 		_throw_regen_wait -= delta
 	elif burning <= 0.0:   # no refilling while standing in demon fire
-		throw_stamina = minf(throw_stamina + THROW_REGEN * throw_regen_multiplier * GameRules.f("throw_regen") * delta, THROW_STAMINA_MAX)
+		throw_stamina = minf(throw_stamina + THROW_REGEN * throw_regen_multiplier * GameRules.f("throw_regen") * TeamLean.mult(role, "blessing") * delta, THROW_STAMINA_MAX)
 
 
 # Subtle first-person bob while moving, plus a small dip when landing.

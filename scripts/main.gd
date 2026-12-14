@@ -40,6 +40,7 @@ const Graphics = preload("res://scripts/graphics.gd")
 const Lamp = preload("res://scripts/lamp.gd")
 const Portal = preload("res://scripts/portal.gd")
 const MapFx = preload("res://scripts/map_fx.gd")
+const PowerLinks = preload("res://scripts/power_links.gd")   # (powerables, Ted Dec 10)
 const Decor = preload("res://scripts/decor.gd")
 const GroundBlock = preload("res://scripts/ground_block.gd")
 const Terrain = preload("res://scripts/terrain.gd")
@@ -72,6 +73,7 @@ const Projectile = preload("res://scripts/projectile.gd")
 const BlessingSounds = preload("res://scripts/blessing_sounds.gd")
 const Updater = preload("res://scripts/updater.gd")
 const GameRules = preload("res://scripts/game_rules.gd")
+const TeamLean = preload("res://scripts/team_lean.gd")   # (team ahead: Dec 13)
 
 const GAME_CODENAME := "Power-ups"
 const HIDE_TIME := 30.0
@@ -627,6 +629,10 @@ func _fill_shrine_looks() -> void:
 		var dressed: Dictionary = Characters.clean_outfit(m[1], role)
 		if Characters.own_trail(str(dressed["head"]), role) == "":   # (a set with its own blessing brings it: Ted, Dec 9)
 			dressed["trail"] = outfits[role].get("trail", "")   # (a matching set dresses you; your colour stays)
+		var unl = load("res://scripts/unlocks.gd")   # (unlocks, v0.13.0: the shrine only offers looks you own)
+		if not unl.look_owned(dressed, role):
+			continue
+		dressed = unl.owned_outfit(dressed, role, outfits[role])
 		entries.append([dressed, null, m[0]])
 	for e in entries:
 		var shown: Dictionary = e[0] if e[0] != null else e[1]
@@ -1062,6 +1068,7 @@ func load_map(map: Dictionary, path := "") -> void:
 	_portal_block = -1
 	Models.festive = map_data["weather"] == "snow"   # (before building: trees and buildings get lights)
 	_build_map()
+	PowerLinks.built(self)   # (powerables: power_links.gd wires the map's triggers to what they switch)
 	graphics.set_time_of_day(map_data["time"])
 	graphics.set_weather(map_data["weather"])
 	graphics.set_day_cycle(map_data["cycle"])
@@ -1215,6 +1222,7 @@ func _build_map() -> void:
 	var permanent_bouncies := 0
 	for p in map_data["pieces"]:
 		keep_net_alive()
+		PowerLinks.mark(world_root, p)   # (powerables: the nodes added from here to the next piece are this piece's)
 		var pos := MapData.vec(p["pos"])
 		match p["type"]:
 			"block", "cylinder":
@@ -1679,6 +1687,7 @@ func _reset_round_props(seed_value: int) -> void:
 		settle.autostart = true
 		settle.timeout.connect(func(): _settle_props())
 		round_root.add_child(settle)
+	PowerLinks.round_start(self)   # (powerables: every link starts off; linked props can't be possessed)
 
 
 # Spread players out around a spawn point so they don't stack.
@@ -3470,6 +3479,7 @@ func _process(delta: float) -> void:
 	_update_shrine(delta)
 	_update_chat(delta)
 	_update_hud(delta)
+	TeamLean.main_tick(self, delta)   # (team ahead: practice works it out; the sky and a HUD line follow it)
 	_update_room_watermark()
 
 
@@ -6431,6 +6441,8 @@ func _update_hud(delta: float) -> void:
 %s: possess it" % Keybinds.key_name("skill_1" if slot == 0 else "rmb")
 	elif player.door_hint != "" and in_game:
 		hint_label.text = "%s: %s the door" % [Keybinds.key_name("animate"), player.door_hint]
+	elif PowerLinks.hint != "" and in_game:
+		hint_label.text = PowerLinks.hint   # (powerables: "X: throw the lever")
 	else:
 		hint_label.text = ""
 	# What you look like right now, top left

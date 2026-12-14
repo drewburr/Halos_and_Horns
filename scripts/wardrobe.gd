@@ -28,6 +28,8 @@ const OutfitThumbs = preload("res://scripts/outfit_thumbs.gd")
 const Pieces = preload("res://scripts/wardrobe_pieces.gd")
 const Builder = preload("res://scripts/body_builder.gd")
 const BlessingPreview = preload("res://scripts/blessing_preview.gd")
+const Unlocks = preload("res://scripts/unlocks.gd")   # (unlocks, v0.13.0)
+const VoucherPanel = preload("res://scripts/voucher_panel.gd")   # (unlocks)
 const SLOTS := [["crown", "Halo / Horns"], ["head", "Head"], ["upper", "Upper body"],
 		["lower", "Lower body"], ["skin", "Skin"], ["trail", "Blessing / Flame"]]
 const MAX_LOOKS := 60
@@ -99,6 +101,7 @@ func _ready() -> void:
 		b.pressed.connect(func(): _set_team(tt))
 		top.add_child(b)
 		_team_buttons[t[0]] = b
+	VoucherPanel.add_button(top, self, func(): _fill_tab())   # (unlocks: level, vouchers, quests, codes)
 	_preview = Preview.new()
 	_preview.spares = false   # (the builder free for the next look clicked; the one you close on is built then: main.gd)
 	_preview.custom_minimum_size = Vector2(440, 600)
@@ -337,6 +340,8 @@ func _option_card(grid: GridContainer, slot: String, o: Array, cur: Dictionary, 
 	var card := _card(grid, tex, o[1], on, func(): _pick(slot, value, whole_pic), key)
 	if live:
 		card.add_child(live)
+	if Unlocks.card_locked(team, slot, o[0], wear):   # (unlocks: still listed, dimmed, a padlock; a click says how to get it)
+		VoucherPanel.lock_card(card, _note, Unlocks.how_to_get(team, slot, o[0]))
 	if slot == "trail" and Characters.locked_trail(cur, team) != "":
 		_lock_card(card, o[0] == Characters.locked_trail(cur, team))
 	if not slot in Characters.BODY_SLOTS:
@@ -492,9 +497,15 @@ func _fill_looks(grid: GridContainer) -> void:
 		var o: Dictionary = Characters.clean_outfit(m[1], team)
 		if Characters.own_trail(str(o["head"]), team) == "":   # (a matching set dresses you; your colour stays, unless
 			o["trail"] = outfits[team].get("trail", o["trail"])  #  the set has a blessing of its own: Ted, Dec 9, note 5)
+		var locked := not Unlocks.look_owned(o, team)   # (unlocks: a set whose body you don't own is shown locked; one
+		if not locked:                                   #  you do own wears what you own for its crown, blessing, colour)
+			o = Unlocks.owned_outfit(o, team, outfits[team])
 		var card := _card(grid, _thumb(o, "body"), m[0], o == outfits[team], func(): _wear(o, _thumb(o, "body")), OutfitThumbs.key(team, o, "body"))
 		card.tooltip_text = "Matching set: " + m[0]   # (the card says just the name: Ted, Dec 10)
 		card.set_meta("look", o)
+		if locked:   # (unlocks)
+			VoucherPanel.lock_card(card, _note, Unlocks.how_to_get(team, "head", o["head"]))
+			continue
 		_build_ahead(card, o)
 
 

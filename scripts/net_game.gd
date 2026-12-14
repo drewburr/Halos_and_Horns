@@ -25,7 +25,12 @@ const RP = preload("res://relay/relay_protocol.gd")
 const Characters = preload("res://scripts/characters.gd")
 const Bodies = preload("res://scripts/bodies.gd")
 const DoorLeaf = preload("res://scripts/door_leaf.gd")
+const PowerLinks = preload("res://scripts/power_links.gd")   # (powerables, Ted Dec 10)
 const Ladders = preload("res://scripts/ladders.gd")
+const TeamLean = preload("res://scripts/team_lean.gd")   # (team ahead: the host works it out, Dec 13)
+const Unlocks = preload("res://scripts/unlocks.gd")   # (unlocks, v0.13.0: the host counts XP)
+const Progress = preload("res://scripts/progress.gd")   # (unlocks)
+const VoucherPanel = preload("res://scripts/voucher_panel.gd")   # (unlocks)
 
 const PROTOCOL_VERSION := 5      # (old) kept for reference; joining now checks main.game_build
 # Only the exact same build can join. The build number comes from the release tag
@@ -461,6 +466,8 @@ func start_round() -> void:
 	_send_looks()
 	print("[host] round started: %d angel(s), %d demon(s)" % [angel_count, ids.size() - angel_count])
 	_start_demons = ids.size() - angel_count
+	TeamLean.begin(_start_demons, ids.size() - _start_demons, round_seed)   # (team ahead: who started where, the helps' order)
+	_xp_begin(ids)   # (unlocks)
 
 
 # The host moves a player (spawn, respawn). Updates already on their way from the
@@ -525,6 +532,10 @@ func _send_round_start(id: int) -> void:
 		get_tree().create_timer(1.0).timeout.connect(func():
 			if peers.has(id):
 				s_doors.rpc_id(id, DoorLeaf.open_list(get_tree())))
+		# (powerables: which links are switched, at the same moment: power_links.gd)
+		get_tree().create_timer(1.0).timeout.connect(func():
+			if peers.has(id):
+				s_powers.rpc_id(id, PowerLinks.states()))
 
 
 # ---------- doors (E): the host swings them, everyone sees the same ----------
@@ -571,6 +582,51 @@ func s_door(at: Vector3, open: bool) -> void:
 @rpc("authority", "call_remote", "reliable")
 func s_doors(list: Array) -> void:
 	DoorLeaf.apply_list(get_tree(), list)
+
+
+# ---------- powerables (X on a switch, touching a plate): the host says, everyone sees the same ----------
+# (Ted, Dec 10; power_links.gd. A trigger is known by where it stands, as a door is. Nothing in s_power says who.)
+func on_local_power(at: Vector3) -> void:
+	if not main.in_online_round():
+		return
+	if is_host:
+		_host_power(1, at)
+	else:
+		c_power.rpc_id(1, at)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func c_power(at: Vector3) -> void:
+	if is_host:
+		_host_power(multiplayer.get_remote_sender_id(), at)
+
+
+func _host_power(id: int, at: Vector3) -> void:
+	if not peers.has(id) or not at.is_finite():
+		return
+	var tr = PowerLinks.find(at)
+	if tr == null:
+		return
+	var rec: Dictionary = peers[id]
+	if id != 1 and (not rec["in_round"] or not PowerLinks.reach_ok(tr, rec["pos"])):
+		return
+	var t := now()
+	if t - float(tr.get_meta("net_at", -100.0)) < PowerLinks.RATE * 0.8:
+		return
+	tr.set_meta("net_at", t)
+	var n: int = PowerLinks.host_fire(tr)
+	for other in _client_ids():
+		s_power.rpc_id(other, int(tr.link), n, tr.key())
+
+
+@rpc("authority", "call_remote", "reliable")
+func s_power(link: int, count: int, at: Vector3) -> void:
+	PowerLinks.remote_set(link, count, at)
+
+
+@rpc("authority", "call_remote", "reliable")
+func s_powers(list: Array) -> void:
+	PowerLinks.apply_states(list)
 
 
 # The host's game rules (gravity, stamina, damage...): every game plays by them this round.
@@ -819,6 +875,7 @@ func _add_late_joiner(id: int, role := "angel") -> void:
 	rec["eid"] = _new_eid()
 	rec["form"] = ""
 	rec["in_round"] = true
+	_xp_join(rec)   # (unlocks: a late joiner's XP counts from now)
 	rec["stamina"] = THROW_STAMINA_MAX
 	rec["stamina_time"] = now()
 	_place(rec, main.spawn_point(role, randi() % 4))
@@ -895,6 +952,7 @@ func _end_round(message: String) -> void:
 	main.online_round_end(message)
 	for id in _client_ids():
 		s_round_end.rpc_id(id, message)
+	_xp_awards()   # (unlocks: each player's own award, after the round-end message)
 
 
 func _check_round_over() -> void:
@@ -973,6 +1031,9 @@ func _host_tick(delta: float) -> void:
 	for owner in minions.keys():
 		if now() > minions[owner]["until"]:
 			_minion_gone(owner, true)
+	if TeamLean.host_tick(self, delta):   # (team ahead: one number and the helps' names, a few times a minute)
+		for id in _client_ids():
+			s_lean.rpc_id(id, TeamLean.lean, TeamLean.helped, TeamLean.helps)
 	_relay_accum += delta
 	if _relay_accum >= 1.0 / RELAY_RATE:
 		_relay_accum = 0.0
@@ -1089,6 +1150,12 @@ func s_count(n: int) -> void:
 	main.online_count(n)
 
 
+# Team ahead (Dec 13): the host's lean and the helps for the team behind. Nothing about any one player.
+@rpc("authority", "call_remote", "reliable")
+func s_lean(v, team, ids) -> void:
+	TeamLean.from_host(v, team, ids)
+
+
 @rpc("authority", "call_remote", "reliable")
 func s_round_end(message: String) -> void:
 	main.online_round_end(message)
@@ -1160,6 +1227,7 @@ func c_state(pos: Vector3, yaw: float, form: String, flying: bool, sneaking := f
 	else:
 		# (Custom rules can make everyone faster: the allowance grows with them)
 		var fast := maxf(1.0, maxf(GameRules.f("angel_speed"), GameRules.f("demon_speed")))
+		fast *= TeamLean.allow_speed()   # (team ahead: Fleet Feet, and a moment after it goes)
 		var max_speed := DASH_MOVE_SPEED * maxf(1.0, GameRules.f("dash_speed")) if t < rec["dash_until"] else MAX_MOVE_SPEED * fast
 		if flat > max_speed * dt + 1.5 and main.portal_jump_ok(rec["valid_pos"], pos):
 			rec["bounce_until"] = t + 4.0   # (through a portal: it may have dropped them out high up)
@@ -1214,6 +1282,7 @@ func c_state(pos: Vector3, yaw: float, form: String, flying: bool, sneaking := f
 func _check_flight(id: int, rec: Dictionary, pos: Vector3, flying: bool, dt: float, t: float) -> void:
 	if rec["role"] == "demon":
 		var regen := HATRED_REGEN * GameRules.f("hatred_regen") * (PowerUps.surge_mult() if now() < rec.get("fast_hatred_until", 0.0) else 1.0)
+		regen *= TeamLean.allow("demon", "hatred")   # (team ahead: Simmering Hatred)
 		rec["hatred"] = clampf(rec["hatred"] + regen * dt - (HATRED_FLY_DRAIN * GameRules.f("fly_drain") * dt if flying else 0.0), -50.0, 100.0)
 		if flying and rec["hatred"] < -15.0:
 			rec["hatred"] = 0.0
@@ -1300,6 +1369,7 @@ func c_throw(origin: Vector3, velocity: Vector3, kind: String, gravity: float, s
 	# (A little slack for network timing.)
 	var t := now()
 	var regen := THROW_REGEN * (6.0 if t < rec.get("quick_throw_until", 0.0) else 1.0) * GameRules.f("throw_regen")
+	regen *= TeamLean.allow("angel", "blessing")   # (team ahead: Steady Grace)
 	rec["stamina"] = minf(rec["stamina"] + regen * (t - rec["stamina_time"]), THROW_STAMINA_MAX)
 	rec["stamina_time"] = t
 	var cost := THROW_COST * GameRules.f("throw_cost")
@@ -1658,6 +1728,7 @@ func _catch(id: int, how := "") -> void:
 	rec["stamina_time"] = now()
 	_place(rec, main.spawn_point("angel", randi() % 4))
 	var by: int = rec.get("last_hit_by", 0)
+	_xp_caught(by, id)   # (unlocks)
 	var by_name: String = peers[by]["name"] if peers.has(by) else ""
 	rec["last_hit_by"] = 0
 	print("[host] %s was caught" % rec["name"])
@@ -2284,7 +2355,7 @@ func _skill_allowed(id: int, skill: String, origin: Vector3) -> bool:
 			if t - h[0] < 2.5:
 				peak = maxf(peak, h[1].y)
 		rec["leap_peak"] = peak
-	var cd := Skills.cooldown(skill) / (3.0 if t < rec.get("quick_skills_until", 0.0) else 1.0)
+	var cd := Skills.cooldown(skill, true) / (3.0 if t < rec.get("quick_skills_until", 0.0) else 1.0)   # (true: team ahead's Swift Skills, leniently)
 	rec["skill_ready"][skill] = t + cd
 	return true
 
@@ -2999,3 +3070,67 @@ func _build_tick(delta: float) -> void:
 func s_builders(list: Array) -> void:
 	if main.editor != null and main.editor.online:
 		main.editor.apply_builders(list)
+
+
+# ---------------- earned looks (unlocks, v0.13.0: progress.gd, unlocks.gd) ----------------
+# The host counts every player's XP and, after the round, sends each player their own award only (s_award, to that
+# player alone). It says nothing about anyone else: no names, no teams, no "who was a demon". Only online rounds with
+# Progress.MIN_PLAYERS or more players count (no solo round, no test round from Creative; practice is never here).
+
+var _xp_t0 := 0.0
+var _xp_ok := false
+
+
+func _xp_begin(ids: Array) -> void:
+	_xp_t0 = now()
+	_xp_ok = Progress.round_counts(ids.size(), test_round, solo_round)
+	for id in ids:
+		_xp_join(peers[id])
+
+
+func _xp_join(rec: Dictionary) -> void:
+	rec["xp_from"] = now()
+	rec["xp_catches"] = 0
+	rec["xp_role"] = rec["role"]
+
+
+func _xp_caught(by: int, id: int) -> void:
+	if by != id and peers.has(by) and peers[by]["role"] == "angel":
+		peers[by]["xp_catches"] = int(peers[by].get("xp_catches", 0)) + 1
+
+
+func _xp_awards() -> void:
+	if not _xp_ok:
+		return
+	_xp_ok = false
+	var secs := now() - _xp_t0
+	if secs <= 0.0:
+		return
+	var angels_won := _demons_left() == 0
+	for id in peers:
+		var rec: Dictionary = peers[id]
+		if not rec["in_round"] or not rec.has("xp_from"):
+			continue
+		var demon_now: bool = rec["role"] == "demon"
+		var won: bool = (angels_won and not demon_now and not rec["redeemed"]) or (not angels_won and demon_now)
+		var a := Progress.round_award((now() - float(rec["xp_from"])) / secs, secs, won, int(rec.get("xp_catches", 0)),
+				str(rec.get("xp_role", rec["role"])), demon_now)
+		if a.is_empty():
+			continue
+		if id == 1:
+			_xp_take(a)
+		else:
+			s_award.rpc_id(id, a)
+
+
+@rpc("authority", "call_remote", "reliable")
+func s_award(a: Dictionary) -> void:
+	_xp_take(a)
+
+
+func _xp_take(a: Dictionary) -> void:
+	var shown := Unlocks.take_award(a)
+	if shown.is_empty():
+		return
+	print("[xp] +%d XP (%s)" % [int(shown["xp"]), ", ".join(shown["lines"].map(func(l): return "%s %d" % [l[0], l[1]]))])
+	VoucherPanel.show_award(main, shown)

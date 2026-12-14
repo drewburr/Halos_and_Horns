@@ -1,0 +1,248 @@
+# Powerables (power_triggers.gd, power_links.gd; Ted, Dec 10):
+#   godot --headless -s res://tests/test_power.gd
+# The map key keeps its link, a trigger toggles every target in its link, two triggers in one link, plates by contact
+# along their own face (floor, wall, ceiling), the host's reach check, every round starting with links off, linked
+# props can't be possessed, and linking / unlinking / copying in Creative.
+extends SceneTree
+
+const MapData = preload("res://scripts/map_data.gd")
+const PowerLinks = preload("res://scripts/power_links.gd")
+const Triggers = preload("res://scripts/power_triggers.gd")
+const HollowBuildings = preload("res://scripts/hollow_buildings.gd")
+
+var main: Node
+var failures := 0
+
+
+func _initialize() -> void:
+	seed(20261213)
+	main = load("res://main.tscn").instantiate()
+	root.add_child(main)
+	_run.call_deferred()
+
+
+func check(cond: bool, what: String) -> void:
+	print(("PASS  " if cond else "FAIL  ") + what)
+	if not cond:
+		failures += 1
+
+
+func frames(n: int) -> void:
+	for i in n:
+		await physics_frame
+
+
+func trig(kind: String, pos: Array, link := 0, rot := [0, 0, 0]) -> Dictionary:
+	var p := {"type": "building", "kind": kind, "pos": pos, "rot": rot}
+	if link > 0:
+		p["power"] = link
+	return p
+
+
+func find_trigger(kind: String) -> Node3D:
+	for tr in PowerLinks.all_triggers():
+		if tr.kind == kind:
+			return tr
+	return null
+
+
+func link_nodes(link: int, type: String) -> Array:
+	for t: Dictionary in PowerLinks.links[link]["targets"]:
+		if t["p"]["type"] == type and t.has("nodes"):
+			return t["nodes"]
+	return []
+
+
+func prop_presses(i: int) -> int:
+	var prop = main.props[i]
+	for c in prop.get_children():
+		var a = c.get_node_or_null("PropAnim") if c is Node3D else null
+		if a != null:
+			return a.presses
+	return 0
+
+
+func _run() -> void:
+	await frames(5)
+	# ---- the map format ----
+	var cleaned: Dictionary = MapData.clean({"pieces": [trig("power_lever_wall_modern", [1, 2, 3], 7), {"type": "prop", "prop": "band_snare", "pos": [0, 0, 0], "power": 7.0},
+			{"type": "effect", "kind": "sparkles", "pos": [0, 1, 0], "power": "junk"}, {"type": "light", "pos": [0, 2, 0], "power": 99999}]})
+	var ps: Array = cleaned["pieces"]
+	check(ps.size() >= 4 and ps[0].get("power") == 7 and ps[0]["kind"] == "power_lever_wall_modern" and ps[1].get("power") == 7
+			and not ps[2].has("power") and not ps[3].has("power"), "a map keeps a piece's power link (1..9999), drops junk (%s)" % [ps])
+	var again: Dictionary = MapData.clean(MapData.from_text(MapData.to_text(cleaned)))
+	check(again["pieces"].slice(0, 4) == cleaned["pieces"].slice(0, 4), "...and it saves and loads unchanged")
+	check(HollowBuildings.KINDS.size() > 0 and Triggers.KINDS.keys().all(func(k): return HollowBuildings.KINDS.get(k) == Triggers.KINDS[k]),
+			"every trigger kind is a building kind with the same name")
+
+	# ---- a round ----
+	var pieces := [
+		trig("power_lever_wall_modern", [0, 1.0, 10], 1),
+		trig("power_plate_modern", [4, 0, 10], 1),
+		{"type": "prop", "prop": "band_snare", "pos": [0, 0, 14], "power": 1},
+		{"type": "light", "pos": [2, 2, 14], "always": true, "power": 1},
+		{"type": "effect", "kind": "sparkles", "pos": [-2, 1, 14], "power": 1},
+		{"type": "building", "kind": "merry_go_round", "pos": [12, 0, 24], "power": 1},
+		{"type": "model", "model": "dungeon/wall_door", "pos": [-10, 0, 24], "power": 1},
+		trig("power_plate_wall_modern", [24, 0, 10], 2),
+		trig("power_plate_ceiling_modern", [20, 2.6, 10], 2),
+		{"type": "effect", "kind": "sparkles", "pos": [22, 1, 14], "power": 2},
+		trig("power_lever_floor_medieval", [8, 0, 4]),
+	]
+	main.load_map(MapData.clean({"pieces": pieces}))
+	main.role = "demon"
+	main.start_practice()
+	await frames(10)
+	var L1: Dictionary = PowerLinks.links.get(1, {})
+	var L2: Dictionary = PowerLinks.links.get(2, {})
+	check(not L1.is_empty() and L1["triggers"].size() == 2 and L1["targets"].size() == 5, "link 1: two triggers, five targets (%s)" % [[L1.get("triggers", []).size(), L1.get("targets", []).size()]])
+	check(not L2.is_empty() and L2["triggers"].size() == 2 and L2["targets"].size() == 1, "link 2: wall and ceiling plates, one effect")
+	var lone := find_trigger("power_lever_floor_medieval")
+	check(lone != null and lone.link < 0, "an unlinked lever still has a link of its own (%s)" % [lone.link if lone else "none"])
+	var lever := find_trigger("power_lever_wall_modern")
+	var plate := find_trigger("power_plate_modern")
+	var prop_i := -1
+	for t: Dictionary in L1.get("targets", []):
+		if t.has("prop"):
+			prop_i = t["prop"]
+	check(prop_i >= 0 and is_instance_valid(main.props[prop_i]) and main.props[prop_i].get_meta("no_possess", false), "the linked band prop is found and can't be possessed")
+	var fx: Node3D = link_nodes(1, "effect")[0] if not link_nodes(1, "effect").is_empty() else null
+	var ride: Node = link_nodes(1, "building")[0] if not link_nodes(1, "building").is_empty() else null
+	var lamp_nodes := link_nodes(1, "light")
+	var doors := []
+	for nd in link_nodes(1, "model"):
+		for d in [nd] + nd.find_children("*", "", true, false):
+			if d.is_in_group("door"):
+				doors.append(d)
+	check(fx != null and ride != null and not lamp_nodes.is_empty() and not doors.is_empty(), "each target's nodes are known (effect, ride, light, %d door)" % doors.size())
+	await frames(3)
+	var lamp = lamp_nodes[0] if not lamp_nodes.is_empty() else null
+	var lit_before: bool = lamp != null and lamp.light.visible
+
+	# one trigger: everything in its link switches
+	PowerLinks.host_fire(lever)
+	await frames(3)
+	check(int(L1["count"]) == 1 and lever.on and fx != null and not fx.visible and ride != null and ride.still and not doors.is_empty() and doors[0].open
+			and prop_presses(prop_i) == 1, "the lever: effect hidden, ride still, door opening, the snare playing (press %d), the lever thrown" % prop_presses(prop_i))
+	await frames(3)
+	check(lamp != null and lit_before and not lamp.light.visible, "...and the always-on light goes off")
+	# the second trigger in the same link
+	PowerLinks.host_fire(plate)
+	await frames(3)
+	check(int(L1["count"]) == 2 and not lever.on and fx.visible and not ride.still and not doors[0].open and prop_presses(prop_i) == 2,
+			"the plate in the same link switches them all back (and the lever goes back with it)")
+	await frames(100)
+	check(lamp.light.visible, "...the light warms up again")
+	check(int(L2["count"]) == 0, "the other link is untouched")
+
+	# ---- plates by contact along their face ----
+	var player = main.player
+	var foot := plate.global_position + Vector3(0, 0.05, 0)
+	player.global_position = foot
+	player.velocity = Vector3.ZERO
+	await frames(6)
+	check(int(L1["count"]) == 3, "standing on the floor plate sets it off once (%d)" % L1["count"])
+	await frames(30)
+	check(int(L1["count"]) == 3, "...and standing there doesn't set it off again")
+	player.global_position = Vector3(4, 0.05, 6)
+	await frames(30)
+	player.global_position = foot
+	await frames(6)
+	check(int(L1["count"]) == 4, "stepping off and back on sets it off again (%d)" % L1["count"])
+	player.global_position = Vector3(4, 0.05, 7)
+	await frames(20)
+	# beside a floor plate: nothing
+	player.global_position = plate.global_position + Vector3(0.9, 0.05, 0)
+	await frames(10)
+	check(int(L1["count"]) == 4, "standing next to the plate does nothing")
+	# the wall plate (face +z): pressed against it
+	var wall := find_trigger("power_plate_wall_modern")
+	var r := 0.4
+	var shape = player.shape_node
+	if shape != null and shape.shape is CapsuleShape3D:
+		r = shape.shape.radius
+	player.global_position = wall.global_position + Vector3(0, 0.05, 0.046 + r + 0.02)
+	player.velocity = Vector3.ZERO
+	await frames(4)
+	check(int(L2["count"]) == 1, "pressed against the wall plate's face sets it off (%d, radius %.2f)" % [L2["count"], r])
+	player.global_position = wall.global_position + Vector3(0, 0.05, -0.6)   # (behind the wall plate)
+	await frames(30)
+	check(int(L2["count"]) == 1, "...from behind it, nothing")
+	# the ceiling plate: head into it
+	var ceil := find_trigger("power_plate_ceiling_modern")
+	var aabb_top := 0.0
+	if shape != null:
+		aabb_top = shape.position.y + (shape.shape.height * 0.5 if shape.shape is CapsuleShape3D else 0.5)
+	player.global_position = ceil.global_position + Vector3(0, -0.046 - aabb_top - 0.01, 0)
+	player.velocity = Vector3.ZERO
+	await frames(3)
+	check(int(L2["count"]) == 2, "a head against the ceiling plate sets it off (%d, top %.2f)" % [L2["count"], aabb_top])
+	player.global_position = Vector3(30, 0.05, 30)
+	await frames(10)
+
+	# ---- the host's reach check ----
+	check(PowerLinks.reach_ok(lever, lever.global_position + Vector3(0, -1.0, 1.0)) and not PowerLinks.reach_ok(lever, lever.global_position + Vector3(0, 0, 9.0)),
+			"the host lets a player beside the lever work it, and not one 9 m away")
+	check(PowerLinks.find(lever.key()) == lever and PowerLinks.find(lever.key() + Vector3(0.5, 0, 0)) == null, "a trigger is found by where it stands")
+
+	# ---- X picks the switch in reach and in front ----
+	player.global_position = lever.global_position + Vector3(0, -1.0, 1.4)
+	player.rotation.y = 0.0
+	await frames(3)
+	var picked = PowerLinks.pick(player)
+	check(picked == lever, "X: the lever in front of you, in reach, is the one (%s)" % [picked.kind if picked else "none"])
+	player.global_position = lever.global_position + Vector3(0, -1.0, 6.0)
+	await frames(3)
+	check(PowerLinks.pick(player) == null, "...and from 6 m away, nothing")
+
+	# ---- every round starts off ----
+	PowerLinks.host_fire(lever)
+	await frames(2)
+	check(int(L1["count"]) % 2 == 1 and ride.still, "(the link left on)")
+	main.start_practice()
+	await frames(5)
+	check(int(PowerLinks.links[1]["count"]) == 0 and not ride.still and fx.visible and not lever.on, "a new round starts with every link off")
+
+	# ---- Creative ----
+	main.open_editor()
+	await frames(5)
+	var ed = main.editor
+	if ed != null:
+		var a: int = ed.place("building:power_button_modern", Vector3(40, 0, 40))
+		var b: int = ed.place("effect", Vector3(42, 0, 40))
+		var c: int = ed.place("building:power_plate_medieval", Vector3(44, 0, 40))
+		ed.select(a)
+		ed.toggle_member(b)
+		PowerLinks.link_selected(ed)
+		var la := PowerLinks.link_of(ed.piece(a))
+		check(la > 0 and PowerLinks.link_of(ed.piece(b)) == la, "Creative: Ctrl + L links a button and an effect (link %d)" % la)
+		ed.select(c)
+		PowerLinks.link_selected(ed)
+		check(PowerLinks.link_of(ed.piece(c)) == 0, "...a lone trigger with nothing selected isn't linked")
+		ed.select(b)
+		ed.toggle_member(c)
+		PowerLinks.link_selected(ed)
+		check(PowerLinks.link_of(ed.piece(c)) == la, "...the plate joins the effect's link")
+		var lab = ed._inspector.get_node_or_null("PowerInfo")
+		check(lab != null and "link %d" % la in lab.text and "2 triggers" in lab.text, "...and the panel says so (%s)" % [lab.text if lab else ""])
+		var copy := {"pieces": [ed.piece(a).duplicate(), ed.piece(b).duplicate(), ed.piece(c).duplicate()]}
+		copy["pieces"].append(copy["pieces"][0].duplicate())
+		copy["pieces"].append(copy["pieces"][1].duplicate())
+		copy["pieces"].append(copy["pieces"][2].duplicate())
+		PowerLinks.after_copy(copy, [3, 4, 5])
+		check(PowerLinks.link_of(copy["pieces"][3]) != la and PowerLinks.link_of(copy["pieces"][3]) == PowerLinks.link_of(copy["pieces"][5]),
+				"a linked set copied whole becomes a link of its own")
+		var one := {"pieces": [ed.piece(a).duplicate(), ed.piece(a).duplicate()]}
+		PowerLinks.after_copy(one, [1])
+		check(PowerLinks.link_of(one["pieces"][1]) == la, "...one trigger copied alone stays in its link")
+		ed.select(a)
+		ed.toggle_member(b)
+		PowerLinks.unlink_selected(ed)
+		check(PowerLinks.link_of(ed.piece(a)) == 0 and PowerLinks.link_of(ed.piece(b)) == 0 and PowerLinks.link_of(ed.piece(c)) == la, "Ctrl + Shift + L takes the selected pieces out")
+		var keys: Array = PowerLinks.editor_keys(ed)
+		check(keys.size() >= 1 and keys[0][0] == "Ctrl-L", "the shortcut bar offers Ctrl-L on a trigger")
+	else:
+		check(false, "the editor opened for the Creative checks")
+
+	print("test_power: %d failures" % failures)
+	quit(1 if failures > 0 else 0)

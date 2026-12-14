@@ -165,6 +165,23 @@ const KINDS := {
 	"cabin_log_6": "Cabin log (6 m between notches)",
 	"sandbox": "Sandbox (log frame, sand)",
 	"sand_pile": "Sand pile (resizable)",   # (Dec 11, a map builder's note: sand_pile.gd)
+	# (Ted, Dec 10: powerables: triggers, power_triggers.gd; labels as in its KINDS; power_links.gd wires them)
+	"power_lever_wall_modern": "Lever on a wall (modern, industrial)",
+	"power_lever_wall_medieval": "Lever on a wall (medieval, iron on oak)",
+	"power_lever_floor_modern": "Floor lever (modern, steel)",
+	"power_lever_floor_medieval": "Floor lever (medieval, pole in a stone block)",
+	"power_button_modern": "Push button (modern, wall box)",
+	"power_button_medieval": "Push button (medieval, carved stone)",
+	"power_plate_modern": "Pressure plate, floor (modern: stand on it)",
+	"power_plate_medieval": "Pressure plate, floor (medieval: stand on it)",
+	"power_plate_wall_modern": "Pressure plate, wall (modern: bump into it)",
+	"power_plate_wall_medieval": "Pressure plate, wall (medieval: bump into it)",
+	"power_plate_ceiling_modern": "Pressure plate, ceiling (modern: hit it with your head)",
+	"power_plate_ceiling_medieval": "Pressure plate, ceiling (medieval: hit it with your head)",
+	"power_pull_modern": "Pull cord (modern, ceiling, T-handle)",
+	"power_pull_medieval": "Bell pull (medieval, ceiling)",
+	"power_wheel_modern": "Valve wheel (modern, wall)",
+	"power_wheel_medieval": "Windlass wheel (medieval, wall)",
 }
 const GATES := ["gate", "gate_open", "arch_gate", "arch_gate_open"]
 const TREES := ["oak", "birch", "maple", "park_round", "park_oval", "arborvitae", "palm", "evil_tree_small", "evil_tree_med", "evil_tree_large", "swing_oak", "swing_oak_rope"]
@@ -201,6 +218,7 @@ const LogCabin = preload("res://scripts/log_cabin.gd")
 const LOGS := ["cabin_log_1", "cabin_log_2", "cabin_log_3", "cabin_log_4", "cabin_log_6", "sandbox"]   # (never scalable: the notches)
 const SandPile = preload("res://scripts/sand_pile.gd")
 const SANDPILES := ["sand_pile"]
+const PowerTriggers = preload("res://scripts/power_triggers.gd")   # (powerables: kinds power_*, never scalable)
 
 
 # Gates, trees and signs can be resized in Creative (Ted's wife, Nov 27: "make the gates resizable"): "size" is a
@@ -1049,6 +1067,8 @@ static var _cache := {}
 # ---------------------------------------------------------------- public API
 
 static func size(kind: String) -> Vector3:
+	if kind in PowerTriggers.KINDS:   # (powerables)
+		return PowerTriggers.size(kind)
 	if kind in PLANTS:
 		return Plants.size(kind)
 	if kind in HOLY_LIGHTS:
@@ -1086,6 +1106,8 @@ static func size(kind: String) -> Vector3:
 # `sign`: the words on a building that carries a name board (the corner shop's; null = its own default name,
 # "" = a blank board). A map piece's "sign" key.
 static func make(kind: String, look: int = 0, sign = null) -> Node3D:
+	if kind in PowerTriggers.KINDS:   # (powerables)
+		return PowerTriggers.make(kind, look)
 	if kind in PLANTS:
 		return Plants.make(kind)
 	if kind in HOLY_LIGHTS:

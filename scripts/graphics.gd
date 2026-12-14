@@ -309,6 +309,7 @@ func _process(_delta: float) -> void:
 		Models.set_snow(snow_cover)
 	if day_cycle > 0.0:
 		_apply_look(_cycle_look())
+	_ease_lean(_delta)   # (team ahead: Dec 13)
 	if _fall:
 		var cam := get_viewport().get_camera_3d()
 		if cam:
@@ -339,6 +340,60 @@ func _apply_look(t: Dictionary) -> void:
 	Decor.set_night(t["stars"])   # (window pictures light up at night)
 	Models.TownFronts.TownWindows.set_night(t["stars"])   # (town buildings' lit windows come on after dark)
 	Flora.set_sun(sun.transform.basis.z, t["stars"])   # (sunflowers face the sun; +z of the light points at it)
+	_lean_look = t   # (team ahead: the tint goes on top of this look)
+	_tint_lean()
+
+
+# ---- Team ahead (Dec 13, team_lean.gd): the sky leans gently toward the team that's ahead ----
+# Gold light and clouds while the angels are ahead, a dim ember haze while the demons are. Multiplies the look's
+# own colours (night stays night) and never brightens anything; eases over many seconds, nothing pulses.
+const LEAN_EASE := 0.04          # lean per second the sky follows at (a full swing takes 25 s)
+const LEAN_EASE_BACK := 0.15     # ...and back to normal after the hunt (about 7 s)
+const LEAN_STEP := 0.02          # the sky is redrawn only once the shown lean has moved this much
+const LEAN_LOOKS := {
+	"gold": {"top": Color(1.0, 0.95, 0.82), "mid": Color(1.0, 0.93, 0.74), "horizon": Color(1.0, 0.92, 0.7),
+		"ground": Color(1.0, 0.95, 0.85), "cloud": Color(1.0, 0.93, 0.66), "sun": Color(1.0, 0.94, 0.78),
+		"energy": 1.0, "fog": Color(1.0, 0.93, 0.76), "haze": 1.0, "ambient": 1.0},
+	"ember": {"top": Color(0.78, 0.6, 0.58), "mid": Color(0.84, 0.58, 0.52), "horizon": Color(1.0, 0.6, 0.44),
+		"ground": Color(0.95, 0.66, 0.58), "cloud": Color(0.76, 0.54, 0.5), "sun": Color(1.0, 0.8, 0.68),
+		"energy": 0.88, "fog": Color(0.95, 0.62, 0.5), "haze": 1.3, "ambient": 0.9},
+}
+var _lean_target := 0.0
+var _lean_shown := 0.0
+var _lean_drawn := 0.0
+var _lean_look := {}
+
+
+func set_team_lean(v: float) -> void:
+	_lean_target = clampf(v, -1.0, 1.0) if is_finite(v) else 0.0
+
+
+func _ease_lean(delta: float) -> void:
+	if _lean_shown == _lean_target and _lean_drawn == _lean_shown:
+		return
+	var rate := LEAN_EASE if absf(_lean_target) > 0.001 else LEAN_EASE_BACK
+	_lean_shown = move_toward(_lean_shown, _lean_target, rate * delta)
+	if absf(_lean_shown - _lean_drawn) >= LEAN_STEP or (_lean_shown == _lean_target and _lean_drawn != _lean_shown):
+		_tint_lean()
+
+
+# Sets again what _apply_look set from the look, with the lean's tint on it (call after _apply_look's own lines).
+func _tint_lean() -> void:
+	_lean_drawn = _lean_shown
+	if _lean_look.is_empty() or sky_mat == null:
+		return
+	var t: Dictionary = _lean_look
+	var w: Dictionary = WEATHER[weather]
+	var s := absf(_lean_shown)
+	var m: Dictionary = LEAN_LOOKS["gold" if _lean_shown > 0.0 else "ember"]
+	for k in ["top", "mid", "horizon", "ground", "cloud"]:
+		var c: Color = t[k] * Color.WHITE.lerp(m[k], s)
+		sky_mat.set_shader_parameter(k + "_color", Vector3(c.r, c.g, c.b))
+	sun.light_color = t["sun_color"] * Color.WHITE.lerp(m["sun"], s)
+	sun.light_energy = t["sun_energy"] * w["sun"] * lerpf(1.0, m["energy"], s)
+	env.ambient_light_energy = t["ambient"] * (1.0 + w["overcast"] * 0.25) * lerpf(1.0, m["ambient"], s)
+	env.fog_light_color = t["fog"] * Color.WHITE.lerp(m["fog"], s)
+	env.fog_density = 0.0045 * w["fog"] * lerpf(1.0, m["haze"], s)
 
 
 func _make_fall(kind: String) -> void:

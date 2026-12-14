@@ -35,6 +35,7 @@ const Drape = preload("res://scripts/drape.gd")
 const GroundMix = preload("res://scripts/ground_mix.gd")
 const PaletteCats = preload("res://scripts/palette_cats.gd")
 const HollowBuildings = preload("res://scripts/hollow_buildings.gd")
+const PowerLinks = preload("res://scripts/power_links.gd")   # (powerables: Ctrl + L links triggers to what they switch)
 const Backdrop = preload("res://scripts/backdrop.gd")
 const PropLib = preload("res://scripts/prop_library.gd")
 const Bouncy = preload("res://scripts/bouncy.gd")
@@ -1076,6 +1077,7 @@ func duplicate_selected() -> int:
 	if others.is_empty():
 		_say("A map has just one of those.", 3.0)
 		return -1
+	PowerLinks.after_copy(map, others)   # (a linked set copied whole gets a link of its own)
 	var i: int = others.pop_front()
 	select(i, true)
 	members = others
@@ -1861,6 +1863,7 @@ func _key(ev: InputEventKey) -> void:
 			KEY_Y: redo()
 			KEY_C: copy_selected()   # (Ctrl+D, which dropped a copy on the spot, is gone: Ted, Dec 10)
 			KEY_G: (ungroup_selected() if ev.shift_pressed else group_selected())
+			KEY_L: (PowerLinks.unlink_selected(self) if ev.shift_pressed else PowerLinks.link_selected(self))   # (powerables)
 			KEY_S: save()
 			_: handled = false
 	elif drag != "":
@@ -3909,6 +3912,8 @@ func _build_ui() -> void:
 			bcats = ["Buildings", "Heavenly garden", "Hell garden"]
 		elif bk == "computer_shop" or bk == "pawn_shop":
 			bcats = ["Buildings"]
+		elif bk in HollowBuildings.PowerTriggers.KINDS:
+			bcats = ["Powerables"]   # (Ted, Dec 10: levers, buttons, plates...: power_triggers.gd)
 		built_in.append([HollowBuildings.KINDS[bk], "building:" + bk, bcats])
 	built_in.append(["Ice (slippery)", "ice", ["Ground"]])
 	# (the old "Sidewalk" piece is the "Sidewalk" ground block now: Nov 28)
@@ -4720,6 +4725,7 @@ func piece_name(p: Dictionary) -> String:
 func _sync_inspector() -> void:
 	if _inspector == null:
 		return
+	PowerLinks.editor_sync(self)   # (powerables: "Powered: link 3..." and the lines between linked pieces)
 	var has := selected >= 0
 	for k in _rows:
 		_rows[k].visible = has
@@ -5204,6 +5210,7 @@ func shortcuts() -> Array:
 		out.append(["Ctrl-G", "group"])
 	if grouped:
 		out += [["Ctrl-Shift-G", "ungroup"], ["Alt-click", "one piece of a group"]]
+	out += PowerLinks.editor_keys(self)   # (powerables)
 	return out + [["Esc", "deselect"]] + file
 
 
@@ -5422,6 +5429,7 @@ func _put_copy(target: Vector3, again := false) -> int:
 		var k: int = map["pieces"].size() - 1
 		nodes.append(_make_node(piece(k), k))
 		added.append(k)
+	PowerLinks.after_copy(map, added)   # (a linked set copied whole gets a link of its own)
 	var i: int = added.pop_front()
 	select(i, true)
 	members = added

@@ -373,6 +373,8 @@ static func clean(raw: Dictionary) -> Dictionary:
 		var grp = p.get("group")
 		if typeof(grp) == TYPE_STRING and grp.length() > 0 and grp.length() <= 24 and grp.is_valid_identifier():
 			c["group"] = grp   # pieces grouped together in Creative (selected and changed as one)
+		if typeof(p.get("power")) in [TYPE_INT, TYPE_FLOAT] and int(p["power"]) >= 1 and int(p["power"]) <= 9999:
+			c["power"] = int(p["power"])   # its powerables link (Ted, Dec 10: power_links.gd; Creative's Ctrl + L)
 		if typeof(p.get("locked")) == TYPE_BOOL and p["locked"]:
 			c["locked"] = true   # Creative won't move, turn, resize or delete it until unticked (Sara, Dec 13)
 		var rot := _vec(p.get("rot"), -360.0, 360.0, Vector3.ZERO)

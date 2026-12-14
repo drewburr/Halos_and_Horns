@@ -1,0 +1,697 @@
+# Powerables, the wiring (Ted, Dec 10: "It would be nice to have it work kinda like wireless redstone. I would place
+# the trigger... as well as the prop/structure I want to be triggered to animate... Then, whenever the trigger is
+# initiated, it will toggle the animation (including musical instruments please!) on and off... If you group more
+# than one trigger with the animatable item(s), all the triggers toggle the animation(s) within the group").
+#
+# A LINK is a number in the map piece key "power" (1..9999): every piece with the same number is in it. Triggers are
+# power_triggers.gd's kinds; everything else in a link is a target. Any trigger in a link switches every target in it.
+# A trigger nobody linked still works (a link of its own, numbered from -1 down in map order).
+# Creative: select a trigger and what it should switch, Ctrl + L ("Link power"; selections that already hold a
+# link join it, two links in one selection merge); Ctrl + Shift + L takes the selected pieces out. The inspector says
+# "Powered: link 3: 2 triggers, 4 things to switch" and thin lines join the selected piece's link while it is selected.
+# This is NOT the Creative group (that stays as it was).
+#
+# A link's state is a count of presses (the same idea as PropAnims: parity is on/off, and a prop is pressed to
+# its own starting state + the count). What a target does when its link flips:
+#   prop with an E action (PropAnims): plays it (band instruments start / stop playing, candles light...)
+#   a door wall (door_sets.gd Door nodes): the doors open / shut
+#   placed light ("light"), and lamps inside a piece (holy_lights...): on / off
+#   ride: turning / still; fountain: flowing / dry; disco ball: spinning / still; dance floor: lit / dark
+#   effect: shown / hidden
+# A linked prop can't be possessed in a game (a possessed one would stop switching and give its demon away).
+#
+# Online the host decides, as for doors: c_power(trigger's place) -> host checks reach and rate -> s_power(link,
+# count, trigger's place) to everyone; joiners get s_powers after s_round_start. The message says nothing about who.
+# Practice: straight here. Every round starts with every link off.
+extends RefCounted
+
+const Triggers = preload("res://scripts/power_triggers.gd")
+const HollowBuildings = preload("res://scripts/hollow_buildings.gd")
+const PropLib = preload("res://scripts/prop_library.gd")
+const PropAnims = preload("res://scripts/prop_anims.gd")
+const Lamp = preload("res://scripts/lamp.gd")
+const MapData = preload("res://scripts/map_data.gd")
+const Keybinds = preload("res://scripts/keybinds.gd")
+const Bodies = preload("res://scripts/bodies.gd")
+
+const KEY := "power"
+const MAX_LINK := 9999
+const RATE := 0.35            # s between two goes at one trigger (the host's check, and our own)
+const PLATE_REARM := 0.25     # s off a plate before stepping on again counts again
+const SKIP_KINDS := ["fuse", "rocket", "frost"]   # E actions a link never runs (they belong to a demon in the prop)
+const DOOR_MODELS := ["dungeon/wall_door", "dungeon/wall_door_scaffold", "dungeon/wall_door_double", "dungeon/wall_cell_door"]
+
+static var links := {}        # link -> {"count": int, "triggers": [trigger nodes], "targets": [{"p", "nodes"} or {"p", "prop"}]}
+static var hint := ""         # what X would do now, for main's HUD ("" = nothing in reach)
+static var _marks := []       # [[piece, [its nodes]]] while a map is built
+static var _open := {}
+static var _build_root := 0
+static var _main: WeakRef
+
+
+# ---------------------------------------------------------------- what is what
+
+static func is_trigger_piece(p: Dictionary) -> bool:
+	return str(p.get("type", "")) == "building" and Triggers.KINDS.has(str(p.get("kind", "")))
+
+
+static func link_of(p: Dictionary) -> int:
+	var v = p.get(KEY)
+	return int(v) if typeof(v) in [TYPE_INT, TYPE_FLOAT] else 0
+
+
+# For MapData.clean: the link number to keep (0: none).
+static func clean_link(v) -> int:
+	if typeof(v) in [TYPE_INT, TYPE_FLOAT] and int(v) >= 1 and int(v) <= MAX_LINK:
+		return int(v)
+	return 0
+
+
+# What a piece does when its link is switched ("" = nothing it could do).
+static func what_switches(p: Dictionary) -> String:
+	match str(p.get("type", "")):
+		"prop":
+			var k := PropAnims.kind(str(p.get("prop", "")))
+			if k == "" or k in SKIP_KINDS:
+				return ""
+			return "plays / stops" if k == "band" else PropAnims.verb(str(p.get("prop", "")))
+		"building":
+			var kind := str(p.get("kind", ""))
+			if Triggers.KINDS.has(kind):
+				return ""
+			if kind in HollowBuildings.RIDES:
+				return "turns / stands still"
+			if kind in HollowBuildings.FOUNTAINS:
+				return "flows / runs dry"
+			if kind in ["disco_ball", "disco_ball_stand"]:
+				return "spins / stops"
+			if kind == "dance_floor":
+				return "lights up / goes dark"
+			if kind in HollowBuildings.HOLY_LIGHTS:
+				return "on / off"
+		"model":
+			if str(p.get("model", "")) in DOOR_MODELS:
+				return "opens / shuts"
+		"light":
+			return "on / off"
+		"effect":
+			return "shown / hidden"
+	return ""
+
+
+# ---------------------------------------------------------------- building the map (main.gd)
+
+# Called for every piece as main._build_map makes it, BEFORE its nodes go in: the nodes world_root gains until the
+# next piece are this piece's.
+static func mark(root: Node, p: Dictionary) -> void:
+	var n := root.get_child_count()
+	if root.get_instance_id() != _build_root:
+		_build_root = root.get_instance_id()
+		_marks = []
+		_open = {}
+	_close(root, n)
+	if is_trigger_piece(p) or (link_of(p) > 0 and str(p.get("type", "")) != "prop"):
+		_open = {"p": p, "from": n}
+
+
+static func _close(root: Node, n: int) -> void:
+	if _open.is_empty():
+		return
+	var nodes := []
+	for i in range(int(_open["from"]), mini(n, root.get_child_count())):
+		nodes.append(root.get_child(i))
+	_marks.append([_open["p"], nodes])
+	_open = {}
+
+
+# The map is built (main.load_map, after _build_map): make the links.
+static func built(main: Node) -> void:
+	_main = weakref(main)
+	var root: Node = main.world_root
+	if root != null and root.get_instance_id() == _build_root:
+		_close(root, root.get_child_count())
+	links = {}
+	hint = ""
+	var own := -1
+	for m: Array in _marks:
+		var p: Dictionary = m[0]
+		var id := link_of(p)
+		if is_trigger_piece(p):
+			if id <= 0:
+				id = own
+				own -= 1
+			for nd in m[1]:
+				if nd is Triggers:
+					nd.link = id
+					_link(id)["triggers"].append(nd)
+		elif id > 0:
+			_link(id)["targets"].append({"p": p, "nodes": m[1]})
+	_marks = []
+	# Placed props are made fresh each round (main.PLACED_PROPS, in order): find each linked one's place there.
+	var taken := {}
+	for p: Dictionary in main.map_data.get("pieces", []):
+		if str(p.get("type", "")) != "prop" or link_of(p) <= 0:
+			continue
+		var pos := MapData.vec(p["pos"])
+		for i in main.PLACED_PROPS.size():
+			var pp: Array = main.PLACED_PROPS[i]
+			if not taken.has(i) and (pp[1] as Vector3).is_equal_approx(pos) and str(pp[0]).begins_with(str(p["prop"])):
+				taken[i] = true
+				_link(link_of(p))["targets"].append({"p": p, "prop": i})
+				break
+	if main.get_node_or_null("PowerRunner") == null:
+		var r := Runner.new()
+		r.name = "PowerRunner"
+		r.main = main
+		main.add_child(r)
+
+
+static func _link(id: int) -> Dictionary:
+	if not links.has(id):
+		links[id] = {"count": 0, "triggers": [], "targets": []}
+	return links[id]
+
+
+static func _m() -> Node:
+	return _main.get_ref() if _main != null else null
+
+
+# A round starts (main._reset_round_props, after the props are made, on every machine): every link off.
+static func round_start(main: Node) -> void:
+	_main = weakref(main)
+	for id in links:
+		var L: Dictionary = links[id]
+		if int(L["count"]) % 2 == 1:
+			for t: Dictionary in L["targets"]:
+				if not t.has("prop"):
+					_flip(t, false, true)
+		L["count"] = 0
+		for tr in L["triggers"]:
+			if is_instance_valid(tr):
+				tr.show_state(false, false, true)
+		for t: Dictionary in L["targets"]:
+			if t.has("prop") and int(t["prop"]) < main.props.size() and is_instance_valid(main.props[t["prop"]]):
+				main.props[t["prop"]].set_meta("no_possess", true)   # (see the header)
+
+
+# ---------------------------------------------------------------- switching
+
+static func all_triggers() -> Array:
+	var out := []
+	for id in links:
+		for tr in links[id]["triggers"]:
+			if is_instance_valid(tr):
+				out.append(tr)
+	return out
+
+
+static func find(at: Vector3) -> Node3D:
+	for tr in all_triggers():
+		if tr.key().distance_to(at) < 0.05:
+			return tr
+	return null
+
+
+# May a player standing at `feet` (the host's idea of where they are) work this trigger?
+static func reach_ok(tr: Node3D, feet: Vector3) -> bool:
+	var extra := 0.6 if tr.is_switch() else maxf(Triggers.size(tr.kind).x, Triggers.size(tr.kind).z) * 0.5 + 1.2
+	return feet.distance_to(tr.reach_point()) <= Triggers.REACH + Triggers.HOST_SLACK + extra
+
+
+# Our own player worked a trigger (X, or touching a plate).
+static func fire(tr: Node3D) -> void:
+	var main := _m()
+	if main == null or not is_instance_valid(tr):
+		return
+	var t := Time.get_ticks_msec() / 1000.0
+	if t - float(tr.get_meta("used_at", -100.0)) < RATE:
+		return
+	tr.set_meta("used_at", t)
+	if main.net != null and main.in_online_round():
+		main.net.on_local_power(tr.key())   # (the host decides: net_game._host_power)
+	else:
+		host_fire(tr)
+
+
+# The host (or practice) says it happened: one more press of its link, here. Returns the link's new count.
+static func host_fire(tr: Node3D) -> int:
+	var L := _link(tr.link)
+	var n := int(L["count"]) + 1
+	_apply(tr.link, n, tr.key(), true)
+	return n
+
+
+# s_power from the host.
+static func remote_set(link: int, count: int, at: Vector3) -> void:
+	_apply(link, clampi(count, 0, 1000000), at, true)
+
+
+# Every link's count, for a joiner (s_powers).
+static func states() -> Array:
+	var out := []
+	for id in links:
+		if int(links[id]["count"]) != 0:
+			out.append([id, links[id]["count"]])
+	return out
+
+
+# A joiner's list: doors are left alone (s_doors already says where every door stands).
+static func apply_states(list: Array) -> void:
+	for e in list:
+		if e is Array and e.size() == 2 and typeof(e[0]) in [TYPE_INT, TYPE_FLOAT] and typeof(e[1]) in [TYPE_INT, TYPE_FLOAT]:
+			_apply(int(e[0]), clampi(int(e[1]), 0, 1000000), Vector3.INF, false)
+
+
+static func _apply(link: int, count: int, at: Vector3, doors: bool) -> void:
+	if not links.has(link):
+		return
+	var L: Dictionary = links[link]
+	var c0 := int(L["count"])
+	L["count"] = count
+	var on := count % 2 == 1
+	var main := _m()
+	for t: Dictionary in L["targets"]:
+		if t.has("prop"):
+			if count != c0 and main != null:
+				_press_prop(main, int(t["prop"]), count)
+		elif (count - c0) % 2 != 0:
+			_flip(t, on, doors)
+	for tr in L["triggers"]:
+		if is_instance_valid(tr):
+			tr.show_state(on, at != Vector3.INF and tr.key().distance_to(at) < 0.05)
+
+
+static func _press_prop(main: Node, i: int, count: int) -> void:
+	if i < 0 or i >= main.props.size():
+		return
+	var prop = main.props[i]
+	if not is_instance_valid(prop) or not prop.is_in_group("prop"):
+		return   # (gone: possessed before it was linked, or dissolving)
+	var type_name := str(prop.get_meta("prop_type", ""))
+	if PropAnims.kind(type_name) in SKIP_KINDS or not PropAnims.can_animate(type_name):
+		return
+	for c in prop.get_children():
+		if c is Node3D and not c is CollisionShape3D:
+			PropAnims.press(c, type_name, _placed_state(type_name) + count)
+			return
+
+
+# A placed prop's starting state, from its type name ("<type>[@scale]#n...").
+static func _placed_state(type_name: String) -> int:
+	if not "#" in type_name:
+		return 0
+	var s := type_name.get_slice("#", 1)
+	var digits := ""
+	for ch in s:
+		if ch >= "0" and ch <= "9":
+			digits += ch
+		else:
+			break
+	return int(digits) if digits != "" else 0
+
+
+# One target piece's nodes, switched `on` (true: the other way from how the map placed it).
+static func _flip(t: Dictionary, on: bool, doors: bool) -> void:
+	var p: Dictionary = t["p"]
+	var kind := str(p.get("kind", ""))
+	for nd in t["nodes"]:
+		if not is_instance_valid(nd):
+			continue
+		if p["type"] == "effect":
+			nd.visible = not on
+			continue
+		if p["type"] == "building":
+			if kind in HollowBuildings.RIDES:
+				HollowBuildings.Rides.set_still(nd, (p.get("still", false) == true) != on)
+			elif kind in HollowBuildings.FOUNTAINS:
+				HollowBuildings.Playground.set_flowing(nd, (p.get("dry", false) == true) == on)
+			elif kind in ["disco_ball", "disco_ball_stand"]:
+				nd.set_process(not on)
+				for l in nd.find_children("Spots", "OmniLight3D", true, false):
+					l.visible = not on
+			elif kind == "dance_floor":
+				_dance(nd, not on)
+		if doors:
+			for d in _with_children(nd):
+				if d.is_in_group("door"):
+					d.set_open(not d.open)
+		for l in _with_children(nd):
+			if l.get_script() == Lamp:
+				_lamp(l, on)
+
+
+static func _with_children(nd: Node) -> Array:
+	return [nd] + nd.find_children("*", "", true, false)
+
+
+# A lamp switched: whatever it shows now goes the other way (on in daylight too); switched back, it is its own again.
+static func _lamp(l: Node, on: bool) -> void:
+	if l.light == null:
+		return
+	if on:
+		l.set_meta("power_sensor", l.sensor)
+		if l.light.visible and l.light.light_energy > 0.01:
+			l.set_process(false)
+			l.light.visible = false
+		else:
+			l.sensor = false
+			l._on = 0.0   # (warms up, as a lamp coming on at dusk does)
+			l._last_e = -1.0
+			l.set_process(true)
+	else:
+		l.sensor = l.get_meta("power_sensor", l.sensor)
+		l._on = 0.0
+		l._last_e = -1.0
+		l.set_process(true)
+
+
+static var _dark_floor: StandardMaterial3D
+
+
+static func _dance(nd: Node, lit: bool) -> void:
+	var panels := nd.get_node_or_null("Panels") as MeshInstance3D
+	if panels != null:
+		if not panels.has_meta("power_mat"):
+			panels.set_meta("power_mat", panels.material_override)
+		if _dark_floor == null:
+			_dark_floor = StandardMaterial3D.new()
+			_dark_floor.albedo_color = Color(0.06, 0.06, 0.08)
+			_dark_floor.roughness = 0.2
+			_dark_floor.metallic = 0.2
+		panels.material_override = panels.get_meta("power_mat") if lit else _dark_floor
+	var glow := nd.get_node_or_null("FloorGlow") as Light3D
+	if glow != null:
+		glow.visible = lit
+
+
+# ---------------------------------------------------------------- our own player: X and plates
+
+# The switch X would work: the one the crosshair is on (in reach), else the nearest in reach in front of us.
+static func pick(player: Node) -> Node3D:
+	if links.is_empty() or player == null or player.camera == null:
+		return null
+	var h: float = PropLib.height(player.possessed_type) if player.possessed_type != "" else Bodies.height_for(player.role)
+	var chest: Vector3 = player.global_position + Vector3.UP * h * 0.6
+	var hit: Dictionary = player._aim_ray(player.spring.spring_length + Triggers.REACH + 0.6)
+	if not hit.is_empty() and hit["collider"].is_in_group("power_switch"):
+		var tr = hit["collider"].get_parent().get_parent()   # (Body -> Mount -> the trigger)
+		if tr is Triggers and chest.distance_to(tr.reach_point()) <= Triggers.REACH:
+			return tr
+	var cam: Camera3D = player.camera
+	var fwd := -cam.global_transform.basis.z
+	var best: Node3D = null
+	var best_d := INF
+	for tr in all_triggers():
+		if not tr.is_switch():
+			continue
+		var rp: Vector3 = tr.reach_point()
+		var d := chest.distance_to(rp)
+		if d > Triggers.REACH or d >= best_d:
+			continue
+		if fwd.dot((rp - cam.global_position).normalized()) < 0.8:
+			continue
+		# nothing solid between us and it
+		var q := PhysicsRayQueryParameters3D.create(chest, rp, 1, [player.get_rid()])
+		var r: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(q)
+		if not r.is_empty() and not tr.is_ancestor_of(r["collider"]):
+			continue
+		best = tr
+		best_d = d
+	return best
+
+
+# (main.State: 1 HIDING, 2 HUNTING)
+static func _playing(main: Node) -> bool:
+	return main != null and main.mode != "menu" and int(main.state) in [1, 2] \
+			and main.player != null and main.player.input_enabled and not main.player.frozen \
+			and not (main.editor != null and main.editor.active())
+
+
+# A plate felt someone (power_triggers.gd): our own player stepping onto it sets it off.
+static func plate_touched(plate: Node3D, body: Node, entered: bool) -> void:
+	var main := _m()
+	if main == null or body != main.player:
+		return
+	var t := Time.get_ticks_msec() / 1000.0
+	if not entered:
+		plate._left_at = t
+		return
+	if not _playing(main) or not links.has(plate.link):
+		return
+	if t - plate._left_at < PLATE_REARM and t - plate._fired_at < 2.0:
+		return   # (a wobble at its edge, not a new step)
+	plate._fired_at = t
+	fire(plate)
+
+
+class Runner extends Node:
+	var main: Node
+	var _left := 0.0
+
+	func _process(delta: float) -> void:
+		_left -= delta
+		if _left > 0.0:
+			return
+		_left = 0.2
+		var mod = load("res://scripts/power_links.gd")
+		if mod.links.is_empty() or not mod._playing(main) or not main.player.controls_ok():
+			mod.hint = ""
+			return
+		var tr = mod.pick(main.player)
+		mod.hint = "" if tr == null else "%s: %s" % [mod.Keybinds.key_name("power"), tr.verb()]
+
+	func _unhandled_input(event: InputEvent) -> void:
+		if not event.is_action_pressed("power"):
+			return
+		var mod = load("res://scripts/power_links.gd")
+		if mod.links.is_empty() or not mod._playing(main) or not main.player.controls_ok():
+			return
+		var tr = mod.pick(main.player)
+		if tr != null:
+			mod.fire(tr)
+			get_viewport().set_input_as_handled()
+
+
+# ---------------------------------------------------------------- Creative (editor.gd)
+
+static func next_link(map: Dictionary) -> int:
+	var top := 0
+	for q: Dictionary in map.get("pieces", []):
+		top = maxi(top, link_of(q))
+	return mini(top + 1, MAX_LINK)
+
+
+# Ctrl + L: the selected pieces become (or join) one link.
+static func link_selected(ed) -> void:
+	if ed.selected < 0 or not ed._may_edit():
+		ed._say("Select a trigger and what it should switch first (Ctrl + click adds pieces), then Ctrl + L.", 4.0)
+		return
+	var sel: Array = [ed.selected] + ed.members
+	var ids := {}
+	var trig := 0
+	for k: int in sel:
+		var p: Dictionary = ed.piece(k)
+		if link_of(p) > 0:
+			ids[link_of(p)] = true
+		if is_trigger_piece(p):
+			trig += 1
+	if trig == 0:
+		for q: Dictionary in ed.map["pieces"]:
+			if ids.has(link_of(q)) and is_trigger_piece(q):
+				trig += 1
+	if trig == 0:
+		ed._say("A link needs a trigger in it: select a lever, button, plate, pull or wheel with what it should switch.", 4.5)
+		return
+	if sel.size() < 2 and ids.is_empty():
+		ed._say("Select the trigger AND what it should switch (Ctrl + click adds pieces), then Ctrl + L.", 4.0)
+		return
+	var id: int = next_link(ed.map)
+	if not ids.is_empty():
+		var keys := ids.keys()
+		keys.sort()
+		id = keys[0]
+	ed._begin_change()
+	for k in ed.map["pieces"].size():
+		var q: Dictionary = ed.piece(k)
+		if ids.has(link_of(q)) and link_of(q) != id:
+			q[KEY] = id   # (two links in one selection become one)
+			ed.map["pieces"][k] = ed._cleaned_piece(q)
+	var dud := 0
+	for k: int in sel:
+		var q: Dictionary = ed.piece(k)
+		q[KEY] = id
+		if not is_trigger_piece(q) and what_switches(q) == "":
+			dud += 1
+		ed.map["pieces"][k] = ed._cleaned_piece(q)
+	ed._after_change()
+	ed._sync_inspector()
+	var c := counts(ed.map, id)
+	ed._say("Link %d: %d trigger%s, %d thing%s to switch. Any trigger switches them all (Ctrl + Shift + L unlinks).%s" % [id, c.x,
+			"" if c.x == 1 else "s", c.y, "" if c.y == 1 else "s", "" if dud == 0 else "\n%d of them have nothing that can be switched." % dud], 5.0)
+
+
+static func unlink_selected(ed) -> void:
+	if ed.selected < 0 or not ed._may_edit():
+		return
+	ed._begin_change()
+	var n := 0
+	for k: int in [ed.selected] + ed.members:
+		var q: Dictionary = ed.piece(k)
+		if q.has(KEY):
+			q.erase(KEY)
+			ed.map["pieces"][k] = ed._cleaned_piece(q)
+			n += 1
+	ed._after_change()
+	ed._sync_inspector()
+	ed._say("Took %d piece%s out of their link." % [n, "" if n == 1 else "s"] if n > 0 else "Those aren't linked.", 3.0)
+
+
+# (triggers, targets) in a link.
+static func counts(map: Dictionary, id: int) -> Vector2i:
+	var c := Vector2i.ZERO
+	for q: Dictionary in map.get("pieces", []):
+		if link_of(q) == id:
+			if is_trigger_piece(q):
+				c.x += 1
+			else:
+				c.y += 1
+	return c
+
+
+# After a copy (editor: copy_selected / the clipboard): a link copied whole (two or more of its pieces) becomes a link
+# of its own, as a copied group does; one piece copied alone (another lever for the same door) stays in its link.
+static func after_copy(map: Dictionary, added: Array) -> void:
+	var by := {}
+	for k: int in added:
+		if k < 0 or k >= map["pieces"].size():
+			continue
+		var id := link_of(map["pieces"][k])
+		if id > 0:
+			if not by.has(id):
+				by[id] = []
+			by[id].append(k)
+	var nxt := next_link(map)
+	for id in by:
+		if by[id].size() < 2:
+			continue
+		for k: int in by[id]:
+			map["pieces"][k][KEY] = nxt
+		nxt = mini(nxt + 1, MAX_LINK)
+
+
+# Shortcut-bar entries while something is selected.
+static func editor_keys(ed) -> Array:
+	var any_trig := false
+	var any_link := false
+	for k: int in [ed.selected] + ed.members:
+		if k < 0 or k >= ed.map["pieces"].size():
+			continue
+		any_trig = any_trig or is_trigger_piece(ed.piece(k))
+		any_link = any_link or link_of(ed.piece(k)) > 0
+	var out := []
+	if any_trig or any_link:
+		out.append(["Ctrl-L", "link power"])
+	if any_link:
+		out.append(["Ctrl-Shift-L", "unlink"])
+	return out
+
+
+# The inspector's line, and the lines between linked pieces (editor._sync_inspector).
+static func editor_sync(ed) -> void:
+	var box: VBoxContainer = ed._inspector
+	if box == null:
+		return
+	var lab := box.get_node_or_null("PowerInfo") as Label
+	if lab == null:
+		lab = Label.new()
+		lab.name = "PowerInfo"
+		lab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lab.custom_minimum_size.x = 200
+		lab.add_theme_color_override("font_color", Color(1.0, 0.82, 0.45))
+		box.add_child(lab)
+	var text := ""
+	if ed.selected >= 0 and ed.selected < ed.map["pieces"].size():
+		var p: Dictionary = ed.piece(ed.selected)
+		var id := link_of(p)
+		if id > 0:
+			var c := counts(ed.map, id)
+			text = "Powered: link %d: %d trigger%s, %d thing%s to switch" % [id, c.x, "" if c.x == 1 else "s", c.y, "" if c.y == 1 else "s"]
+			if not is_trigger_piece(p) and what_switches(p) != "":
+				text += "\nThis one: " + what_switches(p)
+			elif not is_trigger_piece(p):
+				text += "\n(this one has nothing that can be switched)"
+		elif is_trigger_piece(p):
+			text = "Trigger, not linked: select it with what it should switch (Ctrl + click), then Ctrl + L."
+			if Triggers.mode_of(str(p["kind"])) == "plate":
+				text += "\nWorks by touch, along its face (stand on it, bump it, or hit it with your head)."
+			else:
+				text += "\nIn a game: X when you are close and looking at it."
+	lab.text = text
+	lab.visible = text != ""
+	var lines = ed.root.get_node_or_null("PowerLines") if ed.root != null else null
+	if lines == null and ed.root != null:
+		lines = Lines.new()
+		lines.name = "PowerLines"
+		lines.ed = weakref(ed)
+		ed.root.add_child(lines)
+	if lines != null:
+		lines.redraw()
+
+
+class Lines extends MeshInstance3D:
+	var ed: WeakRef
+	var _left := 0.0
+	var _im := ImmediateMesh.new()
+
+	func _ready() -> void:
+		mesh = _im
+		cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.vertex_color_use_as_albedo = true
+		m.no_depth_test = true
+		m.render_priority = 10
+		material_override = m
+		top_level = true
+		global_transform = Transform3D.IDENTITY
+
+	func _process(delta: float) -> void:
+		_left -= delta
+		if _left <= 0.0:
+			_left = 0.15   # (follows a piece being dragged)
+			redraw()
+
+	func redraw() -> void:
+		_im.clear_surfaces()
+		var e = ed.get_ref() if ed != null else null
+		if e == null or e.selected < 0 or e.selected >= e.map["pieces"].size():
+			return
+		var mod = load("res://scripts/power_links.gd")
+		var shown := {}
+		for k: int in [e.selected] + e.members:
+			if k >= 0 and k < e.map["pieces"].size() and mod.link_of(e.piece(k)) > 0:
+				shown[mod.link_of(e.piece(k))] = true
+		if shown.is_empty():
+			return
+		var trig := []
+		var targ := []
+		for k in e.map["pieces"].size():
+			var q: Dictionary = e.piece(k)
+			if not shown.has(mod.link_of(q)) or k >= e.nodes.size() or not is_instance_valid(e.nodes[k]):
+				continue
+			var at: Vector3 = (e.nodes[k] as Node3D).global_position + Vector3.UP * 0.15
+			if mod.is_trigger_piece(q):
+				trig.append([mod.link_of(q), at])
+			else:
+				targ.append([mod.link_of(q), at])
+		if trig.is_empty() or (targ.is_empty() and trig.size() < 2):
+			return
+		_im.surface_begin(Mesh.PRIMITIVE_LINES)
+		for a: Array in trig:
+			for b: Array in targ + trig:
+				if a[0] == b[0] and a[1] != b[1]:
+					_im.surface_set_color(Color(1.0, 0.75, 0.25) if b in targ else Color(1.0, 0.95, 0.6))
+					_im.surface_add_vertex(a[1])
+					_im.surface_set_color(Color(1.0, 0.45, 0.1) if b in targ else Color(1.0, 0.95, 0.6))
+					_im.surface_add_vertex(b[1])
+		_im.surface_end()

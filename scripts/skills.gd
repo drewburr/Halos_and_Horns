@@ -5,6 +5,7 @@
 extends RefCounted
 
 const GameRules = preload("res://scripts/game_rules.gd")   # (Custom rules scale most of these: Nov 27)
+const TeamLean = preload("res://scripts/team_lean.gd")   # (team ahead: Dec 13)
 
 const SKILLS := {
 	# ---- angels ----
@@ -270,8 +271,13 @@ static func hatred_cost(id: String) -> float:
 	return SKILLS[id].get("hatred", 0.0) * GameRules.hatred_mult(id) if SKILLS.has(id) else 0.0
 
 
-static func cooldown(id: String) -> float:
-	return SKILLS[id]["cooldown"] * GameRules.cooldown_mult(id) if SKILLS.has(id) else 0.0
+# (team ahead, Dec 13: the team that's behind may have shorter cooldowns; `lenient` is the host's check, which also
+# allows a help that went a moment ago)
+static func cooldown(id: String, lenient := false) -> float:
+	if not SKILLS.has(id):
+		return 0.0
+	var team: String = SKILLS[id].get("team", "")
+	return SKILLS[id]["cooldown"] * GameRules.cooldown_mult(id) * (TeamLean.allow_cooldown(team) if lenient else TeamLean.cooldown_mult(team))
 
 
 static func for_team(team: String) -> Array:
