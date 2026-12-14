@@ -543,6 +543,8 @@ func _fill_looks(t: String) -> void:
 		kind = "shrine:" + str(piece(selected).get("kind", ""))   # (holy stone / timber, unholy iron / bone)
 	if kind == "building" and str(piece(selected).get("kind", "")) in HollowBuildings.CLOUD_HOUSES:
 		kind = "cloudhouse:" + str(piece(selected).get("kind", ""))   # (Morning, Gilded, Twilight, Dawn)
+	if kind == "building" and str(piece(selected).get("kind", "")) in HollowBuildings.PearlyCheckpoint.KINDS:
+		kind = "pearly:" + str(piece(selected).get("kind", ""))   # (Classic, Modern customs, Cloud-wreathed, Night shift)
 	if kind == "model" and load("res://scripts/refined_trees.gd").BUILDERS.has(str(piece(selected).get("model", ""))):
 		kind = "model_tree"   # (cut and dead trees: tree looks, not wear)
 	if kind == _looks_for:
@@ -576,6 +578,8 @@ func _fill_looks(t: String) -> void:
 				names = HollowBuildings.WaysideShrine.looks(kind.substr(7))
 			elif kind.begins_with("cloudhouse:"):
 				names = HollowBuildings.CloudHouses.looks(kind.substr(11))
+			elif kind.begins_with("pearly:"):
+				names = HollowBuildings.PearlyCheckpoint.looks(kind.substr(7))
 	for ln in names:
 		_look_pick.add_item(ln)
 
@@ -3906,11 +3910,13 @@ func _build_ui() -> void:
 			bcats = ["Playground", "Ground", "Plants/landscaping"]   # (Dec 11: sand_pile.gd)
 		elif bk in HollowBuildings.HOLY_LIGHTS:
 			bcats = ["Lighting", "Decorations"]   # (Dec 13: holy_lights.gd)
-		elif bk in HollowBuildings.CLOUD_HOUSES:
+		elif bk in HollowBuildings.CLOUD_HOUSES or bk in HollowBuildings.PearlyCheckpoint.KINDS:
 			bcats = ["Buildings", "Heavenly garden"]
 		elif bk in HollowBuildings.WaysideShrine.KINDS:
 			bcats = ["Buildings", "Heavenly garden", "Hell garden"]
-		elif bk == "computer_shop" or bk == "pawn_shop":
+		elif bk == "crooked_crypt":
+			bcats = ["Buildings", "Graveyard", "Hell garden"]
+		elif bk == "computer_shop" or bk == "pawn_shop" or bk == "laundromat" or bk == "cloister":
 			bcats = ["Buildings"]
 		elif bk in HollowBuildings.PowerTriggers.KINDS:
 			bcats = ["Powerables"]   # (Ted, Dec 10: levers, buttons, plates...: power_triggers.gd)
