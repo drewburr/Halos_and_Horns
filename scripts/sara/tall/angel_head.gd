@@ -361,6 +361,20 @@ static func _pig_weights(p: Vector3) -> Dictionary:
 	return {"head": 1.0 - c, "chest": c}
 
 
+# The two pigtails alone (as in _hair_mesh, grown), for the set's demon head to wear too (demon_head.gd, Dec 13).
+static func pig_mesh() -> ArrayMesh:
+	if _cache.has("pigs"):
+		return _cache["pigs"]
+	var b := K.Bag.new()
+	b.use(_pig_weights)
+	b.paint(Color(0, 0, 0, 0), P_PIG)
+	for s: float in [-1.0, 1.0]:
+		_pigtail(b, s)
+	_grow(b, 0)
+	_cache["pigs"] = b.commit()
+	return _cache["pigs"]
+
+
 static func _hair_mesh() -> ArrayMesh:
 	if _cache.has("hair"):
 		return _cache["hair"]
@@ -512,10 +526,10 @@ static func _ungrow(m: Vector3) -> Vector3:
 
 # A pigtail's centre line, from the low tie behind her ear: out and down over the top of her shoulder (between her
 # neck and the shoulder's cap, clear of both), then forward and down over her collarbone onto her front, outside her
-# cleavage, ending under the bust's fullest. (Model-space points, made design space: the hair is grown.)
+# cleavage, ending just past her shoulders (Dec 13: "just past shoulder length instead of nipple length"; it ended under
+# the bust's fullest). (Model-space points, made design space: the hair is grown.)
 const PIG_GUIDE := [Vector3(0.112, 1.982, -0.042), Vector3(0.128, 1.958, -0.012), Vector3(0.134, 1.938, 0.03),
-		Vector3(0.136, 1.906, 0.078), Vector3(0.136, 1.86, 0.112), Vector3(0.133, 1.8, 0.138), Vector3(0.131, 1.74, 0.162),
-		Vector3(0.135, 1.68, 0.186), Vector3(0.142, 1.62, 0.188), Vector3(0.15, 1.565, 0.176)]
+		Vector3(0.136, 1.906, 0.078), Vector3(0.136, 1.86, 0.112), Vector3(0.133, 1.805, 0.137), Vector3(0.132, 1.765, 0.152)]
 
 static func _pig_path(s: float) -> Array:
 	var key := "pig_path%d" % int(s)
@@ -526,7 +540,7 @@ static func _pig_path(s: float) -> Array:
 	var ctrl := [t]
 	for g: Vector3 in PIG_GUIDE:
 		ctrl.append(_ungrow(g * m))
-	_cache[key] = K.spline(ctrl, 18)
+	_cache[key] = K.spline(ctrl, 13)
 	return _cache[key]
 
 

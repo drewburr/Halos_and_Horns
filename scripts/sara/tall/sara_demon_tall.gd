@@ -1,4 +1,4 @@
-# Her DEMON on the tall body (the Sara set's tall pair; sara_head.gd is her face and hair, this is everything else).
+# Her DEMON on the tall body (the Sara set's tall pair; demon_head.gd is her face and hair, this is everything else).
 # A succubus, bad-ass and whimsical, fully covered, and every piece doing something small:
 #   - a fitted plum satin corset with a sweetheart top, boning seams and rose-gold criss-cross lacing front and back,
 #     piped in rose gold; a little pink satin bow where the lacing ends; a sheer black net above it, flocked with tiny
@@ -16,7 +16,7 @@
 #     every few seconds, and a rose-gold hoop with a violet heart swinging from her left one;
 #   - wings: sleek succubus bat wings, plum-black bones with rose-gold rings and claws, a rose-to-violet membrane with
 #     a lacy scalloped edge and hearts of light in it that glow up one after another;
-#   - head: rose-gold heart earrings that swing (hung from sara_head.gd's ANCHORS).
+#   - head: rose-gold heart earrings that swing (hung from demon_head.gd's ANCHORS).
 # Her body is tall_figure.gd's hourglass (F): the torso, arms, hands and legs are its own, and everything worn on
 # them is placed with its surface helpers and skinned by its rule (F.rule; the peplum by _pep_weights).
 # Everything is built in model space at rest (tall_kit.gd: +Z her front, +X her left, the T-pose) and skinned by a
@@ -34,7 +34,7 @@ const ROLE := "demon"
 const CROWN := "sara_tall_horns"
 const CROWN_LABEL := "Sara's horns"
 
-const HEAD_SCRIPT := "res://scripts/sara/tall/sara_head.gd"
+const HEAD_SCRIPT := "res://scripts/sara/tall/demon_head.gd"   # (Dec 13: Vesper's face, blue-green eyes, low pigtails; was sara_head.gd)
 const STAND_IN := "res://scripts/tall/treetopper.gd"   # (a head until hers is there)
 
 # Colours as seen (the shaders turn them linear).
@@ -50,7 +50,7 @@ const PALETTE := {
 	"tail": "#2e1030", "spade": "#8c2468", "bone": "#1f0d1f",
 	"rose": "#e0679a", "wing_violet": "#6a3cb0",
 }
-# What her head wears as the demon (sara_head.gd's palette keys; the skin comes from the outfit)
+# What her head wears as the demon (demon_head.gd's palette keys; the skin comes from the outfit)
 const HEAD_PALETTE := {"hair": "#8f4fd0", "hair_dark": "#3f1f66", "hair_light": "#c79bf2", "lips": "#b8506e",
 	"blush": "#e98aa6"}
 

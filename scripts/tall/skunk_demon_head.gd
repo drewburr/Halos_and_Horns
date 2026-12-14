@@ -351,7 +351,7 @@ const COLS := 76
 # The whole head is drawn GROW times the size it is built at (about a point in the neck just over the ruff), easing in
 # between GROW_Y0 and GROW_Y1 so the neck widens into it (a cartoon animal's head, a little big). Only the drawn
 # points move: CUSTOM0 keeps the built ones, so every mask in the shader is still measured in the shapes above.
-const GROW := 1.1
+const GROW := 1.28   # (Dec 13 note: "Make skunk demon's head larger. It looks too small when compared to her body": was 1.1)
 const GROW_Y0 := 1.95
 const GROW_Y1 := 1.99
 

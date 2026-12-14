@@ -318,7 +318,10 @@ func _option_card(grid: GridContainer, slot: String, o: Array, cur: Dictionary, 
 	elif slot == "crown" and o[0] == "none":   # (No halo: nothing to picture, so a faint ring struck through)
 		tex = OutfitThumbs.no_crown()
 	elif slot == "skin":   # (the colour itself, big: Krampus's head ignores skin, so a picture of him wouldn't say)
-		tex = OutfitThumbs.swatch(Color(hex), false, 0.3) if hex != "" else null
+		# (as the tall bodies wear it, Dec 13 note: "the example color circles... do not match": their shaders take the
+		# hex in a vec3 uniform, which arrives linear, and turn it linear again, so on a lit body a colour shows as its
+		# linear value: deeper and richer than the hex. Measured on Jess, Karen, Vesper, Liora, Amari in the Preview.)
+		tex = OutfitThumbs.swatch(Color(hex).srgb_to_linear(), false, 0.3) if hex != "" else null
 	elif fits:
 		tex = thumbs.piece(team, slot, o[0])
 		key = OutfitThumbs.piece_key(team, slot, o[0])

@@ -1,8 +1,9 @@
 # The Skunk Diva (demon; the squirrel angel / skunk demon pair, Dec 10: Ted's tribute "A squirrel angel and a matching
 # skunk demon for mr squirrel tail and his wife"). A nod through theme only, never a likeness of anyone: an ORIGINAL
 # anthropomorphic skunk demon, the angel's other half, cheeky and warm, playful-wicked rather than gross.
-#   - a body of her own (Characters.TALL_FIGURE has no entry: only her own pieces mix with her), the tall women's figure
-#     (tall_figure.gd, F: its torso, arms, hands, legs and feet, so every joint bends as theirs do), all in glossy
+#   - on the shared women's body (Characters.TALL_FIGURE "woman", Dec 13 note: the body Vesper, Karen and Jess
+#     wear; before, with no entry, she was built with the men's wider shoulders and mixed with nobody): tall_figure.gd, F:
+#     its torso, arms, hands, legs and feet, so every joint bends as theirs do and her pieces mix with theirs, all in glossy
 #     blue-black fur; the white stripe runs from her brow over her head and down her nape, splits into two down her back
 #     that carry on up her tail (the shader's, skunk_demon_head.gd);
 #   - a fluffy ruff round her neck, a sequinned halter top round her bust (painted; colour by skunk_demon_head.gd HALTER_OPT: Dec 11, was hot pink), a black satin belt on her hips
@@ -135,7 +136,7 @@ static func _upper_mesh() -> ArrayMesh:
 		F.arm(b, side, -1.0, 22)
 		b.group()
 		F.hand(b, side)
-	var m0: ArrayMesh = F.true_normals(b, b.commit())
+	var m0: ArrayMesh = F.true_normals(b, b.commit(), true)   # (soft under the collarbones, as Karen's and Jess's)
 	# (the rest goes in a second bag: true_normals reads the first one's record)
 	var b2 := K.Bag.new()
 	b2.use(F.rule())

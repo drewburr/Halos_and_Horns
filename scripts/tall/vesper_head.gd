@@ -386,6 +386,7 @@ static func _off_head(q: Vector3, need: float) -> Vector3:
 
 const FALL_Y := 2.045
 const BACK_LOCKS := 15
+const BACK_NARROW := 0.5    # how much narrower the fall is on her back than over her shoulders (an angle's share)
 
 
 # The long hair's back at height y, `a` round from straight back (+ her left), `out` beyond the under-sheet: hugging
@@ -399,8 +400,12 @@ static func _back_at(y: float, a: float, out: float) -> Vector3:
 		return Vector3(c.x, y, c.z) + Vector3(dv.x, 0, dv.y) * (0.005 + out)
 	var c0 := _cap_at(FALL_Y, az)
 	var r0 := Vector2(c0.x, c0.z - HEAD_C.z).length() + 0.005
+	# (below her shoulders it narrows onto her back, Dec 13 note: "hair that looks like it's coming out of the armpit":
+	# the outer locks hung straight down beside her shoulder blades, into the gap under her arm)
+	var an := a * lerpf(1.0, BACK_NARROW, smoothstep(1.9, 1.72, y))
+	dir = Vector3(sin(PI - an), 0, cos(PI - an))
 	var k := smoothstep(FALL_Y, 1.8, y)
-	var r := lerpf(r0, Vector2(dir.x * 0.19, dir.z * 0.112).length() + 0.062, k) + out
+	var r := lerpf(r0, Vector2(dir.x * 0.19, dir.z * 0.112).length() + lerpf(0.062, 0.03, smoothstep(1.85, 1.6, y)), k) + out
 	var p := Vector3(dir.x * r, y, HEAD_C.z * (1.0 - k) + dir.z * r)
 	return _clear(p, 0.028 + out)
 
@@ -502,6 +507,12 @@ static func _fall_mesh() -> ArrayMesh:
 			var pts := []
 			for k in g0.size():
 				var q: Vector3 = (g0[k] as Vector3).lerp(g1[k], f)
+				# (the locks from beside her face back go behind her shoulder lower down, spread over her shoulder blade,
+				# never down her side: halfway between the front and back guides they hung in the gap under her arm, Dec 13)
+				if gi == 1:
+					var bk: Vector3 = guides[2][k]
+					bk.x *= lerpf(0.62, 0.88, f)
+					q = q.lerp(bk, smoothstep(1.97, 1.84, q.y))
 				# (in front her hair ends a little below the bust's fullest: the guides drawn up below the neck)
 				if q.y < 1.84 and s < 1.4:
 					q.y = 1.84 - (1.84 - q.y) * 0.68
