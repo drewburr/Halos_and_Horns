@@ -187,10 +187,10 @@ static func _stairs(b, look: int, HB) -> void:
 	var rd := (rc - ra).normalized()
 	var rb := Basis(Vector3.RIGHT, rd.cross(Vector3.RIGHT).normalized() * -1.0, -rd)
 	b.cbox((ra + rc) * 0.5 + Vector3.UP * 0.25, Vector3(0.08, 0.9, ra.distance_to(rc)), rb)
-	# rails round the stairwell upstairs
+	# the rail along the stairwell's open side upstairs (Ted, Dec 13: a second run along the front wall stood over the
+	# well itself, posts ending in mid-air, guarding nothing but the wall: gone)
 	var dark := Color("#5e3e24")
 	b.rail(Vector3(SX1 + 0.06, F2, ztop + 0.3), Vector3(SX1 + 0.06, F2, D * 0.5 - T - 0.06), 1.0, dark)
-	b.rail(Vector3(SX0 + 0.06, F2, D * 0.5 - T - 0.06), Vector3(SX1 + 0.06, F2, D * 0.5 - T - 0.06), 1.0, dark, true)
 
 
 static func _inside(b, look: int, HB, o1: Dictionary) -> void:

@@ -319,8 +319,8 @@ static func dress(root: Node3D, look: int) -> void:
 	mi.mesh = _cache[look]
 	mi.set_meta("no_collide", true)
 	root.add_child(mi)
-	K.light(root, Vector3(0.0, 4.4, 1.6), Color(1.0, 0.82, 0.58), 0.8, 8.0)
-	K.light(root, Vector3(0.0, 4.4, -2.6), Color(1.0, 0.82, 0.58), 0.6, 7.0)
+	K.light(root, Vector3(0.0, 4.4, LANTERNS[0].z), Color(1.0, 0.82, 0.58), 0.8, 8.0)   # (just under each lantern)
+	K.light(root, Vector3(0.0, 4.4, LANTERNS[1].z), Color(1.0, 0.82, 0.58), 0.6, 7.0)
 	BarnVane.add(root, Vector3(0, float(roof()["ridge"]) + 1.5, 0))   # (on the cupola's peak: its own mesh and shader)
 
 
@@ -382,9 +382,9 @@ static func _track(k: Dictionary) -> void:
 		P.lathe(iron, [[0.0, -0.02, ic], [0.06, -0.02], [0.06, 0.02], [0.0, 0.02]], tc + Vector3(0.07, 0.1, z), 10)
 	P.lathe(iron, [[0.0, -0.03, ic], [0.14, -0.03], [0.14, 0.03], [0.0, 0.03]], tc + Vector3(0, -0.3, 0), 14)
 	var rope := K.s(k, "cloth")
-	DK.tube(rope, [tc + Vector3(0.0, -0.3, 0.14), tc + Vector3(0.02, -2.6, 0.16)], 0.014, Color(0.72, 0.62, 0.42), 5)
+	DK.tube(rope, [tc + Vector3(0.0, -0.3, 0.14), tc + Vector3(0.02, -2.45, 0.16)], 0.014, Color(0.72, 0.62, 0.42), 5)
 	DK.tube(rope, [tc + Vector3(0.0, -0.3, -0.14), tc + Vector3(0.0, -0.4, -1.8), Vector3(0, y - 0.6, -4.4)], 0.014, Color(0.72, 0.62, 0.42), 5)
-	var f := tc + Vector3(0.02, -2.6, 0.16)
+	var f := tc + Vector3(0.02, -2.45, 0.16)   # (so the fork's tines clear the tie beam under it: at -2.6 they went 6 cm in)
 	P.hbox(iron, f + Vector3(0, -0.1, 0), Vector3(0.5, 0.05, 0.05), ic)
 	for x: float in [-0.22, 0.22]:
 		DK.tube(iron, [f + Vector3(x, -0.1, 0), f + Vector3(x * 1.1, -0.6, 0.06), f + Vector3(x * 0.9, -0.85, 0.16)], 0.015, ic, 5)
@@ -423,12 +423,24 @@ static func _doors_hardware(k: Dictionary) -> void:
 		DK.tube(iron, [Vector3(x, 1.2, fz + 0.2), Vector3(x, 1.2, fz + 0.27), Vector3(x, 1.5, fz + 0.27), Vector3(x, 1.5, fz + 0.2)], 0.014, ic, 5)
 
 
+# Two hanging lanterns, each from the middle of a tie beam's underside (Ted, Dec 13: "not connected to the support rod,
+# and one entire fixture is just floating": the front one hung from nothing between two bents, and each rod stopped
+# short of its lantern). Now: an iron eye plate screwed under the beam, a rod from it down into a ring on the
+# lantern's cap, the ring sitting on the cap's peak.
+const LANTERNS := [Vector3(0.0, 5.78, 2.5), Vector3(0.0, 5.78, -2.5)]   # (under the tie beams of BENTS[2], BENTS[0])
+
 static func _lanterns(k: Dictionary) -> void:
 	var iron := K.s(k, "iron")
 	var ic := Color(0.1, 0.1, 0.1)
-	for at: Vector3 in [Vector3(0.0, 5.78, 1.6), Vector3(0.0, 5.78, -2.6)]:
-		DK.tube(iron, [at, at + Vector3(0, -0.9, 0)], 0.006, ic, 4)
+	for at: Vector3 in LANTERNS:
 		var lc := at + Vector3(0, -1.2, 0)
+		# the eye plate under the beam (its top inside the beam) and the eye hanging from it
+		P.hbox(iron, at + Vector3(0, -0.006, 0), Vector3(0.07, 0.02, 0.07), ic)
+		DK.tube(iron, [at + Vector3(0, -0.014, -0.018), at + Vector3(0, -0.04, -0.018), at + Vector3(0, -0.052, 0), at + Vector3(0, -0.04, 0.018), at + Vector3(0, -0.014, 0.018)], 0.006, ic, 5)
+		# the rod, from inside the eye down into the ring on the cap
+		var ring_y := lc.y + 0.3
+		DK.tube(iron, [at + Vector3(0, -0.04, 0), Vector3(at.x, ring_y + 0.012, at.z)], 0.008, ic, 5)
+		DK.tube(iron, [Vector3(at.x - 0.02, ring_y - 0.03, at.z), Vector3(at.x - 0.02, ring_y + 0.01, at.z), Vector3(at.x, ring_y + 0.022, at.z), Vector3(at.x + 0.02, ring_y + 0.01, at.z), Vector3(at.x + 0.02, ring_y - 0.03, at.z)], 0.006, ic, 5)   # (its feet in the cap)
 		P.hbox(iron, lc + Vector3(0, 0.2, 0), Vector3(0.2, 0.03, 0.2), ic)
 		P.lathe(iron, [[0.0, 0.215, ic], [0.13, 0.215], [0.0, 0.29]], lc, 4)
 		P.hbox(iron, lc + Vector3(0, -0.06, 0), Vector3(0.16, 0.03, 0.16), ic)

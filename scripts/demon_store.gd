@@ -2339,12 +2339,15 @@ static func _register(k: Dictionary) -> void:
 	DD._box(iron, at.call(Vector3(0, 0.085, 0.179)), Vector3(0.06, 0.016, 0.012), IRON_PALE, face)
 	DD._block(iron, at.call(Vector3(0, 0.13, -0.02)), Vector2(0.23, 0.15), at.call(Vector3(0, 0.2, -0.09)), Vector2(0.23, 0.08), IRON.lightened(0.04), face)
 	DD._block(iron, at.call(Vector3(0, 0.2, -0.12)), Vector2(0.22, 0.05), at.call(Vector3(0, 0.42, -0.12)), Vector2(0.2, 0.045), IRON, face)
-	# the keys: three rows of five on stems, bone caps
-	var slope := Basis(Vector3.RIGHT, -0.55)
+	# the keys: three rows of five bone caps, standing square on the sloped key bed and leaning with it toward the clerk
+	# (Ted, Dec 13: "The keys of the register ... are facing the wrong direction": they leaned back toward the customer's
+	# window, against the bed's slope). The bed's face runs from (z 0.13, y 0.13) up to (z -0.01, y 0.2): 26.6 degrees.
+	var slope := Basis(Vector3.RIGHT, atan(0.5))
 	for row in 3:
 		for col in 5:
-			var p: Vector3 = at.call(Vector3(-0.16 + col * 0.08, 0.15 + row * 0.022, 0.08 - row * 0.05))
-			DD._lathe(bone, [[0.0, 0.0], [0.018, 0.0], [0.019, 0.012], [0.0, 0.016]], p + Vector3(0, 0.012, 0), 7, BONE.lightened(0.05), face * slope)
+			var kz := 0.1 - row * 0.045
+			var p: Vector3 = at.call(Vector3(-0.16 + col * 0.08, 0.13 + (0.13 - kz) * 0.5 - 0.001, kz))
+			DD._lathe(bone, [[0.0, 0.0], [0.018, 0.0], [0.019, 0.012], [0.0, 0.016]], p, 7, BONE.lightened(0.05), face * slope)
 	# the windows: the clerk's under a gilt arch, and one on the back for the customer; both show the same sum,
 	# $6.66, in red-hot iron figures (Ted, Dec 9, S6: "something fun with 666")
 	for side: float in [1.0, -1.0]:

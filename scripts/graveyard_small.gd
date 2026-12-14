@@ -877,14 +877,117 @@ static func _den(build: Callable) -> Mk:
 		var cc: PackedColorArray = arr[Mesh.ARRAY_COLOR]
 		var uu = arr[Mesh.ARRAY_TEX_UV]
 		var ii: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+		var teeth := bucket == "tooth"
+		if teeth:
+			var fixed := _damage_teeth(vv, nn, cc, ii)
+			vv = fixed[0]
+			nn = fixed[1]
+			cc = fixed[2]
 		var base := m.v.size()
 		for i in vv.size():
 			var c: Color = cc[i] if cc.size() > i else DenSkeleton.PALE
 			c = c.lerp(Color(0.93, 0.89, 0.78), 0.4)   # (paler than the Den's: bleached out in the weather)
-			m.put(vv[i], nn[i], c, (uu as PackedVector2Array)[i] if uu != null and (uu as PackedVector2Array).size() > i else Vector2(0, 0.6))
+			var uvi: Vector2 = (uu as PackedVector2Array)[i] if uu != null and (uu as PackedVector2Array).size() > i else Vector2(0, 0.6)
+			if teeth:
+				uvi = Vector2(0, 0.6)   # (see _damage_teeth: clean enamel, no growth lines)
+			m.put(vv[i], nn[i], c, uvi)
 		for i in ii:
 			m.ix.append(base + i)
 	return m
+
+
+# Ted, Dec 13, the prop skull close up: "The rings around the teeth ... should be smoothed out, and, perhaps a couple
+# teeth can be fucked up?" The rings were this file's bone shader: the Den gives enamel a UV.y running 0 at the root
+# to 1 at the tip (for its own tooth material), and mode 0 drew that slope as growth lines across every tooth and
+# browned its lower half. So teeth get clean bone's flat UV.y in _den. And two teeth are damaged (this skull,
+# den_skull variant 2, has already lost its left canine): its right central incisor CHIPPED (the corner by the middle
+# broken off on a slant), its left lateral incisor CROOKED (leaning into the canine's gap, twisted a little). Both are
+# moved corners only: no triangles added. [side (+1 its right), index in DenSkull.UPPER]
+const CHIPPED := [1.0, 0]
+const CROOKED := [-1.0, 1]
+
+static func _damage_teeth(vv: PackedVector3Array, nn: PackedVector3Array, cc: PackedColorArray, ii: PackedInt32Array) -> Array:
+	vv = vv.duplicate()
+	nn = nn.duplicate()
+	cc = cc.duplicate()
+	# group the corners into teeth: corners in one place are one, a triangle joins its three
+	var key_of := []
+	var keys := {}
+	for p in vv:
+		var kk := Vector3i((p * 100000.0).round())
+		if not keys.has(kk):
+			keys[kk] = keys.size()
+		key_of.append(keys[kk])
+	var par: Array = range(keys.size())
+	for t in range(0, ii.size(), 3):
+		var r0 := _uf(par, key_of[ii[t]])
+		for q in [1, 2]:
+			var r1 := _uf(par, key_of[ii[t + q]])
+			if r1 != r0:
+				par[r1] = r0
+	var islands := {}
+	for i in vv.size():
+		var r := _uf(par, key_of[i])
+		if not islands.has(r):
+			islands[r] = []
+		(islands[r] as Array).append(i)
+	var fw: float = DenSkull.SPECS[SKULL_VARIANT]["fw"]
+	for job: Array in [CHIPPED, CROOKED]:
+		var side: float = job[0]
+		var row: Array = DenSkull.UPPER[job[1]]
+		var yaw := deg_to_rad(float(row[2]))
+		var n := Vector3(sin(yaw) * side, 0.0, cos(yaw))    # its outer face's way
+		var a := Vector3(cos(yaw) * side, 0.0, -sin(yaw))   # along the arch, away from the middle
+		var p0 := Vector3(float(row[0]) * side * fw, DenSkull.YU, float(row[1])) * 0.001
+		var mid := p0 - n * (float(row[5]) * 0.0005)
+		var best: Array = []
+		var bd := 0.004
+		for r in islands:
+			var c := Vector3.ZERO
+			for i: int in islands[r]:
+				c += vv[i]
+			c /= float((islands[r] as Array).size())
+			var d := Vector2(c.x - mid.x, c.z - mid.z).length()
+			if d < bd:
+				bd = d
+				best = islands[r]
+		if best.is_empty():
+			push_warning("graveyard_small: tooth %s not found" % [job])
+			continue
+		var w := float(row[3]) * 0.001 * lerpf(1.0, fw, 0.6)
+		var h := float(row[4]) * 0.001
+		if job == CHIPPED:
+			# a slanting break: nothing lower than 42% of its length at the middle edge, rising to 92% at
+			# the far edge; the broken face a touch yellower (dentine)
+			var moved := {}
+			for i: int in best:
+				var s := (vv[i] - p0).dot(a) / (w * 0.5)
+				var dn := (p0.y - vv[i].y) / h
+				var cut := 0.42 + 0.5 * clampf((s + 1.0) * 0.5, 0.0, 1.0)
+				if dn > cut:
+					vv[i].y = p0.y - cut * h
+					moved[i] = true
+			for i: int in moved:
+				var c: Color = cc[i]
+				cc[i] = Color(c.r * 0.97, c.g * 0.93, c.b * 0.8, c.a)
+		else:
+			# leaning ~23 degrees into the gap beside it (from its root, which stays in the bone), twisted ~17
+			var pivot := p0 + Vector3(0.0, 0.0025, 0.0) - n * 0.0016
+			var lean := Basis(n, 0.4)
+			if (lean * Vector3.DOWN).dot(a) < 0.0:
+				lean = Basis(n, -0.4)
+			var turn := lean * Basis(Vector3.UP, 0.3)
+			for i: int in best:
+				vv[i] = pivot + turn * (vv[i] - pivot)
+				nn[i] = (turn * nn[i]).normalized()
+	return [vv, nn, cc]
+
+
+static func _uf(par: Array, x: int) -> int:
+	while par[x] != x:
+		par[x] = par[par[x]]
+		x = par[x]
+	return x
 
 
 # Rounder: every triangle becomes a curved patch (point-normal triangles) cut `seg` ways along each edge. The shape

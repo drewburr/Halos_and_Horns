@@ -1150,6 +1150,11 @@ void fragment() {
 		vec3 h = hi3(seed, int(pi), int(kind + 0.5) + 7);
 		float tp = (pi + 0.5) / cuts;
 		vec3 g;
+		// (Ted, Dec 13: the Dec 10 emerald panes are gone, "return her to the previous pattern, and instead, pepper some
+		// green into the blue parts of the feathers, so it's more subtle") about one flight-feather pane in five has its
+		// blue lean blue-green, halfway to the gown's emerald. Its own hash (fixed seeds, the same on both sides, so the
+		// wings still mirror and every other pane keeps its colour); only the blue share of a pane changes.
+		bool teal = hi3(seed, int(pi), int(kind + 0.5) + 61).x < 0.2;
 		if (kind > 1.5) {
 			// coverts: gold glass toward the leading edge, amber and ivory deeper in
 			g = h.x < 0.55 ? goldglass_col : (h.x < 0.82 ? amber_col : ivory_col);
@@ -1157,19 +1162,15 @@ void fragment() {
 		} else if (kind > 0.5) {
 			// secondaries: ivory glass at the root, deepening to sapphire, azure and emerald at the tips
 			vec3 tipc = h.y < 0.6 ? azure_col : sapphire_col;
+			tipc = teal ? mix(tipc, emerald_col, 0.5) : tipc;
 			g = mix(h.x < 0.7 ? ivory_col : goldglass_col, tipc, smoothstep(0.45, 0.85, tp) * 0.8);
 		} else {
 			// primaries: ivory at the root, rose and ruby to amethyst toward the wingtip
 			vec3 tipc = mix(azure_col, sapphire_col, smoothstep(0.2, 0.9, pos));
+			tipc = teal ? mix(tipc, emerald_col, 0.5) : tipc;
 			tipc = h.y < 0.2 ? amethyst_col : tipc;
 			g = mix(h.x < 0.75 ? ivory_col : goldglass_col, tipc, smoothstep(0.4, 0.95, tp) * 0.85);
 		}
-		// (Ted, Dec 10: "a slight bit of the green, same color as the front of the dress") a scattered few panes of the
-		// gown's own emerald, the green either side of its golden lancet: most among the gold coverts (green beside gold,
-		// as on the gown), fewer down the flight feathers. Its own hash, so every other pane keeps its colour; the seeds
-		// are the same on both sides, so the two wings mirror each other.
-		vec3 hg = hi3(seed, int(pi), int(kind + 0.5) + 53);
-		if (hg.x < (kind > 1.5 ? 0.16 : (kind > 0.5 ? 0.12 : 0.07))) { g = emerald_col; }
 		g *= 0.88 + 0.22 * h.z;
 		// the lead: round the feather's outline, down its quill, across at each cut
 		float ed = (1.0 - abs(v)) * wl;
