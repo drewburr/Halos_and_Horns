@@ -70,6 +70,8 @@ const INDEX := {
 	"Jess": ["demon", "Vintage Vixen", "horns_sass", "Sass horns", "#eec4a6"],
 	"SysopSeraph": ["angel", "Sysop Seraph", "uptime_halo", "Uptime halo", "#eabb9a"],
 	"GloatImp": ["demon", "Trash-Talk Imp", "horns_gloat", "Headset horns", "#c9503f"],
+	"SugarwingSeraph": ["angel", "Sugarwing Seraph", "toque_halo", "Toque halo", "#efc6a6"],
+	"BrimstoneSaucier": ["demon", "Brimstone Saucier", "horns_toque", "Toque horns", "#a33a2e"],
 	"AngelNovice": ["angel", "Novice", "", "", "#efcfb4"],
 	"AngelSentinel": ["angel", "Sentinel", "", "", "#c9976f"],
 	"AngelPilgrim": ["angel", "Pilgrim", "", "", "#a8876e"],
