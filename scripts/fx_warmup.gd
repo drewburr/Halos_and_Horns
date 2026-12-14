@@ -145,6 +145,7 @@ static func _materials() -> Array:
 		mats.append(load("res://scripts/halo_cafe.gd").material(n))
 	mats.append_array(load("res://scripts/gallows_stocks.gd").materials())   # (gallows, stocks, gibbet cage, Dec 13)
 	mats.append_array(load("res://scripts/bone_bridge.gd").materials())   # (the bone bridge and lava moat, Dec 13)
+	mats.append_array(load("res://scripts/tree_of_life.gd").materials())   # (the Tree of Life and the Qliphoth, Dec 13)
 	for n in ["pw_neon", "pw_haze", "pw_soot"]:   # (the pawn shop, Dec 13)
 		mats.append(load("res://scripts/pawn_shop.gd").material(n))
 	var cshop: GDScript = load("res://scripts/computer_shop.gd")   # (the computer shop's screens, LEDs and firewall: Dec 13)

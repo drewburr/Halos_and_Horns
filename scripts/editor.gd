@@ -549,6 +549,8 @@ func _fill_looks(t: String) -> void:
 		kind = "gallows:" + str(piece(selected).get("kind", ""))   # (Weathered, Hellish, Repentance)
 	if kind == "building" and str(piece(selected).get("kind", "")) in HollowBuildings.BoneBridge.KINDS:
 		kind = "bonebridge:" + str(piece(selected).get("kind", ""))   # (bridge and moat looks)
+	if kind == "building" and str(piece(selected).get("kind", "")) in HollowBuildings.TreeOfLife.KINDS:
+		kind = "lifetree:" + str(piece(selected).get("kind", ""))   # (Tree of Life / Qliphoth looks)
 	if kind == "model" and load("res://scripts/refined_trees.gd").BUILDERS.has(str(piece(selected).get("model", ""))):
 		kind = "model_tree"   # (cut and dead trees: tree looks, not wear)
 	if kind == _looks_for:
@@ -588,6 +590,8 @@ func _fill_looks(t: String) -> void:
 				names = HollowBuildings.GallowsStocks.looks(kind.substr(8))
 			elif kind.begins_with("bonebridge:"):
 				names = HollowBuildings.BoneBridge.looks(kind.substr(11))
+			elif kind.begins_with("lifetree:"):
+				names = HollowBuildings.TreeOfLife.looks(kind.substr(9))
 	for ln in names:
 		_look_pick.add_item(ln)
 
@@ -3928,6 +3932,10 @@ func _build_ui() -> void:
 			bcats = ["Buildings", "Hell garden", "Heavenly garden"]
 		elif bk == "lava_moat" or bk == "lava_moat_corner":
 			bcats = ["Ground", "Hell garden", "Heavenly garden"]
+		elif bk == "tree_of_life":
+			bcats = ["Plants/landscaping", "Heavenly garden"]
+		elif bk == "qliphoth":
+			bcats = ["Plants/landscaping", "Hell garden"]
 		elif bk == "lighthouse":
 			bcats = ["Buildings", "Heavenly garden"]
 		elif bk == "crooked_crypt":

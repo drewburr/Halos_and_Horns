@@ -43,6 +43,8 @@ const KINDS := {
 	"bone_bridge": "Bone bridge (hellish, arched)",   # (Dec 13: bone_bridge.gd, not walk-in; the lava does no harm)
 	"lava_moat": "Lava moat (straight, resizable)",
 	"lava_moat_corner": "Lava moat corner",
+	"tree_of_life": "Tree of Life (holy, glowing orbs)",   # (Dec 13: tree_of_life.gd builds both trees, four looks each)
+	"qliphoth": "Qliphoth (unholy tree, ember husks)",
 	"cloud_cottage": "Cloud cottage (heavenly, timber and plaster)",   # (Dec 13: cloud_houses.gd, not walk-in)
 	"cloud_villa": "Cloud villa (heavenly, modern, domed)",
 	"cloud_tower": "Cloud tower (heavenly, round, winged roof)",
@@ -239,7 +241,7 @@ const PowerTriggers = preload("res://scripts/power_triggers.gd")   # (powerables
 static func scalable(kind: String) -> bool:
 	return kind in GATES or kind in TREES or kind in SIGNS or kind in CURBS or kind in HOOKS or kind in PLANTS or kind in WATERFALLS or kind in RIDES \
 		or kind in FOUNTAINS or kind == "picnic_table" or kind in PARTY or kind in SANDPILES or kind in HOLY_LIGHTS or kind in WaysideShrine.KINDS or kind in CLOUD_HOUSES \
-		or kind == "lava_moat" or kind == "lava_moat_corner"
+		or kind == "lava_moat" or kind == "lava_moat_corner" or kind in TreeOfLife.KINDS
 const Trees = preload("res://scripts/trees.gd")
 const SwingOak = preload("res://scripts/swing_oak.gd")
 const HolyLights = preload("res://scripts/holy_lights.gd")
@@ -272,6 +274,7 @@ const Lighthouse = preload("res://scripts/lighthouse.gd")
 const HaloCafe = preload("res://scripts/halo_cafe.gd")
 const GallowsStocks = preload("res://scripts/gallows_stocks.gd")
 const BoneBridge = preload("res://scripts/bone_bridge.gd")
+const TreeOfLife = preload("res://scripts/tree_of_life.gd")
 const CLOUD_HOUSES := ["cloud_cottage", "cloud_villa", "cloud_tower"]
 
 const T := 0.25 # wall thickness
@@ -1105,6 +1108,8 @@ static func size(kind: String) -> Vector3:
 		return GallowsStocks.size(kind)
 	if kind in BoneBridge.KINDS:
 		return BoneBridge.size(kind)
+	if kind in TreeOfLife.KINDS:
+		return TreeOfLife.size(kind)
 	if kind in SwingOak.KINDS:
 		return SwingOak.size(kind)
 	if kind in TREES:
@@ -1150,6 +1155,8 @@ static func make(kind: String, look: int = 0, sign = null) -> Node3D:
 		return GallowsStocks.make(kind, look)
 	if kind in BoneBridge.KINDS:
 		return BoneBridge.make(kind, look)
+	if kind in TreeOfLife.KINDS:
+		return TreeOfLife.make(kind, look)
 	if kind in SwingOak.KINDS:
 		return SwingOak.make(kind, look)
 	if kind in TREES:
@@ -1281,7 +1288,7 @@ static func open_windows(kind: String, look := 0) -> Array:
 static func coplanar_faces(kind: String, look := 0) -> Array:
 	if kind in TREES or kind in SIGNS or kind in CURBS or kind in WATERFALLS or kind in PLAYGROUND or kind in RIDES \
 			or kind in PARTY or kind in LOGS or kind in SANDPILES or kind in WaysideShrine.KINDS or kind in CLOUD_HOUSES or kind in PearlyCheckpoint.KINDS \
-			or kind in GallowsStocks.KINDS or kind in BoneBridge.KINDS:
+			or kind in GallowsStocks.KINDS or kind in BoneBridge.KINDS or kind in TreeOfLife.KINDS:
 		return []   # (no boxes in a tree; a sign's layers are millimetres apart on purpose, not coplanar)
 	var b := Bld.new()
 	b.record = true
