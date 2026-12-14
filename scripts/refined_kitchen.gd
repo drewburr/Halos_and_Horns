@@ -357,10 +357,25 @@ static func _fridge(root: Node3D, id: String) -> void:
 		var e := _s(k, "enamel")
 		var s := _s(k, "steel")
 		# the cabinet (seen from behind and the sides), its lit inside with shelves, feet
-		P.sb(e, Vector3(0.0, H * 0.5 + 0.03, 0.0), Vector3(W, H - 0.04, D), 0.09, P.MINT, Basis(), 5)
-		P.hbox(_s(k, "china"), Vector3(0.0, H * 0.5 + 0.03, front - 0.004), Vector3(W - 0.14, H - 0.2, 0.012), Color(0.9, 0.92, 0.93))
-		for y: float in [0.45, 0.8, 1.15, 1.5]:
-			P.hbox(s, Vector3(0.0, y, front + 0.004), Vector3(W - 0.18, 0.016, 0.006), P.STEEL)
+		# (Sara, Dec 13: opened, it shows an empty inside: a white-lined compartment behind the doors, glass shelves on
+		# steel runners, a crisper drawer at the bottom; it was a flat panel)
+		var mid_y := H * 0.5 + 0.03
+		var hole := Vector2(W - 0.22, H - 0.24)
+		var deep := D - 0.24
+		P.open_sb(e, Vector3(0.0, mid_y, 0.0), Vector3(W, H - 0.04, D), 0.09, P.MINT, Vector2.ZERO, hole, 5)
+		var lin := _s(k, "china")
+		var inside := Color(0.9, 0.92, 0.93)
+		P.cavity(lin, Vector3(0.0, mid_y, front), hole.x, hole.y, deep, inside)
+		for y: float in [0.62, 1.02, 1.42]:   # glass shelves, a steel edge at the front, on runners in the side walls
+			P.hbox(_s(k, "glass"), Vector3(0.0, y, front - deep * 0.5 - 0.02), Vector3(hole.x - 0.012, 0.01, deep - 0.08), Color(0.78, 0.86, 0.88))
+			P.hbox(s, Vector3(0.0, y + 0.002, front - 0.07), Vector3(hole.x - 0.012, 0.022, 0.018), P.STEEL)
+			for sx: float in [-1.0, 1.0]:
+				P.hbox(lin, Vector3(sx * (hole.x * 0.5 - 0.009), y - 0.014, front - deep * 0.5), Vector3(0.018, 0.012, deep - 0.06), inside.darkened(0.12))
+		# the crisper: a clear drawer front with a pale handle lip, its box behind
+		var cy0 := mid_y - hole.y * 0.5
+		P.hbox(lin, Vector3(0.0, cy0 + 0.16, front - deep * 0.5 - 0.02), Vector3(hole.x - 0.03, 0.012, deep - 0.08), inside.darkened(0.06))
+		P.hbox(_s(k, "glass"), Vector3(0.0, cy0 + 0.085, front - 0.09), Vector3(hole.x - 0.05, 0.14, 0.012), Color(0.74, 0.84, 0.86))
+		P.hbox(lin, Vector3(0.0, cy0 + 0.15, front - 0.082), Vector3(hole.x * 0.5, 0.018, 0.02), inside.darkened(0.1))
 		for sx: float in [-1.0, 1.0]:
 			for sz: float in [-1.0, 1.0]:
 				P.lathe(s, [[0.0, 0.0, P.IRON], [0.04, 0.0], [0.045, 0.02], [0.03, 0.05], [0.0, 0.05]], Vector3(sx * (W * 0.5 - 0.14), 0.0, sz * (D * 0.5 - 0.14)), 10)
@@ -419,15 +434,32 @@ static func _oven(root: Node3D, id: String) -> void:
 		var front := D * 0.5
 		var e := _s(k, "enamel")
 		var s := _s(k, "steel")
-		P.sb(e, Vector3(0.0, H * 0.5 + 0.03, 0.0), Vector3(W, H - 0.06, D), 0.04, P.RED, Basis(), 4)
+		# (Sara, Dec 13: opened, it shows an empty oven: a dark enamelled chamber through the steel fascia, two wire racks
+		# on side runners, a lamp in the back corner; it was a flat dark square)
+		var mid_y := H * 0.5 + 0.03
+		var mouth := Vector3(-0.17, 0.75, front + 0.012)
+		P.open_sb(e, Vector3(0.0, mid_y, 0.0), Vector3(W, H - 0.06, D), 0.04, P.RED, Vector2(mouth.x, mouth.y - mid_y), Vector2(0.96, 0.96), 4)
 		for sx: float in [-1.0, 1.0]:
 			for sz: float in [-1.0, 1.0]:
 				P.lathe(s, [[0.0, 0.0, P.IRON], [0.045, 0.0], [0.05, 0.03], [0.0, 0.06]], Vector3(sx * (W * 0.5 - 0.14), 0.0, sz * (D * 0.5 - 0.14)), 10)
-		# the steel fascia, the dark mouth of the oven behind its door, the controls down the right
-		P.hbox(s, Vector3(0.0, H * 0.5 + 0.03, front + 0.006), Vector3(W - 0.1, H - 0.2, 0.012), P.STEEL)
-		P.hbox(s, Vector3(-0.17, 0.75, front + 0.0125), Vector3(0.96, 0.96, 0.002), Color(0.09, 0.09, 0.1))
-		for y: float in [0.55, 0.85]:
-			P.hbox(s, Vector3(-0.17, y, front + 0.014), Vector3(0.9, 0.012, 0.002), P.STEEL_D)   # the racks, seen through the door
+		# the steel fascia round the mouth, the chamber behind it, the controls down the right
+		P.into(s, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0.0, mid_y, front + 0.006)), func(t: SurfaceTool) -> void:
+			P.holed_top(t, Vector3.ZERO, Vector3(W - 0.1, 0.012, H - 0.2), Vector2(mouth.x, mid_y - mouth.y), Vector2(0.96, 0.96), P.STEEL))
+		var deep := D - 0.3
+		var cham := _s(k, "iron")
+		P.cavity(cham, mouth, 0.96, 0.96, deep, Color(0.13, 0.13, 0.15))
+		for y: float in [0.52, 0.86]:   # two wire racks on runners: a frame and rods front to back
+			var rz := mouth.z - deep * 0.5 - 0.02
+			for sx: float in [-1.0, 1.0]:
+				P.hbox(cham, Vector3(mouth.x + sx * 0.468, y - 0.016, rz), Vector3(0.024, 0.012, deep - 0.06), Color(0.2, 0.2, 0.22))
+			P.into(s, Transform3D(), func(t: SurfaceTool) -> void:
+				for sz: float in [-1.0, 1.0]:
+					P.tube(t, [Vector3(mouth.x - 0.45, y, rz + sz * (deep * 0.5 - 0.06)), Vector3(mouth.x + 0.45, y, rz + sz * (deep * 0.5 - 0.06))], 0.006, P.STEEL_D, 6)
+				for i in 13:
+					var x := mouth.x - 0.42 + 0.07 * i
+					P.tube(t, [Vector3(x, y, rz - deep * 0.5 + 0.06), Vector3(x, y, rz + deep * 0.5 - 0.06)], 0.004, P.STEEL_D, 5))
+		P.into(_s(k, "china"), Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(mouth.x + 0.38, mouth.y + 0.38, mouth.z - deep)), func(t: SurfaceTool) -> void:
+			P.lathe(t, [[0.035, 0.0, Color(0.95, 0.9, 0.75)], [0.03, 0.018], [0.0, 0.024]], Vector3.ZERO, 10))   # (the lamp's lens on the back wall)
 		P.hbox(s, Vector3(0.5, 1.2, front + 0.0125), Vector3(0.3, 0.14, 0.002), Color(0.05, 0.07, 0.06))   # a display
 		P.hbox(s, Vector3(0.5, 1.2, front + 0.014), Vector3(0.18, 0.05, 0.001), Color(0.3, 0.85, 0.5))
 		for i in 3:

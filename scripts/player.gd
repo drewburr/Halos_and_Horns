@@ -15,6 +15,7 @@ signal released_possessed                 # we left a real (possessed) prop behi
 signal bumped(thing, impulse)             # we ran into a loose prop, or a disguised demon: shove it (host decides)
 signal no_room                            # tried to change into something that doesn't fit here
 signal cant_possess                       # that placed prop is marked "can't be possessed" (copying it is fine)
+signal cant_copy                          # that placed prop is marked "can't be copied" (Sara, Dec 13: no changing into it)
 signal animate_pressed(n)                 # E: our disguise does its thing (the n-th press since we became it)
 signal door_pressed(at)                   # E on a door, online: main passes it to the host (at = the door's key)
 
@@ -1843,6 +1844,9 @@ func _aim_prop(reach: float) -> Dictionary:
 func try_transform() -> bool:
 	var hit := _aim_prop(spring.spring_length + POSSESS_REACH)
 	if hit.is_empty() or not hit["collider"].is_in_group("prop"):
+		return false
+	if hit["collider"].get_meta("no_copy", false):
+		cant_copy.emit()   # (placed as "can't be copied": the host refuses the form too, main.copy_allowed)
 		return false
 	force_possess(hit["collider"].get_meta("prop_type"))
 	return true

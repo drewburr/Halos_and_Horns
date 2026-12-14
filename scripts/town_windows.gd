@@ -23,10 +23,21 @@ const GLASS_RECT := Vector4(0.0, 0.75, 0.25, 1.0)   # (structure_look.gd's glass
 const LAMPS := [Color(1.0, 0.7, 0.36), Color(1.0, 0.6, 0.28), Color(1.0, 0.8, 0.52), Color(0.98, 0.66, 0.4)]
 const TV := Color(0.62, 0.76, 1.0)
 
+# What is seen through the windows (Sara, Dec 13: "There should be a drop down of options for what you see in the
+# windows (bookstore, coffee shop, house, hardware store, deli, supermarket, restaurant, etc)"). Piece key "inside"
+# (its place here; 0 = the glass shader's own plain rooms, as before). The upper floors of a shop are homes, an
+# office's are offices. Drawn by INSIDE_SHADER on one quad per pane, a room seen in depth with its furniture as
+# flat layers standing at their own depths in it: no geometry inside the building. New choices go at the END.
+const INSIDES := ["Plain rooms (as before)", "House", "Bookstore", "Coffee shop", "Hardware store", "Deli", "Supermarket",
+		"Restaurant", "Florist", "Clothes shop", "Office", "Empty (to let)"]
+
 static var _atlas_img: Image
 static var _meshes := {}
 static var _lit_mat: ShaderMaterial
+static var _inside_mat: ShaderMaterial
 static var _night := 0.0
+static var _night_no := 0      # which night it is (which windows are lit tonight): night_number()
+static var _round_seed := 0    # the round's seed (main.gd), for maps whose time of day stands still
 
 
 # ---------------- finding the windows ----------------
@@ -184,8 +195,11 @@ static func _shuffled(n: int, rng: RandomNumberGenerator) -> Array:
 	return order
 
 
-# Which windows are broken and which are lit: [{window number: variant}, {window number: [lamp, fabric, style,
-# switch-on]}]. Shop windows are never broken (their lettering and cards hang in front of the glass).
+# Which windows are broken and which can light up: [{window number: variant}, {window number: [lamp, fabric,
+# style, switch-on, tonight's id]}]. Shop windows are never broken (their lettering and cards hang in front of the
+# glass). Every whole window can light up; WHICH ones do is decided night by night in the shader from the window's
+# id and the night's number (Sara, Dec 13: "some of the windows in a building are on at random, but not all of them
+# every night"), so the same windows on every screen, and they only change while it is day.
 static func pick(windows: Array, seed: int, broken: bool, lit: bool) -> Array:
 	var out_b := {}
 	var out_l := {}
@@ -203,38 +217,38 @@ static func pick(windows: Array, seed: int, broken: bool, lit: bool) -> Array:
 	if lit:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = seed ^ 0x27d4eb2f
-		var any := -1
 		for i in windows.size():
-			var on := rng.randf() < 0.45
+			rng.randf()   # (was the window's one fixed on/off: kept so the lamps and curtains stay as they were)
 			var lamp: Color = TV if rng.randf() < 0.08 else LAMPS[rng.randi_range(0, LAMPS.size() - 1)]
-			var spec := [lamp, rng.randi_range(0, 5), rng.randi_range(0, 4), rng.randf_range(0.42, 0.85)]
+			var spec := [lamp, rng.randi_range(0, 5), rng.randi_range(0, 4), rng.randf_range(0.42, 0.85), 0]
 			if float(windows[i][2]) - float(windows[i][0]) > 0.3 and int(spec[2]) == 4:
 				spec[2] = 2   # (nobody standing in a shop window: they'd be giants)
+			spec[4] = ((seed * 31 + i * 7919) & 0xffff) % 997 + 1   # (which nights it's on: LIT_SHADER `tonight`)
 			if out_b.has(i):
 				continue
-			if any < 0:
-				any = i
-			if on:
-				out_l[i] = spec
-		if out_l.is_empty() and any >= 0:
-			out_l[any] = [LAMPS[0], 0, 0, 0.5]
+			out_l[i] = spec
 	return [out_b, out_l]
 
 
 # ---------------- dressing ----------------
 
-# The broken glass and the lit rooms for one building, as one node to hang on its mesh (or null: nothing asked for).
+# The broken glass, the lit rooms and the chosen inside for one building, as one node to hang on its mesh (or null:
+# nothing asked for).
 static func dress(windows: Array, per: Vector3, piece: Dictionary, copy: int) -> Node3D:
 	var broken: bool = piece.get("broken", false) == true
 	var lit: bool = piece.get("lit", false) == true
-	if windows.is_empty() or not (broken or lit):
+	var inside := clampi(int(piece.get("inside", 0)), 0, INSIDES.size() - 1)
+	if windows.is_empty() or not (broken or lit or inside > 0):
 		return null
 	var seed := seed_of(piece, copy)
 	# (keyed by the windows themselves, not just how many: two buildings with as many windows got each other's glass)
-	var key := "%d|%s|%d|%s|%s" % [hash(str(windows)), str(per.snapped(Vector3.ONE * 0.001)), seed, broken, lit]
+	var key := "%d|%s|%d|%s|%s|%d" % [hash(str(windows)), str(per.snapped(Vector3.ONE * 0.001)), seed, broken, lit, inside]
 	if not _meshes.has(key):
-		var which := pick(windows, seed, broken, lit)
-		_meshes[key] = [_broken_mesh(windows, which[0], per, seed), _lit_mesh(windows, which[1], per)]
+		var which := pick(windows, seed, broken, lit or inside > 0)
+		if inside > 0:   # (the chosen inside draws its own lit rooms)
+			_meshes[key] = [_broken_mesh(windows, which[0], per, seed), _inside_mesh(windows, which[0], which[1], per, inside, lit)]
+		else:
+			_meshes[key] = [_broken_mesh(windows, which[0], per, seed), _lit_mesh(windows, which[1], per)]
 	var root := Node3D.new()
 	root.name = "Windows"
 	root.scale = Vector3(1.0 / per.x, 1.0 / per.y, 1.0 / per.z)
@@ -250,9 +264,9 @@ static func dress(windows: Array, per: Vector3, piece: Dictionary, copy: int) ->
 	if meshes[1] != null:
 		set_night(load("res://scripts/lamp.gd").darkness)   # (in step with the lamps, even before graphics.gd says)
 		var mi := MeshInstance3D.new()
-		mi.name = "Lit"
+		mi.name = "Inside" if inside > 0 else "Lit"
 		mi.mesh = meshes[1]
-		mi.material_override = lit_material()
+		mi.material_override = inside_material() if inside > 0 else lit_material()
 		mi.set_meta("no_grime", true)
 		mi.set_meta("no_collide", true)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -261,10 +275,37 @@ static func dress(windows: Array, per: Vector3, piece: Dictionary, copy: int) ->
 
 
 # graphics.gd: how dark it is (0 day, about 0.25 at dusk, 1 night). Lit windows come on between 0.42 and 0.85.
+# Which ones are on goes by night_number(), taken afresh only while it is light (no window switches after dark).
 static func set_night(n: float) -> void:
 	_night = n
-	if _lit_mat != null:
-		_lit_mat.set_shader_parameter("night", n)
+	if n < 0.3 or _night_no == 0:
+		_night_no = night_number()
+	for m in [_lit_mat, _inside_mat]:
+		if m != null:
+			(m as ShaderMaterial).set_shader_parameter("night", n)
+			(m as ShaderMaterial).set_shader_parameter("night_no", float(_night_no))
+
+
+# main.gd at every round's start (the same seed on every screen): on a map whose time stands still, each round is a
+# new night, with other windows lit.
+static func set_round(seed: int) -> void:
+	_round_seed = seed
+	var was := _night_no
+	_night_no = night_number()
+	if _night_no != was:
+		set_night(_night)
+
+
+# Which night it is, the same on every screen: on a day/night cycle the cycle's count (graphics.gd's own clock: it
+# turns over in the middle of the day), otherwise the round. Never 0.
+static func night_number() -> int:
+	var n := _round_seed
+	var tree := Engine.get_main_loop() as SceneTree
+	var g = tree.current_scene.get("graphics") if tree != null and tree.current_scene != null else null
+	if g != null and is_instance_valid(g) and float(g.get("day_cycle")) > 0.0:
+		var start := float(["day", "dusk", "night", "dawn"].find(str(g.get("time_of_day")))) / 4.0
+		n = int(floor(maxf(start, 0.0) + Time.get_unix_time_from_system() / (float(g.get("day_cycle")) * 60.0)))
+	return (absi(n) % 999983) + 1
 
 
 # ---- the broken glass
@@ -474,8 +515,11 @@ shader_type spatial;
 render_mode cull_back, shadows_disabled;
 
 // How dark it is (0 day .. 1 night: TownWindows.set_night). A window comes on once it's darker than its own
-// switch-on point (UV2.x); till then its triangles collapse to a point and nothing is drawn.
+// switch-on point (the fraction of UV2.x), and only on the nights it is on: its id (UV2.x's whole part) and the
+// night's number (night_no, which only changes by day) decide, about 45 in 100 nights. Till then its triangles
+// collapse to a point and nothing is drawn.
 uniform float night = 0.0;
+uniform float night_no = 1.0;
 // UV: where in the whole window (0..1, y up). UV2.y: the room's look (whole part) and the window's height over its
 // width / 10 (the rest). COLOR: the lamp's colour as seen, alpha the curtain fabric / 8.
 
@@ -489,7 +533,9 @@ uint ih(uint x) {
 }
 
 void vertex() {
-	if (UV2.x > night) {
+	uint id = uint(UV2.x);
+	float tonight = float(ih(id * 2654435761u ^ uint(night_no) * 40503u ^ 0x68e31dau) & 0xffffu) / 65535.0;
+	if (fract(UV2.x) > night || tonight > 0.45) {
 		VERTEX = vec3(0.0);
 	}
 }
@@ -574,6 +620,7 @@ static func lit_material() -> ShaderMaterial:
 		_lit_mat = ShaderMaterial.new()
 		_lit_mat.shader = sh
 		_lit_mat.set_shader_parameter("night", _night)
+		_lit_mat.set_shader_parameter("night_no", float(maxi(_night_no, 1)))
 	return _lit_mat
 
 
@@ -609,6 +656,561 @@ static func _lit_mesh(windows: Array, which: Dictionary, per: Vector3) -> ArrayM
 				var v: Vector3 = pts[k]
 				st.set_color(col)
 				st.set_uv(Vector2((v.x - wx0) / ww, (v.y - wy0) / wh))
-				st.set_uv2(Vector2(float(spec[3]), uv2y))
+				st.set_uv2(Vector2(float(spec[4]) + float(spec[3]), uv2y))   # (tonight's id + switch-on)
 				st.add_vertex(v)
 	return st.commit()
+
+
+# ---- the chosen insides (INSIDES)
+
+# One quad over each pane of every whole window (a knocked-out pane keeps its dark hole), just in front of the glass.
+# UV: where in the whole window; UV2: the window's size in metres; COLOR: its lamp (as seen) and a random 0..1
+# (alpha); CUSTOM0: the inside, the switch-on darkness (9: never lit), tonight's id, 1 upstairs. `lights`: "lit".
+static func _inside_mesh(windows: Array, broken: Dictionary, which: Dictionary, per: Vector3, inside: int, lights: bool) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
+	st.set_normal(Vector3.BACK)
+	var any := false
+	for i in windows.size():
+		if broken.has(i) and int(broken[i]) != 2:
+			continue   # (a pane knocked out: the hole shows the dark room behind)
+		var w: Array = windows[i]
+		var spec: Array = which.get(i, [LAMPS[0], 0, 0, 0.6, i + 1])
+		var lamp: Color = spec[0] if inside != 10 else Color(0.92, 0.96, 1.0)   # (an office: cool tubes)
+		var wx0 := float(w[0]) * per.x
+		var wy0 := float(w[1]) * per.y
+		var ww := maxf(float(w[2]) * per.x - wx0, 0.01)
+		var wh := maxf(float(w[3]) * per.y - wy0, 0.01)
+		var r := float((int(spec[4]) * 7349 + i * 131) % 1000) / 1000.0
+		var info := Color(float(inside), float(spec[3]) if lights else 9.0, float(spec[4]), 1.0 if wy0 > 2.6 else 0.0)
+		for pr: Array in w[5]:
+			var x0 := float(pr[0]) * per.x
+			var y0 := float(pr[1]) * per.y
+			var x1 := float(pr[2]) * per.x
+			var y1 := float(pr[3]) * per.y
+			var z := float(pr[4]) * per.z + 0.0018
+			var pts := [Vector3(x0, y0, z), Vector3(x1, y0, z), Vector3(x1, y1, z), Vector3(x0, y1, z)]
+			for k in [0, 2, 1, 0, 3, 2]:   # (clockwise seen from the street)
+				var v: Vector3 = pts[k]
+				st.set_color(Color(lamp.r, lamp.g, lamp.b, r))
+				st.set_uv(Vector2((v.x - wx0) / ww, (v.y - wy0) / wh))
+				st.set_uv2(Vector2(ww, wh))
+				st.set_custom(0, info)
+				st.add_vertex(v)
+				any = true
+	return st.commit() if any else null
+
+
+static func inside_material() -> ShaderMaterial:
+	if _inside_mat == null:
+		var sh := Shader.new()
+		sh.code = INSIDE_SHADER
+		_inside_mat = ShaderMaterial.new()
+		_inside_mat.shader = sh
+		_inside_mat.set_shader_parameter("night", _night)
+		_inside_mat.set_shader_parameter("night_no", float(maxi(_night_no, 1)))
+	return _inside_mat
+
+
+const INSIDE_SHADER := """
+shader_type spatial;
+render_mode diffuse_burley, cull_back, shadows_disabled;
+
+// A shop or room seen through a town building's window (town_windows.gd INSIDES): the room is a box found along the
+// line of sight (back wall, side walls, floor, ceiling), its furniture flat cut-outs standing at their own depths in
+// it, drawn far to near. Glass-like on top (the same gloss as the building's own glass). Lit from inside at night
+// on the nights this window is on (night_no, as LIT_SHADER), switching on only at dusk; shops are lit a little by
+// day. Every pattern fades to its average where a pixel covers more than its detail (no shimmer at a distance).
+// Colours written as seen, made linear once at the end.
+uniform float night = 0.0;
+uniform float night_no = 1.0;
+
+varying vec3 cam;
+varying vec3 lp;
+varying vec4 inf;      // CUSTOM0: inside, switch-on (9 never), tonight's id, upstairs
+varying float lit_now;
+
+uint ih(uint x) {
+	x ^= x >> 16u;
+	x *= 0x7feb352du;
+	x ^= x >> 15u;
+	x *= 0x846ca68bu;
+	x ^= x >> 16u;
+	return x;
+}
+float hu(uint x) { return float(ih(x) & 0xffffu) / 65535.0; }
+float hc(float a, float b, uint s) { return hu(uint(int(floor(a))) * 73856093u ^ uint(int(floor(b))) * 19349663u ^ s); }
+
+float cov(float sd, float px) { return clamp(0.5 - sd / max(px, 1e-5), 0.0, 1.0); }
+float sdbox(vec2 q, vec2 c, vec2 h) { vec2 e = abs(q - c) - h; return length(max(e, 0.0)) + min(max(e.x, e.y), 0.0); }
+float sdcirc(vec2 q, vec2 c, float r) { return length(q - c) - r; }
+// 1 where a pattern `f` metres fine still reads, easing to 0 (its average) as pixels grow past it
+float fine(float f, float px) { return 1.0 - smoothstep(f * 0.35, f * 0.9, px); }
+// thin lines every `stp` (boards, tiles, grout), w wide; their average where too fine to see
+float lines(float x, float stp, float w, float px) {
+	float d = abs(fract(x / stp + 0.5) - 0.5) * stp;
+	return mix(w / stp, cov(d - w * 0.5, px), fine(stp, px));
+}
+
+const vec3 BOOKS[6] = vec3[6](vec3(0.55, 0.12, 0.1), vec3(0.14, 0.3, 0.2), vec3(0.14, 0.2, 0.42), vec3(0.5, 0.36, 0.2), vec3(0.85, 0.8, 0.66), vec3(0.3, 0.12, 0.3));
+const vec3 GOODS[6] = vec3[6](vec3(0.9, 0.2, 0.15), vec3(0.95, 0.75, 0.15), vec3(0.2, 0.45, 0.85), vec3(0.25, 0.65, 0.3), vec3(0.95, 0.95, 0.9), vec3(0.95, 0.5, 0.15));
+const vec3 FLOWERS[6] = vec3[6](vec3(0.92, 0.2, 0.3), vec3(0.98, 0.85, 0.2), vec3(0.95, 0.55, 0.7), vec3(0.6, 0.3, 0.75), vec3(0.98, 0.97, 0.92), vec3(0.95, 0.45, 0.15));
+const vec3 CLOTH[6] = vec3[6](vec3(0.15, 0.2, 0.35), vec3(0.75, 0.2, 0.2), vec3(0.9, 0.88, 0.82), vec3(0.3, 0.45, 0.3), vec3(0.85, 0.65, 0.4), vec3(0.2, 0.2, 0.22));
+
+// Shelving along a wall: q = (along, up) in metres. Rows `row` apart from y0 to y1, a board at each row's foot,
+// items in cells `cw` wide. kind 0 books, 1 groceries, 2 paint tins, 4 folded clothes. a = covered.
+vec4 shelves(vec2 q, float y0, float y1, float row, float cw, int kind, vec3 wood, uint s, float px) {
+	if (q.y < y0 - 0.03 || q.y > y1) return vec4(0.0);
+	float ry = (q.y - y0) / row;
+	float iy = floor(ry);
+	float ly = fract(ry) * row;          // height above this row's board
+	float board = cov(ly - 0.025, px);
+	float cx = q.x / cw;
+	float hx = hc(cx, iy, s);
+	float hy = hc(cx + 17.0, iy, s ^ 0x51u);
+	float hz = hc(cx + 31.0, iy, s ^ 0x99u);
+	float fx = (fract(cx) - 0.5) * cw;
+	vec3 ic = kind == 0 ? BOOKS[int(hx * 5.99)] : (kind == 4 ? CLOTH[int(hx * 5.99)] : GOODS[int(hx * 5.99)]);
+	float wdt = kind == 0 ? 0.42 + 0.06 * hy : (kind == 2 ? 0.36 : 0.44);
+	float hgt = row * (kind == 0 ? 0.62 + 0.28 * hy : (kind == 1 ? 0.5 + 0.35 * hy : (kind == 2 ? 0.55 : 0.3 + 0.3 * hy)));
+	float gap = step(kind == 2 || kind == 4 ? 0.75 : 0.9, hz);   // (now and then a space)
+	float item = cov(sdbox(vec2(fx, ly), vec2(0.0, 0.025 + hgt * 0.5), vec2(wdt * cw, hgt * 0.5)), px) * (1.0 - gap);
+	vec3 shade = ic;
+	if (kind == 0) shade = mix(ic, min(ic * 1.5 + 0.1, vec3(1.0)), cov(abs(ly - 0.025 - hgt * 0.8) - 0.008, px) * fine(0.02, px));   // a title band
+	if (kind == 1) shade = mix(ic, vec3(0.97), cov(abs(ly - 0.025 - hgt * 0.45) - hgt * 0.12, px) * fine(0.03, px));                  // a label
+	if (kind == 2) shade = mix(vec3(0.62, 0.63, 0.66), ic, step(abs(ly - 0.025 - hgt * 0.5), hgt * 0.32));                              // tin and label
+	if (kind == 4) shade = ic * (0.85 + 0.15 * step(0.5, fract((ly - 0.025) / 0.05)) * fine(0.05, px));                                // folds
+	vec3 back = wood * 0.55;
+	vec3 avg = kind == 0 ? vec3(0.4, 0.26, 0.2) : vec3(0.65, 0.5, 0.4);
+	vec3 c = mix(mix(back, avg, 0.6), mix(back, shade, item), fine(cw, px));
+	c = mix(c, wood, board);
+	return vec4(c, 1.0);
+}
+
+// The room's own surfaces. which: 0 back wall, 1 side wall, 2 floor, 3 ceiling; q: (along, up) on a wall, (across, in)
+// on the floor or ceiling; h: the room's height.
+vec3 room(int th, int which, vec2 q, float h, float r, uint s, float px) {
+	vec3 wall = mix(vec3(0.84, 0.79, 0.68), mix(vec3(0.66, 0.74, 0.68), vec3(0.8, 0.67, 0.62), step(0.5, r)), step(0.33, r));
+	float boards = lines(q.x, 0.14, 0.006, px);
+	if (which == 2) {
+		vec3 c = vec3(0.45, 0.32, 0.2) * (1.0 - 0.35 * boards);
+		if (th == 4) c = vec3(0.6, 0.6, 0.58);
+		if (th == 5) { float ch = mod(floor(q.x / 0.3) + floor(q.y / 0.3), 2.0); c = mix(mix(vec3(0.92, 0.91, 0.88), vec3(0.12), ch), vec3(0.52), 1.0 - fine(0.3, px)); }
+		if (th == 6) c = vec3(0.86, 0.86, 0.84) * (1.0 - 0.25 * max(lines(q.x, 0.5, 0.008, px), lines(q.y, 0.5, 0.008, px)));
+		if (th == 7 || th == 3) c = vec3(0.28, 0.18, 0.12) * (1.0 - 0.3 * boards);
+		if (th == 8) c = vec3(0.62, 0.36, 0.26) * (1.0 - 0.3 * max(lines(q.x, 0.3, 0.01, px), lines(q.y, 0.3, 0.01, px)));
+		if (th == 9) c = vec3(0.74, 0.62, 0.48) * (1.0 - 0.25 * boards);
+		if (th == 10) c = vec3(0.36, 0.4, 0.46);
+		if (th == 11) c = vec3(0.55, 0.45, 0.34) * (1.0 - 0.35 * boards);
+		if (th == 1 && abs(q.x) < 1.1 && q.y > 1.0 && q.y < 3.0) c = mix(c, mix(vec3(0.55, 0.2, 0.18), vec3(0.25, 0.32, 0.5), step(0.5, r)), 0.85);   // a rug
+		return c;
+	}
+	if (which == 3) {
+		vec3 c = vec3(0.9, 0.88, 0.84);
+		if (th == 3) c = vec3(0.24, 0.22, 0.22);
+		if (th == 4 || th == 6 || th == 10) {
+			float tube = cov(abs(fract(q.y / 1.6) - 0.5) * 1.6 - 0.07, px) * cov(abs(q.x) - 0.9, px);
+			c = mix(c, vec3(1.0), tube);
+			if (th == 10) c *= 1.0 - 0.2 * max(lines(q.x, 0.6, 0.01, px), lines(q.y, 0.6, 0.01, px));
+		}
+		return c;
+	}
+	// walls
+	float y = q.y;
+	vec3 c = wall;
+	if (th == 1) c = wall * (1.0 - 0.06 * step(0.5, fract(q.x / 0.12)) * fine(0.12, px));                                    // striped paper
+	if (th == 2) { vec4 bk = shelves(q, 0.08, h - 0.15, 0.34, 0.034, 0, vec3(0.34, 0.21, 0.12), s, px); return mix(vec3(0.27, 0.17, 0.1), bk.rgb, bk.a); }                       // books to the ceiling
+	if (th == 3) {
+		c = y < 1.0 ? vec3(0.42, 0.28, 0.18) * (1.0 - 0.3 * lines(q.x, 0.12, 0.006, px)) : mix(vec3(0.86, 0.8, 0.68), vec3(0.36, 0.56, 0.56), step(0.5, r));
+		if (which == 0) {   // the chalk menu
+			vec2 mq = q - vec2(0.0, 1.95);
+			float board = cov(sdbox(mq, vec2(0.0), vec2(1.0, 0.42)), px);
+			float chalk = cov(abs(fract(mq.y / 0.09) - 0.5) * 0.09 - 0.008, px) * step(abs(mq.x), 0.85) * step(abs(mq.y), 0.34) * step(0.3, hc(mq.x / 0.25, mq.y / 0.09, s));
+			c = mix(c, mix(vec3(0.12, 0.14, 0.13), vec3(0.85, 0.85, 0.8), chalk * fine(0.09, px) * 0.8), board);
+		}
+	}
+	if (th == 4) {
+		c = vec3(0.72, 0.6, 0.42) * (1.0 - 0.45 * cov(length(fract(q / 0.05) - 0.5) * 0.05 - 0.006, px) * fine(0.05, px));   // pegboard
+		float tool = cov(sdbox(vec2(mod(q.x, 0.35) - 0.175, mod(y, 0.4) - 0.2), vec2(0.0), vec2(0.015, 0.12)), px) * step(0.4, hc(q.x / 0.35, y / 0.4, s)) * step(y, 2.3) * step(0.5, y);
+		c = mix(c, vec3(0.22, 0.24, 0.27), tool);
+		if (which == 1 || abs(q.x) > 1.6) { vec4 sh = shelves(q, 0.1, 2.2, 0.42, 0.2, 2, vec3(0.55, 0.55, 0.58), s, px); c = mix(c, sh.rgb, sh.a); }
+		c = mix(c, vec3(0.95, 0.5, 0.12), step(2.45, y) * step(y, 2.75));                                                     // the orange band
+	}
+	if (th == 5) {
+		c = vec3(0.93, 0.93, 0.89) * (1.0 - 0.18 * max(lines(q.x, 0.15, 0.005, px), lines(y, 0.075, 0.005, px)));         // white tiles
+		if (which == 0) c = mix(c, vec3(0.15, 0.13, 0.12), cov(sdbox(q, vec2(0.0, 2.35), vec2(1.3, 0.25)), px));          // the menu board
+	}
+	if (th == 6) {
+		c = vec3(0.94, 0.94, 0.92);
+		vec4 sh = shelves(q, 0.12, 1.95, 0.4, 0.15, 1, vec3(0.75, 0.76, 0.78), s, px);
+		c = mix(c, sh.rgb, sh.a);
+		if (which == 0) c = mix(c, vec3(0.2, 0.55, 0.3), step(2.1, y) * step(y, 2.45));
+	}
+	if (th == 7) {
+		c = y < 1.0 ? vec3(0.3, 0.18, 0.12) * (1.0 - 0.3 * lines(q.x, 0.4, 0.01, px)) : mix(vec3(0.5, 0.16, 0.16), vec3(0.2, 0.32, 0.24), step(0.5, r));
+		c = mix(c, vec3(0.62, 0.5, 0.3), cov(abs(y - 1.0) - 0.02, px));                                                       // the dado rail
+		vec2 sc = vec2(mod(q.x + 1.1, 2.2) - 1.1, y - 1.85);                                                                  // brass sconces
+		c = mix(c, vec3(0.95, 0.82, 0.5), cov(sdcirc(sc * vec2(1.0, 0.7), vec2(0.0), 0.07), px));
+	}
+	if (th == 8) {
+		c = vec3(0.9, 0.92, 0.86);
+		if (y > 0.3 && y < 1.6) {   // tiers of zinc buckets, each full of one kind of flower
+			float ry = (y - 0.3) / 0.65;
+			float ly = fract(ry) * 0.65;
+			float cell = floor(q.x / 0.3);
+			vec3 fc = FLOWERS[int(hc(cell, floor(ry), s) * 5.99)];
+			float lx = (fract(q.x / 0.3) - 0.5) * 0.3;
+			float bucket = cov(sdbox(vec2(lx, ly), vec2(0.0, 0.14), vec2(0.1, 0.12)), px);
+			float bloom = cov(sdcirc(vec2(lx, ly) * vec2(0.8, 1.3), vec2(0.0, 0.37), 0.11), px);
+			c = mix(c, vec3(0.5, 0.36, 0.24), cov(ly - 0.02, px));
+			c = mix(c, mix(vec3(0.6, 0.62, 0.66), fc * (0.8 + 0.2 * hc(q.x / 0.03, y / 0.03, s) * fine(0.03, px)), bloom), max(bucket, bloom));
+		}
+	}
+	if (th == 9) {
+		c = vec3(0.95, 0.93, 0.9);
+		if (which == 0) { vec4 sh = shelves(q, 0.1, 2.0, 0.38, 0.36, 4, vec3(0.85, 0.82, 0.78), s, px); c = mix(c, sh.rgb, sh.a); }
+	}
+	if (th == 10) {
+		c = vec3(0.82, 0.84, 0.86);
+		if (which == 0) {
+			c = mix(c, vec3(0.97), cov(sdbox(q, vec2(-0.4, 1.5), vec2(0.8, 0.45)), px));                                    // whiteboard
+			c = mix(c, vec3(0.5, 0.52, 0.56) * (1.0 - 0.4 * lines(y, 0.33, 0.01, px)), cov(sdbox(q, vec2(1.6, 0.66), vec2(0.25, 0.66)), px));   // filing cabinet
+		}
+	}
+	if (th == 11) c = vec3(0.8, 0.77, 0.72) * (0.9 + 0.1 * hc(q.x / 0.7, y / 0.5, s));                                       // bare plaster, patched
+	if (th == 1 && which == 0) {
+		vec2 b = q - vec2((r - 0.5) * 1.2, 1.55);
+		float frame = cov(sdbox(b, vec2(0.0), vec2(0.34, 0.26)), px);
+		c = mix(c, mix(vec3(0.3, 0.2, 0.12), mix(vec3(0.4, 0.55, 0.62), vec3(0.45, 0.5, 0.3), smoothstep(-0.05, 0.05, b.y)), cov(sdbox(b, vec2(0.0), vec2(0.29, 0.21)), px)), frame);
+	}
+	return c;
+}
+
+// The furniture: layer k (0 far, 1 nearer) of inside th, at q = (across from the window's middle, up from the floor).
+vec4 layer(int th, int k, vec2 q, float h, float r, uint s, float px, out float glow) {
+	glow = 0.0;
+	float x = q.x;
+	float y = q.y;
+	vec4 o = vec4(0.0);
+	if (th == 1) {
+		if (k == 0) {   // a sofa against the back, a standing lamp beside it
+			float sx = (r - 0.5) * 0.8;
+			vec3 fab = mix(vec3(0.3, 0.38, 0.5), vec3(0.55, 0.3, 0.22), step(0.5, hc(r * 7.0, 1.0, s)));
+			float body = cov(sdbox(q, vec2(sx, 0.42), vec2(0.95, 0.2)) - 0.04, px);
+			float back = cov(sdbox(q, vec2(sx, 0.7), vec2(0.88, 0.18)) - 0.05, px);
+			float arms = cov(sdbox(vec2(abs(x - sx), y), vec2(0.93, 0.5), vec2(0.09, 0.16)) - 0.04, px);
+			o = vec4(fab * (0.85 + 0.15 * step(y, 0.5)), max(body, max(back, arms)));
+			o.rgb = mix(o.rgb, fab * 0.7, arms);
+			float pole = cov(abs(x - sx - 1.3) - 0.015, px) * step(y, 1.4);
+			float shade = cov(sdbox(q, vec2(sx + 1.3, 1.45), vec2(0.18 - (y - 1.45) * 0.3, 0.13)), px);
+			o = mix(o, vec4(vec3(0.2), 1.0), pole);
+			o = mix(o, vec4(vec3(0.95, 0.88, 0.7), 1.0), shade);
+			glow = shade;
+		}
+		if (k == 1) {   // a low table
+			float tx = (0.5 - r) * 0.6;
+			o = vec4(vec3(0.34, 0.22, 0.14), max(cov(sdbox(q, vec2(tx, 0.4), vec2(0.45, 0.025)), px), cov(sdbox(vec2(abs(x - tx), y), vec2(0.38, 0.2), vec2(0.025, 0.2)), px)));
+		}
+	} else if (th == 2) {
+		if (k == 1) {   // a table of books
+			float top = cov(sdbox(q, vec2(0.0, 0.76), vec2(0.8, 0.03)), px);
+			float legs = cov(sdbox(vec2(abs(x), y), vec2(0.72, 0.37), vec2(0.03, 0.37)), px);
+			float hs = hc(x / 0.32 + 4.0, 0.0, s);
+			float stacks = cov(sdbox(vec2(mod(x + 0.8, 0.32) - 0.16, y), vec2(0.0, 0.79 + 0.05 * (1.0 + hs)), vec2(0.11, 0.05 * (1.0 + hs))), px) * step(abs(x), 0.76);
+			vec3 bc = BOOKS[int(hc(x / 0.32 + 4.0, 1.0, s) * 5.99)] * (0.85 + 0.15 * step(0.5, fract(y / 0.03)) * fine(0.03, px));
+			o = vec4(vec3(0.38, 0.24, 0.14), max(top, legs));
+			o = mix(o, vec4(bc, 1.0), stacks);
+		}
+	} else if (th == 3) {
+		if (k == 0) {   // the counter, the espresso machine, a cake under a dome
+			float counter = cov(sdbox(q, vec2(0.0, 0.52), vec2(1.6, 0.52)), px);
+			vec3 cc = vec3(0.4, 0.26, 0.16) * (1.0 - 0.25 * lines(x, 0.1, 0.006, px));
+			cc = mix(cc, vec3(0.62, 0.5, 0.38), cov(abs(y - 1.03) - 0.025, px));
+			float mach = cov(sdbox(q, vec2(-0.6, 1.26), vec2(0.36, 0.22)) - 0.03, px);
+			vec3 mc = mix(vec3(0.75, 0.76, 0.78), vec3(0.15), cov(abs(y - 1.12) - 0.03, px));
+			float dome = cov(sdcirc((q - vec2(0.7, 1.06)) * vec2(1.0, 1.3), vec2(0.0), 0.16), px) * step(1.06, y);
+			o = vec4(cc, counter);
+			o = mix(o, vec4(mc, 1.0), mach);
+			o = mix(o, vec4(vec3(0.85, 0.9, 0.95) * 0.9, 1.0), dome * 0.6);
+		}
+		if (k == 1) {   // pendant lamps
+			for (int i = -1; i <= 1; i++) {
+				float lx = float(i) * 1.3;
+				float cord = cov(abs(x - lx) - 0.006, px) * step(2.05, y);
+				float shade = cov(sdbox(q, vec2(lx, 1.98), vec2(0.06 + (2.05 - y) * 0.8, 0.07)), px) * step(1.91, y);
+				o = mix(o, vec4(vec3(0.12), 1.0), cord);
+				o = mix(o, vec4(vec3(0.9, 0.55, 0.2), 1.0), shade);
+				glow = max(glow, cov(sdcirc(q, vec2(lx, 1.9), 0.05), px));
+			}
+			o = mix(o, vec4(vec3(1.0, 0.9, 0.7), 1.0), glow);
+		}
+		if (k == 2) {   // a small table and two chairs
+			float cx = (r - 0.5) * 1.2;
+			float ax = abs(x - cx);
+			float top = cov(sdbox(q, vec2(cx, 0.74), vec2(0.32, 0.025)), px);
+			float stem = max(cov(sdbox(q, vec2(cx, 0.37), vec2(0.03, 0.37)), px), cov(sdbox(q, vec2(cx, 0.02), vec2(0.2, 0.02)), px));
+			float chair = max(cov(sdbox(vec2(ax, y), vec2(0.5, 0.46), vec2(0.17, 0.025)), px), max(cov(sdbox(vec2(ax, y), vec2(0.64, 0.68), vec2(0.025, 0.24)), px),
+					cov(sdbox(vec2(ax, y), vec2(0.38, 0.23), vec2(0.02, 0.23)), px)));
+			o = vec4(vec3(0.2, 0.16, 0.13), max(top, max(stem, chair)));
+		}
+	} else if (th == 4) {
+		if (k == 0) {   // a gondola of boxes
+			vec4 g = shelves(q, 0.1, 1.6, 0.4, 0.22, 1, vec3(0.3, 0.3, 0.32), s ^ 0x3u, px);
+			g.rgb = mix(g.rgb, g.rgb * vec3(1.0, 0.8, 0.55), 0.35);
+			g.a *= cov(abs(x) - 1.2, px);
+			o = g;
+		}
+		if (k == 1) {   // a barrel of long-handled tools
+			float bx = 1.0 - r * 2.0;
+			float bin = cov(sdbox(q, vec2(bx, 0.35), vec2(0.25, 0.35)), px);
+			float handles = 0.0;
+			for (int i = 0; i < 5; i++) {
+				float hx = bx - 0.18 + float(i) * 0.09;
+				handles = max(handles, cov(abs(x - hx - (y - 0.7) * 0.06 * float(i - 2)) - 0.012, px) * step(y, 1.35 + 0.08 * float(i % 3)));
+			}
+			o = vec4(vec3(0.3, 0.3, 0.33), bin);
+			o = mix(o, vec4(vec3(0.6, 0.45, 0.28), 1.0), handles * (1.0 - bin));
+		}
+	} else if (th == 5) {
+		if (k == 0) {   // salamis and hams on a rail
+			float rail = cov(abs(y - (h - 0.25)) - 0.012, px);
+			float cell = floor(x / 0.18);
+			float hx = hc(cell, 3.0, s);
+			float len = 0.25 + 0.3 * hx;
+			float lx = (fract(x / 0.18) - 0.5) * 0.18;
+			float hang = cov(sdbox(vec2(lx, y), vec2(0.0, h - 0.3 - len * 0.5), vec2(0.035 + 0.02 * step(0.7, hx), len * 0.5)) - 0.02, px) * step(abs(x), 1.6);
+			o = vec4(vec3(0.4), rail * step(abs(x), 1.7));
+			o = mix(o, vec4(mix(vec3(0.45, 0.16, 0.12), vec3(0.62, 0.38, 0.24), step(0.7, hx)), 1.0), hang);
+		}
+		if (k == 1) {   // the glass counter, meats and cheeses on its trays
+			float base = cov(sdbox(q, vec2(0.0, 0.38), vec2(1.7, 0.38)), px);
+			float glass = cov(sdbox(q, vec2(0.0, 0.98), vec2(1.7, 0.22)), px);
+			float cell = floor(x / 0.3);
+			float hx = hc(cell, 5.0, s);
+			float food = cov(sdbox(vec2((fract(x / 0.3) - 0.5) * 0.3, y), vec2(0.0, 0.84), vec2(0.12, 0.05 + 0.03 * hx)) - 0.02, px) * step(abs(x), 1.6);
+			vec3 fc = mix(mix(vec3(0.85, 0.45, 0.45), vec3(0.95, 0.82, 0.4), step(0.4, hx)), vec3(0.55, 0.32, 0.2), step(0.75, hx));
+			o = vec4(vec3(0.7, 0.71, 0.73) * (1.0 - 0.2 * lines(x, 0.5, 0.01, px)), base);
+			o = mix(o, vec4(mix(vec3(0.75, 0.82, 0.85), fc, food), 0.35 + 0.65 * food), glass * (1.0 - base));
+			o = mix(o, vec4(vec3(0.85), 1.0), cov(abs(y - 1.21) - 0.012, px) * step(abs(x), 1.7));
+		}
+	} else if (th == 6) {
+		if (k == 0) {   // an aisle's end, with its offer sign
+			vec4 g = shelves(q, 0.12, 1.7, 0.4, 0.15, 1, vec3(0.75, 0.76, 0.78), s ^ 0x9u, px);
+			g.a *= cov(abs(x) - 0.6, px);
+			o = mix(g, vec4(vec3(0.85, 0.2, 0.15), 1.0), cov(sdbox(q, vec2(0.0, 1.85), vec2(0.6, 0.12)), px));
+		}
+		if (k == 1) {   // the checkout
+			float desk = cov(sdbox(q, vec2(-0.3, 0.45), vec2(0.9, 0.45)), px);
+			float belt = cov(sdbox(q, vec2(-0.3, 0.92), vec2(0.9, 0.025)), px);
+			float till = max(cov(sdbox(q, vec2(0.45, 1.12), vec2(0.16, 0.2)), px), cov(sdbox(q, vec2(0.45, 1.36), vec2(0.13, 0.06)), px));
+			o = vec4(vec3(0.62, 0.64, 0.66), desk);
+			o = mix(o, vec4(vec3(0.1), 1.0), belt);
+			o = mix(o, vec4(vec3(0.25, 0.26, 0.3), 1.0), till);
+		}
+	} else if (th == 7) {
+		if (k < 2) {   // a table laid with a white cloth, two chairs, a candle, a lamp above
+			float cx = k == 0 ? (r - 0.5) * 1.5 + 0.7 : (0.5 - r) * 1.2;
+			float ax = abs(x - cx);
+			float cloth = cov(sdbox(q, vec2(cx, 0.6), vec2(0.45 + (0.78 - y) * 0.06, 0.18)) - 0.01, px);
+			float chair = max(max(cov(sdbox(vec2(ax, y), vec2(0.66, 0.6), vec2(0.03, 0.38)), px), cov(sdcirc(vec2(ax, y), vec2(0.66, 1.0), 0.06), px)),
+					max(cov(sdbox(vec2(ax, y), vec2(0.55, 0.46), vec2(0.13, 0.025)), px), cov(sdbox(vec2(ax, y), vec2(0.44, 0.23), vec2(0.02, 0.23)), px)));
+			float wine = cov(sdbox(vec2(ax, y), vec2(0.2, 0.86), vec2(0.025, 0.06)), px);
+			float candle = cov(sdbox(q, vec2(cx, 0.86), vec2(0.015, 0.07)), px);
+			float flame = cov(sdcirc((q - vec2(cx, 0.96)) * vec2(1.0, 0.6), vec2(0.0), 0.018), px);
+			float cord = cov(abs(x - cx) - 0.006, px) * step(1.95, y);
+			float lamp = cov(sdcirc((q - vec2(cx, 1.95)) * vec2(1.0, 1.6), vec2(0.0), 0.16), px) * step(y, 1.95);
+			o = vec4(vec3(0.24, 0.14, 0.1), chair);
+			o = mix(o, vec4(vec3(0.95, 0.94, 0.9), 1.0), cloth);
+			o = mix(o, vec4(vec3(0.8, 0.85, 0.88), 1.0), wine * 0.6);
+			o = mix(o, vec4(vec3(0.96, 0.94, 0.86), 1.0), candle);
+			o = mix(o, vec4(vec3(0.15), 1.0), cord);
+			o = mix(o, vec4(vec3(0.95, 0.8, 0.5), 1.0), lamp);
+			o = mix(o, vec4(vec3(1.0, 0.85, 0.45), 1.0), flame);
+			glow = max(lamp, flame);
+		}
+	} else if (th == 8) {
+		if (k == 0) {   // a big potted plant
+			float bx = (r - 0.5) * 1.6;
+			float pot = cov(sdbox(q, vec2(bx, 0.25), vec2(0.22 - y * 0.08, 0.25)), px);
+			float leaves = cov(sdcirc((q - vec2(bx, 1.0)) * vec2(1.0, 0.8), vec2(0.0), 0.45 + 0.06 * sin(atan(y - 1.0, x - bx) * 9.0)), px);
+			o = vec4(vec3(0.2, 0.45, 0.2) * (0.8 + 0.2 * hc(x / 0.05, y / 0.05, s) * fine(0.05, px)), leaves);
+			o = mix(o, vec4(vec3(0.62, 0.34, 0.22), 1.0), pot);
+		}
+		if (k == 1) {   // buckets of flowers on the floor
+			float cell = floor(x / 0.36);
+			float hx = hc(cell, 8.0, s);
+			float lx = (fract(x / 0.36) - 0.5) * 0.36;
+			float inside = step(abs(x), 1.8);
+			float bucket = cov(sdbox(vec2(lx, y), vec2(0.0, 0.2), vec2(0.13 + y * 0.05, 0.2)), px) * inside;
+			float stems = cov(abs(lx + (y - 0.4) * 0.15 * (hx - 0.5)) - 0.04, px) * step(0.35, y) * step(y, 0.7 + 0.3 * hx) * inside;
+			float bloom = cov(sdcirc(vec2(lx, y - (0.75 + 0.3 * hx)) * vec2(0.8, 1.2), vec2(0.0), 0.12), px) * inside;
+			vec3 fc = FLOWERS[int(hx * 5.99)] * (0.8 + 0.2 * hc(x / 0.03, y / 0.03, s) * fine(0.03, px));
+			o = vec4(vec3(0.6, 0.62, 0.64), bucket);
+			o = mix(o, vec4(vec3(0.2, 0.42, 0.18), 1.0), stems * (1.0 - bucket));
+			o = mix(o, vec4(fc, 1.0), bloom * (1.0 - bucket));
+		}
+	} else if (th == 9) {
+		if (k == 0) {   // a rail of clothes
+			float rail = cov(abs(y - 1.55) - 0.012, px) * step(abs(x), 1.5);
+			float cell = floor(x / 0.07);
+			float hx = hc(cell, 9.0, s);
+			float len = 0.55 + 0.45 * hc(cell, 10.0, s);
+			float lx = (fract(x / 0.07) - 0.5) * 0.07;
+			float garment = cov(sdbox(vec2(lx, y), vec2(0.0, 1.5 - len * 0.5), vec2(0.03, len * 0.5)), px) * step(abs(x), 1.45);
+			float legs = cov(abs(abs(x) - 1.5) - 0.015, px) * step(y, 1.56);
+			o = vec4(vec3(0.75), max(rail, legs));
+			o = mix(o, vec4(mix(vec3(0.5, 0.45, 0.45), CLOTH[int(hx * 5.99)], fine(0.07, px)), 1.0), garment);
+		}
+		if (k == 1) {   // a mannequin in a dress
+			float mx = (r - 0.5) * 1.4;
+			float head = cov(sdcirc(q, vec2(mx, 1.62), 0.1), px);
+			float neck = cov(sdbox(q, vec2(mx, 1.48), vec2(0.03, 0.06)), px);
+			float torso = cov(sdbox(q, vec2(mx, 1.22), vec2(0.17 - (y - 1.22) * 0.05, 0.22)) - 0.03, px);
+			float skirt = cov(sdbox(q, vec2(mx, 0.78), vec2(0.14 + (0.98 - y) * 0.25, 0.22)), px);
+			float stand = max(cov(sdbox(q, vec2(mx, 0.3), vec2(0.015, 0.3)), px), cov(sdbox(q, vec2(mx, 0.02), vec2(0.18, 0.02)), px));
+			o = vec4(vec3(0.3), stand);
+			o = mix(o, vec4(vec3(0.92, 0.9, 0.86), 1.0), max(head, neck));
+			o = mix(o, vec4(CLOTH[int(r * 5.99)], 1.0), max(torso, skirt));
+		}
+	} else if (th == 10) {
+		if (k < 2) {   // a desk, a screen, a chair
+			float cx = k == 0 ? (r - 0.5) * 0.8 - 0.6 : (0.5 - r) * 1.0 + 0.5;
+			float desk = max(cov(sdbox(q, vec2(cx, 0.73), vec2(0.7, 0.025)), px), cov(sdbox(vec2(abs(x - cx), y), vec2(0.64, 0.36), vec2(0.025, 0.36)), px));
+			float screen = cov(sdbox(q, vec2(cx - 0.15, 1.0), vec2(0.24, 0.15)) - 0.01, px);
+			float inner = cov(sdbox(q, vec2(cx - 0.15, 1.0), vec2(0.21, 0.12)), px);
+			float stand = cov(sdbox(q, vec2(cx - 0.15, 0.8), vec2(0.02, 0.06)), px);
+			float chair = max(cov(sdbox(q, vec2(cx + 0.35, 0.88), vec2(0.2, 0.26)) - 0.04, px), cov(sdbox(q, vec2(cx + 0.35, 0.3), vec2(0.02, 0.2)), px)) * float(k);
+			o = vec4(vec3(0.62, 0.6, 0.56), desk);
+			o = mix(o, vec4(vec3(0.12), 1.0), chair);
+			o = mix(o, vec4(vec3(0.12), 1.0), max(screen, stand));
+			o = mix(o, vec4(vec3(0.35, 0.55, 0.85), 1.0), inner);
+			glow = inner * 0.6;
+		}
+	} else if (th == 11) {
+		if (k == 0) {   // a stepladder and paint tins
+			float lx = (r - 0.5) * 1.2;
+			float rails = cov(abs(abs(x - lx) - 0.25 + y * 0.1) - 0.025, px) * step(y, 1.6);
+			float rungs = cov(abs(fract(y / 0.3 + 0.5) - 0.5) * 0.3 - 0.015, px) * step(abs(x - lx), 0.25 - y * 0.1) * step(y, 1.55) * step(0.15, y);
+			float tins = cov(sdbox(vec2(mod(x - lx + 1.2, 0.26) - 0.13, y), vec2(0.0, 0.11), vec2(0.09, 0.11)), px) * step(abs(x - lx + 0.8), 0.32);
+			o = vec4(vec3(0.7, 0.62, 0.45), max(rails, rungs));
+			o = mix(o, vec4(vec3(0.6, 0.62, 0.66), 1.0), tins);
+		}
+	}
+	return o;
+}
+
+void vertex() {
+	vec3 sc = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
+	lp = VERTEX * sc;
+	cam = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz * sc;
+	inf = CUSTOM0;
+	uint id = uint(CUSTOM0.z);
+	float tonight = float(ih(id * 2654435761u ^ uint(night_no) * 40503u ^ 0x68e31dau) & 0xffffu) / 65535.0;
+	lit_now = (CUSTOM0.y < 1.0 && tonight < 0.45 && night > CUSTOM0.y) ? 1.0 : 0.0;
+}
+
+void fragment() {
+	vec2 size = UV2;
+	vec2 p = UV * size;
+	int th = int(inf.x + 0.5);
+	bool up = inf.w > 0.5;
+	if (up && th != 10 && th != 11) th = 1;          // (above a shop: homes)
+	bool shop = th != 1;
+	float r = COLOR.a;
+	uint s = uint(inf.z) * 2246822519u + 7u;
+	vec3 v = normalize(lp - cam);
+	vec3 d = vec3(v.x, v.y, max(-v.z, 0.03));        // into the room is +z here
+	float dist = max(length(lp - cam), 0.5);
+	float px0 = max(fwidth(p.x), fwidth(p.y));
+	// the room: wider than the window, its floor below the window's foot, its ceiling over its head
+	float fy = shop ? -0.62 : -0.92;
+	float cy = size.y + (shop ? 1.1 : 0.55);
+	float D = shop ? 6.0 : 4.0;
+	float xl = shop ? -2.4 : -1.3;
+	float xr = size.x - xl;
+	float tx = d.x > 0.0 ? (xr - p.x) / d.x : (xl - p.x) / min(d.x, -1e-4);
+	float ty = d.y > 0.0 ? (cy - p.y) / d.y : (fy - p.y) / min(d.y, -1e-4);
+	float tz = D / d.z;
+	float tw = min(tx, min(ty, tz));
+	vec3 hit = vec3(p + d.xy * tw, d.z * tw);
+	float h = cy - fy;
+	float pxw = px0 * (dist + tw) / dist;
+	int which = tw == tz ? 0 : (tw == tx ? 1 : (d.y > 0.0 ? 3 : 2));
+	float mid = size.x * 0.5;
+	vec2 q = vec2(hit.x - mid, hit.z);
+	if (which == 0) q = vec2(hit.x - mid, hit.y - fy);
+	if (which == 1) q = vec2(hit.z + (d.x > 0.0 ? 7.0 : 0.0), hit.y - fy);
+	vec3 c = room(th, which, q, h, r, s, pxw);
+	c *= mix(1.0, 0.55, clamp(hit.z / D, 0.0, 1.0)) * (0.8 + 0.2 * clamp((hit.y - fy) / h, 0.0, 1.0));
+	float glow = 0.0;
+	// the furniture, far to near (the nearest is what hangs just inside the glass)
+	float zs[3] = float[3](D - 1.3, D * 0.4, 0.06);
+	if (th == 1) { zs[0] = D - 0.55; zs[1] = 1.5; }
+	if (th == 3) { zs[0] = D - 1.6; zs[1] = 2.2; zs[2] = 1.1; }
+	if (th == 7) { zs[0] = D - 1.4; zs[1] = 1.6; }
+	if (th == 10) { zs[0] = D - 1.5; zs[1] = 1.5; }
+	for (int k = 0; k < 3; k++) {
+		float t = zs[k] / d.z;
+		if (t >= tw) {
+			continue;
+		}
+		vec2 hp = p + d.xy * t;
+		vec2 lq = vec2(hp.x - mid, hp.y - fy);
+		float pxk = px0 * (dist + t) / dist;
+		float g = 0.0;
+		vec4 o = vec4(0.0);
+		if (k == 2 && th == 1) {
+			// curtains, a blind or nets, just inside the glass (measured on the window itself)
+			vec3 cloth = mix(vec3(0.62, 0.18, 0.14), mix(vec3(0.2, 0.36, 0.28), vec3(0.86, 0.8, 0.66), step(0.6, r)), step(0.3, r));
+			float folds = 0.82 + 0.18 * mix(0.5, sin(hp.x * 60.0) * 0.5 + 0.5, fine(0.1, pxk));
+			float cover = 0.0;
+			if (r < 0.5) {
+				float e = 0.14 + 0.06 * r + (1.0 - smoothstep(0.0, size.y * 0.5, hp.y)) * 0.06;
+				cover = max(cov(hp.x - e, pxk), cov(size.x - e - hp.x, pxk));
+			} else if (r < 0.75) {
+				cover = cov(size.y * (0.6 + 0.3 * r) - hp.y, pxk);
+				cloth = mix(cloth, vec3(0.92, 0.88, 0.78), 0.6);
+				folds = 1.0;
+			} else {
+				cover = cov(hp.y - size.y * 0.5, pxk) * 0.75;
+				cloth = vec3(0.92, 0.92, 0.88);
+				folds = 0.85 + 0.15 * mix(0.5, sin(hp.x * 150.0) * 0.5 + 0.5, fine(0.04, pxk));
+			}
+			o = vec4(cloth * folds, cover);
+		} else if (k == 2 && th == 10) {
+			// venetian blinds, part down
+			float bottom = size.y * (0.35 + 0.4 * r);
+			float slat = mix(0.8, cov(abs(fract(hp.y / 0.05) - 0.5) * 0.05 - 0.018, pxk), fine(0.05, pxk));
+			o = vec4(vec3(0.88, 0.88, 0.86) * (0.8 + 0.2 * slat), cov(bottom - hp.y, pxk) * (0.6 + 0.4 * slat));
+		} else if (k == 2 && th == 11) {
+			// a "to let" board stuck inside the glass (now and then)
+			vec2 bq = hp - vec2(size.x * 0.5, size.y * 0.45);
+			float board = cov(sdbox(bq, vec2(0.0), vec2(min(0.3, size.x * 0.4), 0.2)), pxk) * step(0.45, r);
+			float inner = cov(sdbox(bq, vec2(0.0), vec2(min(0.26, size.x * 0.36), 0.16)), pxk);
+			float words = max(cov(abs(bq.y - 0.04) - 0.025, pxk) * step(abs(bq.x), 0.2) * mix(0.8, step(0.5, fract(bq.x / 0.06)), fine(0.06, pxk)),
+					cov(abs(bq.y + 0.06) - 0.018, pxk) * step(abs(bq.x), 0.15));
+			o = vec4(mix(vec3(0.8, 0.12, 0.1), mix(vec3(0.97), vec3(0.8, 0.12, 0.1), words), inner), board);
+		} else if (k < 2 || th == 3) {
+			o = layer(th, k, lq, h, r, s, pxk, g);
+		}
+		float sh = mix(1.0, 0.55, clamp(zs[k] / D, 0.0, 1.0));
+		c = mix(c, o.rgb * sh, o.a);
+		glow = mix(glow, g, o.a);
+	}
+	// lit from inside: the lamp's colour over the room, the lamps themselves brighter
+	vec3 lamp = COLOR.rgb;
+	float on = lit_now;
+	vec3 e = c * lamp * (0.75 + 0.45 * glow) * on;
+	if (shop) {
+		e += c * 0.08 * (1.0 - on) * (1.0 - smoothstep(0.3, 0.6, night));   // (a shop's lights by day, off after dark)
+	}
+	vec2 eg = min(UV, 1.0 - UV) * size;
+	float grime = 1.0 - smoothstep(0.0, 0.08, min(eg.x, eg.y));
+	ALBEDO = pow(c, vec3(2.2)) * 0.55 * (1.0 - 0.7 * on) + vec3(0.01, 0.01, 0.008) * grime;
+	EMISSION = pow(e, vec3(2.2)) * 1.2;
+	ROUGHNESS = 0.06 + grime * 0.25;
+	SPECULAR = 0.55;
+	METALLIC = 0.0;
+}
+"""

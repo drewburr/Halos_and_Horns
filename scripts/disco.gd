@@ -415,6 +415,9 @@ render_mode cull_back;
 // in a made-up club (a dim room, a dozen lamps) and lights the tile by it. Colours as seen, turned linear at the end.
 uniform vec3 light_col = vec3(1.0);   // the light's colour (sent as a Vector3: no conversion on the way)
 uniform float glint = 1.0;            // how bright the flashes are
+uniform float lobe = 380.0;           // how tight a glint is (the prop spinning: wide and soft, so none flashes)
+uniform float twinkle = 0.0;          // slow twinkles of their own on the tiles (the prop spinning: Dec 13)
+uniform float cap = 100.0;            // the most light a tile may give (the prop spinning: under the glow threshold)
 varying float tile;
 varying float silver;
 
@@ -437,7 +440,7 @@ void fragment() {
 		float a = fk * 2.39996;
 		float s = sqrt(1.0 - y * y);
 		vec3 d = vec3(cos(a) * s, y, sin(a) * s);
-		g += pow(max(dot(r, d), 0.0), 380.0);
+		g += pow(max(dot(r, d), 0.0), lobe);
 	}
 	// each tile flickers on its own a little as it passes (silvering wears unevenly)
 	g *= 0.55 + 0.45 * silver;
@@ -446,7 +449,9 @@ void fragment() {
 	METALLIC = 1.0;
 	ROUGHNESS = 0.07;
 	SPECULAR = 0.6;
-	EMISSION = lc * (room * silver + g * glint * 7.0);
+	// a tile now and then brightening and fading on its own (each over about two seconds, a few minutes apart)
+	float tw = twinkle * pow(max(sin(TIME * (0.35 + 0.2 * fract(tile * 7.31)) + tile * 61.7), 0.0), 24.0);
+	EMISSION = min(lc * (room * silver + g * glint * 7.0 + tw), vec3(cap));
 }
 """
 
@@ -548,3 +553,78 @@ static func spot_texture() -> ImageTexture:
 	# there, and the ceiling over the ball glowed with the average of every spot)
 	_spots = ImageTexture.create_from_image(img)
 	return _spots
+
+
+# ------------------------------------------------------------------ the prop switched on (Sara, Dec 13)
+# prop_animator.gd's "disco" kind: the ball turns slowly, its tiles drawn with spin_material() (glints wide and soft and
+# held under the glow threshold, slow twinkles of their own), sparkle_stars() round it, and a light with spot_texture()
+# inside it. The flicker rule (Ted: the bus exhaust "will warrant an epilepsy warning"): nothing here flashes.
+
+static func spin_material() -> ShaderMaterial:
+	if not _mats.has("spin"):
+		var m := mirror_material(Color.WHITE, false).duplicate() as ShaderMaterial
+		m.set_shader_parameter("lobe", 40.0)
+		m.set_shader_parameter("glint", 0.09)
+		m.set_shader_parameter("twinkle", 0.6)
+		m.set_shader_parameter("cap", 0.85)
+		_mats["spin"] = m
+	return _mats["spin"]
+
+
+# (see make(): projector pictures are filtered plainly, or the pole of the panorama glows with every spot at once)
+static func use_projector_filter() -> void:
+	if not _filter_set:
+		_filter_set = true
+		RenderingServer.light_projectors_set_filter(RenderingServer.LIGHT_PROJECTOR_FILTER_LINEAR)
+
+
+const STAR_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, fog_disabled, shadows_disabled;
+// Soft four-pointed sparkles round a turning mirror ball: each fades in and out over about two seconds, a few seconds
+// apart, and none comes near the glow threshold (no flashing: the flicker rule).
+varying float fade;
+void vertex() {
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+	float k = float(INSTANCE_ID);
+	float s = sin(TIME * (0.5 + 0.07 * mod(k, 3.0)) + k * 2.39);
+	fade = pow(max(s, 0.0), 3.0);
+	VERTEX *= 0.6 + 0.4 * fade;
+}
+void fragment() {
+	vec2 d = abs(UV - 0.5) * 2.0;
+	float rays = max(0.0, 1.0 - d.x * 9.0 - d.y * 1.1) + max(0.0, 1.0 - d.y * 9.0 - d.x * 1.1);
+	float core = 1.0 - smoothstep(0.0, 0.28, length(d));
+	float v = clamp(rays * 0.8 + core, 0.0, 1.0) * fade;
+	ALBEDO = vec3(1.0, 0.97, 0.9) * 0.55 * v;
+	ALPHA = v;
+}
+"""
+
+
+# A handful of sparkles just off the ball's surface (radius r round the origin), one MultiMesh moved by its shader.
+static func sparkle_stars(r: float) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	var q := QuadMesh.new()
+	q.size = Vector2(0.13, 0.13)
+	mm.mesh = q
+	mm.instance_count = 9
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1313
+	for i in mm.instance_count:
+		var y := 1.0 - 2.0 * (i + 0.5) / mm.instance_count
+		var a := i * 2.39996 + rng.randf_range(-0.3, 0.3)
+		var dir := Vector3(cos(a) * sqrt(1.0 - y * y), y * 0.8, sin(a) * sqrt(1.0 - y * y)).normalized()
+		mm.set_instance_transform(i, Transform3D(Basis(), dir * r * 1.06))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "Sparkles"
+	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if not _mats.has("stars"):
+		var m := ShaderMaterial.new()
+		m.shader = Shader.new()
+		m.shader.code = STAR_SHADER
+		_mats["stars"] = m
+	mmi.material_override = _mats["stars"]
+	return mmi

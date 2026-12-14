@@ -10,6 +10,8 @@ const ORDER := ["Apothecary", "Bakery", "Buildings", "Castle", "Creatures", "Dec
 # name fragment -> categories (checked against the name without its pack)
 const WORDS := [
 	[["tnt", "dynamite", "powder_keg", "rocket_"], ["Explosives"]],
+	[["plush_"], ["Decorations", "Creatures"]],
+	[["apron_"], ["Bakery", "Kitchen", "Decorations"]],
 	[["food_", "crate_buns", "crate_carrots", "crate_cheese", "crate_ham", "crate_lettuce", "crate_onions",
 			"crate_potatoes", "crate_steak", "crate_tomatoes", "apple", "pickle", "plate_food", "ketchup", "mustard",
 			"coconut", "pot_a_stew", "pot_b_stew"], ["Food"]],

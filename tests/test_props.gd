@@ -175,6 +175,10 @@ func _run() -> void:
 			{"type": "prop", "prop": "barrel", "pos": [1, 0, 0], "fixed": "yes"}]})
 	check(kept["pieces"][0].get("fixed") == true and kept["pieces"][0].get("no_possess") == true and not kept["pieces"][1].has("fixed"),
 			"a map keeps the fixed / can't-be-possessed ticks (and nothing else)")
+	var cp := MapData.clean_piece({"type": "prop", "prop": "barrel", "pos": [0, 0, 0], "no_copy": true, "locked": true})
+	check(cp.get("no_copy") == true and cp.get("locked") == true, "a map keeps can't-be-copied and locked")
+	check(MapData.clean_piece({"type": "model", "model": "city/car_sedan", "pos": [0, 0, 0], "plate": "  HALO\u00e9 1 TOO LONG"}).get("plate") == "HALO 1 TO", "a plate is cleaned to 9 keyboard characters")
+	check(MapData.clean_piece({"type": "model", "model": "city/building_A_withoutBase", "pos": [0, 0, 0], "inside": 3}).get("inside") == 3, "a town building keeps its inside")
 	var keep_type: String = player.possessed_type
 	stuck.set_meta("no_possess", true)
 	main._authority_possess(player, 0, stuck.get_meta("prop_index"))
@@ -487,7 +491,7 @@ func _run() -> void:
 	demon_cap.height = low
 	var shut_in := []
 	var n_open := 0
-	for kind: String in ["bakery", "classroom", "demon_school", "demon_store", "shop", "cottage", "townhouse", "barn", "music", "ruin", "den", "tavern"]:
+	for kind: String in ["bakery", "classroom", "demon_school", "demon_store", "shop", "cottage", "townhouse", "barn", "music", "ruin", "den", "tavern", "computer_shop"]:
 		for look in 2:
 			var wins: Array = HBw.open_windows(kind, look)
 			if wins.is_empty():

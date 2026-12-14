@@ -27,6 +27,7 @@ const KINDS := {
 	"demon_store": "Demon Store",   # (Ted, Dec 6: demon_store.gd)
 	"barn": "Barn",
 	"tavern": "Tavern",   # (Ted, Dec 10: "we should be able to enter a Tavern": tavern.gd)
+	"computer_shop": "Computer Shop",   # (Ted, Dec 13: a tribute to a friend in IT; heaven, hell and plain looks: computer_shop.gd)
 	"chapel": "Chapel",
 	"den": "Demon Den",   # (Sara, Nov 28: "The angels have a chapel. The demons don't have any building.")
 	"ruin": "Ruined House",
@@ -108,6 +109,17 @@ const KINDS := {
 	"curb_corner": "Curb (90° corner)",
 	"curb_post": "Curb (square corner)",
 	"curb_inner": "Curb (inside corner)",
+	# Dec 13 (Ted: lights "with a demon theme, and then some matching ones with an angel theme"): holy_lights.gd
+	"holy_street_lamp": "Heavenly street lamp (marble, haloed globe)",
+	"hell_street_lamp": "Hellish street lamp (iron, skull, ember cage)",
+	"holy_sconce": "Heavenly wall sconce (golden wings)",
+	"hell_sconce": "Hellish wall sconce (horned skull, coals)",
+	"holy_chandelier": "Heavenly chandelier (golden halo of candles)",
+	"hell_chandelier": "Hellish chandelier (iron wheel, horns, skull)",
+	"holy_candelabra": "Heavenly candelabra (standing, gold and marble)",
+	"hell_brazier": "Hellish brazier (clawed tripod, coals)",
+	"holy_path_light": "Heavenly path light (orb in a halo)",
+	"hell_path_light": "Hellish path light (ribcage ember)",
 	# (Ted, Nov 29: hooks to hang things on the walls: hooks.gd)
 	"hook_wall": "Wall hook (forged iron)",
 	"hook_coat": "Coat hook (double, brass)",
@@ -155,6 +167,8 @@ const SIGNS := ["sign_stop", "sign_yield", "sign_speed", "sign_noentry", "sign_o
 const RoadSigns = preload("res://scripts/road_signs.gd")
 const Curbs = preload("res://scripts/curbs.gd")
 const CURBS := ["curb", "curb_corner", "curb_post", "curb_inner"]
+const HOLY_LIGHTS := ["holy_street_lamp", "hell_street_lamp", "holy_sconce", "hell_sconce", "holy_chandelier", "hell_chandelier",
+	"holy_candelabra", "hell_brazier", "holy_path_light", "hell_path_light"]
 const Hooks = preload("res://scripts/hooks.gd")
 const Plants = preload("res://scripts/plants.gd")
 # What grows in the ground (Ted, Dec 2: never a disguise): plants.gd
@@ -187,9 +201,10 @@ const SANDPILES := ["sand_pile"]
 # scale on each axis, like a structure's. (Walk-in buildings keep their size: floors and stairs are made to fit.)
 static func scalable(kind: String) -> bool:
 	return kind in GATES or kind in TREES or kind in SIGNS or kind in CURBS or kind in HOOKS or kind in PLANTS or kind in WATERFALLS or kind in RIDES \
-		or kind in FOUNTAINS or kind == "picnic_table" or kind in PARTY or kind in SANDPILES
+		or kind in FOUNTAINS or kind == "picnic_table" or kind in PARTY or kind in SANDPILES or kind in HOLY_LIGHTS
 const Trees = preload("res://scripts/trees.gd")
 const SwingOak = preload("res://scripts/swing_oak.gd")
+const HolyLights = preload("res://scripts/holy_lights.gd")
 const ChapelBell = preload("res://scripts/chapel_bell.gd")
 const DemonDen = preload("res://scripts/demon_den.gd")
 const ChapelButtress = preload("res://scripts/chapel_buttress.gd")
@@ -206,6 +221,7 @@ const HouseCottage = preload("res://scripts/house_cottage.gd")
 const HouseTownhouse = preload("res://scripts/house_townhouse.gd")
 const HouseBarn = preload("res://scripts/house_barn.gd")
 const Tavern = preload("res://scripts/tavern.gd")
+const ComputerShop = preload("res://scripts/computer_shop.gd")
 
 const T := 0.25 # wall thickness
 const FLOOR := 0.15 # ground floor top
@@ -1024,6 +1040,8 @@ static var _cache := {}
 static func size(kind: String) -> Vector3:
 	if kind in PLANTS:
 		return Plants.size(kind)
+	if kind in HOLY_LIGHTS:
+		return HolyLights.size(kind)
 	if kind in SwingOak.KINDS:
 		return SwingOak.size(kind)
 	if kind in TREES:
@@ -1055,6 +1073,8 @@ static func size(kind: String) -> Vector3:
 static func make(kind: String, look: int = 0, sign = null) -> Node3D:
 	if kind in PLANTS:
 		return Plants.make(kind)
+	if kind in HOLY_LIGHTS:
+		return HolyLights.make(kind, look)
 	if kind in SwingOak.KINDS:
 		return SwingOak.make(kind, look)
 	if kind in TREES:
@@ -1135,6 +1155,8 @@ static func make(kind: String, look: int = 0, sign = null) -> Node3D:
 		HouseBarn.dress(root, look)
 	if kind == "tavern":
 		Tavern.dress(root, look)
+	if kind == "computer_shop":
+		ComputerShop.dress(root, look)
 	if b["marks"].has("bell"):
 		var bell := ChapelBell.new()
 		bell.name = "Bell"
@@ -1157,7 +1179,7 @@ static func make(kind: String, look: int = 0, sign = null) -> Node3D:
 # [the middle of the clear opening on its sill, out] in building space, from the kind's own `open_windows(look)`.
 static func open_windows(kind: String, look := 0) -> Array:
 	var scr: GDScript = {"bakery": Bakery, "classroom": Classroom, "demon_school": DemonSchool, "demon_store": DemonStore,
-			"shop": HouseShop, "cottage": HouseCottage, "townhouse": HouseTownhouse, "barn": HouseBarn, "tavern": Tavern, "music": MusicStore,
+			"shop": HouseShop, "cottage": HouseCottage, "townhouse": HouseTownhouse, "barn": HouseBarn, "tavern": Tavern, "computer_shop": ComputerShop, "music": MusicStore,
 			"ruin": RuinHouse, "den": DemonDen}.get(kind)
 	if scr == null:
 		return []
@@ -1184,6 +1206,7 @@ static func coplanar_faces(kind: String, look := 0) -> Array:
 		"demon_store": DemonStore.build(b, look, load("res://scripts/hollow_buildings.gd"))
 		"barn": _barn(b, look)
 		"tavern": Tavern.build(b, look, load("res://scripts/hollow_buildings.gd"))
+		"computer_shop": ComputerShop.build(b, look, load("res://scripts/hollow_buildings.gd"))
 		"chapel": _chapel(b, look)
 		"den": _den(b, look)
 		"ruin": _ruin(b, look)
@@ -1248,6 +1271,7 @@ static func _built(kind: String, look: int) -> Dictionary:
 		"demon_store": DemonStore.build(b, look, load("res://scripts/hollow_buildings.gd"))
 		"barn": _barn(b, look)
 		"tavern": Tavern.build(b, look, load("res://scripts/hollow_buildings.gd"))
+		"computer_shop": ComputerShop.build(b, look, load("res://scripts/hollow_buildings.gd"))
 		"chapel": _chapel(b, look)
 		"den": _den(b, look)
 		"ruin": _ruin(b, look)

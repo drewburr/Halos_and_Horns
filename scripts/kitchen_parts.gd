@@ -612,3 +612,73 @@ static func hung_towel(st: SurfaceTool, at: Vector3, w: float, drop: float, col:
 	tube(st, [at + Vector3(-w * 0.5, 0.0, 0.0), at + Vector3(w * 0.5, 0.0, 0.0)], 0.028, col.lightened(0.04), 8)
 	for sx: float in [-0.3, 0.3]:   # two stripes down the front
 		hbox(st, at + Vector3(sx * w, -drop * 0.5, 0.0298), Vector3(w * 0.06, drop * 0.96, 0.001), col.darkened(0.3))
+
+
+# ---------------------------------------------------------------- open fronts (Sara, Dec 13: "please apply to all
+# opening props": a fridge or oven opened must show an empty inside, not a flat painted face)
+
+# A rounded box (as sb) with a rectangular hole in its +z face: hole_c is the hole's middle (x, y) from c, hole its
+# size. The hole must lie inside the face's flat part (s * 0.5 - r). Put a cavity() behind it.
+static func open_sb(st: SurfaceTool, c: Vector3, s: Vector3, r: float, col: Color, hole_c: Vector2, hole: Vector2, n := 3) -> void:
+	var h := s * 0.5
+	r = minf(r, minf(h.x, minf(h.y, h.z)) - 0.001)
+	var inner := h - Vector3.ONE * r
+	var place := func(p: Vector3) -> Vector3:
+		var q := p.clamp(-inner, inner)
+		var dd := p - q
+		return q + (dd.normalized() * r if dd.length() > 0.0001 else Vector3.ZERO)
+	var faces := [[Vector3.RIGHT, Vector3.UP, Vector3.BACK], [Vector3.LEFT, Vector3.UP, Vector3.FORWARD], [Vector3.UP, Vector3.BACK, Vector3.RIGHT],
+			[Vector3.DOWN, Vector3.FORWARD, Vector3.RIGHT], [Vector3.FORWARD, Vector3.UP, Vector3.RIGHT]]
+	for f in faces:   # (every face but the front, exactly as sb draws them)
+		var nrm: Vector3 = f[0]
+		var u: Vector3 = f[1]
+		var v: Vector3 = f[2]
+		var pts := []
+		for i in n + 1:
+			var row := []
+			for j in n + 1:
+				row.append(place.call((nrm + u * (2.0 * i / n - 1.0) + v * (2.0 * j / n - 1.0)) * h))
+			pts.append(row)
+		for i in n:
+			for j in n:
+				var a: Vector3 = pts[i][j]
+				var cc: Vector3 = pts[i + 1][j + 1]
+				CP._quad(st, c + a, c + pts[i + 1][j], c + cc, c + pts[i][j + 1], col, ((a + cc) * 0.5).normalized())
+	# the front: its rounded rim in three steps, then the flat part cut round the hole
+	var cuts := func(hh: float, ii: float, lo: float, hi: float) -> Array:
+		return [-hh, lerpf(-hh, -ii, 0.34), lerpf(-hh, -ii, 0.67), -ii, lo, hi, ii, lerpf(hh, ii, 0.67), lerpf(hh, ii, 0.34), hh]
+	var xs: Array = cuts.call(h.x, inner.x, hole_c.x - hole.x * 0.5, hole_c.x + hole.x * 0.5)
+	var ys: Array = cuts.call(h.y, inner.y, hole_c.y - hole.y * 0.5, hole_c.y + hole.y * 0.5)
+	for i in xs.size() - 1:
+		for j in ys.size() - 1:
+			if i == 4 and j == 4:
+				continue   # (the hole)
+			var a: Vector3 = place.call(Vector3(xs[i], ys[j], h.z))
+			var b: Vector3 = place.call(Vector3(xs[i + 1], ys[j], h.z))
+			var cc: Vector3 = place.call(Vector3(xs[i + 1], ys[j + 1], h.z))
+			var d: Vector3 = place.call(Vector3(xs[i], ys[j + 1], h.z))
+			var out := ((a + cc) * 0.5).normalized() if (i < 3 or i > 5 or j < 3 or j > 5) else Vector3.BACK
+			CP._quad(st, c + a, c + b, c + cc, c + d, col, out)
+
+
+# The empty inside behind such a hole: a box seen from within (back, sides, floor, roof all facing in), its mouth at
+# `mouth` (the middle of the hole, in the front's plane), w x h, `depth` deep along -z. The back is a shade darker
+# and the floor and roof a little, so its corners read.
+static func cavity(st: SurfaceTool, mouth: Vector3, w: float, h: float, depth: float, col: Color) -> void:
+	var x0 := mouth.x - w * 0.5
+	var x1 := mouth.x + w * 0.5
+	var y0 := mouth.y - h * 0.5
+	var y1 := mouth.y + h * 0.5
+	var zf := mouth.z
+	var zb := mouth.z - depth
+	var walls := [
+		[Vector3(x0, y0, zb), Vector3(x1, y0, zb), Vector3(x1, y1, zb), Vector3(x0, y1, zb), Vector3.BACK, col.darkened(0.14)],
+		[Vector3(x0, y0, zf), Vector3(x0, y0, zb), Vector3(x0, y1, zb), Vector3(x0, y1, zf), Vector3.RIGHT, col.darkened(0.05)],
+		[Vector3(x1, y0, zb), Vector3(x1, y0, zf), Vector3(x1, y1, zf), Vector3(x1, y1, zb), Vector3.LEFT, col.darkened(0.07)],
+		[Vector3(x0, y0, zf), Vector3(x1, y0, zf), Vector3(x1, y0, zb), Vector3(x0, y0, zb), Vector3.UP, col.darkened(0.02)],
+		[Vector3(x0, y1, zb), Vector3(x1, y1, zb), Vector3(x1, y1, zf), Vector3(x0, y1, zf), Vector3.DOWN, col.darkened(0.2)],
+	]
+	for q: Array in walls:
+		grp(st)
+		CP._quad(st, q[0], q[1], q[2], q[3], q[5], q[4])
+	grp0(st)

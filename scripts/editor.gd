@@ -114,7 +114,7 @@ var _group_btn: Button
 var _ungroup_btn: Button
 var _member_start := {}       # index -> [position, basis] when a move/turn began
 var _member_before := {}      # index -> piece copy (to undo a cancelled drag online)
-const SHARE_KEYS := ["look", "wear", "color", "color2", "color3", "lights", "always", "flicker", "energy", "range", "spot", "angle", "fixed", "no_possess", "style", "fringe", "hours", "letters", "streets", "broken", "lit", "night_only", "still", "dry"]
+const SHARE_KEYS := ["look", "wear", "color", "color2", "color3", "lights", "always", "flicker", "energy", "range", "spot", "angle", "fixed", "no_possess", "no_copy", "style", "fringe", "hours", "letters", "streets", "broken", "lit", "inside", "night_only", "still", "dry"]
 var _size_reset: Button
 var _prop_size: SpinBox
 var _prop_hp: SpinBox
@@ -173,6 +173,10 @@ var _style_pick: OptionButton
 var _styles_for := ""
 var _fringe_check: CheckBox
 var _windows_row: HBoxContainer   # a town building's broken windows and lights at night (TownWindows)
+var _inside_row: HBoxContainer    # what is seen through a town building's windows (TownWindows.INSIDES; Sara, Dec 13)
+var _inside_pick: OptionButton
+var _plate_row: HBoxContainer     # a vehicle's number plate words (Sara, Dec 13)
+var _plate_edit: LineEdit
 var _broken_check: CheckBox
 var _lit_check: CheckBox
 var _motion_row: HBoxContainer   # a ride's "Turning" / the fountain's "Flowing" (Ted, Dec 10): keys "still" / "dry"
@@ -231,12 +235,13 @@ var _insp_title: Label
 var _spins := {}               # "pos0".."size2" -> SpinBox
 var _rows := {}                # "pos" / "rot" / "size" -> row container
 var _color_pick: ColorPickerButton
-var _prop_pick: OptionButton
 var _state_button: Button
 var _fixed_check: CheckBox
 var _search_box: LineEdit
 var _only_switchable := false
 var _no_possess_check: CheckBox
+var _no_copy_check: CheckBox
+var _locked_check: CheckBox
 var _snap_check: CheckBox
 var _local_check: CheckBox
 
@@ -937,6 +942,9 @@ func _set_moving(on: bool) -> void:
 func set_value(i: int, key: String, value, tag := "") -> void:
 	if i < 0 or i >= map["pieces"].size() or not _may_edit():
 		return
+	if key in LOCK_KEYS and (is_locked(i) or (i == selected and _locked_sel())):
+		_sync_inspector()   # (the boxes go back to what it really is)
+		return
 	_begin_change(tag if tag != "" else "%d:%s" % [i, key])
 	var p := piece(i)
 	if value is Vector3:
@@ -959,6 +967,46 @@ func set_value(i: int, key: String, value, tag := "") -> void:
 	_after_change()
 
 
+# ---- Locked pieces (Sara, Dec 13: "after you place a structure it can be locked in place and not accidentally
+# moved"). Piece key "locked" (MapData.clean keeps it, so building together shares it); only Creative reads it.
+
+const LOCK_KEYS := ["pos", "rot", "size", "scale", "repeat", "repeat2"]
+
+
+func is_locked(i: int) -> bool:
+	return i >= 0 and i < map["pieces"].size() and piece(i).get("locked", false) == true
+
+
+# The selection holds a locked piece: say so, and the caller leaves it be.
+func _locked_sel(quiet := false) -> bool:
+	if selected < 0:
+		return false
+	for i in [selected] + members:
+		if is_locked(i):
+			if not quiet:
+				_say("Locked in place: untick Locked (on the right) to move, turn, resize or delete it.", 3.0)
+			return true
+	return false
+
+
+# Creative's Locked box: every selected piece locked or unlocked together.
+func set_locked(on: bool) -> void:
+	if selected < 0 or not _may_edit():
+		return
+	_begin_change("lock")
+	for i in [selected] + members:
+		var q := piece(i)
+		if q.is_empty():
+			continue
+		if on:
+			q["locked"] = true
+		else:
+			q.erase("locked")
+		map["pieces"][i] = _cleaned_piece(q)
+	_sync_inspector()
+	_after_change()
+
+
 # Move every other selected piece by `delta` (they keep their places relative to the main one).
 func _shift_members(delta: Vector3) -> void:
 	for m in members:
@@ -972,7 +1020,7 @@ func _shift_members(delta: Vector3) -> void:
 
 
 func delete_selected() -> void:
-	if selected < 0 or not _may_edit():
+	if selected < 0 or not _may_edit() or _locked_sel():
 		return
 	var t: String = piece(selected)["type"]
 	if t in ["angel_spawn", "demon_spawn"] and members.is_empty():
@@ -1008,6 +1056,7 @@ func duplicate_selected() -> int:
 			continue
 		q["pos"] = [q["pos"][0] + grid * 2.0, q["pos"][1], q["pos"][2] + grid * 2.0]
 		q["id"] = _new_id()
+		q.erase("locked")   # (a copy starts unlocked)
 		if q.has("group"):   # (a copied group is a new group of its own)
 			if not new_groups.has(q["group"]):
 				new_groups[q["group"]] = "g" + _rand_tag()
@@ -1254,6 +1303,8 @@ func begin(kind: String) -> void:
 	_corner_id = ""
 	if selected < 0:
 		_say("Select a piece first (click it).", 2.0)
+		return
+	if _locked_sel():
 		return
 	var t: String = piece(selected)["type"]
 	if kind == "rotate" and not t in ROTATES:
@@ -2079,7 +2130,7 @@ func _ground_for(id: String) -> String:
 # models. Sara's town had 4,755 floor tiles under it: a third of the map's triangles, for a floor. `every`: all
 # the floors on the map made of the same tile.
 func to_paving(every: bool) -> void:
-	if selected < 0 or not _may_edit():
+	if selected < 0 or not _may_edit() or _locked_sel():
 		return
 	var model := str(piece(selected).get("model", ""))
 	if piece(selected)["type"] != "model" or _ground_for(model) == "":
@@ -2247,6 +2298,18 @@ func _cshop_done() -> void:
 
 
 # A traffic light's street names, set on Enter or when a box loses focus (like a shop's window words).
+func _plate_done() -> void:
+	if selected < 0 or selected >= map["pieces"].size():
+		return
+	var p := piece(selected)
+	if p.get("type") != "model":
+		return
+	var v: String = load("res://scripts/vehicles.gd").clean_plate(_plate_edit.text)
+	if v != str(p.get("plate", "")):
+		set_value(selected, "plate", v if v != "" else null, "plate")
+	_plate_edit.release_focus()
+
+
 func _streets_done() -> void:
 	if selected < 0 or selected >= map["pieces"].size():
 		return
@@ -3251,7 +3314,7 @@ func wheel_turn(degrees: float) -> void:
 		place_yaw = wrapf(place_yaw + degrees, -180.0, 180.0)
 		_say("Turned to %d degrees (Shift + wheel; hold Alt for fine)" % roundi(place_yaw), 2.0)
 		return
-	if selected < 0 or not piece(selected)["type"] in ROTATES:
+	if selected < 0 or not piece(selected)["type"] in ROTATES or _locked_sel():
 		return
 	var b := Basis(Vector3.UP, deg_to_rad(degrees)) * Basis.from_euler(MapData.rot_rad(piece(selected)))
 	var e := b.get_euler()
@@ -3287,7 +3350,7 @@ func _wears(p: Dictionary) -> bool:
 
 # Alt + wheel: the selected piece bigger or smaller, keeping its proportions.
 func wheel_size(factor: float) -> void:
-	if selected < 0:
+	if selected < 0 or _locked_sel():
 		return
 	var p := piece(selected)
 	match p["type"]:
@@ -3316,6 +3379,8 @@ func wheel_size(factor: float) -> void:
 # Arrow keys: move the selected piece one snap step, along the map's axis nearest to where we're looking.
 # Shift + arrow: slide the selected piece that way until it touches the next piece (never into it).
 func slide_to_touch(key: Key) -> void:
+	if _locked_sel():
+		return
 	var move := _nudge_dir(key)
 	var box := _world_box(selected)
 	if box.size == Vector3.ZERO:
@@ -3367,6 +3432,8 @@ func _nudge_dir(key: Key) -> Vector3:
 
 
 func nudge(key: Key, fine: bool) -> void:
+	if _locked_sel():
+		return
 	var step := 0.01 if fine else (_up_step(piece(selected)) if key in [KEY_PAGEUP, KEY_PAGEDOWN] else grid)
 	var fwd := -camera.global_basis.z
 	fwd.y = 0.0
@@ -3826,6 +3893,10 @@ func _build_ui() -> void:
 			bcats = ["Buildings", "Playground"] if bk == "sandbox" else ["Buildings", "Fences/pillars/walls"]
 		elif bk in HollowBuildings.SANDPILES:
 			bcats = ["Playground", "Ground", "Plants/landscaping"]   # (Dec 11: sand_pile.gd)
+		elif bk in HollowBuildings.HOLY_LIGHTS:
+			bcats = ["Lighting", "Decorations"]   # (Dec 13: holy_lights.gd)
+		elif bk == "computer_shop":
+			bcats = ["Buildings"]
 		built_in.append([HollowBuildings.KINDS[bk], "building:" + bk, bcats])
 	built_in.append(["Ice (slippery)", "ice", ["Ground"]])
 	# (the old "Sidewalk" piece is the "Sidewalk" ground block now: Nov 28)
@@ -4162,6 +4233,30 @@ func _build_ui() -> void:
 	_windows_row.add_child(_lit_check)
 	_windows_row.visible = false
 	_inspector.add_child(_windows_row)
+	# ...and what is seen through them (Sara, Dec 13: "a drop down of options for what you see in the windows")
+	_inside_row = HBoxContainer.new()
+	_label(_inside_row, "Inside")
+	_inside_pick = OptionButton.new()
+	_inside_pick.focus_mode = Control.FOCUS_NONE
+	_inside_pick.tooltip_text = "What you see through its windows (the floors above a shop are homes)"
+	for n in Models.TownFronts.TownWindows.INSIDES:
+		_inside_pick.add_item(n)
+	_inside_pick.item_selected.connect(func(i): set_value(selected, "inside", i, "inside"))
+	_inside_row.add_child(_inside_pick)
+	_inside_row.visible = false
+	_inspector.add_child(_inside_row)
+	# A vehicle's number plate (Sara, Dec 13: "change what the license plate says")
+	_plate_row = HBoxContainer.new()
+	_label(_plate_row, "Plate")
+	_plate_edit = LineEdit.new()
+	_plate_edit.max_length = 9
+	_plate_edit.tooltip_text = "What its number plates say (up to 9 keyboard characters; empty = its own)"
+	_plate_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_plate_edit.text_submitted.connect(func(_t): _plate_done())
+	_plate_edit.focus_exited.connect(_plate_done)
+	_plate_row.add_child(_plate_edit)
+	_plate_row.visible = false
+	_inspector.add_child(_plate_row)
 	# A ride turning or standing still, a fountain flowing or off (Ted, Dec 10): ticked = moving (the default)
 	_motion_row = HBoxContainer.new()
 	_label(_motion_row, "Moving")
@@ -4261,16 +4356,7 @@ func _build_ui() -> void:
 	frow.add_child(_light_flicker)
 	_inspector.add_child(frow)
 	_rows["flicker"] = frow
-	var prow := HBoxContainer.new()
-	_label(prow, "Prop")
-	_prop_pick = OptionButton.new()
-	for t in PropLib.type_names():
-		_prop_pick.add_item(PropLib.label(t))
-		_prop_pick.set_item_metadata(_prop_pick.item_count - 1, t)
-	_prop_pick.item_selected.connect(func(idx): set_value(selected, "prop", _prop_pick.get_item_metadata(idx)))
-	prow.add_child(_prop_pick)
-	_inspector.add_child(prow)
-	_rows["prop"] = prow
+	# (no "Prop" type dropdown any more: Sara, Dec 13 "Remove the prop drop down from the right creative menu")
 	# How an animated prop starts the round (lit, open, messy...; Ted, Nov 26)
 	var st_row := HBoxContainer.new()
 	_label(st_row, "Starts")
@@ -4304,8 +4390,25 @@ func _build_ui() -> void:
 	_no_possess_check.tooltip_text = "Demons can't possess this one, but they can still copy its look"
 	_no_possess_check.toggled.connect(func(on): set_value(selected, "no_possess", on))
 	fx_row.add_child(_no_possess_check)
+	# (Sara, Dec 13: "a prop can't be transformable (like you did with "can't be possessed")")
+	_no_copy_check = CheckBox.new()
+	_no_copy_check.text = "Can't be copied"
+	_no_copy_check.tooltip_text = "Demons can't change into this one (copy its look); possessing it still works unless that is ticked too"
+	_no_copy_check.toggled.connect(func(on): set_value(selected, "no_copy", on))
+	fx_row.add_child(_no_copy_check)
 	_inspector.add_child(fx_row)
 	_rows["prop_flags"] = fx_row
+	# Locked in place (Sara, Dec 13: "after you place a structure it can be locked in place and not accidentally
+	# moved"): a locked piece can't be dragged, turned, resized, extended or deleted until this is unticked.
+	var lk_row := HBoxContainer.new()
+	_locked_check = CheckBox.new()
+	_locked_check.text = "Locked"
+	_locked_check.tooltip_text = "Locked pieces can't be moved, turned, resized or deleted (untick to change it again)"
+	_locked_check.focus_mode = Control.FOCUS_NONE
+	_locked_check.toggled.connect(func(on): set_locked(on))
+	lk_row.add_child(_locked_check)
+	_inspector.add_child(lk_row)
+	_rows["locked"] = lk_row
 	var brow := HBoxContainer.new()
 	_small_button(brow, "Move (G)", func(): begin("move"))
 	_small_button(brow, "Turn (R)", func(): begin("rotate"))
@@ -4329,9 +4432,9 @@ func _build_ui() -> void:
 
 	# (rows only a selected piece has: hidden with nothing selected, like the rest. Ted, Dec 10: with nothing
 	# selected the panel still showed the last lantern's Style)
-	for rk in ["style", "windows", "shop", "cshop", "streets", "paving"]:
+	for rk in ["style", "windows", "shop", "cshop", "streets", "paving", "inside", "plate"]:
 		_rows[rk] = {"style": _style_row, "windows": _windows_row, "shop": _shop_row, "cshop": _cshop_row,
-				"streets": _streets_row, "paving": _paving_row}[rk]
+				"streets": _streets_row, "paving": _paving_row, "inside": _inside_row, "plate": _plate_row}[rk]
 	_build_style_box()
 
 	# Bottom: what's going on, and what the keys do right now
@@ -4697,6 +4800,14 @@ func _sync_inspector() -> void:
 	if town:
 		_broken_check.set_pressed_no_signal(p.get("broken", false) == true)
 		_lit_check.set_pressed_no_signal(p.get("lit", false) == true)
+		_inside_pick.select(clampi(int(p.get("inside", 0)), 0, _inside_pick.item_count - 1))
+	_inside_row.visible = town
+	var VH = load("res://scripts/vehicles.gd")
+	var plated: bool = t == "model" and VH.has_plate(str(p.get("model", "")))
+	_plate_row.visible = plated
+	if plated and not _plate_edit.has_focus():
+		_plate_edit.text = str(p.get("plate", ""))
+		_plate_edit.placeholder_text = str(VH.PLATES.get(str(p["model"]), ""))
 	_shop_row.visible = shop
 	if shop:
 		var TF = Models.TownFronts
@@ -4759,7 +4870,6 @@ func _sync_inspector() -> void:
 		_light_energy.set_value_no_signal(p["energy"])
 		_light_spot.set_pressed_no_signal(p.get("spot", false))
 		_light_angle.set_value_no_signal(p.get("angle", 35.0))
-	_rows["prop"].visible = t == "prop"
 	if t in ["block", "cylinder", "light"] or p.has("color"):
 		_color_pick.color = Color(p["color"])
 	elif t == "model" and Models.is_rug(p["model"]):
@@ -4788,19 +4898,17 @@ func _sync_inspector() -> void:
 	if t == "prop":
 		_fixed_check.set_pressed_no_signal(typeof(p.get("fixed")) == TYPE_BOOL and p["fixed"])
 		_no_possess_check.set_pressed_no_signal(typeof(p.get("no_possess")) == TYPE_BOOL and p["no_possess"])
+		_no_copy_check.set_pressed_no_signal(typeof(p.get("no_copy")) == TYPE_BOOL and p["no_copy"])
+	_locked_check.set_pressed_no_signal(is_locked(selected))
 	if _rows["state"].visible:
 		_state_button.text = PropLib.PropAnims.state_name(p["prop"], int(p.get("state", 0))).capitalize() + " (click to change)"
-	if t == "prop":
-		for idx in _prop_pick.item_count:
-			if _prop_pick.get_item_metadata(idx) == p["prop"]:
-				_prop_pick.select(idx)
 
 
 # ---- trying things out: Animate, Stop, and sizes ----
 
 # A prop's size as a number (it grows evenly, 1 = as it was made); every other selected prop gets the same.
 func set_prop_size(k: float) -> void:
-	if selected < 0 or piece(selected).get("type", "") != "prop":
+	if selected < 0 or piece(selected).get("type", "") != "prop" or _locked_sel():
 		return
 	for i in [selected] + members.duplicate():
 		if piece(i).get("type", "") == "prop":
@@ -4828,7 +4936,7 @@ func set_prop_hp(hp: int) -> void:
 
 # Back to the size it was made.
 func reset_size() -> void:
-	if selected < 0:
+	if selected < 0 or _locked_sel():
 		return
 	for i in [selected] + members.duplicate():
 		match str(piece(i).get("type", "")):
@@ -5255,6 +5363,7 @@ func copy_selected() -> void:
 		if q["type"] in ONLY_ONE:
 			continue
 		q.erase("id")
+		q.erase("locked")   # (a copy starts unlocked)
 		_clip.append(q)
 	if _clip.is_empty():
 		_say("A map has just one of those.", 3.0)

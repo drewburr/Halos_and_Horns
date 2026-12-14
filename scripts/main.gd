@@ -349,6 +349,7 @@ func _ready() -> void:
 	player.bumped.connect(_on_player_bumped)
 	player.no_room.connect(func(): _toast("No room to change here!", 1.5))
 	player.cant_possess.connect(func(): _toast("That one can't be possessed. You can still copy it!", 2.0))
+	player.cant_copy.connect(func(): _toast("That one can't be copied.", 2.0))
 	player.hit_taken.connect(_on_player_hit_taken)
 	player.skill_used.connect(_on_player_skill)
 	player.pick_minion_form = random_map_prop_type
@@ -1039,7 +1040,7 @@ func load_map(map: Dictionary, path := "") -> void:
 				ONE_USE_LOOKS.append(int(p.get("look", 0)))
 			"bouncy_super": SUPER_BOUNCIES.append(pos)
 			"prop": PLACED_PROPS.append([PropLib.with_fixed(PropLib.with_color(PropLib.with_state(PropLib.scaled(p["prop"], p.get("scale", 1.0), int(p.get("hp", 0))), int(p.get("state", 0))), str(p.get("color", ""))),
-					bool(p.get("fixed", false))), pos, MapData.rot_rad(p), bool(p.get("no_possess", false))])
+					bool(p.get("fixed", false))), pos, MapData.rot_rad(p), bool(p.get("no_possess", false)), false, bool(p.get("no_copy", false))])
 			"building":
 				# (Sara, Nov 28: a palm's coconuts "can fall off the tree when impacted". They are real loose props
 				# hung under its crown: the same on every screen, since they come from the map like any placed prop)
@@ -1316,8 +1317,10 @@ func _build_map() -> void:
 				body.rotation = MapData.rot_rad(p)
 				world_root.add_child(body)
 				GroundMix.track(body, p)   # (a grave's hole cuts the land)
-				if str(p["model"]).begins_with("city/building"):
-					_glass.append([body, null])   # (its windows can be broken: hit_glass)
+				# (Town buildings' windows are NOT registered for breaking any more: Sara, Dec 13, "In game play the
+				# windows of the non-enterable buildings were able to be broken by players. This should not be
+				# possible." hit_glass / blast_glass still break anything put in `_glass`; nothing else ever was.
+				# A building's "broken" key (Creative's Windows row) still draws broken windows as scenery.)
 				var sz := Models.size(p["model"]) * sc
 				var rb := Basis.from_euler(MapData.rot_rad(p))
 				var step := rb * Models.row_step(p["model"], sc)
@@ -1632,6 +1635,7 @@ var round_theme := "hunt"
 
 func _reset_round_props(seed_value: int) -> void:
 	round_theme = ROUND_THEMES[absi(seed_value) % ROUND_THEMES.size()]
+	Models.TownFronts.TownWindows.set_round(seed_value)   # (each round a new night: other town windows lit)
 	if round_root:
 		round_root.free()
 	round_root = Node3D.new()
@@ -1661,6 +1665,8 @@ func _reset_round_props(seed_value: int) -> void:
 		_spawn_prop(pp[0], pp[1], pp[2])
 		if pp.size() > 3 and pp[3]:
 			props[props.size() - 1].set_meta("no_possess", true)   # (Creative: copy it, but can't possess it)
+		if pp.size() > 5 and pp[5]:
+			props[props.size() - 1].set_meta("no_copy", true)   # (Creative: nobody can change into it; copy_allowed)
 	for i in PROP_COUNT:
 		var t := PropLib.scatter_pick(rng)
 		_spawn_prop(t, _random_spot(_reach(t)))
@@ -4486,6 +4492,26 @@ func _authority_possess(user: Node3D, user_key: int, index: int) -> void:
 	else:
 		net.tell_possessed(user_key, type_name, prop.global_position, prop.rotation.y, index)
 	print("[decider] a demon possessed a %s" % type_name)
+
+
+# Host / practice: may a demon (user_key) take this form? Not a type that only "can't be copied" props on the map
+# have (Sara, Dec 13), unless it is the prop they possess (possessing it is still allowed). A type with no prop of
+# its own on the map is left alone (as before).
+func copy_allowed(type_name: String, user_key: int) -> bool:
+	if type_name == "":
+		return true
+	if _possessions.has(user_key):
+		var pi: int = _possessions[user_key]
+		if pi >= 0 and pi < props.size() and is_instance_valid(props[pi]) and str(props[pi].get_meta("prop_type", "")) == type_name:
+			return true
+	var blocked := false
+	for q in props:
+		if not is_instance_valid(q) or str(q.get_meta("prop_type", "")) != type_name:
+			continue
+		if not q.get_meta("no_copy", false):
+			return true
+		blocked = true
+	return not blocked
 
 
 # Someone left a possessed prop (or was caught in it): the original stays where

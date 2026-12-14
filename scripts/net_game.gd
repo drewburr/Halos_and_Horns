@@ -1178,6 +1178,12 @@ func c_state(pos: Vector3, yaw: float, form: String, flying: bool, sneaking := f
 	# Only demons can be props, and only real ones.
 	if form != "" and (rec["role"] != "demon" or not PropLib.TYPES.has(form)):
 		form = ""
+	# ...and not one marked "can't be copied" in Creative (Sara, Dec 13), unless it's the prop they possess
+	if form != "" and form != rec.get("form", "") and not main.copy_allowed(form, id):
+		if t - float(rec.get("copy_noted", -100.0)) > 5.0:
+			rec["copy_noted"] = t
+			_note_cheat(id, "changed into a prop that can't be copied")
+		form = ""
 	flying = flying and rec["role"] == "demon"
 	if flying and not "fly" in rec["loadout"]["demon"]:
 		_note_cheat(id, "flying without the Fly skill")

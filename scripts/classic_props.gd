@@ -1665,3 +1665,57 @@ static func _bush(root: Node3D, flowering: bool) -> void:
 	_foliage(root, key, spots, 520 if not flowering else 420, 0.3 * k, [Color(0.17, 0.36, 0.1), Color(0.13, 0.29, 0.08), Color(0.22, 0.42, 0.12), Color(0.3, 0.5, 0.15), Color(0.4, 0.58, 0.2)], 21 if flowering else 17, "spray")
 	if flowering:
 		_foliage(root, key + "_bloom", spots, 120, 0.052, [Color(1.0, 0.62, 0.78), Color(1.0, 0.95, 0.96), Color(0.98, 0.45, 0.62)], 33, "blossom")
+
+
+# ---------------------------------------------------------------- Dec 13: for the snowmen's E actions (prop_animator.gd)
+
+# A thrown snowball (the snow demon's), its middle at the origin, ~14 cm across.
+static func little_snowball() -> Mesh:
+	return _cached("little_snowball", func() -> Array:
+		var st := _begin()
+		_snow_ball(st, Vector3(0, -0.07 * 0.82, 0), 0.07, 5)
+		return [_end(st, true)])[0]
+
+
+# A musical note floating over the snow angel's head, in the xy plane (its material faces it to the camera), about
+# 17 cm tall, standing on its head at the origin: an eighth note with its flag, or (pair) two eighths beamed together.
+# A little depth (8 mm) so it catches the light.
+static func note_mesh(pair: bool) -> Mesh:
+	return _cached("note_%s" % pair, func() -> Array:
+		var st := _begin()
+		var c := Color.WHITE
+		var heads: Array = [Vector3(-0.045, 0.0, 0.0), Vector3(0.055, 0.025, 0.0)] if pair else [Vector3.ZERO]
+		var tops := []
+		for h: Vector3 in heads:
+			# the head: a tilted oval disc
+			var n := 16
+			for k in n:
+				var a0 := TAU * k / n
+				var a1 := TAU * (k + 1) / n
+				var e := func(a: float) -> Vector3:
+					var p := Vector2(cos(a) * 0.034, sin(a) * 0.024).rotated(0.45)
+					return h + Vector3(p.x, p.y, 0.0)
+				var p0: Vector3 = e.call(a0)
+				var p1: Vector3 = e.call(a1)
+				_tri(st, h + Vector3(0, 0, 0.004), p0 + Vector3(0, 0, 0.004), p1 + Vector3(0, 0, 0.004), c, Vector3.BACK)
+				_tri(st, h - Vector3(0, 0, 0.004), p1 - Vector3(0, 0, 0.004), p0 - Vector3(0, 0, 0.004), c, Vector3.FORWARD)
+				_quad(st, p0 - Vector3(0, 0, 0.004), p1 - Vector3(0, 0, 0.004), p1 + Vector3(0, 0, 0.004), p0 + Vector3(0, 0, 0.004), c, p0 + p1 - h * 2.0)
+			# the stem, up from the head's right side
+			var s0 := h + Vector3(0.03, 0.008, 0.0)
+			var s1 := s0 + Vector3(0.0, 0.15, 0.0)
+			_box(st, (s0 + s1) * 0.5, Vector3(0.008, 0.15, 0.008), c)
+			tops.append(s1)
+		if pair:   # the beam across the two stems' tops
+			var a: Vector3 = tops[0]
+			var b: Vector3 = tops[1]
+			_box(st, (a + b) * 0.5 + Vector3(0, -0.012, 0), Vector3((b - a).length() + 0.008, 0.026, 0.008), c, Basis(Vector3.BACK, atan2(b.y - a.y, b.x - a.x)))
+		else:      # the flag, curling down off the stem's top
+			var t: Vector3 = tops[0]
+			var pts := [t, t + Vector3(0.022, -0.022, 0), t + Vector3(0.036, -0.05, 0), t + Vector3(0.03, -0.08, 0)]
+			for k in pts.size() - 1:
+				var p0: Vector3 = pts[k]
+				var p1: Vector3 = pts[k + 1]
+				var w := Vector3(-0.012, 0, 0) * (1.0 - 0.25 * k)
+				_quad(st, p0 + Vector3(0, 0, 0.004), p1 + Vector3(0, 0, 0.004), p1 + w + Vector3(0, 0, 0.004), p0 + w + Vector3(0, 0, 0.004), c, Vector3.BACK)
+				_quad(st, p0 - Vector3(0, 0, 0.004), p1 - Vector3(0, 0, 0.004), p1 + w - Vector3(0, 0, 0.004), p0 + w - Vector3(0, 0, 0.004), c, Vector3.FORWARD)
+		return [_end(st, false)])[0]

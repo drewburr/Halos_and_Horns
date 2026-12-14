@@ -280,7 +280,23 @@ static func g_trunk(k: Dictionary, xf: Transform3D, w: float, h: float, d: float
 		sx_at.append(lerpf(-w * 0.32, w * 0.32, float(i) / maxf(straps - 1, 1)) if straps > 1 else 0.0)
 	var mb := "gold" if metal == GOLD else "iron"
 	_in(k, "wood", xf, func(t: SurfaceTool):
-		P.hbox(t, Vector3(0, hb * 0.5, 0), Vector3(w - 0.03, hb, d - 0.03), col.darkened(0.2))
+		if lid == "":
+			P.hbox(t, Vector3(0, hb * 0.5, 0), Vector3(w - 0.03, hb, d - 0.03), col.darkened(0.2))
+		else:
+			# (Sara, Dec 13: "When the chest prop opens there is no interior compartment. Please make it look like an
+			# empty chest.") One that opens is hollow: a boarded floor on a backing, and boards lining all four sides
+			# right behind the outside planks (their tops level with the planks', touching, never overlapping).
+			var tw := 0.026   # (the lining's thickness)
+			var fy := minf(0.06, hb * 0.18)   # (the floor's top)
+			var inner := col.darkened(0.42)
+			var xo := w * 0.5 - 0.024
+			var zo := d * 0.5 - 0.024
+			P.hbox(t, Vector3(0, 0.0125, 0), Vector3(w - 0.03, 0.025, d - 0.03), inner.darkened(0.3))
+			_planks(t, Vector3(0, (0.025 + fy) * 0.5, 0), Vector3(xo * 2.0 - tw * 2.0, fy - 0.025, zo * 2.0 - tw * 2.0), 5, inner, false, 11)
+			for sz: float in [-1.0, 1.0]:
+				_planks(t, Vector3(0, (fy + hb) * 0.5, sz * (zo - tw * 0.5)), Vector3(xo * 2.0 - tw * 2.0, hb - fy, tw), 5, inner.lightened(0.04), false, int(sz) + 13)
+			for sx: float in [-1.0, 1.0]:
+				_planks(t, Vector3(sx * (xo - tw * 0.5), (fy + hb) * 0.5, 0), Vector3(tw, hb - fy, zo * 2.0), 4, inner.lightened(0.02), true, int(sx) + 17)
 		for sz: float in [-1.0, 1.0]:
 			_planks(t, Vector3(0, hb * 0.5, sz * (d * 0.5 - 0.012)), Vector3(w, hb, 0.024), 5, col, false, int(sz) + 3)
 		for sx: float in [-1.0, 1.0]:

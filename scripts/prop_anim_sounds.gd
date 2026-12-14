@@ -53,7 +53,7 @@ static func get_sound(sound_name: String) -> AudioStreamWAV:
 			"screech": buf = _roar(rng, true)
 			"croon": buf = _roar(rng, false)
 			"poke": buf = _poke(rng)
-			"gnash_hiss": buf = _gnash_hiss(rng, 0.75, 1.0)
+			"gnash_hiss": buf = _gnash_hiss(rng, 0.85, 1.0)
 			"gnash_growl": buf = _gnash_hiss(rng, 0.32, 0.35)
 			"gnash_snap": buf = _gnash_snap(rng)
 			"rainbow": buf = _rainbow(rng)
@@ -63,6 +63,10 @@ static func get_sound(sound_name: String) -> AudioStreamWAV:
 			"sarge_flap": buf = _sarge_flap(rng)
 			"print_run": buf = _print_run(rng)   # ("HP" the printer: Dec 11)
 			"eyes_stare": buf = _eyes_stare(rng)
+			"disco_on": buf = _disco_on()   # (Dec 13: the disco ball prop)
+			"carol": buf = _carol(rng)   # (Dec 13: the snow angel)
+			"cackle": buf = _cackle(rng)   # (Dec 13: the snow demon)
+			"snow_splat": buf = _snow_splat(rng)
 			_: buf = PackedFloat32Array([0.0])
 		have = _wav(buf, 0.8, sound_name in ["buzz", "mixer"])
 		_lock.lock()
@@ -86,6 +90,8 @@ static func _make_all() -> void:
 			"gnash_hiss", "gnash_growl", "gnash_snap", "rainbow", "eyes_wake", "eyes_stare"]:
 		get_sound(s)
 	for s in ["sarge_squeak", "sarge_squeak2", "sarge_flap", "print_run"]:   # (Sarge the penguin: Dec 10; the printer: Dec 11)
+		get_sound(s)
+	for s in ["disco_on", "carol", "cackle", "snow_splat"]:   # (Dec 13)
 		get_sound(s)
 
 
@@ -559,60 +565,100 @@ static func _poke(rng: RandomNumberGenerator) -> PackedFloat32Array:
 	return b
 
 
-# The potted gnasher opening up (Sara, Dec 8: "scary noises"): a wet hiss through its teeth over a low, rattling
-# growl, a few slobbery bubbles. Monster-under-the-bed scary, not nasty. hiss: how much of the hiss (the short
-# growl it gives as it opens again has less).
+# The potted gnasher opening up (Sara, Dec 8: "scary noises"; Dec 13: "scarier/growlier... like a slobbery mouth
+# chomping down when it closes"). A deep, gargling monster growl: a low voice (55-75 Hz, with a sub-octave under it
+# for size) buzzed by vocal fry, pushed through two throat resonances and squashed hard (tanh) so it rasps, over a
+# wet, strangled hiss through the teeth; spit crackling and slobbery bubbles on top. hiss: how much of the hiss
+# (the short growl as it opens again has less, and is all throat).
 static func _gnash_hiss(rng: RandomNumberGenerator, seconds: float, hiss: float) -> PackedFloat32Array:
 	var b := _new(seconds)
 	var last := 0.0
-	var y1 := 0.0
-	var y2 := 0.0
-	var w := TAU * 3400.0 / RATE
-	var r := 0.82
+	var h1 := 0.0
+	var h2 := 0.0
+	var wh := TAU * 2600.0 / RATE
+	var rh := 0.8
 	var ph := 0.0
-	var lp := 0.0
+	var sub := 0.0
+	var a1 := 0.0
+	var a2 := 0.0
+	var c1 := 0.0
+	var c2 := 0.0
+	var jit := 0.0
 	var wet := 0.0
+	var wet2 := 0.0
 	for i in b.size():
 		var t := float(i) / RATE
 		var f := t / seconds
+		# the hiss: breath forced through teeth and spit, sharp but not shrill
 		var n := rng.randf_range(-1.0, 1.0)
 		var hp := n - last
 		last = n
-		var y := hp + 2.0 * r * cos(w) * y1 - r * r * y2   # (the hiss: breath through teeth, sharp but not shrill)
-		y2 = y1
-		y1 = y
-		var hiss_env := minf(t / 0.07, 1.0) * (1.0 - smoothstep(0.55, 1.0, f))
-		# the growl: a low buzz, wobbling, rattled by the throat, rising a little as it opens
-		var hz := 78.0 + 22.0 * f + 6.0 * sin(TAU * 7.0 * t)
+		var y := hp + 2.0 * rh * cos(wh) * h1 - rh * rh * h2
+		h2 = h1
+		h1 = y
+		var hiss_env := minf(t / 0.06, 1.0) * (1.0 - smoothstep(0.6, 1.0, f))
+		# the voice: low, unsteady, swelling as the jaws open, with a sub-octave growl under it
+		jit = lerpf(jit, rng.randf_range(-1.0, 1.0), 0.002)
+		var hz := 58.0 + 16.0 * sin(PI * minf(f * 1.3, 1.0)) + 9.0 * jit + 3.0 * sin(TAU * 5.5 * t)
 		ph += TAU * hz / RATE
+		sub += TAU * hz * 0.5 / RATE
 		var saw := 2.0 * fmod(ph / TAU, 1.0) - 1.0
-		lp = lerpf(lp, saw + sin(ph * 2.0) * 0.4, 0.12)
-		var rattle := 0.55 + 0.45 * absf(sin(TAU * 13.0 * t + sin(TAU * 3.0 * t)))
-		var growl_env := smoothstep(0.0, 0.12, t) * (1.0 - smoothstep(0.6, 1.0, f))
-		# wet: slow, lumpy, low noise (spit)
-		wet = lerpf(wet, rng.randf_range(-1.0, 1.0), 0.05)
-		b[i] = y * 0.1 * hiss * hiss_env + lp * 0.6 * rattle * growl_env + wet * 0.3 * hiss_env * (0.5 + 0.5 * sin(TAU * 9.0 * t))
-	for k in (4 if hiss > 0.5 else 2):   # slobbery bubbles
-		_bubble(b, seconds * (0.15 + 0.2 * k) + rng.randf() * 0.04, rng.randf_range(170.0, 300.0), 0.3)
+		var pulse := saw + 0.7 * sin(sub) + 0.35 * (2.0 * fmod(sub / TAU, 1.0) - 1.0)
+		# vocal fry: the throat rattling, ~24-30 times a second, uneven
+		var fry := 0.45 + 0.55 * pow(absf(sin(TAU * (26.0 + 4.0 * jit) * t + 1.7 * sin(TAU * 3.0 * t))), 0.6)
+		var src := pulse * fry + rng.randf_range(-1.0, 1.0) * 0.35   # (a breathy, ragged edge)
+		# two throat resonances (a gargled "grrraw"): F1 low and dark, F2 opening up as the mouth does
+		var w1 := TAU * (320.0 + 120.0 * f) / RATE
+		var w2 := TAU * (780.0 + 260.0 * sin(PI * minf(f * 1.2, 1.0))) / RATE
+		var y1 := src * 0.12 + 2.0 * 0.975 * cos(w1) * a1 - 0.975 * 0.975 * a2
+		a2 = a1
+		a1 = y1
+		var y2 := src * 0.07 + 2.0 * 0.96 * cos(w2) * c1 - 0.96 * 0.96 * c2
+		c2 = c1
+		c1 = y2
+		var voice := tanh((y1 + y2 * 0.8 + pulse * 0.25) * 2.2)
+		var growl_env := smoothstep(0.0, 0.1, t) * (1.0 - smoothstep(0.62, 1.0, f))
+		# wet: lumpy low noise (gargled spit) and a crackle of saliva strings breaking
+		wet = lerpf(wet, rng.randf_range(-1.0, 1.0), 0.04)
+		wet2 = lerpf(wet2, rng.randf_range(-1.0, 1.0), 0.3)
+		var crackle := wet2 * (2.5 if rng.randf() < 0.012 else 0.0)
+		b[i] = y * 0.07 * hiss * hiss_env + voice * 0.75 * growl_env + (wet * 0.45 * (0.5 + 0.5 * sin(TAU * 7.0 * t)) + crackle * 0.35) * hiss_env
+	for k in (6 if hiss > 0.5 else 3):   # slobbery bubbles popping in its throat and on its lips
+		_bubble(b, seconds * (0.1 + 0.14 * k) + rng.randf() * 0.04, rng.randf_range(140.0, 260.0), 0.32)
 	return b
 
 
-# ...and SNAP: a hard woody clack as the jaws meet (a wood block's ring, short), the teeth crunching together just
-# after it, and a soft thud of the head under it.
+# ...and CHOMP: a slobbery mouth slamming shut on something. A wet squelch (noise through a band sweeping down: lips
+# and tongue slapping together), a meaty thud under it, the teeth crunching home (duller than wood: bone through
+# meat), then a slurp of spit and drips, and the growl rumbling on for a moment.
 static func _gnash_snap(rng: RandomNumberGenerator) -> PackedFloat32Array:
-	var b := _new(0.45)
+	var b := _new(0.7)
+	var y1 := 0.0
+	var y2 := 0.0
 	var lp := 0.0
+	var ph := 0.0
 	for i in b.size():
 		var t := float(i) / RATE
 		var n := rng.randf_range(-1.0, 1.0)
-		lp = lerpf(lp, n, 0.25)
-		var click := n * exp(-t * 700.0) * 1.2
-		var wood := (sin(TAU * 640.0 * t) * 1.0 * exp(-t * 42.0) + sin(TAU * 1490.0 * t) * 0.6 * exp(-t * 65.0)
-				+ sin(TAU * 2350.0 * t) * 0.3 * exp(-t * 90.0)) * minf(t / 0.0006, 1.0)
-		var thud := sin(TAU * (96.0 - 60.0 * t) * t) * 0.45 * exp(-t * 20.0)
-		b[i] = click + wood + thud + lp * 0.35 * exp(-t * 30.0)
-	for k in 7:   # the teeth grinding home: a quick run of little cracks
-		_tick(b, 0.012 + k * 0.011 + rng.randf() * 0.005, rng.randf_range(1300.0, 3200.0), 0.9 - k * 0.1, 70.0, rng)
+		# the squelch: a resonance sweeping 1700 -> 260 Hz over the first ~90 ms
+		var w := TAU * lerpf(1700.0, 260.0, minf(t / 0.09, 1.0)) / RATE
+		var r := 0.94
+		var y := n + 2.0 * r * cos(w) * y1 - r * r * y2
+		y2 = y1
+		y1 = y
+		var squelch := y * 0.11 * minf(t / 0.004, 1.0) * exp(-t * 26.0)
+		# the meaty thud of the jaws meeting
+		var thud := sin(TAU * (88.0 - 70.0 * minf(t, 0.3)) * t) * 0.9 * exp(-t * 16.0)
+		lp = lerpf(lp, n, 0.12)
+		var slap := lp * 1.2 * exp(-t * 40.0)
+		# the growl carrying on underneath, fading
+		ph += TAU * (52.0 + 6.0 * sin(TAU * 4.0 * t)) / RATE
+		var rumble := tanh((2.0 * fmod(ph / TAU, 1.0) - 1.0) * 1.5) * 0.22 * smoothstep(0.05, 0.12, t) * exp(-t * 4.0) * (0.5 + 0.5 * absf(sin(TAU * 27.0 * t)))
+		b[i] = squelch + thud + slap + rumble
+	for k in 5:   # the teeth grinding home: short, dull cracks
+		_tick(b, 0.01 + k * 0.014 + rng.randf() * 0.006, rng.randf_range(700.0, 1600.0), 0.75 - k * 0.1, 90.0, rng)
+	for k in 5:   # spit: a slurp and drips
+		_bubble(b, 0.09 + k * 0.08 + rng.randf() * 0.03, rng.randf_range(220.0, 420.0), 0.28 - k * 0.03)
 	return b
 
 
@@ -730,4 +776,131 @@ static func _print_run(rng: RandomNumberGenerator) -> PackedFloat32Array:
 	_tick(b, 0.04, 220.0, 2.2, 60.0, rng)    # (waking: a clunk)
 	_tick(b, 0.48, 340.0, 3.0, 45.0, rng)    # (the pickup roller grabs the page)
 	_tick(b, 1.85, 180.0, 2.6, 50.0, rng)    # (the page lands)
+	return b
+
+
+# ---------------------------------------------------------------- Dec 13 (Sara's list)
+
+# The disco ball switched on: a soft shimmer of high chimes rising over a gentle swell (no beat, nothing sharp).
+static func _disco_on() -> PackedFloat32Array:
+	var b := _new(1.6)
+	var notes := [1046.5, 1318.5, 1568.0, 2093.0, 2637.0]
+	for k in notes.size():
+		_ping(b, 0.05 + 0.16 * k, notes[k], 0.16, 3.2)
+	for i in b.size():
+		var t := float(i) / RATE
+		b[i] += (sin(TAU * 523.25 * t) + 0.5 * sin(TAU * 784.0 * t)) * 0.05 * sin(PI * minf(t / 1.6, 1.0)) * (0.8 + 0.2 * sin(TAU * 5.0 * t))
+	return b
+
+
+# One cycle of a sung "ah" at f0 (n samples): harmonics weighted by the vowel's three formants.
+static func _ah_cycle(f0: float, n: int) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var amps := []
+	var k := 1
+	while k * f0 < 4200.0 and k < 40:
+		var f := k * f0
+		var a := exp(-pow((f - 750.0) / 260.0, 2.0)) + 0.6 * exp(-pow((f - 1150.0) / 220.0, 2.0)) + 0.18 * exp(-pow((f - 2700.0) / 400.0, 2.0)) + 0.05
+		amps.append(a / pow(k, 0.5))
+		k += 1
+	for i in n:
+		var ph := TAU * i / n
+		var v := 0.0
+		for h in amps.size():
+			v += float(amps[h]) * sin(ph * (h + 1))
+		out[i] = v
+	return out
+
+
+# The snow angel's carol: a short choir phrase of our own, four voices on "ah" (soprano, alto, tenor, bass), each a
+# little out of step with a twin for the choir's width, a slow vibrato, and a soft hall around it. ~4.4 s.
+static func _carol(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var b := _new(4.6)
+	# [midi note, beats] per voice; a beat is 0.5 s
+	var voices := [
+		[[72, 1], [74, 1], [76, 1.5], [74, 0.5], [72, 1], [71, 1], [72, 2.4]],
+		[[67, 1], [69, 1], [67, 1.5], [67, 0.5], [65, 1], [67, 1], [64, 2.4]],
+		[[64, 1], [65, 1], [64, 1.5], [62, 0.5], [60, 1], [62, 1], [60, 2.4]],
+		[[48, 1], [53, 1], [48, 1.5], [55, 0.5], [57, 1], [55, 1], [48, 2.4]],
+	]
+	var gain := [0.9, 0.7, 0.65, 0.75]
+	var table_n := 512
+	for vi in voices.size():
+		var t0 := 0.0
+		for nt: Array in voices[vi]:
+			var f0 := 440.0 * pow(2.0, (float(nt[0]) - 69.0) / 12.0)
+			var dur := float(nt[1]) * 0.5
+			var tab := _ah_cycle(f0, table_n)
+			var i0 := int(t0 * RATE)
+			var n := int((dur + 0.08) * RATE)
+			for twin in 2:
+				var det := 1.0 + (0.0035 if twin == 1 else -0.0025)
+				var ph := rng.randf()
+				var vib_ph := rng.randf() * TAU
+				for j in n:
+					if i0 + j >= b.size():
+						break
+					var t := float(j) / RATE
+					var vib := 1.0 + 0.004 * sin(TAU * 5.2 * t + vib_ph) * smoothstep(0.1, 0.4, t)
+					ph = fmod(ph + f0 * det * vib / RATE, 1.0)
+					var x := ph * table_n
+					var xi := int(x)
+					var s := lerpf(tab[xi % table_n], tab[(xi + 1) % table_n], x - xi)
+					var env := smoothstep(0.0, 0.07, t) * (1.0 - smoothstep(dur - 0.02, dur + 0.08, t))
+					b[i0 + j] += s * env * float(gain[vi]) * 0.12
+			t0 += dur
+	# a soft hall: three feedback echoes mixed back in
+	var wet := b.duplicate()
+	for d: float in [0.031, 0.047, 0.067]:
+		var dn := int(d * RATE)
+		var buf := PackedFloat32Array()
+		buf.resize(b.size())
+		for i in b.size():
+			var fb := buf[i - dn] if i >= dn else 0.0
+			buf[i] = b[i] + fb * 0.62
+			wet[i] += buf[i] * 0.18
+	var tail := int(0.25 * RATE)
+	for i in tail:
+		wet[wet.size() - tail + i] *= 1.0 - float(i) / tail
+	return wet
+
+
+# The snow demon's cackle: a wicked little "heh-heh-heh-HEH", a voiced, nasal laugh stepping up, each burst breathy.
+static func _cackle(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var b := _new(1.1)
+	var ph := 0.0
+	var a1 := 0.0
+	var a2 := 0.0
+	for k in 4:
+		var at := 0.05 + k * 0.2
+		var hz := 190.0 + 22.0 * k
+		var len := 0.13 if k < 3 else 0.3
+		for j in int(len * RATE):
+			var i := int(at * RATE) + j
+			if i >= b.size():
+				break
+			var t := float(j) / RATE
+			ph += TAU * (hz - 40.0 * t / len + 8.0 * sin(TAU * 30.0 * t)) / RATE
+			var src := (2.0 * fmod(ph / TAU, 1.0) - 1.0) + rng.randf_range(-0.5, 0.5) * 0.6
+			var w := TAU * 900.0 / RATE   # (a nasal "eh" resonance)
+			var y := src * 0.15 + 2.0 * 0.96 * cos(w) * a1 - 0.96 * 0.96 * a2
+			a2 = a1
+			a1 = y
+			b[i] += tanh(y * 1.5) * sin(PI * minf(t / len, 1.0)) * (0.8 + 0.2 * k / 3.0)
+	return b
+
+
+# A snowball bursting where it lands: a soft, crunchy "pfff-thud", packed snow breaking up.
+static func _snow_splat(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var b := _new(0.45)
+	var lp := 0.0
+	var hp_last := 0.0
+	for i in b.size():
+		var t := float(i) / RATE
+		var n := rng.randf_range(-1.0, 1.0)
+		lp = lerpf(lp, n, 0.35)
+		var crunch := (n - hp_last) * (1.0 if rng.randf() < 0.25 else 0.3)
+		hp_last = n
+		b[i] = sin(TAU * (95.0 - 60.0 * t) * t) * 0.6 * exp(-t * 22.0) + lp * 0.9 * exp(-t * 14.0) + crunch * 0.25 * exp(-t * 9.0)
 	return b

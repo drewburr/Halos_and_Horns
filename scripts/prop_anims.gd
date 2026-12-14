@@ -36,6 +36,7 @@ const VERBS := {
 	"roll": "roll out the dough", "gnash": "snap its jaws", "rainbow": "run the brews through a rainbow", "eyes": "wake the eyes",
 	"squeak": "flap and squeak",   # (Sarge the penguin: Dec 10)
 	"print": "print a page",   # ("HP" the printer: Dec 11)
+	"disco": "set it spinning / stop it", "carol": "sing a carol", "pelt": "throw snowballs",   # (Dec 13)
 }
 
 # The explosives (Ted, Nov 26: "they result in the possessed demon exploding and dying as well... it could even
@@ -139,6 +140,9 @@ static func _build() -> Dictionary:
 	t["potion_eye_jar"] = {"kind": "eyes"}
 	t["sarge_penguin"] = {"kind": "squeak"}   # (Ted, Dec 10: penguin_prop.gd builds him in moving parts)
 	t["printer_hp"] = {"kind": "print"}   # (Ted, Dec 11: printer_prop.gd, a page slides out of the tray)
+	t["party_disco_ball"] = {"kind": "disco"}   # (Sara, Dec 13: "sparkle and reflect light and maybe spin")
+	t["snowman_angel"] = {"kind": "carol"}   # (Sara, Dec 13: notes over its head, a choir song)
+	t["snowman_demon"] = {"kind": "pelt"}    # (and the demon throws snowballs)
 	for id: String in Armoury.ROCKETS:
 		t[id] = {"kind": "rocket"}
 	for id: String in Band.SPECS:   # (the instruments: each plays its own part of the band's song, band_music.gd)
@@ -161,7 +165,7 @@ static func can_animate(type_name: String) -> bool:
 # Kinds that stay the way they were left (a lit candle, an open oven, a messy table): a prop placed on a map
 # can start the round in either state (Ted, Nov 26), set in Creative. Everything starts "off".
 const STATEFUL := ["light", "lamp", "jack", "oven", "spill", "disarray", "dirty", "blood", "bed", "sofabed",
-		"recline", "picture", "swarm", "band", "mixer"]
+		"recline", "picture", "swarm", "band", "mixer", "disco"]
 const PICTURES := 4   # (the pictures "picture" goes through, after the one it came with)
 
 
@@ -184,6 +188,7 @@ static func state_name(type_name: String, n: int) -> String:
 		"swarm": return "swarming" if n % 2 == 1 else "quiet"
 		"band": return "playing" if n % 2 == 1 else "silent"
 		"mixer": return "running" if n % 2 == 1 else "off"
+		"disco": return "spinning" if n % 2 == 1 else "still"
 		"spill": return "spilled" if n % 2 == 1 else "stacked"
 		"disarray": return "messy" if n % 2 == 1 else "tidy"
 		"dirty": return "dirty" if n % 2 == 1 else "clean"

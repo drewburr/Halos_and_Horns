@@ -90,6 +90,8 @@ static func _materials() -> Array:
 	mats.append(load("res://scripts/tall/plague_doctor_censer.gd").smoke_material())
 	# (Jess's fire, snorted out of her nose every few seconds: jess_head.gd)
 	mats.append(load("res://scripts/tall/jess_head.gd").fire_material())
+	# (town buildings' window insides: one shader for every room kind, Dec 13)
+	mats.append(load("res://scripts/town_windows.gd").inside_material())
 	# (the Demon School's flying aeroplanes, their smoke and the chalk outline)
 	var school_extras = load("res://scripts/demon_school_extras.gd")
 	for n in ["xs_planes", "xs_smoke", "xs_chalk", "xs_plaster", "xs_tongue"]:
@@ -127,6 +129,15 @@ static func _materials() -> Array:
 	mats.append(load("res://scripts/sandbox_props.gd").material("sand"))
 	mats.append(load("res://scripts/refined_village_a.gd")._mat("coal"))   # (the smithy's coal bed: Dec 13)
 	mats.append(load("res://scripts/house_townhouse.gd")._fire_mat())   # (the townhouse fires: Dec 13)
+	mats.append_array(load("res://scripts/holy_lights.gd").materials())   # (heavenly and hellish lights: Dec 13)
+	var cshop: GDScript = load("res://scripts/computer_shop.gd")   # (the computer shop's screens, LEDs and firewall: Dec 13)
+	for n in ["cs_screen", "cs_led", "cs_flame"]:
+		mats.append(cshop.material(n))
+	var disco: GDScript = load("res://scripts/disco.gd")   # (the mirror ball's E action: Dec 13)
+	mats.append(disco.spin_material())
+	var stars: MultiMeshInstance3D = disco.sparkle_stars(0.3)
+	mats.append(stars.material_override)
+	stars.free()
 	return mats
 
 

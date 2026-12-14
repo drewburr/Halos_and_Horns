@@ -58,7 +58,7 @@ static func _paint(own: Color) -> Color:
 
 
 static func _key(id: String) -> String:
-	return "v_%s_%d" % [id, RM.style]
+	return "v_%s_%d%s" % [id, RM.style, "|blank" if custom_plate != "" else ""]
 
 
 const GREY := Color(0.55, 0.56, 0.58)
@@ -834,8 +834,85 @@ const PLATES := {"city/car_sedan": "D3M0N", "city/car_hatchback": "H4L0S", "city
 
 static func _plate(b: Dictionary, c: Vector3, facing: float, txt := "HH 042") -> void:
 	_sb(b["trim"], c, Vector3(0.46, 0.13, 0.02), 0.006, Color(0.96, 0.96, 0.92), Basis(), 1)
-	var h := 0.07 if txt.length() <= 7 else 0.056   # (the long ones in smaller letters, to fit)
-	_text(b["trim"], [c + Vector3(0, 0, facing * 0.0105), Vector3(facing, 0, 0), Y, Vector3(0, 0, facing)], Vector2.ZERO, txt, h, 0.0, Color(0.1, 0.12, 0.3), 0.0, 0.5)
+	_plate_text(b["trim"], c + Vector3(0, 0, facing * 0.0105), facing, txt, 0.07 if txt.length() <= 7 else 0.056, 0.42)
+
+
+# ---- a plate's words chosen in Creative (Sara, Dec 13: "For all vehicle structures add a feature where you can
+# change what the license plate says"). Piece key "plate" (MapData.clean: `clean_plate`). The vehicle is built (and
+# cached) once with blank plates; the words are their own small mesh on top (`_put_plate`), cut from the same font
+# as the stock plates, so a map full of different plates shares one body per vehicle and paint.
+
+const PLATE_MAX := 9   # (the longest stock plate, WIIU WIIU)
+const PLATE_INK := Color(0.1, 0.12, 0.3)
+
+static var custom_plate := ""   # (the words for the vehicle being built now; "" = its stock plate)
+static var _plate_log := []      # (while a blank-plated vehicle is built: [face centre, facing, letter height, widest])
+static var _plate_spots := {}    # cache key -> that list
+
+
+# Keyboard characters only, single spaces, at most PLATE_MAX of them.
+static func clean_plate(t: String) -> String:
+	var out := ""
+	for ch in t.strip_edges():
+		var u := ch.unicode_at(0)
+		if u >= 32 and u <= 126:
+			out += ch
+	while out.contains("  "):
+		out = out.replace("  ", " ")
+	return out.substr(0, PLATE_MAX).strip_edges()
+
+
+# Every vehicle with a number plate (Creative shows the Plate row for these). A wreck keeps its own.
+static func has_plate(id: String) -> bool:
+	return PLATES.has(id) and not id.begins_with("city/car_wreck")
+
+
+# The plate's words on one plate face: the stock ones go in the vehicle's own trim; chosen ones are noted for later.
+static func _plate_text(st: SurfaceTool, at: Vector3, facing: float, txt: String, h: float, widest: float) -> void:
+	if custom_plate != "":
+		_plate_log.append([at, facing, h, widest])
+		return
+	_text(st, [at, Vector3(facing, 0, 0), Y, Vector3(0, 0, facing)], Vector2.ZERO, txt, h, 0.0, PLATE_INK, 0.0, 0.5)
+
+
+# Built (or from the cache) with blank plates when this piece has words of its own (TownFronts.piece is the map
+# piece being built: Models.set_style puts it there for every piece, vehicles included).
+static func _built(id: String, make: Callable) -> Array:
+	var p: Dictionary = load("res://scripts/town_fronts.gd").piece
+	var t := clean_plate(str(p.get("plate", ""))) if str(p.get("model", "")) == id and has_plate(id) else ""
+	custom_plate = t if t != PLATES.get(id, "") else ""
+	var key := _key(id)
+	if not RM._cache.has(key):
+		_plate_log = []
+		RM._cache[key] = make.call()
+		_plate_spots[key] = _plate_log
+		_plate_log = []
+	return RM._cache[key]
+
+
+# The chosen words on every plate of a vehicle just placed by _built (nothing for a stock plate).
+static func _put_plate(root: Node3D, id: String) -> void:
+	if custom_plate == "":
+		return
+	var key := _key(id)
+	var words := custom_plate
+	custom_plate = ""
+	var mk := "plate|%s|%s" % [key, words]
+	if not RM._cache.has(mk):
+		if not _glyphs.has(words):   # (cut the glyphs once, to measure them)
+			_text(CP._begin(), [Vector3.ZERO, X, Y, Vector3.BACK], Vector2.ZERO, words, 1.0, 0.0, PLATE_INK, 0.0, 0.0)
+		var lo := INF
+		var hi := -INF
+		for v: Vector2 in _glyphs[words]:
+			lo = minf(lo, v.x)
+			hi = maxf(hi, v.x)
+		var st := CP._begin()
+		for sp: Array in _plate_spots.get(key, []):
+			var h := minf(float(sp[2]) if words.length() <= 7 else minf(float(sp[2]), 0.056), float(sp[3]) / maxf(hi - lo, 0.01))   # (wide words smaller, to fit)
+			_text(st, [sp[0], Vector3(float(sp[1]), 0, 0), Y, Vector3(0, 0, float(sp[1]))], Vector2.ZERO, words, h, 0.0, PLATE_INK, 0.0, 0.5)
+		RM._cache[mk] = _done(st)
+	var mi := RM._put(root, RM._cache[mk], RM._paint(Color.WHITE, 0.4, 0.55), false)
+	mi.name = "Plate"
 
 
 static func _grille(b: Dictionary, c: Vector3, w: float, h: float, bars := 4, col := CHROME) -> void:
@@ -916,11 +993,13 @@ static func _coil(st: SurfaceTool, c: Vector3, ax: Vector3, r0: float, r1: float
 # ================================================================ cars
 
 static func _car(root: Node3D, id: String) -> void:
-	_place(root, RM._cached(_key(id), func() -> Array: return _car_meshes(id)))
+	_place(root, _built(id, func() -> Array: return _car_meshes(id)))
+	_put_plate(root, id)
 
 
 # A car that has been in the wars (vehicle_wrecks.gd).
 static func _wreck(root: Node3D, id: String) -> void:
+	custom_plate = ""   # (a wreck keeps its own plate: its bodywork is bent after building, the lettering would float)
 	_place(root, RM._cached(_key(id), func() -> Array: return load("res://scripts/vehicle_wrecks.gd").meshes(id, load("res://scripts/vehicles.gd"))))
 
 
@@ -1201,7 +1280,8 @@ static func _gauge(b: Dictionary, c: Vector3, n: Vector3, r: float, turn: float)
 
 # ---- pickup: lifted, chunky, a tall cab and an open bed
 static func _pickup(root: Node3D, id: String) -> void:
-	_place(root, RM._cached(_key(id), func() -> Array: return _pickup_meshes()))
+	_place(root, _built(id, func() -> Array: return _pickup_meshes()))
+	_put_plate(root, id)
 
 
 static func _pickup_meshes() -> Array:
@@ -1295,6 +1375,7 @@ static func _pickup_meshes() -> Array:
 	_bx(b["matte"], Vector3(0, sill - 0.07, 0.0), Vector3(hw * 2.0 - 0.56, 0.2, L - 0.8), UNDER)   # chassis
 	for az: float in [ax_r, ax_f]:
 		_tb(b["matte"], [Vector3(-hw + 0.3, wr, az), Vector3(hw - 0.3, wr, az)], 0.07, DARK, 8, false)
+	_bed_liner(b, hw - sh - 0.02, tub0, tub1, 0.86, belt, ax_r, wr, hw - 0.02 - ww)
 	# a roll bar behind the cab
 	var rz := z_cb - 0.3
 	_tb(b["trim"], [Vector3(-0.8, belt - 0.05, rz), Vector3(-0.8, 1.88, rz), Vector3(-0.72, 1.97, rz), Vector3(0.72, 1.97, rz), Vector3(0.8, 1.88, rz), Vector3(0.8, belt - 0.05, rz)],
@@ -1303,9 +1384,59 @@ static func _pickup_meshes() -> Array:
 	return _finish(b)
 
 
+# The pickup's bed lined (Sara, Dec 13: "it is just shiny metal like the body and you can see the tires. There need to
+# at least be tire covers and some sort of bed lining"): a rough black spray-on liner over the floor (ribbed), both
+# sides, the front wall and the tailgate's inside, and a wheel tub over each back wheel. Inside the bed only: xin is
+# the bed's inner wall, z0 / z1 its tailgate and front wall, fy the painted floor, top the rail, (az, wr) the back
+# axle, wx the inside of the back tyres. Every liner panel stands off the paint by 4 mm or more (no flicker).
+const LINER := Color(0.085, 0.085, 0.09)
+
+
+static func _bed_liner(b: Dictionary, xin: float, z0: float, z1: float, fy: float, top: float, az: float, wr: float, wx: float) -> void:
+	var st: SurfaceTool = b["matte"]
+	var y0 := fy + 0.004             # (the liner's underside, just off the painted floor)
+	var yf := y0 + 0.012             # the lined floor
+	var yt := top - 0.07             # the walls are lined up to just under the rail
+	var xi := xin - 0.016            # the side liners' inner faces
+	var zm := (z0 + z1) * 0.5
+	_bx(st, Vector3(0, (y0 + yf) * 0.5, zm), Vector3(xi * 2.0, yf - y0, z1 - z0 - 0.032), LINER)
+	for s: float in [-1.0, 1.0]:
+		_bx(st, Vector3(s * (xin - 0.01), (y0 + yt) * 0.5, zm), Vector3(0.012, yt - y0, z1 - z0 - 0.008), LINER)
+	for zz: float in [z0 + 0.01, z1 - 0.01]:
+		_bx(st, Vector3(0, (y0 + yt) * 0.5, zz), Vector3(xi * 2.0, yt - y0, 0.012), LINER)
+	# ribs down the floor, between the tubs
+	var rib := LINER.lightened(0.05)
+	for i in 7:
+		_bx(st, Vector3((i - 3) * 0.12, yf + 0.004, zm), Vector3(0.04, 0.012, z1 - z0 - 0.09), rib)
+	# the tailgate's inside: two pressed ribs and the latch handle's dish
+	for yy: float in [fy + 0.17, fy + 0.3]:
+		_bx(st, Vector3(0, yy, z0 + 0.019), Vector3(xi * 1.5, 0.028, 0.008), rib)
+	_bx(st, Vector3(0, yt - 0.06, z0 + 0.018), Vector3(0.24, 0.06, 0.006), DARK)
+	# wheel tubs: a half-round hump over each back wheel, from the side liner in past the tyre
+	var R := wr + 0.16
+	var yb := yf - 0.002
+	var a0 := asin(clampf((yb - wr) / R, -1.0, 1.0))
+	var n := 14
+	for s: float in [-1.0, 1.0]:
+		var x_out := s * (xin - 0.01)
+		var x_in := s * (wx - 0.07)
+		var arc := []
+		for k in n + 1:
+			var a := lerpf(a0, PI - a0, float(k) / n)
+			arc.append([Vector2(az + R * cos(a), wr + R * sin(a)), Vector3(0, sin(a), cos(a))])
+		for k in n:
+			var p: Vector2 = arc[k][0]
+			var q: Vector2 = arc[k + 1][0]
+			var np_: Vector3 = arc[k][1]
+			var nq: Vector3 = arc[k + 1][1]
+			_q(st, Vector3(x_in, p.y, p.x), Vector3(x_out, p.y, p.x), Vector3(x_out, q.y, q.x), Vector3(x_in, q.y, q.x), np_, np_, nq, nq, LINER)
+			_t(st, Vector3(x_in, yb, az), Vector3(x_in, p.y, p.x), Vector3(x_in, q.y, q.x), Vector3(-s, 0, 0), Vector3(-s, 0, 0), Vector3(-s, 0, 0), LINER)
+
+
 # ---- ambulance: a van nose and cab, a tall box behind; the red stripe runs under the glass line
 static func _ambulance(root: Node3D, id: String) -> void:
-	_place(root, RM._cached(_key(id), func() -> Array: return _ambulance_meshes()), Color(1.0, 1.0, 1.0))   # (Sara, Nov 29: "there should be a red and a white")
+	_place(root, _built(id, func() -> Array: return _ambulance_meshes()), Color(1.0, 1.0, 1.0))   # (Sara, Nov 29: "there should be a red and a white")
+	_put_plate(root, id)
 
 
 static func _ambulance_meshes() -> Array:
@@ -1429,7 +1560,8 @@ static func _ambulance_meshes() -> Array:
 # ---- fire truck: a tall cab-over, a pump panel, lockers with roll-up shutters, an open bay with the hose reel,
 # a ladder on its turntable and rests, a second ladder hung along one side and the suction hose along the other
 static func _firetruck(root: Node3D, id: String) -> void:
-	_place(root, RM._cached(_key(id), func() -> Array: return _firetruck_meshes()))
+	_place(root, _built(id, func() -> Array: return _firetruck_meshes()))
+	_put_plate(root, id)
 
 
 static func _firetruck_meshes() -> Array:
@@ -1625,7 +1757,8 @@ static func _firetruck_meshes() -> Array:
 # are school_buses.gd's, which also draws the school-bus details all three share.)
 static func _bus(root: Node3D, id: String) -> void:
 	var theme := "angel" if id.ends_with("_angel") else ("demon" if id.ends_with("_demon") else "")
-	var parts: Array = RM._cached(_key(id), func() -> Array: return _bus_meshes(theme))
+	var parts: Array = _built(id, func() -> Array: return _bus_meshes(theme))
+	_put_plate(root, id)
 	_place(root, parts.slice(0, BUCKETS.size()))
 	if parts.size() > BUCKETS.size():   # (the angel's sparkly relics: their own materials, school_buses.gd `_relics`)
 		var mi := MeshInstance3D.new()
@@ -1764,7 +1897,8 @@ static func _bus_meshes(theme := "") -> Array:
 
 # ---- motorcycle: fat tyres on orange rims, a round tank, a stepped seat, forks, bars and a big round headlamp
 static func _motorcycle(root: Node3D, id: String) -> void:
-	_place(root, RM._cached(_key(id), func() -> Array: return _motorcycle_meshes()))
+	_place(root, _built(id, func() -> Array: return _motorcycle_meshes()))
+	_put_plate(root, id)
 
 
 # A mudguard: a curved strip w wide following a wheel (centre c, radius R) from angle a0 to a1 (0 = forward, up = 90).
@@ -1835,7 +1969,7 @@ static func _motorcycle_meshes() -> Array:
 	var pc := Vector3(0, 0.78, -1.28)
 	_bx(b["matte"], Vector3(0, 0.83, -1.24), Vector3(0.05, 0.07, 0.06), DARK)
 	_sb(b["trim"], pc, Vector3(0.3, 0.11, 0.016), 0.006, Color(0.96, 0.96, 0.92), Basis(), 1)
-	_text(b["trim"], [pc + Vector3(0, 0, -0.0085), Vector3(-1, 0, 0), Y, Vector3(0, 0, -1)], Vector2.ZERO, PLATES["city/car_motorcycle"], 0.045, 0.0, Color(0.1, 0.12, 0.3), 0.0, 0.5)
+	_plate_text(b["trim"], pc + Vector3(0, 0, -0.0085), -1.0, PLATES["city/car_motorcycle"], 0.045, 0.27)
 	_sb(b["trim"], Vector3(0, 0.7, -1.28), Vector3(0.22, 0.12, 0.012), 0.005, Color(0.96, 0.96, 0.92), Basis(X, -0.2), 1)
 	_tb(b["matte"], [Vector3(-0.1, 0.3, -0.128), Vector3(-0.24, 0.02, -0.256)], 0.014, DARK, 5)   # side stand
 	return _finish(b)

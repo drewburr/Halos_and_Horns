@@ -20,6 +20,7 @@ const PropAnims = preload("res://scripts/prop_anims.gd")
 const ClassicProps = preload("res://scripts/classic_props.gd")
 const PenguinProp = preload("res://scripts/penguin_prop.gd")   # (Sarge the penguin: Dec 10)
 const PrinterProp = preload("res://scripts/printer_prop.gd")   # ("HP" the printer: Dec 11)
+const SundryProps = preload("res://scripts/sundry_props.gd")   # (Dec 13: the raccoon plushie, the pile of rubbish bags, the bakery aprons)
 
 const CLASSIC := {
 	"barrel": {"shape": "cylinder", "radius": 0.45, "height": 1.0, "label": "Barrel", "hp": 120, "speed": 5.0, "mass": 2.5},
@@ -57,6 +58,7 @@ static func _build_types() -> Dictionary:
 	out.merge(Band.types().duplicate(true))       # (musical instruments that play together: Nov 29)
 	out.merge(PenguinProp.types())   # (Sarge the penguin: Dec 10)
 	out.merge(PrinterProp.types())   # ("HP" the printer: Dec 11)
+	out.merge(SundryProps.types())   # (Dec 13: sundry_props.gd)
 	for id in Models.ids("prop"):
 		if RETIRED.has(id):
 			continue   # (no longer a prop: an old map's piece of one loads as the model, a structure: MapData.clean)
@@ -597,6 +599,10 @@ static func _make_plain(type_name: String) -> Node3D:
 		var pv := PenguinProp.make(type_name)
 		PropAnims.dress(pv, type_name)
 		return pv
+	if SundryProps.has(type_name):   # (Dec 13: sundry_props.gd)
+		var sv2 := SundryProps.make(type_name)
+		PropAnims.dress(sv2, type_name)
+		return sv2
 	if PrinterProp.has(type_name):   # ("HP" the printer: Dec 11)
 		var hv := PrinterProp.make(type_name)
 		PropAnims.dress(hv, type_name)

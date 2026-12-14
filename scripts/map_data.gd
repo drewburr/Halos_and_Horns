@@ -373,6 +373,8 @@ static func clean(raw: Dictionary) -> Dictionary:
 		var grp = p.get("group")
 		if typeof(grp) == TYPE_STRING and grp.length() > 0 and grp.length() <= 24 and grp.is_valid_identifier():
 			c["group"] = grp   # pieces grouped together in Creative (selected and changed as one)
+		if typeof(p.get("locked")) == TYPE_BOOL and p["locked"]:
+			c["locked"] = true   # Creative won't move, turn, resize or delete it until unticked (Sara, Dec 13)
 		var rot := _vec(p.get("rot"), -360.0, 360.0, Vector3.ZERO)
 		if rot != Vector3.ZERO:
 			c["rot"] = _arr(rot)
@@ -514,6 +516,15 @@ static func clean(raw: Dictionary) -> Dictionary:
 					c["broken"] = true   # some of its windows smashed or cracked (town_windows.gd)
 				if p.get("lit", false) == true:
 					c["lit"] = true   # lights on in some of its windows at night
+				var ins := int(_num(p.get("inside"), 0, Models.TownFronts.TownWindows.INSIDES.size() - 1, 0))
+				if ins > 0:
+					c["inside"] = ins   # what is seen through its windows (bookstore, deli...: town_windows.gd INSIDES)
+			if Models.is_car(c["model"]) and typeof(p.get("plate")) == TYPE_STRING:
+				var VH = load("res://scripts/vehicles.gd")
+				if VH.has_plate(c["model"]):
+					var pl: String = VH.clean_plate(p["plate"])
+					if pl != "":
+						c["plate"] = pl   # its number plate's words (Sara, Dec 13; "" = its own)
 			if str(c["model"]).begins_with("city/trafficlight") and typeof(p.get("streets")) == TYPE_STRING:
 				var ss: String = Models.TownFronts.clean_streets(p["streets"])
 				if ss != "":
@@ -537,6 +548,8 @@ static func clean(raw: Dictionary) -> Dictionary:
 				c["fixed"] = true        # nothing shoves it (Ted, Nov 27)
 			if typeof(p.get("no_possess")) == TYPE_BOOL and p["no_possess"]:
 				c["no_possess"] = true   # demons can copy its look but not possess it
+			if typeof(p.get("no_copy")) == TYPE_BOOL and p["no_copy"]:
+				c["no_copy"] = true   # demons can't change into it (copy its look; Sara, Dec 13)
 			if PropLib.colourable(c["prop"]) and typeof(p.get("color")) == TYPE_STRING and Color.html_is_valid(p["color"]):
 				c["color"] = p["color"]   # a potion's brew (Ted, Dec 9)
 		elif t == "shrine":

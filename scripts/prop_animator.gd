@@ -95,6 +95,9 @@ func press(n: int) -> void:
 		"eyes": _eyes(n)
 		"squeak": _squeak(n)
 		"print": _print()   # ("HP" the printer: Dec 11)
+		"disco": _disco(odd)   # (Dec 13: the disco ball prop)
+		"carol": _carol()   # (Dec 13: the snow angel)
+		"pelt": _pelt()   # (Dec 13: the snow demon)
 
 
 func _process(delta: float) -> void:
@@ -111,6 +114,8 @@ func _process(delta: float) -> void:
 		_step_flames()
 	if _p.has("queen_t"):
 		_step_queen(delta)
+	if _p.has("dc_spin"):
+		_step_disco(delta)
 	if _p.has("packets") and (_p["packets"] as Node3D).visible:
 		_step_packets(delta)
 
@@ -152,6 +157,8 @@ func _build() -> void:
 		"gnash": _build_gnash()
 		"squeak": _build_squeak()
 		"print": _build_print()
+		"disco": _build_disco()
+		"carol", "pelt": _build_snowman()
 		"rainbow", "eyes": _build_potion()
 		"slide":
 			var loaves := []
@@ -338,7 +345,8 @@ func _hand_built() -> Array:
 			return []   # (the rebuilt kitchen and dungeon sets are cut into islands like the KayKit ones)
 		return [id]   # (rebuilt in code: its flames are marked, refined_models.gd)
 	return ["stand_mixer", "cheese_grater", "bakery_baguette", "bakery_rolling_pin", "cakie", "honey_pot", "server_rack", "pteranodon_jessique", "pteranodon_father_sky", "pokey_cactus", "medieval/target", "lamp", "pickle", "rocking_chair", "tnt_crate", "dynamite_bundle", "powder_keg",
-			"jack_o_lantern_grin", "jack_o_lantern_scary", "jack_o_lantern_goofy", "evil_pot_gnasher"]
+			"jack_o_lantern_grin", "jack_o_lantern_scary", "jack_o_lantern_goofy", "evil_pot_gnasher",
+			"party_disco_ball", "snowman_angel", "snowman_demon"]   # (Dec 13: whole parts, no islands to find)
 
 
 func _height(isl: Array) -> float:
@@ -681,8 +689,8 @@ func _lid() -> void:
 	var t := _tween("lid")
 	if _p.has("src"):
 		_trunk_open(true)
-	t.tween_property(pv, "rotation:x", -0.5, 0.35).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	t.tween_interval(0.55)
+	t.tween_property(pv, "rotation:x", -0.85, 0.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)   # (Dec 13: far enough to see the empty inside)
+	t.tween_interval(0.8)
 	t.tween_property(pv, "rotation:x", 0.0, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	_sound("creak", -12.0)
 	t.tween_callback(_sound.bind("latch", -9.0))
@@ -2346,3 +2354,201 @@ func _print_at(t: float) -> void:
 	for nd: Node3D in _p.get("pr_leds", []):
 		if is_instance_valid(nd):
 			nd.visible = lit
+
+
+# ---------- the disco ball prop (disco.gd; Sara, Dec 13: "It should sparkle and reflect light and maybe spin") ----------
+# A toggle. On: the ball eases into a slow turn (DISCO_PERIOD a turn), its tiles take the gentle "spinning" mirror
+# material (wide, soft glints held under the glow threshold, and tiles twinkling slowly on their own), a few soft star
+# glints come and go round it, and a light inside throws the ball's spots round the room, turning with it. Off: it eases
+# to a stop and goes back to its own look. Flicker rule: every glint lasts well over a second, nothing pulses faster
+# than ~0.2 Hz, the spots sweep at the ball's own slow pace, and nothing glows past the threshold.
+const DiscoBall = preload("res://scripts/disco.gd")
+const DISCO_PERIOD := 26.0
+const DISCO_SPOTS := 5.0
+
+
+func _build_disco() -> void:
+	var parts := []
+	for nm in ["Tiles", "Core"]:
+		var nd := holder.find_child(nm, false, false) as MeshInstance3D
+		if nd != null:
+			parts.append(nd)
+	if parts.is_empty():
+		return
+	var at := Vector3(0.0, DiscoBall.PROP_R, 0.0)
+	_p["dc_parts"] = parts
+	_p["dc_own"] = (parts[0] as MeshInstance3D).material_override
+	var pv := _pivot_for(parts, at)
+	_p["dc_spin"] = pv
+	_p["dc_speed"] = 0.0
+	var l := OmniLight3D.new()
+	l.name = "DiscoSpots"
+	l.light_color = Color(1.0, 0.98, 0.94)
+	l.light_energy = 0.0
+	l.light_specular = 0.0
+	l.light_volumetric_fog_energy = 0.0
+	l.omni_range = 9.0
+	l.omni_attenuation = 1.2
+	l.light_projector = DiscoBall.spot_texture()
+	DiscoBall.use_projector_filter()
+	l.shadow_enabled = true
+	l.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID
+	l.shadow_bias = 0.08
+	l.visible = false
+	pv.add_child(l)
+	_p["dc_light"] = l
+	var stars := DiscoBall.sparkle_stars(DiscoBall.PROP_R)
+	stars.visible = false
+	pv.add_child(stars)
+	_p["dc_stars"] = stars
+
+
+func _disco(on: bool) -> void:
+	if not _p.has("dc_spin"):
+		return
+	_p["dc_on"] = on
+	var parts: Array = _p["dc_parts"]
+	var l: OmniLight3D = _p["dc_light"]
+	(parts[0] as MeshInstance3D).material_override = DiscoBall.spin_material() if on else _p["dc_own"]
+	for mi: MeshInstance3D in parts:   # (the light sits inside the ball: it must not shade its own spots)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if on else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	(_p["dc_stars"] as Node3D).visible = on
+	var t := _tween("disco")
+	if on:
+		l.visible = true
+		t.tween_property(l, "light_energy", DISCO_SPOTS, 1.2 if not quiet else 0.0)
+		_sound("disco_on", -14.0, Vector3(0.0, DiscoBall.PROP_R, 0.0))
+	else:
+		t.tween_property(l, "light_energy", 0.0, 0.8 if not quiet else 0.0)
+		t.tween_callback(l.hide)
+
+
+func _step_disco(delta: float) -> void:
+	var on: bool = _p.get("dc_on", false)
+	var want := TAU / DISCO_PERIOD if on else 0.0
+	var sp: float = _p["dc_speed"]
+	sp = move_toward(sp, want, delta * want * 0.5 if on else delta * TAU / DISCO_PERIOD * 0.6)   # (about 2 s to spin up, 1.7 to stop)
+	if quiet:
+		sp = want
+	_p["dc_speed"] = sp
+	if sp > 0.0:
+		var pv: Node3D = _p["dc_spin"]
+		pv.rotation.y = fposmod(pv.rotation.y + sp * delta, TAU)
+
+
+# ---------- the snow angel and snow demon (classic_props.gd _snowman; Sara, Dec 13: "have the snow angel have musical
+# notes above its head and sing a choir song and maybe the demon can throw snowballs") ----------
+# The angel sways gently and sings a short choir phrase (synthesized: four voices on "ah", prop_anim_sounds.gd "carol")
+# while golden notes float up from over its halo, drifting and fading. The demon cackles, leans back and lets fly three
+# snowballs one after another (looks only: they never hit anything), each bursting into a puff of snow where it lands.
+const CAROL_TIME := 4.4
+const NOTE_GOLD := Color(1.0, 0.86, 0.42)
+
+
+func _build_snowman() -> void:
+	var parts := []
+	for c in holder.get_children():
+		if c is MeshInstance3D:
+			parts.append(c)
+	_p["sm_pivot"] = _pivot_for(parts, Vector3.ZERO)
+
+
+func _carol() -> void:
+	var pv: Node3D = _p.get("sm_pivot")
+	if pv == null:
+		return
+	var tw := _tween("carol")
+	tw.tween_method(func(t: float) -> void:
+		var k := sin(PI * minf(t / CAROL_TIME, 1.0))
+		pv.rotation = Vector3(0.0, 0.0, 0.055 * sin(t * TAU / 2.2) * k), 0.0, CAROL_TIME, CAROL_TIME)
+	_sound("carol", -9.0, Vector3(0.0, 1.2, 0.0))
+	for i in 7:
+		var note := MeshInstance3D.new()
+		note.mesh = CPP.note_mesh(i % 3 == 2)
+		note.material_override = _note_mat()
+		note.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		note.scale = Vector3.ONE * 0.001
+		note.visible = false
+		add_child(note)
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var start := Vector3(side * _rng.randf_range(0.04, 0.16), 1.5, _rng.randf_range(-0.05, 0.08))
+		var nt := create_tween()
+		nt.tween_interval(0.15 + 0.55 * i)
+		nt.tween_callback(note.show)
+		nt.tween_method(func(f: float) -> void:
+			var pop := minf(f / 0.12, 1.0) * (1.0 - smoothstep(0.75, 1.0, f))
+			note.position = start + Vector3(side * 0.18 * sin(f * 4.0 + i) * f, 0.75 * f, 0.0)
+			note.rotation = Vector3(0.0, 0.0, 0.3 * sin(f * 5.0 + i))
+			note.scale = Vector3.ONE * maxf(pop, 0.001) * 1.0, 0.0, 1.0, 2.4)
+		nt.tween_callback(note.queue_free)
+
+
+func _note_mat() -> StandardMaterial3D:
+	if not _p.has("note_mat"):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = NOTE_GOLD
+		m.metallic = 0.5
+		m.roughness = 0.35
+		m.emission_enabled = true
+		m.emission = NOTE_GOLD
+		m.emission_energy_multiplier = 0.35   # (a soft glow, well under the threshold)
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		m.billboard_keep_scale = true
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_p["note_mat"] = m
+	return _p["note_mat"]
+
+
+const PELT_GAP := 0.75   # s between throws
+
+
+func _pelt() -> void:
+	var pv: Node3D = _p.get("sm_pivot")
+	if pv == null:
+		return
+	_sound("cackle", -10.0, Vector3(0.0, 1.2, 0.0))
+	var tw := _tween("pelt")
+	for i in 3:
+		tw.tween_property(pv, "rotation:x", -0.13, 0.28).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)   # wind up
+		tw.tween_property(pv, "rotation:x", 0.16, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)     # and throw
+		tw.tween_callback(_throw_snowball.bind(i))
+		tw.tween_property(pv, "rotation:x", 0.0, PELT_GAP - 0.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+func _throw_snowball(i: int) -> void:
+	var ball := MeshInstance3D.new()
+	ball.mesh = CPP.little_snowball()
+	ball.material_override = CPP._snow_mat()
+	add_child(ball)
+	var from := Vector3(-0.62, 1.12, 0.12)
+	var to := Vector3(_rng.randf_range(-0.9, 0.5), 0.05, _rng.randf_range(3.2, 4.6))
+	var flight := 0.6
+	_sound("whoosh", -14.0, from)
+	var bt := create_tween()
+	bt.tween_method(func(f: float) -> void:
+		ball.position = from.lerp(to, f) + Vector3(0.0, 1.0 * 4.0 * f * (1.0 - f), 0.0)
+		ball.rotation = Vector3(f * 9.0, f * 4.0, 0.0), 0.0, 1.0, flight)
+	bt.tween_callback(func() -> void:
+		_sound("snow_splat", -11.0, to)
+		ball.rotation = Vector3.ZERO
+		ball.position = to + Vector3(0.0, -0.04, 0.0))
+	bt.tween_property(ball, "scale", Vector3(2.4, 0.35, 2.4), 0.08)   # it bursts flat
+	bt.tween_interval(0.9)
+	bt.tween_property(ball, "scale", Vector3(0.01, 0.01, 0.01), 0.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	bt.tween_callback(ball.queue_free)
+	for k in 5:   # and a few lumps fly off it
+		var lump := MeshInstance3D.new()
+		lump.mesh = ball.mesh
+		lump.material_override = ball.material_override
+		lump.visible = false
+		lump.scale = Vector3.ONE * 0.45
+		add_child(lump)
+		var a := TAU * (k + _rng.randf() * 0.5) / 5.0
+		var out := Vector3(cos(a), 0.0, sin(a)) * _rng.randf_range(0.25, 0.45)
+		var lt := create_tween()
+		lt.tween_interval(flight)
+		lt.tween_callback(lump.show)
+		lt.tween_method(func(f: float) -> void:
+			lump.position = to + out * f + Vector3(0.0, 0.25 * 4.0 * f * (1.0 - f), 0.0), 0.0, 1.0, 0.35)
+		lt.tween_property(lump, "scale", Vector3.ONE * 0.01, 0.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		lt.tween_callback(lump.queue_free)
