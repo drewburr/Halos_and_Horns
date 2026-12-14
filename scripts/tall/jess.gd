@@ -8,7 +8,7 @@
 #     nostrils (now and then a puff out of her mouth) and a wisp of smoke curls up after (all in the head's shader);
 #   - a cropped red leather moto jacket worn open: wide lapels with silver studs at their points, a stand-up collar at
 #     the back of her neck, a silver zip down its left front edge, zipped cuffs, seams across the yoke;
-#   - under it a cropped black tee printed in our own wonky lettering ("OH / SCRIBBLE / FORKS!"; Dec 13), a sliver of
+#   - under it a cropped black tee printed in our own wonky lettering ("I SMELL / PURPLE"; Dec 13: kept on the note-writer's "do NOT change the shirt"), a sliver of
 #     her middle showing between it and her jeans;
 #   - ripped skinny jeans (torn across both knees and up one thigh, black fishnet over her skin in the tears, frayed
 #     white threads across them), a black belt studded in silver with a buckle;
@@ -1272,22 +1272,23 @@ float glyph(vec2 p, int ch) {
 	return d;
 }
 
-// The print (Dec 13, the other note-writer: "Oh scribbleforks!"): "OH" over "SCRIBBLE" over "FORKS!", each letter a
-// little off its line and tilted, the ink cracked and worn. (Was "I SMELL" over "PURPLE".)
+// The print: "I SMELL" over "PURPLE", each letter a little off its line and tilted, the ink cracked and worn.
+// (Dec 13: "Oh scribbleforks!" was asked for, then called off: "Please do NOT change the vintage vixen's shirt".
+// The extra letters 8-14 stay in glyph() unused.)
 float print_ink(vec2 q) {
 	float h = 0.0175;
 	float pitch = 0.0172;
 	float ink = 0.0;
-	int txt[24] = int[24](8, 9, -1, -1, -1, -1, -1, -1,  1, 10, 7, 0, 11, 11, 4, 3,  12, 8, 7, 13, 1, 14, -1, -1);
-	int cnt[3] = int[3](2, 8, 6);
-	for (int row = 0; row < 3; row++) {
-		int n = cnt[row];
-		float y0 = 1.770 - float(row) * 0.028;
-		for (int i = 0; i < 8; i++) {
+	int l1[7] = int[7](0, -1, 1, 2, 3, 4, 4);
+	int l2[6] = int[6](5, 6, 7, 5, 4, 3);
+	for (int row = 0; row < 2; row++) {
+		int n = row == 0 ? 7 : 6;
+		float y0 = row == 0 ? 1.766 : 1.738;
+		for (int i = 0; i < 7; i++) {
 			if (i >= n) { break; }
-			int ch = txt[row * 8 + i];
+			int ch = row == 0 ? l1[i] : l2[i];
 			if (ch < 0) { continue; }
-			float seed = float(row * 8 + i);
+			float seed = float(row * 7 + i);
 			float x0 = (float(i) - float(n) * 0.5) * pitch + 0.0025;
 			float tilt = (h3(vec3(seed, 3.0, 1.0)) - 0.5) * 0.22;
 			float bob = (h3(vec3(seed, 5.0, 2.0)) - 0.5) * 0.0028;
