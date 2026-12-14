@@ -8,11 +8,14 @@
 #   swingset       an A-frame swingset with three belt swings on chains, swaying gently
 #   jungle_gym     a climbing frame: decks stepping up 0.45 m at a time (the step-up height) to a top deck at 1.8 m, a
 #                  lattice of bars round them, and its left side a ladder you can climb
+#   monkey_bars    (Ted, Dec 13: "Add a set of monkey bars") a horizontal ladder overhead on two leaning end ladders
+#                  you can climb (real ladder markers) or walk up (solid rungs 0.45 m apart); stand under the bars, or
+#                  walk along on top of them
 #   rope_swing     a plank on two ropes tied round a short branch stub, to hang under a branch of any tree: its "look"
 #                  is how high the branch is (ROPE_HEIGHTS), so the rope is as long as it needs to be
 # "look": the usual wear looks (Models.LOOK_NAMES, the grime overlay) on all but the rope swing. "color": paint() (the
-# piece's own colour part takes it: the stone, the table's wood, the slide's plastic, the swing and gym frames, the
-# rope swing's plank; white = as it comes).
+# piece's own colour part takes it: the stone, the table's wood, the slide's plastic, the swing, gym and monkey bars'
+# frames, the rope swing's plank; white = as it comes).
 # Origin = bottom centre, front +z. Meshes and shapes are built once per kind/look and shared. Swings sway from the
 # system clock (Sway: every screen shows the same swing at the same moment; nothing is sent, nobody pushes them).
 # No particles; any randomness is a RandomNumberGenerator with a fixed seed.
@@ -28,6 +31,7 @@ const KINDS := {
 	"swingset": "Swingset",
 	"jungle_gym": "Jungle gym (climbing frame)",
 	"rope_swing": "Rope swing (hang it under a branch)",
+	"monkey_bars": "Monkey bars",
 }
 const SIZES := {
 	"fountain": Vector3(4.84, 3.05, 4.84),
@@ -36,6 +40,7 @@ const SIZES := {
 	"swingset": Vector3(3.9, 2.62, 2.1),
 	"jungle_gym": Vector3(3.68, 2.76, 2.48),
 	"rope_swing": Vector3(1.1, 2.6, 0.3),
+	"monkey_bars": Vector3(4.3, 2.3, 2.16),
 }
 # The rope swing's looks: how high the branch is (m, the middle of the stub). The seat stays 0.53 m off the ground.
 const ROPE_HEIGHTS := [2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 6.0, 7.0]
@@ -49,6 +54,8 @@ const PARTS := {
 	"plank": ["wood", Color.WHITE, true],
 	"swing_frame": ["paint", Color(0.17, 0.45, 0.3), true],
 	"gym_frame": ["paint", Color(0.14, 0.34, 0.7), true],
+	"bars_frame": ["paint", Color(0.8, 0.22, 0.13), true],
+	"rungs": ["paint", Color(0.97, 0.75, 0.15), false],
 	"slide_frame": ["paint", Color(0.16, 0.42, 0.28), false],
 	"chute": ["plastic", Color(0.97, 0.7, 0.1), true],
 	"panel": ["plastic", Color(0.85, 0.19, 0.13), true],
@@ -129,6 +136,7 @@ static func make(kind: String, look := 0) -> Node3D:
 			"slide": _slide(k)
 			"swingset": _swingset(k)
 			"jungle_gym": _jungle_gym(k)
+			"monkey_bars": _monkey_bars(k)
 			"rope_swing": _rope_swing(k, _branch_y(look))
 		_cache[key] = k.done()
 	var b: Dictionary = _cache[key]
@@ -1225,6 +1233,108 @@ static func _jungle_gym(k: Kit) -> void:
 		var a := TAU * q / 3.0 + 0.5
 		k.bar(caps, wc, wc + Vector3(cos(a), sin(a), 0) * 0.16, 0.012, white, 6, false)
 	k.lathe(caps, [[0.0, -0.03, white], [0.04, -0.03], [0.045, 0.0, null, true], [0.035, 0.02], [0.0, 0.025]], 10, wc, Callable(), Basis(Vector3.RIGHT, Vector3(0, 0, 1), Vector3(0, -1, 0)))
+
+
+# ---------------------------------------------------------------- monkey bars
+
+const MB_TOP := 2.25      # the rails' and overhead rungs' middle (a standing angel's head clears it by half a metre)
+const MB_HALF := 0.33     # the rails stand this far either side of the middle
+const MB_FOOT := 2.05     # each end ladder's foot (x), leaning in toward the bars
+const MB_LEAN := 0.185    # in per metre up
+const MB_RUNG := 0.45     # the end ladders' rung spacing: the step-up height, so they can be walked up as well as climbed
+const MB_SPAN := 1.32     # the outermost overhead rungs (x); nine of them, 0.33 apart
+
+
+# Where an end ladder's rung line is at height y (side -1 the left end, +1 the right).
+static func _mb_x(side: float, y: float) -> float:
+	return side * (MB_FOOT - MB_LEAN * y)
+
+
+# A horizontal ladder overhead on two leaning ladders: each rail one bent tube, from one end's foot up its ladder,
+# over in a bend, across the top and down the other end. Nine overhead rungs to swing along (or walk on: they are
+# solid), four rungs up each end ladder (solid, 0.45 apart: walk straight up them, or climb them as a real ladder,
+# ladders.gd's marker). A splayed pair of legs either side holds the middle up, outside the space under the bars
+# (you can stand under them), joined low along each side by a stretcher; clamps where legs meet rails, collars where
+# rungs go through, plates and bolts at every foot.
+static func _monkey_bars(k: Kit) -> void:
+	var fr := k.st("bars_frame")
+	var rungs := k.st("rungs")
+	var steel := k.st("steel")
+	var white := Color(0.96, 0.96, 0.95)
+	var grey := Color(0.62, 0.62, 0.64)
+	var y_bend := MB_TOP - 0.25
+	for sz: float in [-MB_HALF, MB_HALF]:
+		var pts := []
+		for side: float in [-1.0, 1.0]:
+			var end := [Vector3(_mb_x(side, 0.0), 0.0, sz), Vector3(_mb_x(side, y_bend * 0.5), y_bend * 0.5, sz), Vector3(_mb_x(side, y_bend), y_bend, sz)]
+			for q in range(1, 5):   # the bend: a quarter-round from the ladder's lean to level
+				var a := PI * 0.5 * float(q) / 4.0
+				end.append(Vector3(side * (absf(_mb_x(side, y_bend)) - 0.21 * (1.0 - cos(a)) - 0.02 * sin(a)), y_bend + 0.25 * sin(a), sz))
+			if side < 0.0:
+				pts.append_array(end)
+			else:
+				end.reverse()
+				pts.append_array(end)
+		k.tube(fr, pts, 0.04, white, 12)
+		# collision: up each ladder, round the bend, across the top
+		for side: float in [-1.0, 1.0]:
+			var a := Vector3(_mb_x(side, 0.0), 0.0, sz)
+			var b := Vector3(_mb_x(side, y_bend), y_bend, sz)
+			var d := (b - a).normalized()
+			k.box_shape((a + b) * 0.5, Vector3(0.08, a.distance_to(b), 0.08), Basis(d.cross(Vector3.BACK).normalized(), d, Vector3.BACK))
+			var c := Vector3(side * (absf(b.x) - 0.12), MB_TOP - 0.08, sz)
+			var e := (Vector3(side * (absf(b.x) - 0.23), MB_TOP, sz) - b).normalized()
+			k.box_shape(c, Vector3(0.08, 0.3, 0.08), Basis(e.cross(Vector3.BACK).normalized(), e, Vector3.BACK))
+		var top_x := absf(_mb_x(1.0, y_bend)) - 0.23
+		k.box_shape(Vector3(0, MB_TOP, sz), Vector3(top_x * 2.0, 0.08, 0.08))
+		# feet: a plate and four bolts under each rail's end
+		for side: float in [-1.0, 1.0]:
+			var f := Vector3(_mb_x(side, 0.0), 0.0, sz)
+			k.cbox(steel, f + Vector3(0, 0.008, 0), Vector3(0.16, 0.016, 0.16), 0.005, grey)
+			for bx: float in [-0.055, 0.055]:
+				for bz: float in [-0.055, 0.055]:
+					_bolt(k, steel, f + Vector3(bx, 0.016, bz), Vector3.UP)
+	# overhead rungs, and the rungs up each end ladder; a welded collar where each goes into a rail
+	var rung_y := []
+	for i in 9:
+		rung_y.append([Vector3(-MB_SPAN + 0.33 * i, MB_TOP, 0), true])
+	for side: float in [-1.0, 1.0]:
+		for r in range(1, 5):
+			var y := MB_RUNG * r
+			rung_y.append([Vector3(_mb_x(side, y), y, 0), false])
+	for e: Array in rung_y:
+		var c: Vector3 = e[0]
+		k.bar(rungs, c + Vector3(0, 0, -MB_HALF), c + Vector3(0, 0, MB_HALF), 0.021, white, 10, false)
+		k.box_shape(c, Vector3(0.05, 0.05, MB_HALF * 2.0))
+		for sz: float in [-1.0, 1.0]:
+			k.torus(steel, c + Vector3(0, 0, sz * (MB_HALF - 0.044)), Vector3.BACK, 0.025, 0.007, grey, 10, 4)
+	# the legs: a splayed pair each side, clamped to the rail, feet on plates; a stretcher low along each side
+	for sz: float in [-1.0, 1.0]:
+		var ends := []
+		for sx: float in [-1.0, 1.0]:
+			var tp := Vector3(sx * 0.66, MB_TOP - 0.02, sz * (MB_HALF + 0.07))
+			var foot := Vector3(sx * 0.98, 0.0, sz * 1.0)
+			k.bar(fr, foot, tp, 0.036, white, 12)
+			var d := (tp - foot).normalized()
+			var ax := d.cross(Vector3.RIGHT).normalized()
+			k.box_shape((foot + tp) * 0.5, Vector3(0.072, foot.distance_to(tp), 0.072), Basis(d.cross(ax), d, ax).orthonormalized())
+			# the clamp: a block round the rail with a lug down to the leg, two bolts through it
+			k.cbox(steel, Vector3(tp.x, MB_TOP, sz * MB_HALF), Vector3(0.12, 0.1, 0.1), 0.012, grey)
+			k.cbox(steel, tp + Vector3(0, -0.04, 0), Vector3(0.09, 0.08, 0.08), 0.01, grey)
+			for bx: float in [-0.035, 0.035]:
+				_bolt(k, steel, Vector3(tp.x + bx, MB_TOP, sz * (MB_HALF + 0.05)), Vector3(0, 0, sz))
+			k.cbox(steel, foot + Vector3(0, 0.008, 0), Vector3(0.16, 0.016, 0.16), 0.005, grey)
+			k.blob(steel, foot + Vector3(0, 0.016, 0), Vector3(0.05, 0.02, 0.05), grey, 3, 10)
+			ends.append(foot.lerp(tp, 0.32 / tp.y))
+		k.bar(fr, ends[0], ends[1], 0.026, white, 10, false)
+		var mid: Vector3 = (ends[0] + ends[1]) * 0.5
+		k.box_shape(mid, Vector3((ends[0] as Vector3).distance_to(ends[1]), 0.052, 0.052))
+		for p: Vector3 in ends:   # (a clamp round the leg at each end)
+			k.cbox(steel, p, Vector3(0.075, 0.075, 0.075), 0.015, grey)
+	# the climbing markers (ladders.gd): each end climbed from outside, leaning in, off onto the bars at the top
+	for side: float in [-1.0, 1.0]:
+		var top := absf(_mb_x(1.0, 0.0) - _mb_x(1.0, MB_TOP + 0.02))
+		k.ladders.append([Vector3(_mb_x(side, 0.0), 0, 0), side * PI * 0.5, Vector3.ZERO, Vector3(0, MB_TOP + 0.02, -top), MB_HALF - 0.05, 0.05, [0.3, 0.55, 0.85]])
 
 
 # ---------------------------------------------------------------- rope swing

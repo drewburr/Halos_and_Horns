@@ -2,8 +2,12 @@
 # rotating and the horses and other figures on it go up and down)"). All original, heaven-and-hell flavoured:
 #   a stone plinth (still); a turning wooden platform with a painted skirt and gilt beading; a centre column of
 #   alternating mirrors and painted panels (heaven: sky, sun rays and clouds; hell: flames over black rock) in
-#   gilt frames; a striped tent roof (16 stripes) with gilt ribs, a scalloped valance with oval mirrors, rim
-#   bulbs that chase round, a sunburst ceiling with sweeps, a cupola and a gilt orb with a halo on top;
+#   gilt frames, ringed with bulbs; a striped tent roof (16 stripes) with gilt ribs; under its edge the rounding
+#   board (Ted, Dec 13: "the same level of detail as the existing structures", with a photo of a real one): sixteen
+#   flat facets with scalloped feet, each a painted panel in a gilt frame (four of them a carved crest instead:
+#   winged halos for heaven, bat-winged horned medallions for hell), a mirror cartouche on every corner, gilt
+#   mouldings, bulbs along the top and on the scallops; a panelled ceiling (an inset in a gilt frame and a red
+#   lamp in a gilt rosette every sector, bulbs along the sweeps); a cupola and a gilt orb with a halo on top;
 #   twelve places on barley-twist brass poles: four winged horses (white and palomino), two plain horses
 #   (chestnut, dapple grey), two demon goats with gilt ram's horns, two little red dragons, a swan chariot and an
 #   ember chariot with bat-wing sides (the chariots stay put, as real ones do).
@@ -26,13 +30,17 @@ const DECK_R := 4.5
 const DECK_TOP := 0.5
 const COL_R := 0.85        # the column's octagon (to the middle of a face)
 const CEIL_Y := 4.0
-const VAL_R := 4.66
 const ROOF_Y := 4.38
 const ROOF_R := 4.78
 const PEAK_Y := 5.95
 const SLOT_R := 3.45
 const RIDE_Y := 1.85       # a horse's middle, at rest
 const DRUM_R := 4.62
+const RB := 4.72           # the rounding board's corners (16 flat facets, corners on the roof's ribs)
+const BOARD_TOP := ROOF_Y - 0.01
+const BOARD_LOW := 3.7     # a facet's foot at its ends (its two scallops hang SCALLOP lower)
+const SCALLOP := 0.13
+const CEIL_IN := 0.7       # the ceiling's inner edge (inside the column, which stands up into it)
 
 # per look: [stripe (takes the colour), stripe 2, skirt, ceiling 1, ceiling 2, column paint, bulbs]
 const PALETTE := [
@@ -79,7 +87,7 @@ static func build(look: int) -> Dictionary:
 	_platform(s, pal)
 	_column(s, pal)
 	_canopy(s, pal)
-	_poles(s)
+	_poles(s, pal)
 	var figs := []
 	for i in SLOTS.size():
 		var a := TAU * float(i) / SLOTS.size()
@@ -126,11 +134,11 @@ static func _platform(s: G, pal: Array) -> void:
 	s.lathe([Vector2(DECK_R - 0.04, DECK_TOP), Vector2(DECK_R, DECK_TOP - 0.02), Vector2(DECK_R + 0.02, DECK_TOP - 0.06),
 			Vector2(DECK_R + 0.02, BASE_TOP + 0.05), Vector2(DECK_R - 0.02, BASE_TOP + 0.02), Vector2(1.0, BASE_TOP + 0.02)], 48)
 	s.paint(GOLD, G.BRASS)
-	s.torus(DECK_R + 0.02, 0.018, DECK_TOP - 0.05, 56, 5)
+	s.torus(DECK_R + 0.02, 0.018, DECK_TOP - 0.05, 48, 4)
 	# gilt bosses round the skirt
 	for k in 16:
 		var d := _dir(TAU * (float(k) + 0.5) / 16.0)
-		s.ellipsoid(d * (DECK_R + 0.025) + Vector3(0, (DECK_TOP + BASE_TOP) * 0.5 + 0.005, 0), Vector3(0.045, 0.045, 0.02), 3, 6,
+		s.ellipsoid(d * (DECK_R + 0.025) + Vector3(0, (DECK_TOP + BASE_TOP) * 0.5 + 0.005, 0), Vector3(0.045, 0.045, 0.02), 2, 6,
 				Basis(Vector3.UP.cross(d).normalized(), Vector3.UP, d))
 
 
@@ -150,7 +158,7 @@ static func _column(s: G, pal: Array) -> void:
 		var side := Vector3.UP.cross(d).normalized()
 		var bas := Basis(side, Vector3.UP, d)
 		s.paint(pal[5], G.PAINT)
-		s.box(Transform3D(bas, d * (COL_R - 0.04) + Vector3(0, DECK_TOP + h * 0.5, 0)), Vector3(w + 0.02, h, 0.08))
+		s.box(Transform3D(bas, d * (COL_R - 0.04) + Vector3(0, DECK_TOP + (h + 0.1) * 0.5, 0)), Vector3(w + 0.02, h + 0.1, 0.08))   # (up into the ceiling)
 		# two panels a face: mirror over picture or picture over mirror, in gilt frames
 		for tier in 2:
 			var y0 := DECK_TOP + (0.5 if tier == 0 else 2.0)
@@ -175,7 +183,7 @@ static func _column(s: G, pal: Array) -> void:
 			for p: Vector2 in outline:
 				fp.append(o + d * 0.01 + side * p.x + Vector3.UP * p.y)
 			fp.append(fp[0])
-			s.tube(fp, [0.022], 4, false, true)
+			s.tube(fp, [0.022], 3, false, true)
 
 
 # A flat panel (its own UVs 0..1 across and up, for the picture shader), facing `n`.
@@ -193,17 +201,28 @@ static func _panel(s: G, o: Vector3, u: Vector3, v: Vector3, n: Vector3, outline
 
 
 static func _canopy(s: G, pal: Array) -> void:
-	# the ceiling: a sunburst of two colours, sloping up a little to the middle, and gilt sweeps under it
+	# the ceiling: sixteen flat sectors from inside the column out to the rounding board, each with an inset panel
+	# (a hair below it) in a gilt frame and a red lamp in a gilt rosette; gilt sweeps along the joins
 	for k in 16:
 		var a0 := TAU * float(k) / 16.0
 		var a1 := TAU * float(k + 1) / 16.0
-		s.paint(pal[3] if k % 2 == 0 else pal[4], G.LIT)
-		s.lathe([Vector2(COL_R, CEIL_Y + 0.08), Vector2(VAL_R, CEIL_Y)], 4, Vector3.ZERO, a0, a1, Vector3.DOWN)
+		s.paint(pal[3], G.LIT)
+		s.quad(_dir(a0) * CEIL_IN + Vector3(0, _ceil_y(CEIL_IN), 0), _dir(a1) * CEIL_IN + Vector3(0, _ceil_y(CEIL_IN), 0),
+				_dir(a1) * (RB - 0.01) + Vector3(0, CEIL_Y, 0), _dir(a0) * (RB - 0.01) + Vector3(0, CEIL_Y, 0), Vector3.DOWN)
+		var inset := [_ceil_at(a0, a1, 1.3, 0.14), _ceil_at(a0, a1, 1.3, 0.86), _ceil_at(a0, a1, 3.85, 0.92), _ceil_at(a0, a1, 3.85, 0.08)]
+		s.paint(pal[4], G.LIT)
+		s.quad(inset[0], inset[1], inset[2], inset[3], Vector3.DOWN)
+		s.paint(GOLD, G.BRASS)
+		s.tube(PackedVector3Array(inset.map(func(p: Vector3) -> Vector3: return p + Vector3(0, -0.006, 0))), [0.016], 3, true)
+		var lamp := _ceil_at(a0, a1, 2.9, 0.5)
+		s.lathe([Vector2(0.125, lamp.y - 0.004), Vector2(0.11, lamp.y - 0.016), Vector2(0.07, lamp.y - 0.012)], 12, Vector3(lamp.x, 0, lamp.z), 0.0, TAU, Vector3.DOWN)
+		s.paint(Color(0.92, 0.22, 0.16), G.BULB)
+		s.ellipsoid(lamp + Vector3(0, -0.02, 0), Vector3(0.072, 0.05, 0.072), 2, 8)
 	s.paint(GOLD, G.BRASS)
 	for k in 16:
 		var d := _dir(TAU * float(k) / 16.0)
-		var p0 := d * (COL_R + 0.05) + Vector3(0, CEIL_Y + 0.02, 0)
-		var p1 := d * (VAL_R - 0.05) + Vector3(0, CEIL_Y - 0.05, 0)
+		var p0 := d * (COL_R + 0.05) + Vector3(0, _ceil_y(COL_R + 0.05) - 0.03, 0)
+		var p1 := d * (RB - 0.1) + Vector3(0, _ceil_y(RB - 0.1) - 0.03, 0)
 		s.box(Transform3D(Basis(d.cross(Vector3.UP).normalized(), Vector3.UP, -d).orthonormalized(), (p0 + p1) * 0.5), Vector3(0.06, 0.08, p0.distance_to(p1)))
 	# the roof: sixteen stripes, a tent that bellies a little
 	var prof := [Vector2(ROOF_R, ROOF_Y), Vector2(4.15, 4.64), Vector2(3.35, 4.96), Vector2(2.45, 5.3), Vector2(1.6, 5.6),
@@ -216,9 +235,9 @@ static func _canopy(s: G, pal: Array) -> void:
 		else:
 			s.paint(pal[1], G.PAINT)
 		s.lathe(prof, 4, Vector3.ZERO, a0, a1, Vector3.UP)
-	# the underside of the roof's overhang (between the valance and the roof edge)
+	# the underside of the roof's overhang (over the rounding board, out to the roof's edge)
 	s.paint(pal[1], G.PAINT)
-	s.lathe([Vector2(VAL_R - 0.02, ROOF_Y - 0.02), Vector2(ROOF_R, ROOF_Y - 0.02)], 48, Vector3.ZERO, 0.0, TAU, Vector3.DOWN)
+	s.lathe([Vector2(4.5, ROOF_Y - 0.02), Vector2(ROOF_R, ROOF_Y - 0.02)], 48, Vector3.ZERO, 0.0, TAU, Vector3.DOWN)
 	# gilt ribs down every seam, a gilt roll round the edge
 	s.paint(GOLD, G.BRASS)
 	for k in 16:
@@ -227,36 +246,8 @@ static func _canopy(s: G, pal: Array) -> void:
 		for p: Vector2 in prof:
 			pts.append(d * p.x + Vector3(0, p.y + 0.012, 0))
 		s.tube(PackedVector3Array(pts), [0.026], 4)
-	s.torus(ROOF_R, 0.035, ROOF_Y, 48, 5)
-	# the valance: a scalloped band (sixteen scallops), two-sided, in the stripe colour, a gilt edge along the
-	# scallops and an oval mirror in each
-	var n := 16 * 6
-	var top := PackedVector3Array()
-	var bot := PackedVector3Array()
-	var edge := PackedVector3Array()
-	for j in n:
-		var a := TAU * float(j) / float(n)
-		var u := fposmod(float(j) / 6.0, 1.0)
-		var dip := sqrt(maxf(1.0 - pow(2.0 * u - 1.0, 2.0), 0.0))
-		var d := _dir(a)
-		top.append(d * VAL_R + Vector3(0, ROOF_Y - 0.01, 0))
-		var by := CEIL_Y - 0.06 - 0.2 * dip
-		bot.append(d * VAL_R + Vector3(0, by, 0))
-		edge.append(d * (VAL_R + 0.012) + Vector3(0, by, 0))
-	s.two_sided = true
-	s.paint(pal[0], G.PAINT, 1.0, 0.92)
-	s.grid([bot, top], true, false)
-	s.two_sided = false
-	s.paint(GOLD, G.BRASS)
-	s.tube(edge, [0.016], 4, true)
-	for k in 16:
-		var a := TAU * (float(k) + 0.5) / 16.0
-		var d := _dir(a)
-		var bas := Basis(Vector3.UP.cross(d).normalized(), Vector3.UP, d)
-		s.paint(GOLD, G.BRASS)
-		s.ellipsoid(d * (VAL_R + 0.012) + Vector3(0, 4.12, 0), Vector3(0.12, 0.09, 0.018), 2, 8, bas)
-		s.paint(Color(0.8, 0.84, 0.88), G.MIRROR)
-		s.ellipsoid(d * (VAL_R + 0.02) + Vector3(0, 4.12, 0), Vector3(0.095, 0.068, 0.014), 2, 8, bas)
+	s.torus(ROOF_R, 0.035, ROOF_Y, 48, 4)
+	_board(s, pal)
 	# the cupola, the orb, its halo and two little wings
 	s.paint(pal[1], G.PAINT)
 	s.lathe([Vector2(0.0, PEAK_Y - 0.05), Vector2(0.52, PEAK_Y - 0.05), Vector2(0.52, PEAK_Y + 0.32), Vector2(0.46, PEAK_Y + 0.36)], 24)
@@ -274,42 +265,236 @@ static func _canopy(s: G, pal: Array) -> void:
 		_feather_wing(s, Vector3(0, fy + 0.42, side * 0.12), Vector3(0, 0, side), 0.26, 4, GOLD, G.BRASS)
 
 
-static func _poles(s: G) -> void:
+# The ceiling's height at a distance from the middle (it rises a little toward the column).
+static func _ceil_y(r: float) -> float:
+	return lerpf(CEIL_Y + 0.07, CEIL_Y, (r - CEIL_IN) / (RB - CEIL_IN))
+
+
+# A point on the ceiling sector between angles a0 and a1: `r` out (along the sector's chord there), `f` across it.
+static func _ceil_at(a0: float, a1: float, r: float, f: float) -> Vector3:
+	var p := (_dir(a0) * r).lerp(_dir(a1) * r, f)
+	return p + Vector3(0, _ceil_y(r) - 0.01, 0)
+
+
+# Facet k of the rounding board (between corners k and k + 1): [middle of its foot line at y 0, along it, out, half width].
+static func _facet(k: int) -> Array:
+	var v0 := _dir(TAU * float(k) / 16.0) * RB
+	var v1 := _dir(TAU * float(k + 1) / 16.0) * RB
+	var o := (v0 + v1) * 0.5
+	return [o, (v1 - v0).normalized(), o.normalized(), v0.distance_to(v1) * 0.5]
+
+
+# A facet's foot, from its first corner to its second: two scallops (u along the facet, y).
+static func _scallops(hw: float) -> Array:
+	var out := []
+	for j in 2:
+		for q in 4:
+			var t := float(q) / 4.0
+			out.append(Vector2(-hw + hw * (float(j) + t), BOARD_LOW - SCALLOP * sin(PI * t)))
+	out.append(Vector2(hw, BOARD_LOW))
+	return out
+
+
+# A rounded rectangle (w x h, corner radius r) standing on y = 0, centred on x = 0, 12 points.
+static func _rrect(w: float, h: float, r: float) -> Array:
+	var out := []
+	var cs := [Vector2(w * 0.5 - r, r), Vector2(w * 0.5 - r, h - r), Vector2(-w * 0.5 + r, h - r), Vector2(-w * 0.5 + r, r)]
+	for c in 4:
+		for q in 3:
+			var a := -PI * 0.5 + PI * 0.5 * float(c) + PI * 0.25 * float(q)
+			out.append((cs[c] as Vector2) + Vector2(cos(a), sin(a)) * r)
+	return out
+
+
+# The rounding board under the roof's edge, as on a real carousel: sixteen flat facets (two-sided, in the stripe
+# colour: they take the piece's "color") with scalloped feet; a gilt moulding along the top and along the scallops,
+# a band in the skirt colour under the top for the bulbs; a painted panel in a gilt frame on each facet (every fourth
+# a carved crest: heaven's winged medallion under a star, hell's bat-winged one between horns); a mirror cartouche on
+# every corner. All of it stands between the drum's edge and the roof's, inside what the collision already covers.
+static func _board(s: G, pal: Array) -> void:
+	var loop := PackedVector3Array()
+	var foot := PackedVector3Array()
+	for k in 16:
+		var f := _facet(k)
+		var o: Vector3 = f[0]
+		var u: Vector3 = f[1]
+		var d: Vector3 = f[2]
+		var hw: float = f[3]
+		var outline := []
+		for i in 7:
+			outline.append(Vector2(lerpf(hw, -hw, float(i) / 6.0), BOARD_TOP))
+		var sc := _scallops(hw)
+		outline.append_array(sc)
+		outline.remove_at(outline.size() - 1)   # (the first corner's top point closes it)
+		s.paint(pal[0], G.PAINT, 1.0, 0.92)
+		s.card(o, u, Vector3.UP, outline, 0.0)
+		for i in sc.size() - 1:
+			foot.append(o + u * (sc[i] as Vector2).x + Vector3.UP * (sc[i] as Vector2).y)
+		loop.append(o - u * hw + Vector3(0, BOARD_TOP, 0))
+		# the band under the top moulding (the top row of bulbs sits on it)
+		s.paint(pal[2], G.PAINT)
+		s.box(Transform3D(Basis(u, Vector3.UP, d), o + d * 0.016 + Vector3.UP * (BOARD_TOP - 0.065)), Vector3(hw * 2.0 - 0.04, 0.09, 0.02))
+		if k % 4 == 0:
+			_crest(s, o + d * 0.02 + Vector3.UP * 4.04, u, d, k % 8 == 4)
+		else:
+			var plate := _rrect(1.24, 0.5, 0.09).map(func(p: Vector2) -> Vector2: return p - Vector2(0, 0.25))
+			s.paint(GOLD, G.BRASS)
+			s.card(o + d * 0.018 + Vector3.UP * 4.0, u, Vector3.UP, plate, 0.02)
+			s.paint(Color.WHITE, G.PICTURE, 0.0, float(k % 2))
+			_panel(s, o + d * 0.0335 + Vector3.UP * 3.79, u, Vector3.UP, d, _rrect(1.12, 0.42, 0.06), 0.42)
+	s.paint(GOLD, G.BRASS)
+	s.tube(loop, [0.03], 6, true)
+	s.tube(foot, [0.016], 3, true)
+	# the corners: a mirror in a gilt cartouche (a finial up top, a drop below), facing straight out
+	for k in 16:
+		var dv := _dir(TAU * float(k) / 16.0)
+		var side := Vector3.UP.cross(dv).normalized()
+		var c := dv * (RB + 0.022) + Vector3.UP * 4.02
+		var ol := []
+		for i in 12:
+			var t := TAU * float(i) / 12.0
+			var p := Vector2(cos(t) * 0.13, sin(t) * 0.24)
+			if i == 3:
+				p.y += 0.1
+			elif i == 2 or i == 4:
+				p.x *= 0.8
+			elif i == 9:
+				p.y -= 0.06
+			ol.append(p)
+		s.paint(GOLD, G.BRASS)
+		s.card(c, side, Vector3.UP, ol, 0.025)
+		var mo := []
+		for i in 10:
+			var t := TAU * float(i) / 10.0
+			mo.append(Vector2(cos(t) * 0.085, 0.17 + sin(t) * 0.17))
+		s.paint(Color(0.8, 0.84, 0.88), G.MIRROR)
+		_panel(s, c + dv * 0.0135 - Vector3.UP * 0.17, side, Vector3.UP, dv, mo, 0.34)
+
+
+# A carved crest on a facet, centred at `c` (on the facet's face), `u` along it, `d` out: a gilt medallion with a
+# painted oval, gilt wings either side (feathered for heaven, a bat's for hell), a star over heaven's, horns and a
+# flame over hell's. Flat gilt plates a couple of centimetres thick, stood off the board.
+static func _crest(s: G, c: Vector3, u: Vector3, d: Vector3, hell: bool) -> void:
+	var med := []
+	for i in 14:
+		var t := TAU * float(i) / 14.0
+		med.append(Vector2(cos(t) * 0.25, sin(t) * 0.21))
+	s.paint(GOLD, G.BRASS)
+	s.card(c, u, Vector3.UP, med, 0.03)
+	var oval := []
+	for i in 14:
+		var t := TAU * float(i) / 14.0
+		oval.append(Vector2(cos(t) * 0.19, 0.155 + sin(t) * 0.155))
+	s.paint(Color.WHITE, G.PICTURE, 0.0, 1.0 if hell else 0.0)
+	_panel(s, c + d * 0.0155 - Vector3.UP * 0.155, u, Vector3.UP, d, oval, 0.31)
+	for sd: float in [-1.0, 1.0]:
+		var w := []
+		if not hell:
+			for p: Vector2 in [Vector2(0.2, 0.05), Vector2(0.36, 0.18), Vector2(0.56, 0.29), Vector2(0.78, 0.34)]:
+				w.append(p)
+			var tr := [Vector2(0.78, 0.34), Vector2(0.67, 0.16), Vector2(0.55, 0.03), Vector2(0.42, -0.07), Vector2(0.24, -0.13)]
+			var mid := Vector2(0.45, 0.1)
+			for i in tr.size() - 1:
+				var a: Vector2 = tr[i]
+				var b: Vector2 = tr[i + 1]
+				for q in 2:
+					var t := float(q + 1) / 3.0
+					var p := a.lerp(b, t)
+					w.append(p + (p - mid).normalized() * 0.04 * sin(PI * t))
+				w.append(b)
+		else:
+			# a bat's wing: the arm along the top, three finger tips, the membrane sagging in between them
+			w = [Vector2(0.2, 0.05), Vector2(0.4, 0.2), Vector2(0.6, 0.3), Vector2(0.8, 0.37)]
+			var tips := [Vector2(0.8, 0.37), Vector2(0.72, 0.06), Vector2(0.52, -0.1), Vector2(0.26, -0.13)]
+			for i in tips.size() - 1:
+				var a: Vector2 = tips[i]
+				var b: Vector2 = tips[i + 1]
+				var sag := a.lerp(b, 0.5).lerp(Vector2(0.42, 0.14), 0.3)
+				w.append(a.lerp(sag, 0.6))
+				w.append(sag)
+				w.append(b.lerp(sag, 0.6))
+				w.append(b)
+		s.paint(GOLD, G.BRASS)
+		s.card(c - d * 0.004, u, Vector3.UP, w.map(func(p: Vector2) -> Vector2: return Vector2(p.x * sd, p.y)), 0.022)
+	if not hell:
+		# the chapel's star over the medallion
+		var star := []
+		for i in 16:
+			var t := PI * 0.5 + TAU * float(i) / 16.0
+			var r := 0.16 if i % 2 == 0 else 0.055
+			star.append(Vector2(cos(t) * r, 0.31 + sin(t) * r))
+		s.card(c, u, Vector3.UP, star, 0.02)
+	else:
+		for sd: float in [-1.0, 1.0]:
+			s.tube(G.spline([c + u * sd * 0.12 + Vector3.UP * 0.16, c + u * sd * 0.2 + Vector3.UP * 0.25 + d * 0.01,
+					c + u * sd * 0.22 + Vector3.UP * 0.36 + d * 0.02, c + u * sd * 0.16 + Vector3.UP * 0.43 + d * 0.02], 2), [0.04, 0.032, 0.02, 0.004], 5)
+		var fl := []
+		for i in 9:
+			var t := PI * float(i) / 8.0
+			var r := 0.13 if i % 2 == 0 else 0.07
+			fl.append(Vector2(-cos(t) * r * 0.75, 0.2 + sin(t) * r))
+		s.paint(Color(0.82, 0.16, 0.06), G.PAINT)
+		s.card(c + d * 0.012, u, Vector3.UP, fl, 0.02)
+
+
+static func _poles(s: G, pal: Array) -> void:
+	var top := _ceil_y(SLOT_R) + 0.01
 	for i in SLOTS.size():
 		if SLOTS[i][0] == "chariot":
 			continue
 		var d := _dir(TAU * float(i) / SLOTS.size())
 		var at := d * SLOT_R
 		s.paint(GOLD, G.TWIST)
-		s.tube(PackedVector3Array([at + Vector3(0, DECK_TOP, 0), at + Vector3(0, CEIL_Y, 0)]), [0.032], 8)
+		s.tube(PackedVector3Array([at + Vector3(0, DECK_TOP, 0), at + Vector3(0, top, 0)]), [0.032], 8)
 		s.paint(GOLD, G.BRASS)
 		s.lathe([Vector2(0.0, DECK_TOP), Vector2(0.075, DECK_TOP), Vector2(0.04, DECK_TOP + 0.1), Vector2(0.0, DECK_TOP + 0.1)], 8, at)
-		s.lathe([Vector2(0.0, CEIL_Y - 0.12), Vector2(0.04, CEIL_Y - 0.12), Vector2(0.075, CEIL_Y), Vector2(0.0, CEIL_Y)], 8, at)
+		s.lathe([Vector2(0.0, top - 0.13), Vector2(0.04, top - 0.13), Vector2(0.075, top - 0.01), Vector2(0.0, top - 0.01)], 8, at)
+		# a painted sleeve over the pole's foot (the skirt's colour), lipped in to the pole at its top
+		s.paint(pal[2], G.PAINT)
+		s.lathe([Vector2(0.04, DECK_TOP + 0.1), Vector2(0.05, DECK_TOP + 0.13), Vector2(0.05, DECK_TOP + 0.72),
+				Vector2(0.042, DECK_TOP + 0.76), Vector2(0.033, DECK_TOP + 0.765)], 8, at)
 
 
-# The bulbs: on the valance between the mirrors, up every roof rib, round the column's top. [mesh, transforms,
-# phases (a chase round the ring), triangles one].
+# The bulbs, every one chasing round from the same clock: up every roof rib, along the rounding board's top and
+# under its scallops, along the ceiling's sweeps, round the column's top and round its upper panels' arches.
+# [mesh, transforms, phases (a chase round the ring), triangles one].
 static func _bulbs(c: Color) -> Array:
 	var g := G.new()
 	g.paint(c, G.BULB)
 	g.ellipsoid(Vector3.ZERO, Vector3(0.035, 0.042, 0.035), 2, 6)
 	var xfs := []
 	var ph := []
-	for k in 32:
-		var d := _dir(TAU * float(k) / 32.0)
-		xfs.append(Transform3D(Basis(), d * (VAL_R + 0.03) + Vector3(0, 4.28, 0)))
-		ph.append(float(k % 4) / 4.0)
+	var put := func(p: Vector3, phase: float) -> void:
+		xfs.append(Transform3D(Basis(), p))
+		ph.append(phase)
 	for k in 16:
 		var d := _dir(TAU * float(k) / 16.0)
+		put.call(d * 3.35 + Vector3(0, 4.96 + 0.05, 0), 0.0)
+		put.call(d * 1.6 + Vector3(0, 5.6 + 0.05, 0), 0.5)
+		var f := _facet(k)
+		var o: Vector3 = f[0]
+		var u: Vector3 = f[1]
+		var fd: Vector3 = f[2]
+		var hw: float = f[3]
+		for q in 4:
+			put.call(o + fd * 0.045 + u * (-0.63 + 0.42 * float(q)) + Vector3.UP * (BOARD_TOP - 0.065), float(q) / 4.0)
 		for q in 3:
-			var r := lerpf(4.15, 1.6, float(q) / 2.0)
-			var y := lerpf(4.64, 5.6, float(q) / 2.0) + 0.05
-			xfs.append(Transform3D(Basis(), d * r + Vector3(0, y, 0)))
-			ph.append(float(q) / 3.0)
-	for k in 16:
-		var d := _dir(TAU * (float(k) + 0.5) / 16.0)
-		xfs.append(Transform3D(Basis(), d * (COL_R + 0.1) + Vector3(0, CEIL_Y - 0.2, 0)))
-		ph.append(float(k % 2) / 2.0)
+			var x := -hw * 0.5 + hw * 0.5 * float(q)
+			put.call(o + u * x + Vector3.UP * (BOARD_LOW - (SCALLOP if q != 1 else 0.0) - 0.04), float(q) / 3.0)
+		for q in 2:
+			var r := 2.1 + 1.3 * float(q)
+			put.call(d * r + Vector3(0, _ceil_y(r) - 0.03 - 0.075, 0), float(q) / 2.0)
+		var dc := _dir(TAU * (float(k) + 0.5) / 16.0)
+		put.call(dc * (COL_R + 0.1) + Vector3(0, CEIL_Y - 0.2, 0), float(k % 2) / 2.0)
+	var w := 2.0 * COL_R * tan(PI / 8.0)
+	var pw := w - 0.16
+	for k in 8:
+		var d := _dir(TAU * (float(k) + 0.5) / 8.0)
+		var side := Vector3.UP.cross(d).normalized()
+		var ac := d * (COL_R + 0.035) + Vector3(0, DECK_TOP + 2.0 + 1.15 - pw * 0.5, 0)
+		for q in 5:
+			var t := PI * float(q) / 4.0
+			put.call(ac + side * cos(t) * (pw * 0.5 + 0.06) + Vector3.UP * sin(t) * (pw * 0.5 + 0.06), float(q) / 5.0)
 	return [g.commit(), xfs, ph, g.triangles()]
 
 
@@ -326,6 +511,10 @@ static func _figure(kind: String, colours: String) -> ArrayMesh:
 		"goat": _goat(g, COATS[colours])
 		"dragon": _dragon(g, COATS[colours])
 		"chariot": _chariot(g, colours)
+	if kind != "chariot":
+		# a gilt collar where the pole goes through the saddle
+		g.paint(GOLD, G.BRASS)
+		g.lathe([Vector2(0.033, 0.21), Vector2(0.05, 0.25), Vector2(0.033, 0.29)], 8)
 	var m := g.commit()
 	m.set_meta("tris", g.triangles())
 	_figures[key] = m
@@ -372,7 +561,7 @@ static func _feather_wing(g: G, root: Vector3, out: Vector3, span: float, count:
 		outline.remove_at(outline.size() - 1)
 		var o := root + n * (0.0 if layer == 0 else span * 0.035)
 		g.paint(col if layer == 0 else col.darkened(0.06), fin)
-		g.card(o, u * span, v * span, outline, span * 0.04)
+		g.card(o, u * span, v * span, outline, span * 0.04 if layer == 0 else 0.0)   # (the coverts: a thin board laid on)
 	# the gilt roll along the leading edge
 	g.paint(GOLD, G.BRASS)
 	var edge := PackedVector3Array()
@@ -406,6 +595,10 @@ static func _horse(g: G, c: Array, winged: bool) -> void:
 	g.loft([[Vector3(0.6, 0.76, 0), 0.015, 0.02], [Vector3(0.55, 0.66, 0), 0.03, 0.06], [Vector3(0.48, 0.52, 0), 0.032, 0.07],
 			[Vector3(0.4, 0.39, 0), 0.03, 0.07], [Vector3(0.3, 0.27, 0), 0.025, 0.05], [Vector3(0.22, 0.2, 0), 0.01, 0.02]], 8, 2.0)
 	g.ellipsoid(Vector3(0.64, 0.71, 0), Vector3(0.05, 0.025, 0.035), 3, 6, Basis(Vector3.BACK, -0.6))
+	# two carved locks falling down the outer side of the neck (+z: the side riders see, as on a real carousel)
+	for lock in [[Vector3(0.49, 0.53, 0.02), Vector3(0.46, 0.47, 0.075), Vector3(0.44, 0.4, 0.105), Vector3(0.42, 0.33, 0.1)],
+			[Vector3(0.4, 0.39, 0.02), Vector3(0.37, 0.33, 0.08), Vector3(0.35, 0.26, 0.115), Vector3(0.33, 0.19, 0.11)]]:
+		g.tube(G.spline(lock, 2), G.spline_radii([0.022, 0.026, 0.02, 0.006], 2), 4)
 	g.tube(G.spline([Vector3(-0.52, 0.06, 0), Vector3(-0.66, 0.02, 0), Vector3(-0.76, -0.14, 0), Vector3(-0.78, -0.34, 0), Vector3(-0.72, -0.48, 0)], 2),
 			G.spline_radii([0.045, 0.06, 0.055, 0.035, 0.008], 2), 6)
 	# legs: a jumper's pose (front legs tucked, one higher; hind legs reaching back)

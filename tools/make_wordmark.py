@@ -468,9 +468,11 @@ def main():
     hx0, hy0, hx1, hy1 = L["h_box"]
     hw = hx1 - hx0
     horn_im = Image.new("RGBA", (W2, H2), (0, 0, 0, 0))
-    hl = (hy1 - hy0) * 0.78
-    horn(horn_im, (hx0 + hw * 0.22, hy0 + 24), -1, hl, hw * 0.27, 1)
-    horn(horn_im, (hx0 + hw * 0.78, hy0 + 24), 1, hl, hw * 0.27, 2)
+    # (Ted, Dec 13: "the horns on the H are WAY too big": half the length and half the girth they had, roots a
+    # little less deep in the stems to match)
+    hl = (hy1 - hy0) * 0.38
+    horn(horn_im, (hx0 + hw * 0.22, hy0 + 14), -1, hl, hw * 0.13, 1)
+    horn(horn_im, (hx0 + hw * 0.78, hy0 + 14), 1, hl, hw * 0.13, 2)
     horn_im = horn_im.filter(ImageFilter.GaussianBlur(0.5 * S))
     m_horn = np.asarray(horn_im, np.float32)[..., 3] / 255.0
 

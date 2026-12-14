@@ -473,11 +473,12 @@ void fragment() {
 		height = -groove * 0.4;
 		metal = 0.85;
 		rough = 0.18 + groove * 0.25;
-	} else if (f > 0.65) {     // mirror: bright, a little antique at the edges
+	} else if (f > 0.65) {     // mirror (the carousel's): bright, a little antique at the edges
 		c = mix(c, vec3(0.92, 0.93, 0.95), 0.5);
-		metal = 1.0;
+		metal = 0.72;              // (Dec 13: at 1.0 a mirror facing a plain or dark sky went black; this keeps a
+		                           // silvered glass's own pale shine whatever it faces)
 		float age = n3(lp * 3.0) * 0.5;   // (a faint, broad haze: spots read as a dalmatian)
-		rough = 0.03 + age * 0.06;
+		rough = 0.05 + age * 0.08;
 		c *= 1.0 - age * 0.12;
 	} else if (f > 0.55) {     // a painted picture
 		c = picture(UV, UV2.y);

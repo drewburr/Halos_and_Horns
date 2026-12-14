@@ -153,6 +153,7 @@ const KINDS := {
 	"swingset": "Swingset",
 	"jungle_gym": "Jungle gym (climbing frame)",
 	"rope_swing": "Rope swing (hang it under a branch)",
+	"monkey_bars": "Monkey bars",   # (Ted, Dec 13: playground.gd; a ladder at each end climbs onto the rungs)
 	# (Ted, Dec 10: nine more fountains, three sizes x holy / evil / neutral: fountains.gd; labels as in its KINDS)
 	"fountain_small_neutral": "Fountain, small (octagonal stone)",
 	"fountain_small_holy": "Fountain, small, holy (shell and golden dove)",
@@ -215,7 +216,7 @@ const HOOKS := ["hook_wall", "hook_coat", "hook_pegs", "hook_nail", "hook_bracke
 const Waterfall = preload("res://scripts/waterfall.gd")
 const WATERFALLS := ["waterfall"]
 const Playground = preload("res://scripts/playground.gd")
-const PLAYGROUND := ["fountain", "picnic_table", "slide", "swingset", "jungle_gym", "rope_swing",
+const PLAYGROUND := ["fountain", "picnic_table", "slide", "swingset", "jungle_gym", "rope_swing", "monkey_bars",
 		"fountain_small_neutral", "fountain_small_holy", "fountain_small_evil", "fountain_medium_neutral", "fountain_medium_holy",
 		"fountain_medium_evil", "fountain_large_neutral", "fountain_large_holy", "fountain_large_evil"]
 # Every fountain: what takes the "dry" key and Creative's "Flowing" box (fountain.gd, fountains.gd set_flowing)
