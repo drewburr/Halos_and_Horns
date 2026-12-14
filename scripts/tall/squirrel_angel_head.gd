@@ -7,7 +7,10 @@
 #   - big dark glossy eyes with a cream ring round each; a cheeky smile curling up at the corners and two buck teeth;
 #   - tall tufted ears (dark tufts of fur off their tips), pink-tan inside; whiskers;
 #   - round black glasses (lenses: their own see-through material);
-#   - his crown (squirrel_angel.gd's CROWN): a gold halo wreathed in oak leaves, three gold-capped acorns on it.
+#   - (Dec 13, the note: "His head should be larger than it currently is") the whole head is drawn GROW times the size
+#     it is built at, about a point in the neck, easing in up the neck (grow(): only the drawn points move, CUSTOM0
+#     keeps the built ones, so every mask in the shader is still measured in the shapes below; the hellhound's way);
+#   - the acorn halo (squirrel_angel_acorn.gd, a crown of its own since Dec 13) is drawn from halo_mesh() here.
 # Fur (body, head, locks, the tail) is drawn in the shader from the REST position and the rest normal (CUSTOM1, from
 # HH.finish): strands along a flow, clumps, a soft sheen at the edges; russet with a cream belly. Lattice noise uses
 # an integer hash (never the sin hash). Model space at rest (tall_kit.gd: +Z his front, +X his left), skinned by the Bag.
@@ -26,8 +29,9 @@ const PALETTE := {
 	"cream": "#f4e4c6", "cream_dark": "#d8bc94",
 	"nose": "#5a3330", "eye": "#140c09", "iris": "#4a2a14", "mouth": "#3a1a14", "tooth": "#f6ecd6",
 	"claw": "#3a2820", "claw_tip": "#a08a78", "pad": "#4c3430", "ear_in": "#d9a08a",
-	"sash": "#ff7514", "sash_dark": "#c04a06", "gold": "#f4c55a", "gold_dark": "#94621a",
-	"cloth": "#fbf8f1", "cloth_shade": "#dcd3c3", "dark": "#18161b", "cup": "#ff7a14", "silver": "#d2d6dc",
+	"gold": "#f4c55a", "gold_dark": "#94621a", "dark": "#18161b", "cup": "#ff7a14", "silver": "#d2d6dc",
+	# (Dec 13) the gold lame tracksuit: its foil, the dark of its creases, the light it catches; the cream stripes; the zip
+	"lame": "#e8b54a", "lame_dark": "#7d4d0e", "lame_hi": "#ffeab0", "stripe": "#f3ead2", "zip": "#b98a2c",
 }
 
 # Part ids (CUSTOM0.w)
@@ -37,9 +41,7 @@ const P_NOSE := 2.0
 const P_EYE := 3.0
 const P_TOOTH := 4.0
 const P_CLAW := 5.0       # UV.y along it
-const P_SASH := 6.0       # Dutch orange cloth (UV2.x metres along a strap)
 const P_GOLD := 7.0       # COLOR.g 1: an acorn cap's scales
-const P_CLOTH := 8.0      # the black trousers (COLOR.r metres from the outside seam x 8: its gold stripe; COLOR.g 1 a cuff)
 const P_DARK := 9.0       # black: the glasses, the headphones' band and cushions, whiskers
 const P_EAR := 10.0       # UV.x round it: the front quarter its pink inside
 const P_LOCK := 11.0      # a lock of fur: COLOR.rgb its direction, COLOR.a its tone (0 russet, 0.5 dark, 1 cream)
@@ -47,6 +49,16 @@ const P_PAD := 12.0
 const P_CUP := 13.0       # the headphones' orange cups
 const P_SILVER := 14.0
 const P_TAIL := 15.0      # the tail's shell: COLOR.rgb along it, COLOR.a a tuft's crest (frosted)
+const P_LAME := 16.0      # gold lame: COLOR.r metres from the nearest stripe's middle x STRIPE_K (1: none near);
+                          # COLOR.a the piece (1 the jacket's body, 0.8 a sleeve, 0.6 the trousers, 0.4 ribbed knit,
+                          # 0.2 the collar); ribbed: UV.x round the band, COLOR.b its ribs / 400
+const P_ZIP := 17.0       # a zip's teeth: UV2.x along it (0..1), COLOR.b its length / 2
+
+const STRIPE_K := 8.0
+const GROW := 1.18        # the head drawn this much bigger (Dec 13)
+const GROW_Y0 := 1.925    # ... easing in up the neck from here
+const GROW_Y1 := 1.985    # ... to here
+const GROW_PIVOT_Y := 1.975   # about this height (just under his chin: the head grows up and out, the neck stays)
 
 const EYE_DIR := Vector3(0.46, 0.2, 0.86)
 const EYE_R := 0.021
@@ -72,8 +84,40 @@ static func hull() -> PackedVector3Array:
 	var to_bone := K.space("head")
 	for p: Vector3 in (_cache["head_pts"] as PackedVector3Array):
 		if p.y > C.y + 0.07:
-			out.append(to_bone * p)
+			out.append(to_bone * grow(p))
 	_cache["hull"] = out
+	return out
+
+
+# ---------------- growing it (Dec 13) ----------------
+
+static func grow_k(y: float) -> float:
+	return 1.0 + (GROW - 1.0) * smoothstep(GROW_Y0, GROW_Y1, y)
+
+
+static func grow_pivot() -> Vector3:
+	return Vector3(0.0, GROW_PIVOT_Y, M.neck_zc(GROW_PIVOT_Y))
+
+
+static func grow(p: Vector3) -> Vector3:
+	var pv := grow_pivot()
+	return pv + (p - pv) * grow_k(p.y)
+
+
+# A built mesh drawn grown: only ARRAY_VERTEX moves (CUSTOM0 keeps the built points the shader measures from).
+static func _grown(m: ArrayMesh) -> ArrayMesh:
+	var arr := m.surface_get_arrays(0)
+	var vv: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	for i in vv.size():
+		vv[i] = grow(vv[i])
+	arr[Mesh.ARRAY_VERTEX] = vv
+	var fmt := 0
+	var shifts := [Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT, Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT]
+	for c in 2:
+		if arr[Mesh.ARRAY_CUSTOM0 + c] != null:
+			fmt |= Mesh.ARRAY_CUSTOM_RGBA_FLOAT << int(shifts[c])
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, fmt)
 	return out
 
 
@@ -205,7 +249,7 @@ static func head_mesh() -> ArrayMesh:
 	_nose(b)
 	_teeth(b)
 	_glasses(b)
-	_cache["head"] = HH.finish(b.commit())
+	_cache["head"] = _grown(HH.finish(b.commit()))
 	return _cache["head"]
 
 
@@ -364,7 +408,7 @@ static func lens_mesh() -> ArrayMesh:
 			rows.append(row)
 		b.group()
 		b.grid(rows, func(_p: Vector3) -> Vector3: return ax, true)
-	_cache["lens"] = b.commit()
+	_cache["lens"] = _grown(b.commit())
 	return _cache["lens"]
 
 
@@ -425,8 +469,8 @@ uniform vec3 fur_col; uniform vec3 fur_dark_col; uniform vec3 fur_tip_col; unifo
 uniform vec3 cream_col; uniform vec3 cream_dark_col;
 uniform vec3 nose_col; uniform vec3 eye_col; uniform vec3 iris_col; uniform vec3 mouth_col; uniform vec3 tooth_col;
 uniform vec3 claw_col; uniform vec3 claw_tip_col; uniform vec3 pad_col; uniform vec3 ear_in_col;
-uniform vec3 sash_col; uniform vec3 sash_dark_col; uniform vec3 gold_col; uniform vec3 gold_dark_col;
-uniform vec3 cloth_col; uniform vec3 cloth_shade_col; uniform vec3 dark_col; uniform vec3 cup_col; uniform vec3 silver_col;
+uniform vec3 gold_col; uniform vec3 gold_dark_col; uniform vec3 dark_col; uniform vec3 cup_col; uniform vec3 silver_col;
+uniform vec3 lame_col; uniform vec3 lame_dark_col; uniform vec3 lame_hi_col; uniform vec3 stripe_col; uniform vec3 zip_col;
 varying vec3 rp;
 varying vec3 rn;
 varying float part;
@@ -471,6 +515,8 @@ vec3 bump(vec3 N, vec3 V, float h) {
 	return normalize(abs(det) * N - gv);
 }
 bool pk(float k) { return abs(part - k) < 0.5; }
+float g1(float x, float w) { return exp(-x * x / (w * w)); }
+
 
 // Fur: strands along the flow, gathered in clumps (the hound's, hellhound_head.gd); its height for the bump in h.
 float aa3(float v, vec3 q) { vec3 w = fwidth(q); return mix(v, 0.5, smoothstep(0.35, 1.0, max(w.x, max(w.y, w.z)))); }
@@ -507,6 +553,8 @@ void fragment() {
 	float spec = 0.3;
 	float metal = 0.0;
 	float fuzz = 0.0;
+	float foil = 0.0;
+	vec3 tiltv = vec3(0.0);
 	vec3 q = p - HC;
 	bool inner_ear = pk(10.0) && abs(uvv.x - 0.25) < 0.19 && uvv.y < 0.92;
 	if ((pk(0.0) || pk(1.0) || pk(10.0) || pk(11.0) || pk(15.0)) && !inner_ear) {
@@ -613,12 +661,77 @@ void fragment() {
 		c = mix(claw_col, claw_tip_col, smoothstep(0.4, 1.0, uvv.y));
 		rough = 0.35;
 		spec = 0.5;
-	} else if (pk(6.0)) {
-		// Dutch orange cloth: a fine weave, soft creases along it
-		float crease = 0.5 + 0.5 * sin(uv2v.x * 55.0 + n3(p * 40.0) * 4.0 + uvv.x * 6.2832);
-		c = mix(sash_dark_col, sash_col, 0.65 + 0.35 * crease) * (0.93 + 0.08 * n3(p * 900.0));
-		rough = 0.85;
-		spec = 0.25;
+	} else if (pk(16.0)) {
+		// gold lame: smooth, strongly metallic gold; its look is the specular running over a few broad soft crinkles,
+		// stretched along the cloth's folds (across the arm on a sleeve, across the leg on the trousers, round the body
+		// on the jacket), deeper where cloth bunches (the waist, the knees, over the cuffs). No small-scale noise and no
+		// colour mottling: the colour is one warm gold, only shaded a little in the folds' hollows.
+		float kind = vcol.a;
+		vec3 qa = p * vec3(14.0, 6.0, 14.0);
+		vec3 qb = p * vec3(30.0, 11.0, 30.0) + vec3(3.7, 1.3, 0.0);
+		float bunch = 0.55 + 0.45 * (g1(p.y - 1.2, 0.07));                          // the jacket at the waist
+		if (kind > 0.7 && kind < 0.9) {                                              // a sleeve: across the arm
+			qa = p * vec3(4.5, 15.0, 15.0);
+			qb = p * vec3(9.0, 32.0, 32.0) + vec3(3.7, 1.3, 0.0);
+			bunch = 0.75 + 0.25 * smoothstep(0.42, 0.6, abs(p.x)) + 0.35 * smoothstep(0.78, 0.88, abs(p.x));
+		}
+		if (kind > 0.5 && kind < 0.7) {                                              // the trousers: across the leg
+			qa = p * vec3(15.0, 5.0, 15.0);
+			qb = p * vec3(32.0, 10.0, 32.0) + vec3(3.7, 1.3, 0.0);
+			bunch = 0.6 + 0.4 * g1(p.y - 0.55, 0.08) + 0.5 * smoothstep(0.32, 0.22, p.y);
+		}
+		float fold = n3(qa);
+		float crinkle = 1.0 - abs(n3(qb) * 2.0 - 1.0);
+		h = (fold * 0.006 + crinkle * 0.004) * bunch;
+		tiltv = vec3(0.0);
+		c = lame_col * (0.9 + 0.14 * fold) * (0.94 + 0.06 * crinkle);
+		metal = 0.86;
+		rough = 0.3;
+		spec = 0.5;
+		foil = 1.0;
+		if (kind > 0.3 && kind < 0.5) {
+			// ribbed knit (the hem band, the cuffs): fine ribs round the band, matte-ish gold
+			float rx = uvv.x * vcol.b * 400.0;
+			float rib = aa3(0.5 + 0.5 * cos(rx * 6.2832), vec3(rx, 0.0, 0.0) * 0.5);
+			c = mix(lame_dark_col, lame_col, 0.45 + 0.4 * rib) * 0.92;
+			h = rib * 0.0009;
+			tiltv = vec3(0.0);
+			metal = 0.45;
+			rough = 0.5;
+			foil = 0.4;
+		}
+		if (kind > 0.9) {
+			// the jacket's slit pockets: a slanting zip either side of the front
+			vec2 pa = vec2(abs(p.x), p.y);
+			vec2 d0 = vec2(0.082, 1.318);
+			vec2 d1 = vec2(0.128, 1.222);
+			vec2 dd = d1 - d0;
+			float tt = clamp(dot(pa - d0, dd) / dot(dd, dd), 0.0, 1.0);
+			float dl = length(pa - (d0 + dd * tt)) * step(0.0, p.z);
+			float zl = 1.0 - smoothstep(0.0022, 0.0034, dl);
+			c = mix(c, zip_col * (0.75 + 0.25 * step(0.5, fract(tt * 26.0))), zl);
+			c = mix(c, lame_dark_col, (1.0 - smoothstep(0.0034, 0.006, dl)) * (1.0 - zl) * 0.6);
+			h *= 1.0 - zl;
+		}
+		// the cream stripes: two each side of the line (COLOR.r: metres from its middle x 8)
+		float sd = vcol.r / 8.0;
+		float fw = max(fwidth(sd), 0.0004);
+		float st = smoothstep(0.0022 - fw, 0.0022 + fw, sd) * (1.0 - smoothstep(0.0068 - fw, 0.0068 + fw, sd));
+		st *= step(vcol.r, 0.99);
+		c = mix(c, stripe_col * (0.94 + 0.06 * n3(p * 900.0)), st);
+		metal = mix(metal, 0.0, st);
+		rough = mix(rough, 0.55, st);
+		foil *= 1.0 - st;
+		h *= 1.0 - st * 0.8;
+		tiltv *= 1.0 - st;
+	} else if (pk(17.0)) {
+		// a zip: brass teeth across it (UV2.x along it, COLOR.b its length / 2), the tape gold
+		float tz = uv2v.x * vcol.b * 2.0 / 0.0045;
+		float tooth = aa3(step(0.45, fract(tz)), vec3(tz, 0.0, 0.0));
+		c = mix(zip_col * 0.55, zip_col * 1.15, tooth);
+		metal = 0.7;
+		rough = 0.3;
+		spec = 0.55;
 	} else if (pk(7.0)) {
 		c = gold_col * (0.9 + 0.12 * n3(p * 300.0));
 		if (vcol.g > 0.5) {
@@ -628,18 +741,6 @@ void fragment() {
 		metal = 0.9;
 		rough = 0.3;
 		spec = 0.5;
-	} else if (pk(8.0)) {
-		// the trousers: matte black twill (a shade above the vest's black), a gold stripe down each outside seam
-		// (COLOR.r: metres from it x 8), the cuffs' rolled hem gold (COLOR.g 1, UV.y up the cuff)
-		float tw = 0.5 + 0.5 * sin((p.x + p.z) * 900.0 + p.y * 1300.0);
-		tw = mix(tw, 0.5, smoothstep(0.2, 0.6, fwidth((p.x + p.z) * 900.0 + p.y * 1300.0) / 6.2832));
-		c = dark_col * (1.25 + 0.1 * tw + 0.12 * n3(p * 600.0));
-		float gold = 1.0 - smoothstep(0.034, 0.046, vcol.r);
-		if (vcol.g > 0.5) { gold = max(gold, 1.0 - smoothstep(0.24, 0.3, uvv.y)); }
-		c = mix(c, gold_col * (0.9 + 0.12 * n3(p * 300.0)), gold);
-		metal = gold * 0.8;
-		rough = mix(0.82, 0.35, gold);
-		spec = mix(0.25, 0.5, gold);
 	} else if (pk(9.0)) {
 		c = dark_col * (0.9 + 0.2 * n3(p * 500.0));
 		rough = 0.4;
@@ -660,6 +761,10 @@ void fragment() {
 	NORMAL = bump(NORMAL, VERTEX, h * 1.6);
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.6);
 	c += sheen_col * rim * 0.25 * fuzz;
+	// (the foil's own warm sheen toward its edges, and a touch of its own light so it reads gold, not brown, under a
+	// plain sky: the previews' lesson with metallic gold)
+	c = mix(c, lame_hi_col, rim * 0.2 * foil);
+	emit += c * 0.3 * foil;     // (0.3 as seen: about 7% of its colour in light)
 	ALBEDO = pow(max(c, vec3(0.0)), vec3(2.2));
 	EMISSION = pow(max(emit, vec3(0.0)), vec3(2.2));
 	ROUGHNESS = rough;

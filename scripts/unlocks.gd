@@ -127,14 +127,31 @@ static func owns(role: String, slot: String, value) -> bool:
 	if id == "":
 		return true
 	ensure_started()
-	return id in Progress.data()["owned"]
+	return _owned(id)
+
+
+# Skins that left a body of their own for a shared figure (DJ Sqrltail_ went onto the men's body, Dec 13): an unlock or
+# tester code from before, "<role>:body:<name>", still covers that skin's head, upper and lower.
+const MOVED_TO_FIGURE := ["SquirrelAngel"]
+
+
+static func _owned(id: String) -> bool:
+	var d := Progress.data()
+	return bool(d.get("all_items", false)) or id in d["owned"] or _moved_body_owned(id)
+
+
+static func _moved_body_owned(id: String) -> bool:
+	var p := id.split(":")
+	if p.size() != 3 or not (p[1] in ["head", "upper", "lower"]) or not (p[2] in MOVED_TO_FIGURE):
+		return false
+	return ("%s:body:%s" % [p[0], p[2]]) in Progress.data()["owned"]
 
 
 static func owns_id(id: String) -> bool:
 	if all_unlocked():
 		return true
 	ensure_started()
-	return id in Progress.data()["owned"]
+	return _owned(id)
 
 
 # How many things you own past what you started with (what makes levels slower).
@@ -346,13 +363,15 @@ static func read_code(code: String, key: CryptoKey = null) -> Dictionary:
 	if key == null or not Crypto.new().verify(HashingContext.HASH_SHA256, text.sha256_buffer(), sig, key):
 		return {}
 	var ids := []
+	var every := false
 	for i in f[2].split(",", false):
 		if i in ["all", "all-but-owner"]:   # (the same: the owner-only set is never an item)
 			ids = every_item().map(func(e): return e["id"])
+			every = true
 			break
 		if item(i) != {}:
 			ids.append(i)
-	return {"label": f[1], "items": ids, "date": f[3], "payload": text}
+	return {"label": f[1], "items": ids, "all": every, "date": f[3], "payload": text}
 
 
 # Redeems a code: [ok, what to tell the player].
@@ -363,9 +382,15 @@ static func redeem_code(code: String, key: CryptoKey = null) -> Array:
 	var d := Progress.data()
 	var h := str(r["payload"]).sha256_text()
 	if h in d["codes"]:
+		if r["all"] and not bool(d.get("all_items", false)):   # (an "all" code used before v0.13.1: it covers what came since too)
+			d["all_items"] = true
+			Progress.save()
+			return [true, "Code accepted: everything is unlocked, now and in later updates."]
 		return [false, "That code has already been used here."]
 	ensure_started()
 	d["codes"].append(h)
+	if r["all"]:
+		d["all_items"] = true   # (an "all" code owns everything added later as well, not just what exists today)
 	var added := grant(r["items"], false)
 	Progress.save()
 	return [true, "Code accepted: %d new thing%s unlocked." % [added.size(), "" if added.size() == 1 else "s"]]

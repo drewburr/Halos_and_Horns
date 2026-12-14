@@ -104,7 +104,7 @@ const TALL := {
 const TALL_FIGURE := {
 	"TallKnight": "man", "TallKnightBare": "man", "TallKnightAmari": "man", "TallBarbarian": "man", "TallBarbarianBare": "man", "TallBarbarianRowan": "man",
 	"TallMage": "woman", "TallMageBare": "woman", "TallMageLiora": "woman", "TallRogue": "woman", "TallRogueHooded": "woman",
-	"Treetopper": "woman", "Lightkeeper": "woman", "LightkeeperSolenne": "woman", "DeepLure": "woman", "DeepLureVesper": "woman", "StormSeraph": "woman", "GlassSaint": "woman", "GuardianPaladin": "man", "FallenPaladin": "man", "HellReceptionist": "woman", "PearlyBouncer": "man", "ChoirCherub": "woman", "RisingPhoenix": "woman", "PegasusKnight": "woman", "SeasonSpring": "woman", "SeasonSummer": "man", "SeasonAutumn": "woman", "SeasonWinter": "man", "PrismaticSeraph": "woman", "SunPriestess": "woman", "LanternGuide": "man", "Alchemist": "man", "Boop": "man", "SysopSeraph": "man", "GloatImp": "man", "SugarwingSeraph": "woman", "BrimstoneSaucier": "man", "VeiledWarden": "man", "PlagueDoctor": "man", "Friskers": "woman", "Jess": "woman", "SkunkDemon": "woman", "SaraAngel": "woman", "SaraDemon": "woman",
+	"Treetopper": "woman", "Lightkeeper": "woman", "LightkeeperSolenne": "woman", "DeepLure": "woman", "DeepLureVesper": "woman", "StormSeraph": "woman", "GlassSaint": "woman", "GuardianPaladin": "man", "FallenPaladin": "man", "HellReceptionist": "woman", "PearlyBouncer": "man", "ChoirCherub": "woman", "RisingPhoenix": "woman", "PegasusKnight": "woman", "SeasonSpring": "woman", "SeasonSummer": "man", "SeasonAutumn": "woman", "SeasonWinter": "man", "SquirrelAngel": "man", "PrismaticSeraph": "woman", "SunPriestess": "woman", "LanternGuide": "man", "Alchemist": "man", "Boop": "man", "SysopSeraph": "man", "GloatImp": "man", "SugarwingSeraph": "woman", "BrimstoneSaucier": "man", "VeiledWarden": "man", "PlagueDoctor": "man", "Friskers": "woman", "Jess": "woman", "SkunkDemon": "woman", "SaraAngel": "woman", "SaraDemon": "woman",
 	"TallSkeletonWarrior": "skeleton", "TallSkeletonWarriorBare": "skeleton", "TallSkeletonMage": "skeleton",
 	"TallSkeletonMageBare": "skeleton", "TallSkeletonRogue": "skeleton", "TallSkeletonRogueBare": "skeleton",
 	"TallSkeletonMinion": "skeleton",
@@ -449,11 +449,18 @@ static func _owner_head(piece: String, role: String) -> String:
 	return piece
 
 
+# Crowns no skin wears any more, kept in the Wardrobe: [id, label, script with crown(hull)] (Dec 13: DJ Sqrltail_ took
+# the equalizer halo; his acorn halo stays for everyone).
+const MORE_CROWNS := {"angel": [["acorn_halo", "Acorn halo", "res://scripts/tall/squirrel_angel_acorn.gd"]], "demon": []}
+
+
 # The crowns the tall characters bring: [id, label, script] (`every`: the Sara set's too, for building).
 static func tall_crowns(role: String, every := false) -> Array:
 	var out := []
 	for t in _crown_owners(role, every):
 		out.append([tall_info(t)[2], tall_info(t)[3], tall_script(t)])
+	for e in MORE_CROWNS.get(role, []):
+		out.append([e[0], e[1], load(e[2])])
 	return out
 
 
@@ -603,7 +610,8 @@ static func _first_piece(slot: String, kind: String, role: String, fallback: Str
 static func options(slot: String, role: String) -> Array:
 	match slot:
 		"crown":
-			return CROWNS[role] + _crown_owners(role).map(func(t): return [tall_info(t)[2], tall_info(t)[3]]) + SaraSet.options(slot, role)
+			return CROWNS[role] + _crown_owners(role).map(func(t): return [tall_info(t)[2], tall_info(t)[3]]) \
+					+ MORE_CROWNS.get(role, []).map(func(e): return [e[0], e[1]]) + SaraSet.options(slot, role)
 		"skin":   # ("natural" first: the head's own colour; the Wardrobe shows it as that head's card)
 			return TEAM_SKINS[role].map(func(id): return [id, SKINS.filter(func(s): return s[0] == id)[0][1]]) \
 					+ outfit_skins(role).map(func(s): return [s[0], s[1]]) + SaraSet.options(slot, role)

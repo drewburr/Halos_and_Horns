@@ -216,6 +216,12 @@ func _codes() -> void:
 	check(not Unlocks.redeem_code(code, pub)[0], "a code works once")
 	var everything := Unlocks.make_code(Unlocks.payload("all", "all", "2026-12-13"), key)
 	check(Unlocks.redeem_code(everything, pub)[0] and Unlocks.every_item().all(func(i): return Unlocks.owns_id(i["id"])), "an 'all' code unlocks everything")
+	Unlocks._ids["angel:crown:_test_later"] = {"id": "angel:crown:_test_later", "role": "angel", "kind": "crown", "value": "_test_later", "label": "Later"}
+	check(Unlocks.owns_id("angel:crown:_test_later"), "an 'all' code also owns things added in later updates")
+	Unlocks._ids.erase("angel:crown:_test_later")
+	Progress.data().erase("all_items")   # (as an "all" code redeemed before v0.13.1 left it)
+	check(Unlocks.redeem_code(everything, pub)[0] and bool(Progress.data().get("all_items", false)), "re-pasting an old 'all' code turns on 'everything, later too'")
+	check(not Unlocks.redeem_code(everything, pub)[0], "after that it says already used")
 	Progress.data()["vouchers"] = 1
 	Progress.data()["offer"] = []
 	check(Unlocks.voucher_offer().is_empty(), "owning everything: a voucher has nothing to offer (and isn't spent)")
