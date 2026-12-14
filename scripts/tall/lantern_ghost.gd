@@ -30,6 +30,7 @@ const M = preload("res://scripts/tall/tall_figure_m.gd")
 const LGH = preload("res://scripts/tall/lantern_ghost_head.gd")
 const DemonWings = preload("res://scripts/demon_wings.gd")
 const MouthRig = preload("res://scripts/mouth_rig.gd")
+const DT = preload("res://scripts/tall/demon_tail.gd")
 
 const MOUTH_ROLES := ["demon"]
 const NAME := "LanternGhost"
@@ -50,7 +51,21 @@ static var _cache := {}
 
 # ---------------- the pieces Characters asks for ----------------
 
+# Sara, Dec 13: "All demons should have tails." A ghost's tail: a wisp of the same see-through ghost flesh seeping out through the cloak at the small of its
+# back and streaming away behind it, blowing apart into mist toward its end (its spectral material's wisp).
+const DEMON_TAIL := {
+	"pts": [Vector3(0, 1.18, -0.2), Vector3(0, 1.14, -0.32), Vector3(0.02, 1.04, -0.45), Vector3(0.06, 0.9, -0.56), Vector3(0.12, 0.78, -0.66), Vector3(0.2, 0.7, -0.74), Vector3(0.28, 0.68, -0.8), Vector3(0.34, 0.7, -0.84)],
+	"r": [[0.0, 0.045], [0.5, 0.035], [1.0, 0.015]],
+	"sides": 8,
+	"n": 36,
+	"part": LGH.P_WISP,
+	"glow": 0.37,
+	"tip": [""],
+}
+
+
 static func add(sk: Skeleton3D, slot: String, role: String, skin_hex: String) -> void:
+	var tail := DT.Sway.ensure_bones(sk)   # (before the first K.put makes the skin)
 	var m := LGH.material(skin_hex)
 	var sp := LGH.spectral(skin_hex)
 	match slot:
@@ -68,6 +83,7 @@ static func add(sk: Skeleton3D, slot: String, role: String, skin_hex: String) ->
 			K.put(sk, "Ghost_Cloak", _cloak_mesh(), LGH.rag(skin_hex))
 			K.put(sk, "Ghost_Shackles", _shackles_mesh(), m)
 		"lower":
+			DT.put(sk, "Ghost_Tail", DEMON_TAIL.merged({"mat": sp}), tail)
 			K.put(sk, "Ghost_Legs", _legs_mesh(), sp)
 			K.put(sk, "Ghost_LegWisps", _leg_wisps_mesh(), sp)
 			K.put(sk, "Ghost_Shroud", _shroud_mesh(), LGH.rag(skin_hex))

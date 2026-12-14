@@ -30,6 +30,7 @@ const H = preload("res://scripts/tall/plague_doctor_head.gd")
 const PL = preload("res://scripts/tall/plague_doctor_look.gd")
 const CZ = preload("res://scripts/tall/plague_doctor_censer.gd")
 const KR = preload("res://scripts/tall/krampus.gd")
+const DT = preload("res://scripts/tall/demon_tail.gd")
 
 const NAME := "PlagueDoctor"
 const LABEL := "Plague Doctor"
@@ -55,7 +56,22 @@ static var _cache := {}
 
 # ================================================================ the pieces Characters asks for
 
+# Sara, Dec 13: "All demons should have tails." A thin black leather tail out through the vent of his coat at the belt, a fan of ragged crow's feathers on
+# its end (his wings').
+const DEMON_TAIL := {
+	"pts": [Vector3(0, 1.24, -0.145), Vector3(0, 1.23, -0.27), Vector3(0.02, 1.17, -0.42), Vector3(0.06, 1.06, -0.55), Vector3(0.13, 0.95, -0.64), Vector3(0.21, 0.89, -0.68), Vector3(0.28, 0.92, -0.69), Vector3(0.32, 1.0, -0.66)],
+	"r": [[0.0, 0.028], [1.0, 0.009]],
+	"sides": 8,
+	"n": 40,
+	"part": DT.P_GLOSS,
+	"col": "#231f20",
+	"col2": "#1d1b1f",
+	"tip": ["flame", 0.16, "#1c1a26", DT.P_GLOSS],
+}
+
+
 static func add(sk: Skeleton3D, slot: String, role: String, skin_hex: String) -> void:
+	var tail := DT.Sway.ensure_bones(sk)   # (before the first K.put makes the skin)
 	var skin: String = skin_hex if skin_hex != "" else str(PALETTE["skin"])
 	var m := H.material(skin, false)
 	var panels: bool = KR.CoatPanels.ensure_bones(sk)    # (before the first K.put makes the skin)
@@ -87,6 +103,7 @@ static func add(sk: Skeleton3D, slot: String, role: String, skin_hex: String) ->
 			cz.smoke_mat = CZ.smoke_material()
 			sk.add_child(cz)
 		"lower":
+			DT.put(sk, "PD_Tail", DEMON_TAIL, tail)
 			K.put(sk, "PD_Legs", _legs_mesh(), m)
 
 

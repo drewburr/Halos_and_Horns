@@ -24,6 +24,7 @@ extends RefCounted
 
 const K = preload("res://scripts/tall/tall_kit.gd")
 const F = preload("res://scripts/tall/tall_figure.gd")
+const DT = preload("res://scripts/tall/demon_tail.gd")
 const NAME := "DeepLure"
 const LABEL := "Deep Lure"
 const ROLE := "demon"
@@ -119,7 +120,26 @@ static func _front_line(ax: float) -> float:
 	return _neck_line(ax, 0.1)
 
 
+# Sara, Dec 13: "All demons should have tails." An eel's tail from the small of her back above the bell skirt, arching out over it and down: abyss navy
+# going teal, glossy, a violet fin along its top and a coral fluke on its end with a faint glow.
+const DEMON_TAIL := {
+	"pts": [Vector3(0, 1.37, -0.115), Vector3(0, 1.36, -0.2), Vector3(-0.01, 1.3, -0.33), Vector3(-0.04, 1.18, -0.45), Vector3(-0.09, 1.02, -0.53), Vector3(-0.16, 0.9, -0.57), Vector3(-0.24, 0.86, -0.57), Vector3(-0.3, 0.9, -0.53)],
+	"r": [[0.0, 0.03], [0.2, 0.026], [1.0, 0.008]],
+	"flat": 0.75,
+	"sides": 9,
+	"n": 40,
+	"part": DT.P_GLOSS,
+	"col": "#1a2860",
+	"col2": "#2fc4bd",
+	"grad": [0.35, 1.0],
+	"under": "#4f7fd0",
+	"fin": [0.25, 0.92, 0.04, "#8a6ae6", DT.P_GLOSS, 0.12],
+	"tip": ["fluke", 0.09, "#ff7f8f", DT.P_GLOSS, 0.25],
+}
+
+
 static func _add(sk: Skeleton3D, slot: String, role: String, skin_hex: String) -> void:
+	var tail := DT.Sway.ensure_bones(sk)   # (before the first K.put makes the skin)
 	var skin := _skin(skin_hex)
 	match slot:
 		"head":
@@ -135,6 +155,7 @@ static func _add(sk: Skeleton3D, slot: String, role: String, skin_hex: String) -
 			K.put(sk, "DeepLure_Fins", _fin_mesh(), veil_mat())
 			K.hang(sk, "chest", "DeepLure_Pendant", _pendant_mesh(nk), bits_mat())
 		"lower":
+			DT.put(sk, "DeepLure_Tail", DEMON_TAIL, tail)
 			K.put(sk, "DeepLure_Legs", _legs_mesh(), body_mat(skin))
 			K.put(sk, "DeepLure_Bell", _bell_mesh(), veil_mat())
 			K.put(sk, "DeepLure_Ribbons", _ribbon_mesh(), veil_mat())

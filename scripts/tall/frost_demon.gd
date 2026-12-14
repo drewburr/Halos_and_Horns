@@ -32,6 +32,7 @@ const DemonWings = preload("res://scripts/demon_wings.gd")
 const WingMotion = preload("res://scripts/wing_motion.gd")
 const MouthRig = preload("res://scripts/mouth_rig.gd")
 const FrostTrail = preload("res://scripts/tall/frost_trail.gd")
+const DT = preload("res://scripts/tall/demon_tail.gd")
 
 const MOUTH_ROLES := ["demon"]
 const NAME := "FrostDemon"
@@ -56,7 +57,24 @@ static var _cache := {}
 
 # ---------------- the pieces Characters asks for ----------------
 
+# Sara, Dec 13: "All demons should have tails." A bushy tail of the same white fur, ice crystals jutting from its top and an icicle for its end.
+const DEMON_TAIL := {
+	"pts": [Vector3(0, 1.28, -0.11), Vector3(0, 1.26, -0.24), Vector3(-0.02, 1.17, -0.38), Vector3(-0.06, 1.03, -0.5), Vector3(-0.12, 0.9, -0.58), Vector3(-0.2, 0.84, -0.62), Vector3(-0.27, 0.87, -0.63), Vector3(-0.31, 0.96, -0.6)],
+	"r": [[0.0, 0.05], [0.4, 0.065], [0.85, 0.05], [1.0, 0.024]],
+	"sides": 9,
+	"n": 30,
+	"part": DT.P_FUR,
+	"col": "#dbe1f0",
+	"col2": "#f6f9fd",
+	"under": "#9ea6cf",
+	"spikes": [7, 0.25, 0.92, 0.075, "#4fa8e6", DT.P_GLOSS, 0.3],
+	"tip": ["spike", 0.1, "#dcf7ff", DT.P_GLOSS, 0.3],
+	"locks": [24, 0.06, 0.86, 0.06, "#e8ecf6", DT.P_FUR],
+}
+
+
 static func add(sk: Skeleton3D, slot: String, role: String, _skin_hex: String) -> void:
+	var tail := DT.Sway.ensure_bones(sk)   # (before the first K.put makes the skin)
 	var m := FH.material()
 	match slot:
 		"head":
@@ -77,6 +95,7 @@ static func add(sk: Skeleton3D, slot: String, role: String, _skin_hex: String) -
 			K.put(sk, "Frost_UpperFur", _upper_fur(), m)
 			K.put(sk, "Frost_UpperIce", _upper_ice(), m)
 		"lower":
+			DT.put(sk, "Frost_Tail", DEMON_TAIL, tail)
 			K.put(sk, "Frost_Lower", _lower_mesh(), m)
 			K.put(sk, "Frost_Kilt", _kilt_mesh(), m)
 			_unshadowed(K.put(sk, "Frost_Snow", _snow_mesh(), FH.veil()))

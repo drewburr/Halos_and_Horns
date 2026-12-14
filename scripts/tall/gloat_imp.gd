@@ -26,6 +26,7 @@ const H = preload("res://scripts/tall/sysop_head.gd")
 const SS = preload("res://scripts/tall/sysop_seraph.gd")
 const HORNS = preload("res://scripts/tall/gloat_horns.gd")
 const DemonWings = preload("res://scripts/demon_wings.gd")
+const DT = preload("res://scripts/tall/demon_tail.gd")
 
 const NAME := "GloatImp"
 const LABEL := "Trash-Talk Imp"
@@ -54,11 +55,27 @@ const SLEEVE_X := 0.43
 
 static var _cache := {}
 
+# Sara, Dec 13: "All demons should have tails." A thin devil's tail in his own red skin, out over the joggers'
+# waistband, swinging down and round with a dark violet spade on the end (his wings' violet, darker).
+const DEMON_TAIL := {
+	"pts": [Vector3(0, 1.2, -0.105), Vector3(0, 1.185, -0.19), Vector3(-0.02, 1.12, -0.26), Vector3(-0.06, 1.0, -0.305), Vector3(-0.11, 0.885, -0.315), Vector3(-0.17, 0.81, -0.29), Vector3(-0.22, 0.815, -0.25), Vector3(-0.245, 0.875, -0.225)],
+	"r": [[0.0, 0.024], [0.3, 0.016], [1.0, 0.009]],
+	"sides": 8,
+	"n": 40,
+	"part": DT.P_GLOSS,
+	"col": "#c9503f",
+	"col2": "#b23e30",
+	"tip": ["spade", 1.5, "#3a1a5a", DT.P_GLOSS],
+	"swish": 1.0,
+	"stiff": 1.0,
+}
+
 
 # ================================================================ the pieces Characters asks for
 
 static func add(sk: Skeleton3D, slot: String, role: String, skin_hex: String) -> void:
 	var skin: String = skin_hex if skin_hex != "" else str(PALETTE["skin"])
+	var tail := DT.Sway.ensure_bones(sk)   # (before the first K.put makes the skin)
 	match slot:
 		"head":
 			var pal := H.IMP.duplicate()
@@ -71,6 +88,7 @@ static func add(sk: Skeleton3D, slot: String, role: String, skin_hex: String) ->
 			K.put(sk, "Gloat_Gear", _gear_mesh(), material(skin))
 		"lower":
 			K.put(sk, "Gloat_Legs", _legs_mesh(), material(skin))
+			DT.put(sk, "Gloat_Tail", DEMON_TAIL if skin_hex == "" else DEMON_TAIL.merged({"col": skin, "col2": skin}, true), tail)
 
 
 static func hull() -> PackedVector3Array:

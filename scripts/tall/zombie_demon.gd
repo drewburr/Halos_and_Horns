@@ -34,6 +34,7 @@ const ZH = preload("res://scripts/tall/zombie_demon_head.gd")
 const KR = preload("res://scripts/tall/krampus.gd")
 const DemonWings = preload("res://scripts/demon_wings.gd")
 const MouthRig = preload("res://scripts/mouth_rig.gd")
+const DT = preload("res://scripts/tall/demon_tail.gd")
 
 const MOUTH_ROLES := ["demon"]
 const NAME := "ZombieDemon"
@@ -85,7 +86,25 @@ static var _zct := PackedFloat32Array()
 
 # ---------------- the pieces Characters asks for ----------------
 
+# Sara, Dec 13: "All demons should have tails." A bony tail out over his loincloth: green skin at the root rotting away to bare vertebrae, a bone
+# spine on each, a bone spike for its end.
+const DEMON_TAIL := {
+	"pts": [Vector3(0, 1.21, -0.14), Vector3(0, 1.2, -0.26), Vector3(-0.02, 1.12, -0.38), Vector3(-0.05, 0.99, -0.49), Vector3(-0.11, 0.88, -0.57), Vector3(-0.19, 0.82, -0.61), Vector3(-0.26, 0.85, -0.62), Vector3(-0.3, 0.93, -0.6)],
+	"r": [[0.0, 0.03], [1.0, 0.011]],
+	"sides": 8,
+	"n": 44,
+	"part": DT.P_BONE,
+	"col": "#63784a",
+	"col2": "#d8cfb0",
+	"grad": [0.18, 0.42],
+	"seg": [12, 0.4],
+	"spikes": [10, 0.3, 0.95, 0.026, "#d8cfb0", DT.P_BONE, 0.0],
+	"tip": ["spike", 0.06, "#cfc4a2", DT.P_BONE],
+}
+
+
 static func add(sk: Skeleton3D, slot: String, role: String, _skin_hex: String) -> void:
+	var tail := DT.Sway.ensure_bones(sk)   # (before the first K.put makes the skin)
 	var m := material()
 	var panels: bool = KR.CoatPanels.ensure_bones(sk)    # (before the first K.put makes the skin)
 	match slot:
@@ -104,6 +123,7 @@ static func add(sk: Skeleton3D, slot: String, role: String, _skin_hex: String) -
 		"upper":
 			K.put(sk, "Zombie_Upper", _upper_mesh(), m)
 		"lower":
+			DT.put(sk, "Zombie_Tail", DEMON_TAIL, tail)
 			K.put(sk, "Zombie_Lower", _lower_mesh(), m)
 			K.put(sk, "Zombie_Loincloth", KR.CoatPanels.remapped(_cloth_mesh(), sk, panels), m)
 			if panels and sk.get_node_or_null("CoatPanels") == null:

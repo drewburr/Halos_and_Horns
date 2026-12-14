@@ -26,6 +26,7 @@ const K = preload("res://scripts/tall/tall_kit.gd")
 const GH = preload("res://scripts/tall/magma_golem_head.gd")
 const DemonWings = preload("res://scripts/demon_wings.gd")
 const MouthRig = preload("res://scripts/mouth_rig.gd")
+const DT = preload("res://scripts/tall/demon_tail.gd")
 const MOUTH_ROLES := ["demon"]   # whose jaw drops now and then standing about
 const NAME := "MagmaGolem"
 const LABEL := "Magma Golem"
@@ -61,7 +62,26 @@ static var _cols := {}
 
 # ---------------- the pieces Characters asks for ----------------
 
+# Sara, Dec 13: "All demons should have tails." A heavy tail of basalt slabs, lava glowing in the seams between them, obsidian spurs along its top and an
+# obsidian spike for its end; it swings slowly, as heavy as it looks.
+const DEMON_TAIL := {
+	"pts": [Vector3(0, 1.12, -0.2), Vector3(0, 1.06, -0.32), Vector3(0.02, 0.94, -0.44), Vector3(0.07, 0.78, -0.54), Vector3(0.15, 0.66, -0.6), Vector3(0.25, 0.62, -0.62), Vector3(0.33, 0.66, -0.6)],
+	"r": [[0.0, 0.085], [0.3, 0.068], [1.0, 0.025]],
+	"sides": 10,
+	"n": 40,
+	"part": DT.P_ROUGH,
+	"col": "#2e2724",
+	"col2": "#1e1816",
+	"seg": [7, 0.16, 0.9, "#ff4a10"],
+	"spikes": [5, 0.15, 0.85, 0.06, "#141017", DT.P_GLOSS, 0.0],
+	"tip": ["spike", 0.08, "#141017", DT.P_GLOSS],
+	"swish": 0.7,
+	"stiff": 0.8,
+}
+
+
 static func add(sk: Skeleton3D, slot: String, role: String, _skin_hex: String) -> void:
+	var tail := DT.Sway.ensure_bones(sk)   # (before the first K.put makes the skin)
 	var m := material()
 	match slot:
 		"head":
@@ -77,6 +97,7 @@ static func add(sk: Skeleton3D, slot: String, role: String, _skin_hex: String) -
 		"upper":
 			K.put(sk, "Golem_Upper", _upper_mesh(), m)
 		"lower":
+			DT.put(sk, "Golem_Tail", DEMON_TAIL, tail)
 			K.put(sk, "Golem_Lower", _lower_mesh(), m)
 
 

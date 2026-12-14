@@ -26,6 +26,7 @@ const M = preload("res://scripts/tall/tall_figure_m.gd")
 const MH = preload("res://scripts/tall/mummy_demon_head.gd")
 const DemonWings = preload("res://scripts/demon_wings.gd")
 const MouthRig = preload("res://scripts/mouth_rig.gd")
+const DT = preload("res://scripts/tall/demon_tail.gd")
 
 const MOUTH_ROLES := ["demon"]
 const NAME := "MummyDemon"
@@ -58,7 +59,24 @@ static var _zct := PackedFloat32Array()
 
 # ---------------- the pieces Characters asks for ----------------
 
+# Sara, Dec 13: "All demons should have tails." A bandaged tail: lapped turns of the same old linen, greying toward its end, a loose end of bandage
+# hanging off the tip.
+const DEMON_TAIL := {
+	"pts": [Vector3(0, 1.2, -0.14), Vector3(0, 1.18, -0.26), Vector3(0.02, 1.09, -0.38), Vector3(0.05, 0.95, -0.48), Vector3(0.1, 0.82, -0.55), Vector3(0.17, 0.75, -0.59), Vector3(0.24, 0.76, -0.6), Vector3(0.29, 0.82, -0.58)],
+	"r": [[0.0, 0.036], [1.0, 0.016]],
+	"sides": 10,
+	"n": 36,
+	"part": DT.P_LINEN,
+	"col": "#d2c6a6",
+	"col2": "#b39d72",
+	"grad": [0.3, 1.0],
+	"wrap": [9, 0.4],
+	"tip": ["end", 0.12, "#c4b48c", DT.P_LINEN],
+}
+
+
 static func add(sk: Skeleton3D, slot: String, role: String, _skin_hex: String) -> void:
+	var tail := DT.Sway.ensure_bones(sk)   # (before the first K.put makes the skin)
 	var have := Sway.ensure_bones(sk)   # (before the first K.put makes the skin)
 	var m := MH.material()
 	match slot:
@@ -74,6 +92,7 @@ static func add(sk: Skeleton3D, slot: String, role: String, _skin_hex: String) -
 			K.put(sk, "Mummy_Upper", _upper_mesh(), m)
 			K.put(sk, "Mummy_UpperEnds", Sway.remapped(_ends_mesh(true), sk, have), m)
 		"lower":
+			DT.put(sk, "Mummy_Tail", DEMON_TAIL, tail)
 			K.put(sk, "Mummy_Lower", _lower_mesh(), m)
 			K.put(sk, "Mummy_Kilt", _kilt_mesh(), m)
 			K.put(sk, "Mummy_LowerEnds", Sway.remapped(_ends_mesh(false), sk, have), m)

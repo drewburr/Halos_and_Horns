@@ -21,6 +21,7 @@ const K = preload("res://scripts/tall/tall_kit.gd")
 const M = preload("res://scripts/tall/tall_figure_m.gd")
 const FH = preload("res://scripts/tall/elemental_fire_head.gd")
 const DemonWings = preload("res://scripts/demon_wings.gd")
+const DT = preload("res://scripts/tall/demon_tail.gd")
 
 const NAME := "ElementalFire"
 const LABEL := "Fire Elemental"
@@ -41,7 +42,22 @@ static var _cache := {}
 
 # ---------------- the pieces Characters asks for ----------------
 
+# Sara, Dec 13: "All demons should have tails." A lean charcoal whip of a tail, crazed with ember cracks, a tongue of fire on its end.
+const DEMON_TAIL := {
+	"pts": [Vector3(0, 1.2, -0.11), Vector3(0, 1.17, -0.21), Vector3(0.02, 1.08, -0.33), Vector3(0.06, 0.94, -0.44), Vector3(0.13, 0.83, -0.52), Vector3(0.21, 0.79, -0.57), Vector3(0.28, 0.83, -0.58), Vector3(0.32, 0.92, -0.55)],
+	"r": [[0.0, 0.026], [1.0, 0.008]],
+	"sides": 8,
+	"n": 40,
+	"part": DT.P_ROUGH,
+	"col": "#3a3431",
+	"col2": "#151211",
+	"seg": [9, 0.06, 0.8, "#ff5a12"],
+	"tip": ["flame", 0.12, "#ff5a12", DT.P_FLAME, 0.8],
+}
+
+
 static func add(sk: Skeleton3D, slot: String, _role: String, _skin_hex: String) -> void:
+	var tail := DT.Sway.ensure_bones(sk)   # (before the first K.put makes the skin)
 	var m := FH.material()
 	var fire := FH.flame_material()
 	match slot:
@@ -51,6 +67,7 @@ static func add(sk: Skeleton3D, slot: String, _role: String, _skin_hex: String) 
 			K.put(sk, "FireElem_Body", _upper_mesh(), m)
 			_unshadowed(K.put(sk, "FireElem_ArmFlames", _upper_flames(), fire))
 		"lower":
+			DT.put(sk, "FireElem_Tail", DEMON_TAIL, tail)
 			K.put(sk, "FireElem_Legs", _lower_mesh(), m)
 			_unshadowed(K.put(sk, "FireElem_LegFlames", _lower_flames(), fire))
 

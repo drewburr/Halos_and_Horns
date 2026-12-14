@@ -12,6 +12,7 @@ extends RefCounted
 const K = preload("res://scripts/tall/tall_kit.gd")
 const DemonWings = preload("res://scripts/demon_wings.gd")
 const MouthRig = preload("res://scripts/mouth_rig.gd")
+const DT = preload("res://scripts/tall/demon_tail.gd")
 const MOUTH_ROLES := ["demon"]   # whose jaw drops now and then standing about (Ted, Dec 6: the demons' mouths)
 const NAME := "Krampus"
 const LABEL := "Krampus"
@@ -95,7 +96,24 @@ static var _cache := {}
 
 # ---------------- the pieces Characters asks for ----------------
 
+# Sara, Dec 13: "All demons should have tails." A long devil's tail of the same brown shaggy fur as his legs, out through a slit in the back of his coat
+# at the belt, swinging clear behind the coat's skirt, a big dark shaggy tuft on its end.
+const DEMON_TAIL := {
+	"pts": [Vector3(0, 1.22, -0.155), Vector3(0, 1.2, -0.27), Vector3(0.02, 1.11, -0.4), Vector3(0.06, 0.97, -0.52), Vector3(0.13, 0.85, -0.6), Vector3(0.21, 0.8, -0.64), Vector3(0.28, 0.84, -0.65), Vector3(0.32, 0.93, -0.62)],
+	"r": [[0.0, 0.038], [0.15, 0.03], [0.8, 0.02], [1.0, 0.018]],
+	"sides": 9,
+	"n": 40,
+	"part": DT.P_FUR,
+	"col": "#4a3426",
+	"col2": "#3a281c",
+	"grad": [0.3, 1.0],
+	"tip": ["tuft", 0.16, "#24180f", DT.P_FUR],
+	"locks": [26, 0.08, 0.86, 0.05, "#3a281c", DT.P_FUR],
+}
+
+
 static func add(sk: Skeleton3D, slot: String, _role: String, _skin_hex: String) -> void:
+	var tail := DT.Sway.ensure_bones(sk)   # (before the first K.put makes the skin)
 	var m := material(false)
 	var two := material(true)
 	var panels := CoatPanels.ensure_bones(sk)   # (before the first K.put makes the skin)
@@ -122,6 +140,7 @@ static func add(sk: Skeleton3D, slot: String, _role: String, _skin_hex: String) 
 				cp.name = "CoatPanels"
 				sk.add_child(cp)
 		"lower":
+			DT.put(sk, "Krampus_Tail", DEMON_TAIL, tail)
 			K.put(sk, "Krampus_Legs", _legs_mesh(), two)
 			# (the long coat shortens his stride a little, and a sneak's a lot: scripts/tall/gown_modifier.gd, the
 			# Tree-topper's, before the rig's crouch; character_rig paces the feet with it)

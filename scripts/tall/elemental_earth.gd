@@ -25,6 +25,7 @@ const M = preload("res://scripts/tall/tall_figure_m.gd")
 const EH = preload("res://scripts/tall/elemental_earth_head.gd")
 const DemonWings = preload("res://scripts/demon_wings.gd")
 const MouthRig = preload("res://scripts/mouth_rig.gd")
+const DT = preload("res://scripts/tall/demon_tail.gd")
 
 const MOUTH_ROLES := ["demon"]
 const NAME := "ElementalEarth"
@@ -43,7 +44,24 @@ static var _zct := PackedFloat32Array()
 
 # ---------------- the pieces Characters asks for ----------------
 
+# Sara, Dec 13: "All demons should have tails." A tail of twisted root: knobbly bark, thorns along its top, splitting into rootlets at its end.
+const DEMON_TAIL := {
+	"pts": [Vector3(0, 1.15, -0.13), Vector3(0, 1.12, -0.24), Vector3(0.02, 1.03, -0.36), Vector3(0.06, 0.89, -0.47), Vector3(0.13, 0.78, -0.55), Vector3(0.21, 0.74, -0.6), Vector3(0.28, 0.78, -0.61), Vector3(0.32, 0.87, -0.58)],
+	"r": [[0.0, 0.04], [1.0, 0.014]],
+	"sides": 9,
+	"n": 40,
+	"part": DT.P_ROUGH,
+	"col": "#6a5b48",
+	"col2": "#4a3c2c",
+	"under": "#2a2119",
+	"seg": [8, 0.12],
+	"spikes": [7, 0.15, 0.9, 0.025, "#20150e", DT.P_ROUGH, 0.0],
+	"tip": ["roots", 0.09, "#8a7a64", DT.P_ROUGH],
+}
+
+
 static func add(sk: Skeleton3D, slot: String, role: String, _skin_hex: String) -> void:
+	var tail := DT.Sway.ensure_bones(sk)   # (before the first K.put makes the skin)
 	var m := EH.material()
 	match slot:
 		"head":
@@ -57,6 +75,7 @@ static func add(sk: Skeleton3D, slot: String, role: String, _skin_hex: String) -
 		"upper":
 			K.put(sk, "Earth_Upper", _upper_mesh(), m)
 		"lower":
+			DT.put(sk, "Earth_Tail", DEMON_TAIL, tail)
 			K.put(sk, "Earth_Lower", _lower_mesh(), m)
 
 

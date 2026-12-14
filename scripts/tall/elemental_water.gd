@@ -26,6 +26,7 @@ const WH = preload("res://scripts/tall/elemental_water_head.gd")
 const DemonWings = preload("res://scripts/demon_wings.gd")
 const MouthRig = preload("res://scripts/mouth_rig.gd")
 const DripFx = preload("res://scripts/tall/drip_fx.gd")
+const DT = preload("res://scripts/tall/demon_tail.gd")
 
 const MOUTH_ROLES := ["demon"]
 const NAME := "ElementalWater"
@@ -57,7 +58,25 @@ static var _cache := {}
 
 # ---------------- the pieces Characters asks for ----------------
 
+# Sara, Dec 13: "All demons should have tails." An eel's tail of the same glassy water, a fin along its top and a fish's fluke on its end.
+const DEMON_TAIL := {
+	"pts": [Vector3(0, 1.18, -0.12), Vector3(0, 1.15, -0.22), Vector3(-0.02, 1.06, -0.34), Vector3(-0.06, 0.92, -0.45), Vector3(-0.13, 0.81, -0.53), Vector3(-0.21, 0.77, -0.58), Vector3(-0.28, 0.81, -0.59), Vector3(-0.32, 0.9, -0.56)],
+	"r": [[0.0, 0.034], [1.0, 0.01]],
+	"flat": 0.7,
+	"sides": 9,
+	"n": 40,
+	"part": DT.P_GLOSS,
+	"col": "#11586a",
+	"col2": "#2aaab0",
+	"grad": [0.3, 1.0],
+	"under": "#2aaab0",
+	"fin": [0.3, 0.92, 0.04, "#2a8f92", DT.P_GLOSS, 0.12],
+	"tip": ["fluke", 0.1, "#2aaab0", DT.P_GLOSS, 0.15],
+}
+
+
 static func add(sk: Skeleton3D, slot: String, role: String, _skin_hex: String) -> void:
+	var tail := DT.Sway.ensure_bones(sk)   # (before the first K.put makes the skin)
 	var m := material()
 	var v := veil()
 	match slot:
@@ -81,6 +100,7 @@ static func add(sk: Skeleton3D, slot: String, role: String, _skin_hex: String) -
 			K.put(sk, "Water_UpperFins", _upper_veil(), v).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			DripFx.attach(sk, "WaterDrips_upper", _upper_drips(), 2, Vector2(0.9, 2.4))
 		"lower":
+			DT.put(sk, "Water_Tail", DEMON_TAIL, tail)
 			K.put(sk, "Water_Lower", _lower_mesh(), m)
 			K.put(sk, "Water_LowerFins", _lower_veil(), v).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			DripFx.attach(sk, "WaterDrips_lower", _lower_drips(), 3, Vector2(1.1, 2.8))
