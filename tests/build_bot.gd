@@ -12,6 +12,7 @@ extends Node
 var main
 var role := ""
 var _t := -1.0                 # seconds since building started here
+var _wait := 0.0               # (the host: how long it has waited for Ava's first piece)
 var _done := {}
 var _quit_at := -1.0
 var _rounds := 0
@@ -81,6 +82,17 @@ func find(ed, pred: Callable) -> int:
 
 
 func _host(ed) -> void:
+	# The host's clock follows Ava's: joiners open Creative a second or two after the host (more pieces, more to
+	# build: 1.5 s on Dec 13), so on a fixed clock the host tried to grab the crate before Ava had claimed it and
+	# ended building before Ava's final line. It starts when her crate (placed at her 1.0 s) arrives; 10 s at most.
+	if not _done.has("synced"):
+		_wait += get_process_delta_time()
+		if find(ed, func(p): return p.get("prop", "") == "crate" and p["pos"][0] < -3.0) >= 0 or _wait > 10.0:
+			_done["synced"] = true
+			_t = 1.1
+		else:
+			_t = 0.0
+			return
 	if at(2.0, "block"):
 		var i: int = ed.place("block", Vector3(6, 0, 6))
 		ed.set_value(i, "color", "#ff00ff")
