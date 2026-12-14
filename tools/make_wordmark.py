@@ -360,11 +360,13 @@ def stone(mask, box, seed):
 # ------------------------------------------------------------------ horns (ridged, rising from the H)
 
 def horn(canvas_im, root, side, length, w0, seed):
-    """side -1: the left horn (bows out left, tip curling in to the right). Drawn as strips across x rings along."""
+    """side -1: the left horn. An S (Sara, Dec 13, from her mock-up): up off the H's stem, swept out in a low bend, up,
+    narrowing back in, the tip flicked up and out again. Drawn as strips across x rings along."""
     r = random.Random(seed)
     rx, ry = root
-    pts = [(rx, ry + 10), (rx + side * length * 0.3, ry - length * 0.22), (rx + side * length * 0.38, ry - length * 0.55),
-           (rx + side * length * 0.27, ry - length * 0.86), (rx + side * length * 0.08, ry - length * 1.04), (rx - side * length * 0.02, ry - length * 1.12)]
+    shape = [(0.0, -0.08), (0.11, 0.05), (0.27, 0.18), (0.41, 0.34), (0.46, 0.51), (0.41, 0.66), (0.34, 0.8), (0.33, 0.94),
+             (0.4, 1.07)]   # (out from the root, up), in lengths: a low bend out, a bend back in, the tip flicked out
+    pts = [(rx + side * length * ox, ry - length * oy) for (ox, oy) in shape]
     sp = catmull(pts, 40)
     n = len(sp)
     seg = [0.0]
@@ -467,8 +469,8 @@ def main():
     hw = hx1 - hx0
     horn_im = Image.new("RGBA", (W2, H2), (0, 0, 0, 0))
     hl = (hy1 - hy0) * 0.78
-    horn(horn_im, (hx0 + hw * 0.22, hy0 + 24), -1, hl, hw * 0.19, 1)
-    horn(horn_im, (hx0 + hw * 0.78, hy0 + 24), 1, hl, hw * 0.19, 2)
+    horn(horn_im, (hx0 + hw * 0.22, hy0 + 24), -1, hl, hw * 0.27, 1)
+    horn(horn_im, (hx0 + hw * 0.78, hy0 + 24), 1, hl, hw * 0.27, 2)
     horn_im = horn_im.filter(ImageFilter.GaussianBlur(0.5 * S))
     m_horn = np.asarray(horn_im, np.float32)[..., 3] / 255.0
 

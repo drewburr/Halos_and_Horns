@@ -95,12 +95,26 @@ func _splash(dir: String) -> void:
 	logo.position = Vector2(r.position.x * W, r.position.y * H)
 	logo.size = Vector2(r.size.x * W, r.size.y * H)
 	layer.add_child(logo)
+	# (the wordmark pictures straight from disk: right after `py tools/make_wordmark.py` the imported copies are still
+	# the old ones until the editor re-imports them, and a -s run never does; Dec 13, the S-curve horns)
+	logo._tex = _fresh(TitleArt.WORDMARK_PATH)
+	(logo.material as ShaderMaterial).set_shader_parameter("fx", _fresh(TitleArt.WORDMARK_FX_PATH))
+	(logo.material as ShaderMaterial).set_shader_parameter("flow", _fresh(TitleArt.WORDMARK_FLOW_PATH))
+	logo.queue_redraw()
 	for f in 6:
 		await process_frame
 	vp.get_texture().get_image().save_png(dir.path_join("splash.png"))
 	print("splash written: ", dir)
 	vp.queue_free()
 	await process_frame
+
+
+static func _fresh(path: String) -> Texture2D:
+	var img := Image.load_from_file(ProjectSettings.globalize_path(path))
+	if img == null or img.is_empty():
+		return load(path)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
 
 
 # Side-on sprite strips for the loading screen's chase (transparent, facing right).
