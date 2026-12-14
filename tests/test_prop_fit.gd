@@ -66,6 +66,25 @@ func _run() -> void:
 	check(absf(wrapf(shape_yaw - player.shown_yaw(), -PI * 0.5, PI * 0.5)) < 0.01,
 			"a disguise's box turns with the prop as drawn (box %.2f, prop %.2f)" % [shape_yaw, player.shown_yaw()])
 
+	# ---- A copy made right beside a prop steps aside, never into the floor (Dec 14: copies used to ignore props
+	# when checking for room, and the physics pushed one let into a crate down through the floor) ----
+	var sunk := 0
+	for k in 6:
+		var by: Vector3 = ORG + Vector3(-20 + k * 4.0, 0, -12)
+		main._spawn_prop("crate", by, Vector3.ZERO)
+		player.unpossess()
+		await frames(2)
+		player.global_position = by + Vector3(0.3, 0.05, 0)
+		player.velocity = Vector3.ZERO
+		await frames(10)
+		player.force_possess(["bench", "barrel", "furniture/table_low"][k % 3])
+		await frames(30)
+		if player.possessed_type == "" or player.global_position.y < ORG.y - 0.02 or not player.is_on_floor():
+			sunk += 1
+	check(sunk == 0, "a copy made beside a crate stands on the floor beside it (%d of 6 sank or were refused)" % sunk)
+	player.unpossess()
+	await frames(2)
+
 	# ---- The angel school, every door open ----
 	var HB = load("res://scripts/hollow_buildings.gd")
 	var CR = load("res://scripts/classroom.gd")

@@ -2065,7 +2065,9 @@ func _leave_possessed() -> void:
 func force_possess(type_name: String) -> void:
 	if fuse_lit:
 		return   # (the fuse is lit: you're going up with it)
-	if not _make_room(PropLib.make_shape(type_name), PropLib.height(type_name), false):
+	# (props count: a copy let into the crate beside it was shoved out the shortest way, which could be straight down
+	# into the floor, and stuck there. It steps a little further aside than a demon does instead, Dec 14.)
+	if not _make_room(PropLib.make_shape(type_name), PropLib.height(type_name), true, COPY_NUDGE):
 		no_room.emit()
 		return
 	_leave_possessed()
@@ -2094,17 +2096,21 @@ func unpossess() -> void:
 const FIT_LIFT := 0.05
 
 
-# props_block: false when copying a prop (we're standing right beside the one we copied, and a copy
-# brushing against furniture just gets nudged aside), true when growing back into a demon.
-# Room here, or a step away (up to NUDGE m, with a clear line to it so never through a wall)? Moves us there.
+# Room here, or a step away (up to `reach` m, with a clear line to it so never through a wall or a prop)? Moves us
+# there. Props block too (props_block false is only for asking whether walls alone leave room): a body changed into
+# something that overlaps a prop is pushed out by the physics the shortest way, which can be down into the floor.
+# A copy may step further aside (COPY_NUDGE): we're usually right beside the prop we copied, often in clutter.
 const NUDGE := 0.5
+const COPY_NUDGE := 1.0
 
 
-func _make_room(shape: Shape3D, height: float, props_block := true) -> bool:
+func _make_room(shape: Shape3D, height: float, props_block := true, reach := NUDGE) -> bool:
 	if _fits(shape, height, props_block, global_position):
 		return true
 	var space := get_world_3d().direct_space_state
-	for d: float in [0.15, 0.3, NUDGE]:
+	for d: float in [0.15, 0.3, 0.5, 0.75, 1.0]:
+		if d > reach + 0.001:
+			break
 		for k in 8:
 			var a := TAU * k / 8.0
 			var to := global_position + Vector3(cos(a), 0.0, sin(a)) * d
