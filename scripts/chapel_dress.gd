@@ -316,7 +316,10 @@ static func door() -> Dictionary:
 	var w := (STONE_R - FRAME_T) * 2.0
 	return DK.make({"at": Vector3(0.0, 0.15, DOOR_WALL), "along": Vector3.RIGHT, "out": Vector3.BACK,
 		"w": w, "h": SPRING - 0.15, "z_in": FRAME_Z0 - DOOR_WALL, "z_out": FRAME_Z1 - DOOR_WALL,
-		"style": "oak", "leaves": 2, "swing": 1.0, "open": -1.0, "exterior": true, "frame": "none",
+		# (Sara, Dec 13: demons in prop form couldn't get out. The kit's "all the way back" (-1) gave the standing
+		# leaf only its 60-degree fallback: the astragal widens that leaf's whole plan, so its hinge end always met the
+		# wall's lining. Its tip stood 0.37 m into the doorway. Both leaves now fold back alike, to the right one's 93.5.)
+		"style": "oak", "leaves": 2, "swing": 1.0, "open": [93.5, -1.0], "exterior": true, "frame": "none",
 		"hinges": "heavy", "hardware": "ring", "clear": [0.03, 0.03], "col": WOOD, "metal": IRON,
 		# (the porch's pilasters and the corbels on them: the leaves fold back until they nearly touch)
 		"avoid": [[1.18, 1.62, 0.09, 1.6], [-1.62, -1.18, 0.09, 1.6]],

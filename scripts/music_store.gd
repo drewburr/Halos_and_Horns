@@ -503,9 +503,10 @@ static func build(b, look: int, HB) -> void:
 		b.cbox(xf * Vector3(0, sz.y * 0.5, 0), sz, xf.basis)
 	b.cbox(NEON_AT, Vector3(NEON_SIZE.x, NEON_SIZE.y, 0.06))
 	b.cbox(OPEN_AT, Vector3(OPEN_SIZE.x, OPEN_SIZE.y, 0.04))
-	# the DJ booth (dress() draws it): its desk, taken back to the slats so nothing gets stuck behind it (and a hand's
-	# breadth over the desk for what stands on it), and a column for each speaker on its tripod (you step over the legs)
-	var dj_back := -hd + T + 0.08
+	# the DJ booth (dress() draws it): its desk (and a hand's breadth over the desk for what stands on it), and a column
+	# for each speaker on its tripod (you step over the legs). (Sara, Dec 13: "so an angel or demon can fit behind": the
+	# booth stands 1.0 m clear of the slats now, 0.92 under the neon, reached from the stage's open right-hand side.)
+	var dj_back := DJ_AT.z - DJ_SIZE.z * 0.5
 	var dj_front := DJ_AT.z + DJ_SIZE.z * 0.5
 	b.cbox(Vector3(DJ_AT.x, STAGE + (DJ_SIZE.y + 0.12) * 0.5, (dj_back + dj_front) * 0.5), Vector3(DJ_SIZE.x + 0.06, DJ_SIZE.y + 0.12, dj_front - dj_back))
 	for e: Array in DJ_STANDS:
@@ -537,7 +538,7 @@ const GLASS_Y0 := 0.758
 const GLASS_Y1 := 3.012
 const TRANSOM := 2.42
 # The amps on the stage (Ted, Dec 6: "an amp or two"): [where it stands, turned (radians), size to bump into].
-const AMPS := [[Vector3(-4.3, STAGE, -3.55), 0.32, Vector3(0.78, 1.03, 0.38)], [Vector3(-1.1, STAGE, -3.62), -0.38, Vector3(0.62, 0.5, 0.27)]]
+const AMPS := [[Vector3(-4.3, STAGE, -3.55), 0.32, Vector3(0.78, 1.03, 0.38)], [Vector3(-4.85, STAGE, -2.85), 0.38, Vector3(0.62, 0.5, 0.27)]]
 # The neon over the stage, in its frame on chains, and the OPEN sign hung in the right-hand window.
 const NEON_AT := Vector3(-2.85, 2.8, -4.1)   # (raised 25 cm, Dec 9, to clear the DJ booth under it)
 const NEON_SIZE := Vector2(3.3, 1.8)
@@ -1165,7 +1166,7 @@ static func _amps(q: Dictionary) -> void:
 	# a lead from the head's input, down and across the boards to the combo
 	var fy := STAGE + 0.006
 	var path := [sxf * Vector3(-0.29, 0.835, 0.18), sxf * Vector3(-0.29, 0.835, 0.215), sxf * Vector3(-0.3, 0.7, 0.26), sxf * Vector3(-0.28, 0.35, 0.3)]
-	for p: Vector3 in [sxf * Vector3(-0.22, 0, 0.38), sxf * Vector3(0.1, 0, 0.55), Vector3(-3.2, 0, -3.0), Vector3(-2.4, 0, -2.75), Vector3(-1.8, 0, -3.05), cxf * Vector3(-0.3, 0, 0.32)]:
+	for p: Vector3 in [sxf * Vector3(-0.22, 0, 0.38), sxf * Vector3(0.1, 0, 0.55), cxf * Vector3(0.25, 0, 0.6), cxf * Vector3(-0.3, 0, 0.32)]:
 		path.append(Vector3(p.x, fy, p.z))
 	path += [cxf * Vector3(-0.22, 0.2, 0.26), cxf * Vector3(-0.22, 0.44, 0.225), cxf * Vector3(-0.22, 0.44, 0.18)]   # (its last bend not tighter than the lead is thick: it folded through itself, Dec 9 sweep)
 	var smooth := []
@@ -1470,9 +1471,9 @@ static func _valance() -> ArrayMesh:
 # badge on the front, and as a figurine on the desk, under "DJ Sqrltail" in orange neon. Tulips in a pot, a pair of
 # little clogs, a flag sticker on a speaker and on the laptop. The platters (and the slipmat on the right-hand deck,
 # whose record is a single) and the level meters move in MSP.DJ_SHADER, on TIME only.
-const DJ_AT := Vector3(-2.75, STAGE, -3.5)   # the middle of the desk's footprint, on the stage boards (front: +z)
+const DJ_AT := Vector3(-2.75, STAGE, -2.8)   # the middle of the desk's footprint, on the stage boards (front: +z)
 const DJ_SIZE := Vector3(2.0, 1.0, 0.7)
-const DJ_STANDS := [[Vector3(-4.15, STAGE, -2.8), 0.35], [Vector3(-1.4, STAGE, -2.8), -0.05]]   # [foot, turned]
+const DJ_STANDS := [[Vector3(-4.15, STAGE, -2.1), 0.35], [Vector3(-1.4, STAGE, -2.1), -0.05]]   # [foot, turned]
 const DJ_SPEAKER_Y := 1.32   # the speakers' feet above the stage
 const ORANGE := Color("#ff6a13")
 const DJ_TOP := 1.004        # the desk's mat, above the stage

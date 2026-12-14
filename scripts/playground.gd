@@ -1213,14 +1213,18 @@ static func _jungle_gym(k: Kit) -> void:
 			pts.append(Vector3(x - 0.02 * sin(a), 1.8 + 0.55 * sin(a), z + (0.1 if z < 0 else -0.1) + (0.18 if z < 0 else -0.18) * (1.0 - cos(a)) * 0.5))
 		k.tube(fr, pts, 0.022, white, 8)
 	k.ladders.append([Vector3(_jx(0), 0, _jz(0) + JG_CELL * 0.5), -PI * 0.5, Vector3.ZERO, Vector3(0, 1.8, 0), 0.48, 0.04, [0.35, 0.6, 0.9]])
-	# a steering wheel on the top deck's front rail, for show
-	var wc := Vector3(_jx(1) + 0.6, 1.8 + 0.72, _jz(1) - 0.02)
+	# a steering wheel, for show, on the top deck's back rail (Sara, Dec 13: it floated over the inside edge, where
+	# there is no rail): a collar clamped round the rail, a column down from it bent toward the deck, the wheel on it
+	# facing whoever stands on the top deck
+	var rail := Vector3(_jx(1) + 0.6, JG_TOP - 0.04, _jz(0))
+	var wc := Vector3(rail.x, 2.5, rail.z + 0.1)
+	k.cbox(steel, rail, Vector3(0.07, 0.066, 0.066), 0.012, grey)
+	k.tube(fr, [rail + Vector3(0, -0.03, 0), Vector3(rail.x, 2.54, rail.z), Vector3(rail.x, 2.505, rail.z + 0.03), wc + Vector3(0, 0, -0.03)], 0.016, white, 8)
 	k.torus(caps, wc, Vector3(0, 0, 1), 0.17, 0.02, white, 18, 6)
 	for q in 3:
 		var a := TAU * q / 3.0 + 0.5
 		k.bar(caps, wc, wc + Vector3(cos(a), sin(a), 0) * 0.16, 0.012, white, 6, false)
 	k.lathe(caps, [[0.0, -0.03, white], [0.04, -0.03], [0.045, 0.0, null, true], [0.035, 0.02], [0.0, 0.025]], 10, wc, Callable(), Basis(Vector3.RIGHT, Vector3(0, 0, 1), Vector3(0, -1, 0)))
-	k.bar(fr, wc + Vector3(0, 0, -0.03), wc + Vector3(0, -0.3, -0.03), 0.02, white, 8)
 
 
 # ---------------------------------------------------------------- rope swing

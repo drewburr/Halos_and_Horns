@@ -36,7 +36,9 @@ const LOWER_HUG_Y := 1.22
 const UPPER_HEM := 1.285
 const UPPER_D := 0.011
 const COWL_CLEAR := 0.034
-const WING_ROOT := Vector3(0.085, 1.70, -0.175)
+# (Dec 13: at z -0.175 the wings' roots stood 23-37 mm off the back (the Novice's bare-backed upper furthest). Now the
+# wing's front sits ~6 mm inside the Novice's back and ~20 mm inside the Sentinel's armour, at rest: no gap on any set.)
+const WING_ROOT := Vector3(0.085, 1.70, -0.132)
 
 # ---------------------------------------------------------------- landmarks (model space, at rest)
 const NECK_Y := 1.9
