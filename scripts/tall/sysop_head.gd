@@ -19,6 +19,7 @@ extends RefCounted
 
 const K = preload("res://scripts/tall/tall_kit.gd")
 const M = preload("res://scripts/tall/tall_figure_m.gd")
+const MF = preload("res://scripts/tall/man_face.gd")
 
 const HEAD_C := Vector3(0.0, 2.093, 0.016)     # (tall_head_m's: crowns and halos fit the same)
 const HEAD_R := Vector3(0.119, 0.17, 0.153)
@@ -188,7 +189,7 @@ static func beard_sd(q: Vector3) -> float:
 	var y := q.y
 	var az := atan2(ax, q.z)
 	var sd := strap_top(az) - y
-	var mtop := minf(NOSE_Y - 0.0115, lip_top(q.x) + 0.0095)
+	var mtop := minf(_f_nose_y() - 0.0115, lip_top(q.x) + 0.0095)
 	var ex := ax / (MOUTH_W + 0.0085)
 	var ey := (y - MOUTH_Y + 0.006) / 0.052
 	sd = maxf(sd, minf(mtop - y, (1.0 - sqrt(ex * ex + ey * ey)) * 0.035))
@@ -210,7 +211,7 @@ static func beard_th(q: Vector3) -> float:
 		return 0.0
 	var ax := absf(q.x)
 	var az := atan2(ax, q.z)
-	var th := 0.0024 + 0.0018 * g2(q.x, q.y - CHIN_Y + 0.004, 0.03, 0.03)
+	var th := 0.0024 + 0.0018 * g2(q.x, q.y - _f_chin_y() + 0.004, 0.03, 0.03)
 	th -= 0.0006 * smoothstep(-0.04, 0.0, q.y)
 	th -= 0.0008 * smoothstep(MOUTH_Y - 0.006, MOUTH_Y + 0.004, q.y) * (1.0 - smoothstep(0.036, 0.05, ax))
 	var clump := K.noise2(az * 9.0 + (1.7 if q.x < 0.0 else 0.0), q.y * 70.0) - 0.5
@@ -221,6 +222,72 @@ static func beard_th(q: Vector3) -> float:
 # The neck's radius at y (the torso's sheath under it, down where that is wider): the collar stands on this.
 static func neck_skin(y: float) -> float:
 	return maxf(K.curve(M.NECK, minf(y, 2.04)), M.neck_base_r(y) if y < 1.94 else 0.0)
+
+
+# The face's landmarks for the variant being built: "kind" (the angel) is on man_face.gd (MF), "smug" (the Gloat Imp,
+# a demon) keeps the old face exactly (EYE, NOSE_Y, CHIN_Y, EAR above, _head_r_old).
+static func _f_eye() -> Vector2:
+	return EYE if _v == "smug" else MF.EYE
+
+
+static func _f_nose_y() -> float:
+	return NOSE_Y if _v == "smug" else MF.NOSE_Y
+
+
+static func _f_chin_y() -> float:
+	return CHIN_Y if _v == "smug" else MF.CHIN_Y
+
+
+static func _f_ear() -> Vector3:
+	return EAR if _v == "smug" else MF.EAR
+
+
+# ---------------- the face: man_face.gd's (MF; Dec 13, the men's heads reworked onto one shared skull) ----------------
+const FACE := {"eye": MF.EYE, "eye_w": EYE_W, "lips": 0.0, "mouth_w": MOUTH_W, "jaw": 0.03}
+
+
+# The head's surface (the skin) the way `d` points (from HEAD_C): MF's skull and face (a squared jaw, a soft U chin),
+# with his own mouth on it.
+static func _head_r(d: Vector3) -> Vector3:
+	if _v == "smug":
+		return _head_r_old(d)
+	var p := MF.surface(d, FACE)
+	# (the skin's lowest rows stop inside the figure's neck instead of running on down it)
+	var nz := p.z + DC.z - M.neck_zc(p.y + DC.y)
+	if p.y < -0.118 and Vector2(p.x, nz).length() < 0.071:
+		p *= -0.118 / p.y
+	if d.z > 0.0:
+		p.z += _mouth_z(p) * smoothstep(0.25, 0.75, d.z)
+	return p + p.normalized() * beard_th(p)
+
+
+# His mouth on MF's face, as a push forward (his own lips, seam, corners and smile; MF gives the nose, eyes and cheeks).
+static func _mouth_z(p: Vector3) -> float:
+	var x := p.x
+	var y := p.y
+	var ax := absf(x)
+	var z := 0.0
+	# the philtrum
+	var ph := smoothstep(MF.NOSE_Y - 0.009, MF.NOSE_Y - 0.013, y) * smoothstep(MOUTH_Y + 0.008, MOUTH_Y + 0.013, y)
+	z += 0.0008 * exp(-pow((ax - 0.0042) / 0.0018, 2.0)) * ph - 0.0005 * exp(-pow(x / 0.002, 2.0)) * ph
+	# the mouth: closed lips, the lower fuller; a seam where they meet
+	var m := clampf(x / MOUTH_W, -1.3, 1.3)
+	var ml := mline(x)
+	var yu := lip_top(x)
+	var hu := maxf((yu - ml) * 0.5, 0.0006)
+	z += 0.0023 * exp(-pow((y - ml - hu) / (hu + 0.0016), 2.0)) * exp(-pow(m / 1.02, 8.0))       # upper lip
+	var yl := lip_bot(x)
+	var hl := maxf((ml - yl) * 0.5, 0.0006)
+	z += 0.0033 * exp(-pow((y - ml + hl) / (hl + 0.0018), 2.0)) * exp(-pow(m / 0.98, 8.0))       # lower lip
+	z -= 0.0009 * exp(-pow((y - ml) / 0.0009, 2.0)) * exp(-pow(m / 1.05, 8.0))                     # the seam
+	var cy := mline(signf(x) * MOUTH_W)
+	z -= 0.0014 * g2(ax - MOUTH_W - 0.0008, y - cy, 0.0042, 0.0042)                                # the corners
+	z -= 0.0014 * g2(x, y - lip_bot(0.0) + 0.0055, 0.015, 0.0034)                                  # under the lip
+	# the grin: his left cheek lifted a little by it, a small crease beside that corner; the right only just
+	z += 0.0024 * g2(x - 0.047, y + 0.047, 0.017, 0.015) + 0.0009 * g2(x + 0.047, y + 0.047, 0.017, 0.015)
+	var lc := Vector2(x - MOUTH_W - 0.0052 + 60.0 * pow(y - cy - 0.0005, 2.0), y - cy - 0.0005)
+	z -= 0.0005 * exp(-pow(lc.x / 0.0016, 2.0)) * exp(-pow(lc.y / 0.0065, 2.0)) * smoothstep(0.0, 0.01, x)
+	return z
 
 
 # ---------------- the jaw (tall_head_m.gd's mandible: squared, about 116 degrees) ----------------
@@ -250,7 +317,7 @@ static func _jaw_sdf(q: Vector3) -> float:
 
 
 # The head's surface the way `d` points (from HEAD_C): the face with the jaw joined on.
-static func _head_r(d: Vector3) -> Vector3:
+static func _head_r_old(d: Vector3) -> Vector3:
 	var p := _base_r(d)
 	p *= 1.0 - (0.06 * smoothstep(-0.088, -0.12, p.y) + 0.14 * smoothstep(-0.105, -0.135, p.y)) * smoothstep(-0.03, 0.03, p.z)
 	var t0 := p.length()
@@ -611,7 +678,7 @@ static func _skin_mesh() -> ArrayMesh:
 
 # An ear: turned out and a little forward, the top leaning back; a rolled rim, a soft bowl, a lobe.
 static func _ear(b, s: float) -> void:
-	var c := DC + EAR * Vector3(s, 1, 1)
+	var c := DC + _f_ear() * Vector3(s, 1, 1)
 	var out := Vector3(s, 0.0, 0.3).normalized()
 	var up := Vector3(0.0, 1.0, -0.22).normalized()
 	up = (up - out * up.dot(out)).normalized()
@@ -661,9 +728,9 @@ static func _code() -> String:
 	if _cache.has("code" + _v):
 		return _cache["code" + _v]
 	var consts := "const vec3 DC = %s;\nconst vec3 DRV = %s;\nconst vec2 EYE = vec2(%.5f, %.5f);\nconst float EYE_W = %.5f;\nconst vec3 EAR = %s;\n" \
-			% [_v3(DC), _v3(DR), EYE.x, EYE.y, EYE_W, _v3(DC + EAR)]
+			% [_v3(DC), _v3(DR), _f_eye().x, _f_eye().y, EYE_W, _v3(DC + _f_ear())]
 	consts += "const float NOSE_Y = %.5f;\nconst float MOUTH_Y = %.5f;\nconst float MOUTH_W = %.5f;\nconst float CHIN_Y = %.5f;\n" \
-			% [NOSE_Y, MOUTH_Y, MOUTH_W, CHIN_Y]
+			% [_f_nose_y(), MOUTH_Y, MOUTH_W, _f_chin_y()]
 	consts += "const float GRIN_L = %.5f;\nconst float GRIN_R = %.5f;\n" % [_gl(), _gr()]
 	consts += _table("HL", HAIRLINE) + _table("HE", FADE_TOP)
 	consts += "float hl_tab(float az) {\n\tfloat y = HL_Y[0];\n\tfor (int i = 0; i < %d; i++) { if (az > HL_A[i]) { float k = clamp((az - HL_A[i]) / (HL_A[i + 1] - HL_A[i]), 0.0, 1.0); y = mix(HL_Y[i], HL_Y[i + 1], k * k * (3.0 - 2.0 * k)); } }\n\treturn y;\n}\n" % (HAIRLINE.size() - 1)

@@ -801,7 +801,10 @@ static func foot(b, side: float, d := 0.0) -> void:
 # a man's, plain but not big, its top a little fuller than its foot (the notch above, the windpipe running on below).
 # The rings crowd round it (ADAM_RINGS), so its outline is smooth from the side.
 const ADAM_Y := 1.954          # its middle
-const ADAM_D := 0.0076         # how far it stands out
+# (Dec 13, the owner-only set's owner's note on the men's faces: "Get rid of any adam's apples you added." Gone: the
+# throat is plain, no knob and no windpipe ridge. Was ADAM_D 0.0076, pipe 0.0016.)
+const ADAM_D := 0.0            # how far it stands out
+const ADAM_PIPE := 0.0
 const ADAM_RINGS := [1.932, 1.976, 0.0036]    # from, to, ring spacing there
 
 
@@ -843,7 +846,7 @@ static func _adam(y: float, a: float) -> float:
 	var vy := dy / (0.0095 if dy > 0.0 else 0.013)
 	var wide := 0.15 * (1.0 - 0.25 * smoothstep(0.0, 0.012, dy))
 	var knob := ADAM_D * exp(-vy * vy) * exp(-pow(da / wide, 2.0))
-	var pipe := 0.0016 * smoothstep(ADAM_Y, ADAM_Y - 0.012, y) * smoothstep(1.9, 1.925, y) * exp(-pow(da / 0.22, 2.0))
+	var pipe := ADAM_PIPE * smoothstep(ADAM_Y, ADAM_Y - 0.012, y) * smoothstep(1.9, 1.925, y) * exp(-pow(da / 0.22, 2.0))
 	return knob + pipe
 
 
