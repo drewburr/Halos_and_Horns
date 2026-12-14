@@ -142,6 +142,9 @@ const GUARD_CODE := """
 """ % [GUARD_ROUGH, GUARD_METAL, GUARD_SPEC, GUARD_EMIT]
 static var guard_on := true        # (scratch tools turn it off to compare)
 static var _guard_shaders := {}    # original shader code -> its guarded Shader
+# original material's instance id -> its guarded twin. (Not a meta on the material: metas are saved with it, and the
+# piece cache's scene files would then carry a twin whose colours the saver wiped.)
+static var _twins := {}
 
 
 static func glow_guard(wings: Node, body: Node = null) -> void:
@@ -173,12 +176,13 @@ static func glow_guard(wings: Node, body: Node = null) -> void:
 					(l as Light3D).light_cull_mask &= ~WING_LAYER
 
 
-# The guarded twin of a material (kept on the original as a meta, so each is made once).
+# The guarded twin of a material (each made once: _twins).
 static func _guarded(m: Material) -> Material:
 	if m == null or m.has_meta("glow_guard"):
 		return m
-	if m.has_meta("glow_guarded"):
-		return m.get_meta("glow_guarded")
+	var id := m.get_instance_id()
+	if _twins.has(id):
+		return _twins[id]
 	var out: Material = m
 	if m is ShaderMaterial and (m as ShaderMaterial).shader != null:
 		var sm := m as ShaderMaterial
@@ -214,7 +218,7 @@ static func _guarded(m: Material) -> Material:
 		out = bm
 	if out != m:
 		out.set_meta("glow_guard", true)
-		m.set_meta("glow_guarded", out)
+	_twins[id] = out
 	return out
 
 
