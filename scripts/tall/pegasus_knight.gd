@@ -989,7 +989,7 @@ static func _hoof(b, side: float) -> void:
 # ================================================================ her tail: long lilac horsehair (sways: H.ManeSway)
 
 const TAIL_LOCKS := 9
-const TAIL_STEPS := 34
+const TAIL_STEPS := 38
 
 
 # The tail's centre line, finely sampled, and the length along it.
@@ -1022,23 +1022,61 @@ static func _tail_t(p: Vector3) -> float:
 	return bt / float(acc[acc.size() - 1])
 
 
-# The tail's skin weights: the hips at the root, then the four helper bones' stand-ins along it, each blended across
-# its pivot (H.ManeSway.BONES: pivots about 0, 0.23, 0.52 and 0.79 along).
-const TAIL_JOINTS := [0.0, 0.23, 0.52, 0.79]
+# Where the tail comes out of her gown: the first point of its centre line on the skirt's back surface, and the
+# cloth's outward normal there (the gown flares below, so out and a little up). The cuff sits on it, square to the
+# cloth and just into it (CUFF_IN), so the tail grows out of the gown wherever the gown really is.
+const CUFF_IN := 0.004
+const CUFF_LEN := 0.024
+static func _tail_root() -> Array:
+	if _cache.has("tail_root"):
+		return _cache["tail_root"]
+	var path: Array = _tail_line()[0]
+	var s: Vector3 = path[0]
+	for i in path.size() - 1:
+		var a: Vector3 = path[i]
+		var c: Vector3 = path[i + 1]
+		var da := a.z - _skirt_pt(a.y, PI, false).z
+		var dc := c.z - _skirt_pt(c.y, PI, false).z
+		if da >= 0.0 and dc < 0.0:
+			s = a.lerp(c, da / (da - dc))
+			break
+	var up := _skirt_pt(s.y + 0.01, PI, false)
+	var dn := _skirt_pt(s.y - 0.01, PI, false)
+	var n := Vector3(1, 0, 0).cross(up - dn).normalized()
+	if n.z > 0.0:
+		n = -n
+	_cache["tail_root"] = [s, n]
+	return _cache["tail_root"]
+
+
+# The tail's skin weights: the hips over the root and the cuff (so they stay on the gown, which rides the hips there),
+# then the four helper bones' stand-ins along it, each blended across its pivot (H.ManeSway.BONES; the first pivot is
+# at the cuff's outer end).
+static func _tail_joints() -> Array:
+	if _cache.has("tail_joints"):
+		return _cache["tail_joints"]
+	var r := _tail_root()
+	var j := [_tail_t((r[0] as Vector3) + (r[1] as Vector3) * (CUFF_LEN - CUFF_IN))]
+	for k in range(1, 4):
+		j.append(_tail_t(H.ManeSway.BONES[k][3]))
+	_cache["tail_joints"] = j
+	return j
 
 
 static func _tail_w(p: Vector3) -> Dictionary:
 	var t := _tail_t(p)
+	var tj := _tail_joints()
 	var names: Array = []
 	for e in H.ManeSway.BONES:
 		names.append(e[2])
 	var w := {}
-	var root := 1.0 - smoothstep(0.0, 0.05, t)
+	var t0: float = tj[0]
+	var root := 1.0 - smoothstep(t0, t0 + 0.025, t)
 	if root > 0.0:
 		w["hips"] = root
 	for k in 4:
-		var on := smoothstep(float(TAIL_JOINTS[k]) - 0.04, float(TAIL_JOINTS[k]) + 0.04, t) if k > 0 else smoothstep(0.0, 0.05, t)
-		var off := smoothstep(float(TAIL_JOINTS[k + 1]) - 0.04, float(TAIL_JOINTS[k + 1]) + 0.04, t) if k < 3 else 0.0
+		var on := smoothstep(float(tj[k]) - 0.04, float(tj[k]) + 0.04, t) if k > 0 else smoothstep(t0, t0 + 0.025, t)
+		var off := smoothstep(float(tj[k + 1]) - 0.04, float(tj[k + 1]) + 0.04, t) if k < 3 else 0.0
 		var v := on - off
 		if v > 0.001:
 			w[names[k]] = v
@@ -1096,11 +1134,12 @@ static func _tail_mesh() -> ArrayMesh:
 		for k in range(b0, b0 + pc * 6):
 			var ring := (k - b0) / 6
 			b.uv[k] = Vector2(float((k - b0) % 6) / 6.0, float(ring) / (pc - 1) * end_t)
-	# a gold cuff round its root, a little star on it
-	var r0: Vector3 = path[1]
-	var tg: Vector3 = ((path[2] as Vector3) - (path[0] as Vector3)).normalized()
-	var s1: Vector3 = fr[1][0]
-	var s2: Vector3 = fr[1][1]
+	# a gold cuff round its root where it comes out of the gown: square to the cloth, its inner rim just into it
+	var rt := _tail_root()
+	var tg: Vector3 = rt[1]
+	var r0: Vector3 = (rt[0] as Vector3) + tg * (CUFF_LEN * 0.5 - CUFF_IN)
+	var s1 := Vector3(1, 0, 0)
+	var s2 := tg.cross(s1).normalized()
 	var rings := []
 	for e in [[-0.012, 0.022], [-0.01, 0.026], [0.01, 0.026], [0.012, 0.022]]:
 		var ring := []

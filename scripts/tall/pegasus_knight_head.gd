@@ -1121,12 +1121,14 @@ static func _smooth_path(path: Array, passes: int) -> void:
 
 # ---------------- her tail's helper bones (the tail itself is pegasus_knight.gd's) ----------------
 
-# The tail's middle at rest (model space): out from under her bodice at the small of her back, arching out behind over
-# her skirt and falling in a long sweep toward her left, its end a little above the floor. pegasus_knight.gd builds the
-# tail along it; ManeSway's pivots lie on it.
-const TAIL_GUIDE := [Vector3(0.0, 1.205, -0.165), Vector3(0.0, 1.19, -0.26), Vector3(0.01, 1.12, -0.36),
-		Vector3(0.03, 1.0, -0.45), Vector3(0.07, 0.82, -0.53), Vector3(0.12, 0.62, -0.58), Vector3(0.17, 0.42, -0.6),
-		Vector3(0.22, 0.24, -0.6), Vector3(0.26, 0.1, -0.58)]
+# The tail's middle at rest (model space): rooted inside her gown at the base of her spine, it comes out through the
+# cloth at the tailbone (y ~1.19, where the gown's back is z ~-0.158 and still rides the hips alone: F.skirt_weights)
+# square to the cloth (out and a little up: the gown flares below), arches over and falls in a long sweep toward her
+# left, its end a little above the floor. pegasus_knight.gd builds the tail along it (its cuff where the line meets
+# the cloth); ManeSway's pivots lie on it. (Dec 13: it used to start 1.5 cm off the gown, the cuff 2 cm clear of it.)
+const TAIL_GUIDE := [Vector3(0.0, 1.173, -0.133), Vector3(0.0, 1.21, -0.187), Vector3(0.0, 1.218, -0.245),
+		Vector3(0.01, 1.15, -0.34), Vector3(0.03, 1.0, -0.45), Vector3(0.07, 0.82, -0.53), Vector3(0.12, 0.62, -0.58),
+		Vector3(0.17, 0.42, -0.6), Vector3(0.22, 0.24, -0.6), Vector3(0.26, 0.1, -0.58)]
 
 
 # What sways: her tail, on four helper bones in a chain off her hips (each at rest exactly on the hips, so without
@@ -1138,7 +1140,7 @@ class ManeSway extends SkeletonModifier3D:
 	# [bone, parent, the stand-in bone the mesh is written with, pivot (model space at rest), yaw range, pitch range,
 	#  stiffness, damping, swish amplitude (radians), swish phase lag, lift when running]
 	const BONES := [
-		["pegasus.tail0", "hips", "kneeIK.l", Vector3(0.0, 1.2, -0.17), Vector2(-0.22, 0.22), Vector2(-0.02, 0.4), 36.0, 5.0, 0.05, 0.0, 0.22],
+		["pegasus.tail0", "hips", "kneeIK.l", Vector3(0.0, 1.202, -0.173), Vector2(-0.22, 0.22), Vector2(-0.02, 0.4), 36.0, 5.0, 0.05, 0.0, 0.22],
 		["pegasus.tail1", "pegasus.tail0", "kneeIK.r", Vector3(0.021, 1.052, -0.41), Vector2(-0.3, 0.3), Vector2(-0.04, 0.42), 28.0, 4.0, 0.08, 0.8, 0.2],
 		["pegasus.tail2", "pegasus.tail1", "elbowIK.l", Vector3(0.098, 0.708, -0.558), Vector2(-0.36, 0.36), Vector2(-0.05, 0.4), 22.0, 3.3, 0.1, 1.6, 0.16],
 		["pegasus.tail3", "pegasus.tail2", "elbowIK.r", Vector3(0.185, 0.366, -0.6), Vector2(-0.4, 0.4), Vector2(-0.05, 0.36), 18.0, 2.8, 0.12, 2.4, 0.12],
