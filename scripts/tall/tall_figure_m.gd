@@ -441,6 +441,12 @@ const TRICEPS := 0.012
 const OLECRANON := 0.005
 const FOREARM := 0.0145
 const FLEXORS := 0.0075
+# Every man's forearm slimmed (Dec 14, Ted, after the Pan-Pipe Prankster's: "Yes, all the men"; his note: "they're about
+# the same, or thicker than the biceps, and they stick out a little weird"). Most of the swell (FORE_SLIM of FOREARM and
+# FLEXORS) and FORE_IN all round come off between the elbow and the wrist, none at either joint, so the upper arm, the
+# elbow and the hand are as they were. Sleeves and armour built off the arm (`_arm_tube_point(..., d)`) follow it.
+const FORE_SLIM := 0.85
+const FORE_IN := 0.0045
 static func _arm_shape(x: float, phi: float) -> float:
 	var c := cos(phi)
 	var top := maxf(c, 0.0)
@@ -452,7 +458,8 @@ static func _arm_shape(x: float, phi: float) -> float:
 	var fore := smoothstep(0.62, 0.69, x) * smoothstep(0.95, 0.7, x)
 	var brach := FOREARM * g(_ang(phi, 0.45), 0.95) * fore
 	var flex := FLEXORS * g(_ang(phi, -2.4), 0.9) * smoothstep(0.63, 0.69, x) * smoothstep(0.88, 0.7, x)
-	return delt + bi + tri + ole + brach + flex
+	var slim_in := FORE_IN * smoothstep(0.64, 0.72, x) * smoothstep(0.97, 0.86, x)
+	return delt + bi + tri + ole + (brach + flex) * (1.0 - FORE_SLIM) - slim_in
 
 
 # The angle from b to a, -PI .. PI.

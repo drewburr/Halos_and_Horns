@@ -175,8 +175,9 @@ static func _arm_ring(b, side: float, rows: Array, n := 22, bump := Callable()) 
 # arm on its outside, and his wraps sat on top of that. Most of the swell and a few millimetres all round come off between
 # the elbow and the wrist (none at either joint, so the upper arm, the elbow and the hand are M's exactly); the wraps
 # follow the slimmer arm. How much less at x, phi (M's arm coordinates, phi 0 the top of the arm in the T-pose).
-const SLIM_SWELL := 0.85       # of M's FOREARM and FLEXORS (first guesses, set by eye against Ted's picture)
-const SLIM_ALL := 0.0045       # all round
+# Now 0: the same slimming moved into M itself for every man (M.FORE_SLIM, M.FORE_IN; Ted: "Yes, all the men").
+const SLIM_SWELL := 0.0        # of M's FOREARM and FLEXORS (was 0.85)
+const SLIM_ALL := 0.0          # all round (was 0.0045)
 static func slim(x: float, phi: float) -> float:
 	var fore := smoothstep(0.62, 0.69, x) * smoothstep(0.95, 0.7, x)
 	var swell := M.FOREARM * M.g(M._ang(phi, 0.45), 0.95) * fore
