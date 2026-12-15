@@ -3,23 +3,27 @@
 # ORIGINAL anthropomorphic red squirrel, never anyone's likeness.
 #   - (Dec 13, the note with its picture: "share the same upper body model as winter, amari, rowan") he is on the SHARED
 #     men's figure (tall_figure_m.gd, M; Characters.TALL_FIGURE "man"), and his pieces follow its rules so they mix with
-#     every other man's: his upper is the whole torso from the crotch up (the tracksuit trousers' hips drawn on its own
-#     surface below HIP_TOP, his fur above), his sleeves and his hands; his lower is his legs from M.LEG_TOP down, his
-#     feet and his tail. Another man's head goes into his torso's neck sheath, his head's neck into another man's;
-#   - russet fur with a cream front from throat to crotch (it shows up the open jacket), furry hands with small dark
-#     claws, long squirrel feet with four toes;
-#   - a gold lame tracksuit (Dec 13): an open zip jacket, the zip pulled down to his belly, its V showing the cream fur
-#     of his chest, a stand collar, ribbed cuffs and hem, two cream stripes down each sleeve and each side, slanted
-#     zip pockets; matching trousers with the stripes down the outside seams and ribbed ankle cuffs (his bare furry feet
-#     below). The foil is drawn in the head file's shader (P_LAME: crinkled, metallic, its own faint light so it reads
-#     gold under any sky; the stripes from COLOR.r, the ribbing from UV.x);
+#     every other man's: his upper is the whole torso from the crotch up (the joggers' hips drawn on its own surface
+#     below HIP_TOP, the tee above, fur at the neck), his shirt, his furred arms and hands; his lower is his legs from
+#     M.LEG_TOP down, his feet and his tail. Another man's head goes into his torso's neck sheath, his head's neck into
+#     another man's;
+#   - russet fur, cream from the chin down the throat, furry hands with small dark claws, long squirrel feet with four
+#     toes;
+#   - (Dec 15, Ted: "I want him wearing something more reminiscent of a House DJ") a soft white tee with a print (a
+#     black record with a Dutch-orange label over a row of equalizer bars in the halo's spectrum) and a ribbed crew neck,
+#     under an open short-sleeved camp shirt in black with a scatter of small Dutch-orange records, hanging loose to the
+#     hips (a camp collar lying open, a placket and buttons, a pocket stitched in orange); charcoal fleece joggers with a
+#     fine orange piping down the outside seams, cargo pockets and ribbed ankle cuffs (his bare furry feet below). All
+#     drawn in the head file's shader (P_CLOTH). (The gold lame tracksuit of Dec 13 is gone.)
 #   - orange DJ headphones round his neck (black band, Dutch-orange cups, silver rims), resting on the collar;
-#   - a huge fluffy tail out of the trousers' back under the jacket's hem, down and up behind him in a tall S, tufted
+#   - a huge fluffy tail out of the joggers' back under the shirt's hem, down and up behind him in a tall S, tufted
 #     all over (locks round a lobed shell), on helper bones of its own (Sway);
-#   - shimmering gold feathered wings (the Knight's feathers in GOLD_WING_SHADER: a soft sheen with the view and a few
-#     slow glints, all under WingMotion.glow_guard's caps);
-#   - his head (bigger since Dec 13) and glasses: squirrel_angel_head.gd; his crown, the Equalizer halo: eq_halo.gd (the
-#     acorn halo he wore before is its own crown now: squirrel_angel_acorn.gd).
+#   - (Dec 15) his own wings, squirrel_angel_wings.gd: swept-back charcoal feathers going Dutch orange at the tips, an LED
+#     strip in the halo's spectrum along the leading edge (the gold wings he wore before are kept for a future angel:
+#     scripts/tall/archive/gold_shimmer_wings.gd);
+#   - his head (bigger since Dec 13, its skull rebuilt longer and oval on Dec 15) and glasses: squirrel_angel_head.gd;
+#     his crown, the Equalizer halo: eq_halo.gd (its bars in spectrum colours since Dec 15; the acorn halo he wore
+#     before is its own crown now: squirrel_angel_acorn.gd).
 # Model space at rest (tall_kit.gd), skinned by the Bag; one material (the head file's) for all of him but the
 # lenses, the wings and the crown.
 extends RefCounted
@@ -29,7 +33,7 @@ const M = preload("res://scripts/tall/tall_figure_m.gd")
 const SH = preload("res://scripts/tall/squirrel_angel_head.gd")
 const HH = preload("res://scripts/tall/hellhound_head.gd")
 const EQ = preload("res://scripts/tall/eq_halo.gd")
-const Knight = preload("res://scripts/tall/knight.gd")
+const WINGS = preload("res://scripts/tall/squirrel_angel_wings.gd")
 const GK = preload("res://scripts/tall/garment_kit.gd")
 
 const NAME := "SquirrelAngel"
@@ -142,33 +146,77 @@ static func _lathe(b, c: Vector3, ax: Vector3, prof: Array, segs: int, part: flo
 
 
 
-# ---------------- the upper body: the torso (trousers' hips, fur), wrists, hands ----------------
+# ---------------- the upper body: the torso (joggers' hips, the tee, fur at the neck), arms, hands ----------------
+# (Dec 15, Ted: "I want him wearing something more reminiscent of a House DJ, so his clothing should get a rework as
+# well") the gold lame tracksuit is gone. Now: a soft grey-white tee with a print on its chest (a black record with a
+# Dutch-orange label over a row of little equalizer bars in the halo's spectrum), under an open short-sleeved camp shirt
+# in black with a scatter of small orange records, hanging loose to the hips; charcoal joggers with an orange piping
+# down the outside seams and ribbed ankle cuffs (lower). The headphones stay round his neck.
 
-const HIP_TOP := 1.2          # the trousers' hips (the torso's own surface, gold lame) up to here, under the jacket; fur above
+const HIP_TOP := 1.2          # the joggers' hips (the torso's own surface) up to here, under the tee's hem
+const TEE_TOP := 1.915        # the tee on the torso's own surface from HIP_TOP up to here (round the neck), fur above
 
 static func _upper_mesh() -> ArrayMesh:
 	if _cache.has("upper"):
 		return _cache["upper"]
 	var b := K.Bag.new()
 	b.use(M.rule())
-	# the trousers' seat and hips (bridge 1: fitted cloth), a stripe down each side (a = 0 his left, PI his right)
+	# the joggers' seat and hips (bridge 1: fitted cloth), the piping down each side (a = 0 his left, PI his right)
 	b.group()
-	b.paint(Color(1, 0, 0, 0.6), SH.P_LAME)
+	b.paint(Color(1, 0, 0, 0.6), SH.P_CLOTH)
 	var base: int = b.v.size()
 	M.torso(b, 40, 1.0, 0.0, M.CROTCH_Y, HIP_TOP, true)
 	_seam_col(b, base, 40, M.torso_ys(M.CROTCH_Y, HIP_TOP, true).size(), [10, 30])
-	# his fur from there up into the neck's sheath (only the jacket's V shows it)
+	# the tee, on the torso's own surface (the shirt covers its sides)
+	b.group()
+	b.paint(Color(1, 0, 0, 0.2), SH.P_CLOTH)
+	M.torso(b, 40, 1.0, 0.0, HIP_TOP, TEE_TOP, false)
+	# his fur from the tee's neck up into the neck's sheath
 	b.group()
 	b.paint(Color(0, 0, 0, 1), SH.P_FUR)
-	M.torso(b, 40, 1.0, 0.0, HIP_TOP, M.TOP_Y)
+	M.torso(b, 40, 1.0, 0.0, TEE_TOP, M.TOP_Y)
+	# the tee's hem, loose over the joggers' waist, and its ribbed crew neck round his neck
+	_tee_hem(b)
+	_tee_collar(b)
 	for side: float in [-1.0, 1.0]:
-		# the wrist out of the cuff (the sleeves are the jacket's), the hand
+		# his furred arm from the shoulder (the shirt's short sleeve over its top), the hand
 		b.group()
 		b.paint(Color(0, 0, 0, 1), SH.P_FUR)
-		M.arm_tube(b, side, 0.925, 0.985, 0.0, 16, false)
+		M.arm_tube(b, side, M.ARM_X0, 0.985, 0.0, 16, false)
 		_hand(b, side)
 	_cache["upper"] = HH.finish(M.true_normals(b, b.commit()))
 	return _cache["upper"]
+
+
+# The tee's hem: a turned band standing a little off the joggers' waist, all the way round.
+static func _tee_hem(b) -> void:
+	var rings := []
+	for e in [[HIP_TOP - 0.018, 0.0005], [HIP_TOP - 0.014, 0.0052], [HIP_TOP + 0.004, 0.0062], [HIP_TOP + 0.012, 0.0038],
+			[HIP_TOP + 0.014, 0.0004]]:
+		var ring := []
+		for j in 72:
+			ring.append(M.torso_out(float(e[0]), TAU * j / 72.0 - PI * 0.5, float(e[1]), 1.0))
+		rings.append(ring)
+	b.group()
+	b.paint(Color(1, 0, 0, 0.2), SH.P_CLOTH)
+	b.tube(rings, false)
+
+
+# The crew neck: a ribbed band hugging the neck (his own thick neck: on a slimmer man's it stands a little loose),
+# its foot down in the tee.
+static func _tee_collar(b) -> void:
+	var rings := []
+	for e in [[1.872, -0.004], [1.876, 0.0035], [1.905, 0.0055], [1.913, 0.0035], [1.912, -0.0015]]:
+		var y := float(e[0])
+		var r := HH.neck_r(y) + float(e[1])
+		var ring := []
+		for j in 48:
+			var a := TAU * j / 48.0 - PI * 0.5
+			ring.append(Vector3(cos(a) * r, y, sin(a) * r * 1.05 + M.neck_zc(y)))
+		rings.append(ring)
+	b.group()
+	b.paint(Color(1, 0.5, 70.0 / 400.0, 0.4), SH.P_CLOTH)
+	b.tube(rings, false)
 
 
 # Give every ring of a tube (base, n a ring, `rings` of them) COLOR.r = its arc distance from the nearest of the
@@ -199,70 +247,62 @@ static func _seam_col(b, base: int, n: int, rings: int, seams: Array) -> void:
 		b.col[k] = c
 
 
-# ---------------- the jacket (Dec 13: "a gold lame track suit with the squirrel's chest exposed") ----------------
+# ---------------- the shirt: an open short-sleeved camp shirt, hanging loose ----------------
 
-const HEM_Y0 := 1.132         # the ribbed hem band's foot
-const HEM_Y1 := 1.192         # its top (inside the jacket's body)
-const JK_Y0 := 1.182          # the jacket's body from here (over the band's top)
-const ZIP_Y := 1.44           # the zip pulled down to here: closed below, open in a V above
-const V_TOP := 1.868          # the V's top (the collar's ends)
-const V_X0 := 0.006           # half the gap at the zip
-const V_X := 0.074            # half the V's width at its top
+const HEM_Y := 1.125          # the shirt's hem (straight, untucked, over the joggers' hips)
+const V_TOP := 1.8            # its front edges run up to here, then the collar takes over
+const EDGE_X0 := 0.062        # half the gap between its open fronts at the hem ...
+const EDGE_X1 := 0.078        # ... and at V_TOP
 const NECK_JY := 1.89         # the neckline round his sides and back
-const SLEEVE_END := 0.905
-const CUFF := [0.891, 0.953]  # the ribbed cuff (x along the arm)
-const ROWS_J := 20
+const SLEEVE_END := 0.52      # (x along the arm: the elbow is at 0.63)
+const ROWS_S := 22
+const COLS_S := 26
 
-# How far the jacket stands off him at (y, a): roomy over his belly (a blouson), close over his shoulders.
+# How far the shirt stands off him at (y, a): loose over his belly, closer over his shoulders.
 static func jd(y: float, a: float) -> float:
 	var s := sin(a)
-	var d := 0.013 + 0.006 * smoothstep(0.1, 0.8, s) * smoothstep(1.19, 1.3, y) * smoothstep(1.78, 1.6, y) \
+	var d := 0.014 + 0.006 * smoothstep(0.1, 0.8, s) * smoothstep(1.15, 1.3, y) * smoothstep(1.78, 1.6, y) \
 			+ 0.003 * smoothstep(-0.2, -0.8, s) * g(y - 1.6, 0.15)
-	return d * lerpf(1.0, 0.62, smoothstep(1.78, 1.89, y))
+	return d * lerpf(1.0, 0.66, smoothstep(1.78, 1.89, y))
 
 
-# A point on the jacket at (y, a), `extra` further out (drawn in under the arm's roots, where the sleeves grow out).
+# A point on the shirt at (y, a), `extra` further out (drawn in under the arm's roots, where the sleeves grow out).
 static func jk_pt(y: float, a: float, extra := 0.0) -> Vector3:
 	return M.torso_out(y, a, jd(y, a) + extra - M._root_dip(y, a) * 2.5, 1.0)
 
 
-# Half the V's width at y.
-static func _x_open(y: float) -> float:
-	return lerpf(V_X0, V_X, pow(clampf((y - ZIP_Y) / (V_TOP - ZIP_Y), 0.0, 1.0), 0.8))
+# Half the gap between the fronts at y.
+static func _edge_x(y: float) -> float:
+	return lerpf(EDGE_X0, EDGE_X1, smoothstep(HEM_Y, V_TOP, y))
 
 
-# The top of the jacket's column at th (0 his front, toward his left): on the V's edge if the column is inside the V,
-# else the neckline (rising from the V's top to it).
-static func _col_top(th: float) -> float:
-	var xt := absf(M.torso_th(V_TOP, th, 0.0, 1.0).x)
-	if xt >= V_X:
-		return lerpf(V_TOP, NECK_JY, smoothstep(V_X, V_X + 0.035, xt))
-	var y := 1.7
-	for it in 5:
-		var x := absf(M.torso_th(y, th, 0.0, 1.0).x)
-		y = ZIP_Y + (V_TOP - ZIP_Y) * pow(clampf((x - V_X0) / (V_X - V_X0), 0.0, 1.0), 1.25)
-	return y
+# The angle from his front (toward his left) of the front edge at y.
+static func _th_edge(y: float) -> float:
+	var key := "the%d" % int(round(y * 2000.0))
+	if _cache.has(key):
+		return _cache[key]
+	var lo := 0.0
+	var hi := 1.4
+	var want := _edge_x(y)
+	for i in 22:
+		var m := (lo + hi) * 0.5
+		if absf(M.torso_th(y, m, 0.0, 1.0).x) < want:
+			lo = m
+		else:
+			hi = m
+	_cache[key] = (lo + hi) * 0.5
+	return _cache[key]
 
 
-# The columns of one side's panel (th from the zip round to his back): even, the side seam (PI / 2) one of them, more
-# where the top edge climbs fast (the V), so no long slivers cross it.
-static func _panel_ths() -> Array:
-	if _cache.has("ths"):
-		return _cache["ths"]
-	var base := []
-	for j in 13:
-		base.append(lerpf(0.022, PI * 0.5, j / 12.0))
-	for j in range(1, 13):
-		base.append(lerpf(PI * 0.5, PI, j / 12.0))
-	var ths := [base[0]]
-	for j in range(1, base.size()):
-		var t0: float = base[j - 1]
-		var t1: float = base[j]
-		var k := maxi(1, ceili(absf(_col_top(t1) - _col_top(t0)) / 0.04))
-		for m in range(1, k + 1):
-			ths.append(lerpf(t0, t1, float(m) / k))
-	_cache["ths"] = ths
-	return ths
+# The neckline's height at s (0 the front edge .. 1 the middle of his back).
+static func _top(s: float) -> float:
+	return lerpf(V_TOP, NECK_JY, smoothstep(0.0, 0.32, s))
+
+
+# A point on one side's panel at height y and s (0 the front edge .. 1 the middle of his back), `extra` out.
+static func _sp(y: float, s: float, side: float, extra := 0.0) -> Vector3:
+	var th := lerpf(_th_edge(y), PI, s)
+	return jk_pt(y, PI * 0.5 - th * side, extra)
 
 
 static func _row_y(y0: float, y1: float, v: float) -> float:
@@ -274,203 +314,150 @@ static func _jacket_mesh() -> ArrayMesh:
 		return _cache["jacket"]
 	var b := K.Bag.new()
 	b.use(M.rule())
-	var ths: Array = _panel_ths()
-	var seam_j := 0
-	for j in ths.size():
-		if absf(float(ths[j]) - PI * 0.5) < absf(float(ths[seam_j]) - PI * 0.5):
-			seam_j = j
+	var ss := []
+	for j in COLS_S + 1:
+		ss.append(pow(float(j) / COLS_S, 1.35))
 	for side: float in [-1.0, 1.0]:
-		# ---- the body: one panel a side from the zip (and the V's edge) round to the middle of his back
+		# ---- the body: one panel a side from the open front round to the middle of his back
 		b.group()
-		b.paint(Color(1, 0, 0, 1), SH.P_LAME)
+		b.paint(Color(1, 0, 0, 1), SH.P_CLOTH)
 		var rows := []
-		for i in ROWS_J + 1:
+		for i in ROWS_S + 1:
 			var row := []
-			for th: float in ths:
-				var y := _row_y(JK_Y0, _col_top(th), float(i) / ROWS_J)
-				row.append(jk_pt(y, PI * 0.5 - th * side))
+			for s: float in ss:
+				row.append(_sp(_row_y(HEM_Y, _top(s), float(i) / ROWS_S), s, side))
 			rows.append(row)
-		var base: int = b.v.size()
 		b.grid(rows, func(p: Vector3) -> Vector3: return Vector3(p.x, 0.12 * maxf(p.y - 1.8, 0.0) * 10.0, p.z))
-		# the side's stripes: down the seam column (distance along each row)
-		var n := ths.size()
-		for i in ROWS_J + 1:
-			var o := base + i * n
-			var dist := PackedFloat32Array()
-			dist.resize(n)
-			dist[seam_j] = 0.0
-			for j in range(seam_j + 1, n):
-				dist[j] = dist[j - 1] + b.v[o + j].distance_to(b.v[o + j - 1])
-			for j in range(seam_j - 1, -1, -1):
-				dist[j] = dist[j + 1] + b.v[o + j].distance_to(b.v[o + j + 1])
-			for j in n:
-				b.col[o + j] = Color(minf(dist[j] * SH.STRIPE_K, 1.0), 0, 0, 1)
-		# ---- the zip's tape and teeth: up the closed front from the hem, then up the V's edge to the collar
+		# ---- the front edge's placket and the turned hem: rounded edges, so the cloth has a thickness
 		var edge := []
-		for k in 9:
-			var y := lerpf(HEM_Y0 + 0.004, ZIP_Y, k / 8.0)
-			edge.append(jk_pt(y, PI * 0.5 - 0.022 * side, 0.0028))
-		for th: float in ths:
-			var top := _col_top(th)
-			if top <= ZIP_Y + 0.001:
-				continue
-			edge.append(jk_pt(top, PI * 0.5 - th * side, 0.0028))
-			if top >= V_TOP - 0.0005:
-				break
-		var zl := 0.0
-		for k in range(1, edge.size()):
-			zl += (edge[k] as Vector3).distance_to(edge[k - 1])
+		for k in 23:
+			var y := lerpf(HEM_Y + 0.002, V_TOP, k / 22.0)
+			edge.append(_sp(y, 0.0, side, 0.0018))
 		b.group()
-		b.paint(Color(0, 0, zl * 0.5, 1), SH.P_ZIP)
-		b.round_tube(edge, Vector3.FORWARD, 6, func(_t: float) -> float: return 0.0031, true)
-		# ---- the sleeve: grown out of the jacket at the arm's root, roomy, gathered into the cuff
+		b.paint(Color(1, 0, 0, 0.7), SH.P_CLOTH)
+		b.round_tube(edge, Vector3.FORWARD, 6, func(_t: float) -> float: return 0.0032, true)
+		var hem := []
+		for s: float in ss:
+			hem.append(_sp(HEM_Y + 0.002, s, side, 0.0012))
 		b.group()
-		b.paint(Color(1, 0, 0, 0.8), SH.P_LAME)
+		b.round_tube(hem, Vector3.UP, 5, func(_t: float) -> float: return 0.0026, true)
+		# ---- buttons down his right front (the left front's holes are under its placket's edge: open, unseen)
+		if side < 0.0:
+			for y: float in [1.29, 1.42, 1.55, 1.68]:
+				var c := _sp(y, 0.045, side, 0.0032)
+				var n := M.torso_normal(y, PI * 0.5 + _th_edge(y), 1.0)
+				b.group()
+				b.paint(Color(1, 1, 1, 1), SH.P_CUP)
+				b.blob(c, 5, 10, func(d: Vector3) -> Vector3:
+					var t := d - n * d.dot(n)
+					return t * 0.0058 + n * d.dot(n) * 0.0022)
+		# ---- the short sleeve: grown out of the shirt at the arm's root, wide and straight, a turned hem
+		b.group()
+		b.paint(Color(1, 0, 0, 0.8), SH.P_CLOTH)
 		var srings := []
-		var xs := _sleeve_xs()
-		for x: float in xs:
+		for x: float in _sleeve_xs():
 			var ring := []
 			for j in 24:
 				ring.append(_sleeve_pt(side, x, TAU * j / 24.0))
 			srings.append(ring)
-		base = b.v.size()
 		b.tube(srings, false)
-		_seam_col(b, base, 24, srings.size(), [0])   # (phi 0: the arm's top in the T-pose, its outside hanging down)
-		# ---- the ribbed cuff: snug round the wrist, its foot rolled under
-		var crings := []
-		var x0: float = CUFF[0]
-		var x1: float = CUFF[1]
-		for e in [[x0, 0.004], [x0 + 0.004, 0.0072], [x1 - 0.004, 0.0072], [x1, 0.0045], [x1 - 0.003, 0.0005]]:
+		var hrings := []
+		for e in [[SLEEVE_END - 0.024, 0.0], [SLEEVE_END - 0.021, 0.0028], [SLEEVE_END - 0.002, 0.0032], [SLEEVE_END, 0.0014],
+				[SLEEVE_END - 0.004, -0.003]]:
+			var x := float(e[0])
+			var c := M.arm_center(side, x)
 			var ring := []
 			for j in 24:
-				ring.append(M.arm_point(side, float(e[0]), TAU * j / 24.0, float(e[1])))
-			crings.append(ring)
+				var p := _sleeve_pt(side, x, TAU * j / 24.0)
+				ring.append(p + (p - c).normalized() * float(e[1]))
+			hrings.append(ring)
 		b.group()
-		b.paint(Color(1, 0, 48.0 / 400.0, 0.4), SH.P_LAME)
-		b.tube(crings, false)
-	# ---- the ribbed hem band, all the way round (the zip runs over it)
-	var hrings := []
-	for e in [[HEM_Y0 - 0.002, 0.0045], [HEM_Y0 + 0.003, 0.0098], [HEM_Y1 - 0.004, 0.0106], [HEM_Y1, 0.0098]]:
-		var ring := []
-		for j in 72:
-			ring.append(M.torso_out(float(e[0]), TAU * j / 72.0 - PI * 0.5, float(e[1]), 1.0))
-		hrings.append(ring)
-	b.group()
-	b.paint(Color(1, 0, 150.0 / 400.0, 0.4), SH.P_LAME)
-	b.tube(hrings, false)
-	_collar(b, ths)
-	_zip_pull(b)
+		b.paint(Color(1, 0, 0, 0.8), SH.P_CLOTH)
+		b.tube(hrings, false)
+	_collar(b, ss)
 	_cache["jacket"] = HH.finish(b.commit())
 	return _cache["jacket"]
 
 
-# The stand collar: from one end of the V round the back of his neck to the other, a band standing up off the
-# neckline and leaning out, more so at its open front ends; the jacket's top edge tucked inside it.
+# The camp collar: from one front edge round the back of his neck to the other, a band standing up off the neckline
+# and folded down outward over it, lying open at the front (more lean toward its ends).
 const COLLAR := [[0.0016, -0.009], [0.004, 0.01], [0.0085, 0.028], [0.0118, 0.0365], [0.0085, 0.0405], [0.0035, 0.035],
 		[-0.0005, 0.016], [-0.0042, -0.007]]
 
-static func _collar(b, ths: Array) -> void:
-	var th_v := 0.3
-	for th: float in ths:
-		if _col_top(th) >= V_TOP - 0.0005:
-			th_v = th
-			break
-	var n := 52
+static func _collar(b, ss: Array) -> void:
+	var bases := []    # [point on the neckline, how near a front end (0..1)]
+	for side: float in [1.0, -1.0]:
+		var order := ss.duplicate()
+		if side < 0.0:
+			order.reverse()
+		for s: float in order:
+			if side < 0.0 and s >= 1.0:
+				continue
+			bases.append([_sp(_top(s), s, side), smoothstep(0.4, 0.0, s)])
 	var rings := []
-	for k in n + 1:
-		var th := lerpf(th_v, TAU - th_v, float(k) / n)
-		var tf := minf(th, TAU - th)   # (the matching angle on his left)
-		var a := PI * 0.5 - th
-		var base := jk_pt(_col_top(tf), a)
+	for e: Array in bases:
+		var base: Vector3 = e[0]
+		var ends: float = e[1]
 		var o := Vector3(base.x, 0.0, base.z - M.neck_zc(base.y)).normalized()
-		var ends := smoothstep(0.45, 0.0, tf - th_v)
-		var lean := 0.22 + 0.5 * ends
+		var lean := 0.3 + 0.95 * ends
 		var ring := []
-		for e in COLLAR:
-			var up := float(e[1]) * (1.0 - 0.15 * ends)
-			ring.append(base + o * (float(e[0]) + maxf(up, 0.0) * lean) + Vector3.UP * up)
+		for c in COLLAR:
+			var up := float(c[1]) * (1.0 - 0.3 * ends)
+			ring.append(base + o * (float(c[0]) + maxf(up, 0.0) * lean) + Vector3.UP * up * (1.0 - 0.35 * ends))
 		rings.append(ring)
 	b.group()
-	b.paint(Color(1, 0, 0, 0.2), SH.P_LAME)
+	b.paint(Color(1, 0, 0, 0.7), SH.P_CLOTH)
 	b.tube(rings, true)
 
 
-# The zip's slider where it stops, and its pull tab hanging from it.
-static func _zip_pull(b) -> void:
-	var a := PI * 0.5
-	var c := jk_pt(ZIP_Y + 0.002, a, 0.0062)
-	var n := M.torso_normal(ZIP_Y, a, 1.0)
-	b.group()
-	b.paint(Color(0, 0, 0.02, 1), SH.P_ZIP)
-	b.blob(c, 6, 10, func(d: Vector3) -> Vector3: return d * Vector3(0.0075, 0.011, 0.0042))
-	var tab := []
-	for k in 5:
-		var t := float(k) / 4.0
-		var y := ZIP_Y - 0.004 - 0.024 * t
-		tab.append([jk_pt(y, a, 0.0072 + 0.002 * sin(PI * t)), n])
-	b.use(M.rule())
-	_strap(b, tab, 0.0085, 0.0022, SH.P_GOLD)
-
-
-# The sleeve's ring positions: close at the root, round the shoulder and the elbow.
+# The sleeve's ring positions: close at the root and round the shoulder, then even to its hem.
 static func _sleeve_xs() -> Array:
 	var out := []
 	var x := M.ARM_X0
-	while x < SLEEVE_END - 0.002:
+	while x < SLEEVE_END - 0.026:
 		out.append(x)
 		var step := 0.028
 		step = minf(step, lerpf(0.028, 0.005, g(x - M.ARM_X0, 0.025)))
 		step = minf(step, lerpf(0.028, 0.008, g(x - 0.3, 0.07)))
-		step = minf(step, lerpf(0.028, 0.014, g(x - M.ELBOW_X, 0.05)))
-		step = minf(step, lerpf(0.028, 0.012, g(x - 0.88, 0.03)))
 		x += step
-	out.append(SLEEVE_END)
+	out.append(SLEEVE_END - 0.024)
 	return out
 
 
-# The sleeve at x, phi (Winter's coat sleeve's way): out of the jacket at the root (the jacket's distance where each
-# part of the root's foot loop lies), then a roomy sleeve that stops following the arm's muscles, gathered in a
-# little over the cuff.
+# The sleeve at x, phi (Winter's coat sleeve's way): out of the shirt at the root (the shirt's distance where each part
+# of the root's foot loop lies), then a wide straight short sleeve that no longer follows the arm, flaring a little.
 static func _sleeve_raw(side: float, x: float, phi: float) -> Vector3:
 	var s := clampf((x - M.ARM_X0) / (M.ARM_JOIN - M.ARM_X0), 0.0, 1.0)
 	var f: Array = M._foot(phi)
 	var fy := float(f[4].x)
 	var fa := float(f[4].y)
 	var at_foot := jd(fy, fa) - M._root_dip(fy, fa) * 2.5
-	var d := lerpf(at_foot, 0.011, smoothstep(0.0, 1.0, s))
-	d += 0.004 * smoothstep(0.4, 0.85, x)
+	var d := lerpf(at_foot, 0.012, smoothstep(0.0, 1.0, s))
 	return M.arm_point(side, x, phi, d)
 
 
 static func _sleeve_pt(side: float, x: float, phi: float) -> Vector3:
 	var here := _sleeve_raw(side, x, phi)
-	var stiff := smoothstep(0.36, 0.48, x)
+	var stiff := smoothstep(0.3, 0.42, x)
 	if stiff <= 0.0:
 		return here
 	var c := M.arm_center(side, x)
-	var x0 := 0.46
+	var x0 := 0.4
 	var r0 := (_sleeve_raw(side, x0, phi) - M.arm_center(side, x0)).length()
-	var a := lerpf(r0, r0 + 0.004, clampf((x - x0) / (SLEEVE_END - x0), 0.0, 1.0))
-	var m := (M.arm_point(side, x, phi) - c).length() + 0.009
+	var a := r0 + 0.01 * smoothstep(x0, SLEEVE_END, x)
+	var m := (M.arm_point(side, x, phi) - c).length() + 0.014
 	var r := _smaxf(a, m, 0.006)
-	# gathered over the cuff (its last few cm come in toward the wrist, bunched)
-	var gather := smoothstep(0.83, SLEEVE_END, x)
-	r = lerpf(r, m + 0.004, gather * 0.7)
-	var fold := 0.0035 * pow(sin(clampf((x - 0.56) / 0.15, 0.0, 1.0) * PI * 2.5), 2.0) * smoothstep(0.54, 0.58, x) \
-			* smoothstep(0.72, 0.68, x) * smoothstep(-0.4, 0.7, sin(phi)) \
-			+ 0.003 * pow(sin(clampf((x - 0.8) / 0.09, 0.0, 1.0) * PI * 3.0), 2.0) * gather
-	var stiffp := c + (here - c).normalized() * (r + fold)
-	return here.lerp(stiffp, stiff)
+	return here.lerp(c + (here - c).normalized() * r, stiff)
 
 
 static func _smaxf(a: float, b: float, k: float) -> float:
 	return 0.5 * (a + b + sqrt((a - b) * (a - b) + k * k))
 
 
-# ---------------- gear: the headphones round his neck, a cream tuft on his chest ----------------
+# ---------------- gear: the headphones round his neck ----------------
 
 const CUP_TH := 0.66      # the cups' place round his neck (from his front toward his side)
-const CUP_Y := 1.852      # ... and how high on him (they rest on the jacket at the foot of the collar)
+const CUP_Y := 1.852      # ... and how high on him (they rest on the shirt at the foot of its collar)
 
 # [cushion's middle, axis (the cushion faces back along it), outward] for one side.
 static func _cup_frame(side: float) -> Array:
@@ -530,18 +517,10 @@ static func _gear_mesh() -> ArrayMesh:
 			p = t1
 		pts.append([p, Vector3(cos(a), 0.4, sin(a)).normalized()])
 	_strap(b, pts, 0.024, 0.01, SH.P_DARK)
-	# a tuft of cream fur on his chest under the throat (in the jacket's V)
-	for k in 3:
-		var u := float(k) - 1.0
-		var a := PI * 0.5 + u * 0.12
-		var r0 := torso_out(1.83 - 0.01 * absf(u), a, -0.003)
-		var nrm := torso_nrm(1.83, a)
-		var dir := (Vector3(u * 0.25, -1.0, 0.0) + nrm * 0.3).normalized()
-		b.use(_at(r0))
-		HH.lock(b, [r0, r0 + dir * 0.022 + nrm * 0.004, r0 + dir * 0.042 + nrm * 0.006, r0 + dir * 0.055 + nrm * 0.004], nrm,
-				0.022, 0.007, 1.0, SH.P_LOCK, 6, 6)
 	_cache["gear"] = HH.finish(b.commit())
 	return _cache["gear"]
+
+
 static func _claw(b, pts: Array, r: float) -> void:
 	b.group()
 	b.paint(Color(1, 1, 1, 1), SH.P_CLAW)
@@ -598,7 +577,7 @@ static func _hand(b, side: float) -> void:
 
 # ---------------- the lower body: the trousers' legs, ankle cuffs, feet ----------------
 
-# The tracksuit's trousers from the men's LEG_TOP (inside the hips: the hips are the upper's) down to ribbed ankle cuffs,
+# The joggers from the men's LEG_TOP (inside the hips: the hips are the upper's) down to ribbed ankle cuffs,
 # a little roomy below the knee and gathered into the cuff, a cream stripe pair down each outside seam; his fur below.
 const CUFF_Y := 0.158         # the ankle cuff's foot
 const CUFF_TOP := 0.205       # its top
@@ -623,7 +602,7 @@ static func _trousers(b) -> void:
 		# now (garment_kit.gd): falling loose from the knee, bloused over the ribbed cuff in stacked folds, ripples
 		# behind the knee; it was a legging
 		b.group()
-		b.paint(Color(1, 0, 0, 0.6), SH.P_LAME)
+		b.paint(Color(1, 0, 0, 0.6), SH.P_CLOTH)
 		var base: int = b.v.size()
 		GK.trouser_leg(b, M, side, M.LEG_TOP, TRACK.merged({"phase": 0.6 if side > 0.0 else 2.0}), 16, false)
 		_seam_col(b, base, 16, (b.v.size() - base) / 16, [4])
@@ -636,7 +615,7 @@ static func _trousers(b) -> void:
 				ring.append(M.leg_point(side, float(e[0]), TAU * j / 20.0, float(e[1])))
 			rings.append(ring)
 		b.group()
-		b.paint(Color(1, 0, 46.0 / 400.0, 0.4), SH.P_LAME)
+		b.paint(Color(1, 0, 46.0 / 400.0, 0.4), SH.P_CLOTH)
 		b.tube(rings, false)
 		# his fur from inside the cuff down to the foot
 		b.group()
@@ -676,7 +655,7 @@ static func _foot(b, side: float) -> void:
 
 # ---------------- the tail (its own bones: Sway) ----------------
 
-# Out of the trousers' back under the jacket's hem, down behind him and up in a tall S, its tip curling back. Skinned to
+# Out of the joggers' back under the shirt's hem, down behind him and up in a tall S, its tip curling back. Skinned to
 # four bones in a chain (Sway).
 const TAIL := [Vector3(0.0, 1.095, -0.1), Vector3(0.0, 1.05, -0.2), Vector3(0.0, 1.05, -0.33), Vector3(0.0, 1.13, -0.46),
 		Vector3(0.0, 1.32, -0.55), Vector3(0.0, 1.58, -0.585), Vector3(0.0, 1.82, -0.57), Vector3(0.0, 2.03, -0.53),
@@ -932,93 +911,8 @@ static func crown(hull_pts: PackedVector3Array) -> Node3D:
 	return EQ.crown(hull_pts)
 
 
-# ---------------- wings: the Knight's feathers in shimmering gold ----------------
+# ---------------- wings: his own (squirrel_angel_wings.gd, Dec 15) ----------------
+# (the shimmering gold wings he wore from Dec 13 are kept for a future angel: scripts/tall/archive/gold_shimmer_wings.gd)
 
-const WING_K := 1.1          # a touch bigger than the Knight's (the picture's wings are big)
-
-static func wings(_skin := "") -> Node3D:
-	var n := Node3D.new()
-	n.name = "Wings"
-	# (Dec 13, the note: "Change his wings to be shimmery and gold to match his track suit")
-	var mat := K.material("squirrel_wing_gold", GOLD_WING_SHADER, {"main_col": Color("#d69b2e").linear_to_srgb(),
-			"tip_col": Color("#efc65c").linear_to_srgb(), "shade_col": Color("#8a5614").linear_to_srgb(),
-			"hi_col": Color("#ffd97c").linear_to_srgb()})
-	for side: float in [-1.0, 1.0]:
-		var wing := Node3D.new()
-		wing.name = "L" if side < 0 else "R"
-		wing.position = Vector3(Knight.WING_ROOT.x * side, Knight.WING_ROOT.y, Knight.WING_ROOT.z)
-		n.add_child(wing)
-		var mi := MeshInstance3D.new()
-		mi.name = "Feathers"
-		mi.mesh = Knight._wing_mesh(side)
-		mi.material_override = mat
-		mi.scale = Vector3.ONE * WING_K
-		wing.add_child(mi)
-	return n
-
-
-# Gold feathers (UV.x across a vane -1..1, UV.y along it, UV2 its seed and length, CUSTOM0.w its kind: the Knight's
-# mesh). Gold by colour, not by mirror (WingMotion.glow_guard caps a wing's gloss, metal and glow anyway): a warm sheen
-# that grows toward glancing angles, so the gold shifts as the wings move; barbs; and a few small glints, each fixed on
-# its feather and seen over a broad range of angles (they fade in and out slowly, never blink), faded out where they'd
-# be smaller than a pixel. Integer hashes only.
-const GOLD_WING_SHADER := """
-shader_type spatial;
-render_mode cull_disabled, diffuse_burley;
-uniform vec3 main_col; uniform vec3 tip_col; uniform vec3 shade_col; uniform vec3 hi_col;
-varying float kind;
-varying vec2 sl;
-
-void vertex() {
-	kind = CUSTOM0.w;
-	sl = UV2;
-}
-
-uint ih(uint x) { x ^= x >> 16u; x *= 2146121005u; x ^= x >> 15u; x *= 2221713035u; x ^= x >> 16u; return x; }
-float hs(float n) { return float(ih(uint(int(floor(n * 1000.0)) + 50000)) & 16777215u) / 16777215.0; }
-float hv(vec2 p) { ivec2 c = ivec2(floor(p)); return float(ih(uint(c.x + 70000) ^ ih(uint(c.y + 90000))) & 16777215u) / 16777215.0; }
-float vn(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hv(i), hv(i + vec2(1, 0)), f.x), mix(hv(i + vec2(0, 1)), hv(i + vec2(1, 1)), f.x), f.y); }
-
-void fragment() {
-	float v = UV.x;
-	float u = UV.y;
-	float seed = sl.x;
-	float len = sl.y;
-	// the round tip (the mesh ends square)
-	float tip = sqrt(max(0.0, 1.0 - pow(max(u - 0.72, 0.0) / 0.28, 2.0)));
-	float av = abs(v) / max(tip, 0.001);
-	float edge = 0.95 - 0.06 * vn(vec2(u * 24.0 * len + seed * 50.0, sign(v) * 3.0));
-	if (av > edge) { discard; }
-	float barbs = 0.5 + 0.5 * sin((u * len - av * 0.03) * 700.0);
-	barbs = mix(barbs, 0.5, smoothstep(0.15, 0.6, fwidth(u * len * 700.0) / 6.2832));
-	vec3 col = mix(main_col, tip_col, smoothstep(0.55, 1.0, u) * 0.55);
-	col *= 0.9 + 0.12 * barbs;
-	col = mix(col, shade_col, (1.0 - smoothstep(0.0, 0.35, u)) * 0.5);
-	col = mix(col, shade_col, smoothstep(0.55, 0.9, av) * 0.3);
-	col *= 0.94 + 0.1 * hs(seed * 29.0);
-	float quill = 1.0 - smoothstep(0.02, 0.06 * (1.0 - u * 0.7), av);
-	col = mix(col, tip_col, quill * 0.6);
-	// the sheen: brighter, paler gold toward glancing angles (so it shifts as the wing turns), a little along the barbs
-	float fres = 1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0);
-	float sheen = pow(fres, 1.8) * (0.75 + 0.25 * barbs);
-	col = mix(col, hi_col, sheen * 0.3);
-	// glints: one cell in twenty-two along a feather holds a small bright fleck, turned its own way
-	vec2 gp = vec2(u * len * 90.0, (v * 0.5 + 0.5) * 5.0 + seed * 37.0);
-	vec2 gc = floor(gp);
-	float on = step(0.955, hv(gc + vec2(seed * 211.0, 0.0)));
-	vec2 gf = fract(gp) - 0.5;
-	float dot_shape = 1.0 - smoothstep(0.12, 0.38, length(gf * vec2(1.0, 1.6)));
-	vec3 gd = normalize(vec3(hv(gc + 3.1) - 0.5, hv(gc + 7.7) - 0.5, 0.7));
-	float facing = smoothstep(0.55, 0.92, abs(dot(normalize(NORMAL + gd * 0.6), VIEW)));
-	float small = 1.0 - smoothstep(0.25, 0.7, max(fwidth(gp.x), fwidth(gp.y)));
-	float glint = on * dot_shape * facing * small;
-	col = mix(col, hi_col, glint * 0.55);
-	ALBEDO = pow(col, vec3(2.2));
-	ROUGHNESS = 0.62;
-	METALLIC = 0.2;
-	SPECULAR = 0.35;
-	EMISSION = pow(hi_col, vec3(2.2)) * (glint * 0.22 + sheen * 0.05);
-	BACKLIGHT = vec3(0.34, 0.27, 0.12);
-}
-"""
+static func wings(skin := "") -> Node3D:
+	return WINGS.wings(skin)

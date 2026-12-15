@@ -73,6 +73,8 @@ static func _make_throw(kind: String) -> AudioStreamWAV:
 			return _potion_throw()
 		"acorn":
 			return _acorn_throw()
+		"herald_dagger":
+			return _herald_throw()
 	return _light_throw()
 
 
@@ -112,6 +114,8 @@ static func _make_impact(kind: String) -> AudioStreamWAV:
 			return _potion_impact()
 		"acorn":
 			return _acorn_impact()
+		"herald_dagger":
+			return _herald_impact()
 	return _light_impact()
 
 
@@ -896,4 +900,42 @@ static func _acorn_impact() -> AudioStreamWAV:
 	for k in 7:    # crumbs
 		var at := 0.06 + 0.32 * pow(rng.randf(), 1.3)
 		_tick(b, rng, at, rng.randf_range(1600.0, 2800.0), rng.randf_range(0.06, 0.14) * exp(-at * 3.0), 900.0, 0.25)
+	return _to_wav(b, IMPACT_LOUD)
+
+
+# ---------- Doom Herald: a little throwing dagger ----------
+
+# Steel leaving the hand: a quick bright "shing", the blade whirring as it tumbles end over end, a low dark tone under it
+# and a faint holy shimmer.
+static func _herald_throw() -> AudioStreamWAV:
+	var b := _buf(0.42)
+	var rng := _rng(8711)
+	_noise(b, rng, 0.0, 0.13, 1900.0, 2900.0, 2.2, 0.38, 0.003, 1.6)                   # the shing
+	_partial(b, 0.0, 2350.0, 0.14, 22.0, 0.002)
+	_partial(b, 0.0, 3130.0, 0.06, 28.0, 0.002)
+	_noise(b, rng, 0.03, 0.39, 480.0, 900.0, 1.0, 0.6, 0.03, 1.5, 0, 10.0, 0.85, 8.0)  # the whirr, end over end
+	_partial(b, 0.0, 147.0, 0.24, 5.0, 0.03, 1.0, 0.0, 5.0, 0.2)                       # the dark tone (D)
+	_partial(b, 0.0, 220.0, 0.1, 6.0, 0.03)
+	_partial(b, 0.02, 1175.0, 0.07, 9.0, 0.004)                                         # the shimmer
+	_partial(b, 0.02, 1178.0, 0.05, 9.5, 0.004, 1.0, 0.0, 0.0, 0.0, rng.randf() * TAU)
+	return _to_wav(b, THROW_LOUD)
+
+
+# It thunks in and sticks, the blade quivering ("dwoing"), then (herald_dagger.gd STICK, 0.38 s) the blades sweep out:
+# a rush of steel and a low open chord ringing like a struck bell, a little shimmer over it.
+static func _herald_impact() -> AudioStreamWAV:
+	var b := _buf(0.95)
+	var rng := _rng(8712)
+	_partial(b, 0.0, 180.0, 0.7, 30.0, 0.001, 0.7, 40.0)                                # the thunk
+	_noise(b, rng, 0.0, 0.07, 900.0, 500.0, 1.0, 0.7, 0.001, 2.5, 1)
+	_tick(b, rng, 0.0, 1300.0, 0.6, 450.0, 0.3)
+	_partial(b, 0.004, 430.0, 0.34, 7.0, 0.003, 1.0, 0.0, 12.7, 0.8)                    # the quiver
+	_partial(b, 0.004, 1190.0, 0.1, 11.0, 0.003, 1.0, 0.0, 12.7, 0.8)
+	var at := 0.38
+	_noise(b, rng, at, 0.32, 1500.0, 2600.0, 1.6, 0.4, 0.02, 1.8)                      # the blades sweeping out
+	for hz in [147.0, 220.0, 294.0, 440.0]:                                             # D and A, open, ringing
+		_partial(b, at, hz, 0.2, 4.0, 0.006, 1.0, 0.0, 5.0, 0.25)
+		_partial(b, at, hz + 1.5, 0.09, 4.4, 0.006, 1.0, 0.0, 0.0, 0.0, rng.randf() * TAU)
+	_partial(b, at + 0.02, 1175.0, 0.06, 7.0, 0.004)
+	_partial(b, at + 0.05, 1480.0, 0.04, 8.0, 0.004)
 	return _to_wav(b, IMPACT_LOUD)

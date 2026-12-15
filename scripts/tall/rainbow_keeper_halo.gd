@@ -1,8 +1,8 @@
 # The Rainbow Keeper's crown (Dec 13; rainbow_keeper.gd's CROWN "rainbow_halo", "Rainbow halo"): a halo made of a
-# rainbow. A soft round band floating over her head, striped in her six pastels across its width (pink round the
-# outside, through peach, butter, mint and sky, to lilac round the inside, as a rainbow is), glowing a little; two puffy
-# white clouds resting on it at her sides, and a little butterfly sitting on its front, slowly opening and closing its
-# wings (pastel wings, white spots, a soft dark edge). ORIGINAL; kept apart from Friskers' paw-print halo and bluebird
+# rainbow. A soft round band floating over her head, striped in her six rainbow colours across its width (hot pink round
+# the outside, through tangerine, sunshine, grass and azure, to violet round the inside, as a rainbow is; bright since
+# Dec 15), glowing a little; two puffy white clouds resting on it at her sides, and a little butterfly sitting on its front, slowly opening and closing its
+# wings (rainbow wings, white spots, a soft dark edge). ORIGINAL; kept apart from Friskers' paw-print halo and bluebird
 # and from the Prismatic Seraph's orbits (pure-hue rings). Built in the head bone's space over the hull's top, as
 # friskers_halo.gd sizes its ring. No particles, no instance uniforms; nothing pulses faster than a slow breath.
 extends RefCounted

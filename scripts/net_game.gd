@@ -1242,6 +1242,11 @@ func c_state(pos: Vector3, yaw: float, form: String, flying: bool, sneaking := f
 			return   # a late update from before the host moved them
 		if t - rec["last_correct"] > 0.3:
 			rec["last_correct"] = t
+			if main.lost_at(rec["valid_pos"]):
+				# (the last good spot is under the map itself: they fell through, and their own game put them back at
+				# the start (main._rescue_lost_player). Sending them back down there would leave them stuck under it.)
+				teleport_player(id, main.rescue_spot(rec["role"]))
+				return
 			_note_cheat(id, problem)
 			s_correct.rpc_id(id, rec["valid_pos"])
 		return

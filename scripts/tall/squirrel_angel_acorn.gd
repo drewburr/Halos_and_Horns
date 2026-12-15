@@ -21,8 +21,9 @@ static func crown(hull_pts: PackedVector3Array) -> Node3D:
 	var hs := _hull_size(hull_pts)
 	if hull_pts.is_empty() or hs[1] <= 0.0:
 		hs = own
-	# (the ring was made for his head before it grew: SH.GROW)
-	var k := clampf(hs[1] / maxf(own[1], 0.001), 0.6, 2.5) * SH.GROW
+	# (the ring was made for his head before it grew: SH.GROW; sized against that head, SH.OWN_HULL_W, not his
+	# reshaped one of Dec 15, so it keeps its size on every head)
+	var k := clampf(hs[1] / SH.OWN_HULL_W, 0.6, 2.5) * SH.GROW
 	var holder := Node3D.new()
 	holder.name = "Halo"
 	holder.position = Vector3(0, hs[0] + HALO_CLEAR * k, hs[2])

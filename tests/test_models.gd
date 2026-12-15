@@ -44,9 +44,10 @@ const STRUCTURE_TRIANGLES := 40000
 # go higher, to make things easier, that's fine. Many places still need tweaks". Every walk-in building: a map has a
 # few of them, where it has hundreds of trees, gates and ordinary structures, which keep the 40,000.)
 const SHOWPIECE_TRIANGLES := 60000
-const SHOWPIECES := ["building tavern", "building computer_shop", "building pawn_shop", "building forge", "building laundromat", "building crooked_crypt", "building cloister", "building lighthouse", "building halo_cafe", "building cottage", "building townhouse", "building shop", "building music", "building bakery",
+const SHOWPIECES := ["building tavern", "building computer_shop", "building pawn_shop", "building forge", "building laundromat", "building crooked_crypt", "building cloister", "building lighthouse", "building darkhouse", "building halo_cafe", "building cottage", "building townhouse", "building shop", "building music", "building bakery",
 		"building classroom", "building demon_school", "building demon_store", "building barn", "building chapel",
-		"building den", "building ruin"]
+		"building den", "building ruin",
+		"building carousel"]   # (Ted, Dec 15: 60k for the carousel)
 # The bakery is two whole rooms, a shop and a working kitchen fitted out as its owner asked (Dec 7): its own allowance.
 const BAKERY_TRIANGLES := 72000
 const ModelSmooth = preload("res://scripts/model_smooth.gd")
@@ -529,14 +530,14 @@ func _run() -> void:
 	var own_skins: Array = Characters.outfit_skins("demon")
 	var lure_id: String = Characters.OWN_SKIN + "DeepLure"   # (lambdas can't see the local const Characters)
 	var lure := Characters.clean_outfit({"head": "TallSkeletonMinion", "upper": "TallSkeletonMinion", "lower": "TallSkeletonMinion", "skin": Characters.OWN_SKIN + "DeepLure"}, "demon")
-	var as_angel := Characters.clean_outfit({"head": "Krampus", "upper": "Krampus", "lower": "Krampus", "skin": Characters.OWN_SKIN + "Hellhound"}, "demon")   # (name kept: angels' outfit tones fold into plain ones since Dec 9)
+	var as_angel := Characters.clean_outfit({"head": "Krampus", "upper": "Krampus", "lower": "Krampus", "skin": Characters.OWN_SKIN + "LanternGhost"}, "demon")   # (name kept: angels' outfit tones fold into plain ones since Dec 9; Hellhound folds into "dark" since Dec 15)
 	check(own_skins.any(func(s): return s[0] == lure_id) and lure["skin"] == Characters.OWN_SKIN + "DeepLure"
-			and Characters.skin_hex_of(lure["skin"]) == Characters.natural_skin_of("DeepLure") and as_angel["skin"] == Characters.OWN_SKIN + "Hellhound"
+			and Characters.skin_hex_of(lure["skin"]) == Characters.natural_skin_of("DeepLure") and as_angel["skin"] == Characters.OWN_SKIN + "LanternGhost"
 			and not Characters.options("skin", "angel").any(func(o): return o[0] == lure_id),
 		"an outfit's own skin colour is a choice for anyone on any body (%d demon outfit colours)" % own_skins.size())
 	var twin := Characters.clean_outfit({"skin": Characters.OWN_SKIN + "TallMage"}, "angel")
 	var skin_ids := []
-	for o in Characters.options("skin", "angel"):
+	for o in Characters.options("skin", "angel") + Characters.options("skin", "demon"):   # (both teams: demon outfit colours fold into demon cards, Dec 15)
 		skin_ids.append(o[0])
 	var twins_ok := true
 	for k in Characters.SKIN_TWINS:
@@ -825,6 +826,47 @@ func _run() -> void:
 	var count_before: int = ed.map["pieces"].size()
 	ed.delete_selected()
 	check(ed.map["pieces"].size() == count_before - 3, "...deleting removes the whole selection")
+	# Locked pieces (Ted, Dec 15): a faint padlock over each locked piece's box, one over a group locked whole; K locks
+	# and unlocks the selection; undo brings a lock back; the Locked row sits at the top of the panel
+	var lk_marks = ed._lock_marks
+	lk_marks.rebuild()
+	var lk_base: int = lk_marks.marks.size()
+	var lk_a: int = ed.place("prop:barrel", Vector3(-30, 0, -24))
+	var lk_b: int = ed.place("block", Vector3(-27, 0, -24))
+	var lk_c: int = ed.place("block", Vector3(-24, 0, -24))
+	var lk_key := InputEventKey.new()
+	lk_key.physical_keycode = KEY_K
+	lk_key.pressed = true
+	ed.select(lk_a)
+	ed._key(lk_key)
+	lk_marks.rebuild()
+	var lk_mid: Vector3 = ed._world_box(lk_a).get_center()
+	var lk_one: bool = ed.is_locked(lk_a) and lk_marks.marks.size() == lk_base + 1 \
+			and lk_marks.marks.any(func(m): return (m[0] as Vector3).distance_to(lk_mid) < 0.01 and m[2])
+	var lk_pos: Array = ed.map["pieces"][lk_a]["pos"].duplicate()
+	ed.nudge(KEY_PAGEUP, false)
+	var lk_still: bool = ed.map["pieces"][lk_a]["pos"] == lk_pos
+	ed.select(lk_b)
+	ed.toggle_member(lk_c)
+	ed.group_selected()
+	ed.set_locked(true)
+	lk_marks.rebuild()
+	var lk_group: bool = lk_marks.marks.size() == lk_base + 2 and ed._locked_check.button_pressed and ed._inspector.get_child(1) == ed._lock_row
+	ed._key(lk_key)
+	lk_marks.rebuild()
+	var lk_off: bool = not ed.is_locked(lk_b) and not ed.is_locked(lk_c) and lk_marks.marks.size() == lk_base + 1
+	ed.undo()
+	lk_marks.rebuild()
+	var lk_undo: bool = ed.is_locked(lk_b) and ed.is_locked(lk_c) and lk_marks.marks.size() == lk_base + 2
+	check(lk_one and lk_still, "K locks a piece: a padlock over the middle of its box, and it won't move")
+	check(lk_group, "...a group locked whole has one padlock, and the Locked row is at the top of the panel")
+	check(lk_off and lk_undo, "...K again unlocks it (the padlock goes) and Ctrl + Z brings the lock and its padlock back")
+	ed.select(lk_b)
+	ed.set_locked(false)
+	ed.delete_selected()
+	ed.select(lk_a)
+	ed.set_locked(false)
+	ed.delete_selected()
 	# A shared maps folder: saving there, it shows up in the lists, and someone else's newer save is never wiped
 	var shared := ProjectSettings.globalize_path("user://test_shared_maps")
 	DirAccess.make_dir_recursive_absolute(shared)
@@ -1523,6 +1565,20 @@ func _run() -> void:
 	check(rv.get_node_or_null("ValleyLake") != null and rv.get_node_or_null("ValleyFall") != null and rv_B.KINDS == MapData.BACKDROPS
 			and rv_B.NAMES.size() == rv_B.KINDS.size(), "Rainbow valley: a lake and a waterfall, and the scenery lists agree")
 	rv.free()
+	# the floating island (Heaven's Gate): looks only, its rim always past the walls, the farmland far below
+	var fi_ok := 0
+	for fi_half in [10.0, 28.0, 70.0]:
+		var isle: Node3D = rv_B.make("island", fi_half, "Island test %d" % fi_half)
+		var fi_rim: PackedFloat32Array = rv_B.island_outline(fi_half, 77, 240)
+		var fi_clear := true
+		for i in 240:
+			var d := Vector2(cos(TAU * i / 240.0), sin(TAU * i / 240.0))
+			fi_clear = fi_clear and fi_rim[i] >= (fi_half + 1.5) / maxf(absf(d.x), absf(d.y)) + rv_B.ISLAND_MIN_RIM - 0.01
+		if fi_clear and isle.find_children("*", "CollisionObject3D", true, false).is_empty() and isle.get_node_or_null("IslandTop") != null \
+				and isle.get_node_or_null("CloudBank") != null and (isle.get_node("Farmland") as Node3D).position.y < -100.0:
+			fi_ok += 1
+		isle.free()
+	check(fi_ok == 3, "the floating island: nothing to stand on, its edge past the walls all round, the farmland far below (%d of 3)" % fi_ok)
 	# trees: the new kinds, eight seasons, fallen leaves, a bare winter, a pine green to its tip
 	var n42_Trees = HollowBuildings.Trees
 	var n42_built := 0

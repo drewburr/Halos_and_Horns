@@ -1,5 +1,5 @@
 # Scenery past the map's walls (Ted's wife's notes, Nov 21): a map setting, "backdrop":
-#   none, hills, ocean, mountains, city or rainbow.
+#   none, hills, ocean, mountains, city, rainbow or island.
 # (Ted, Nov 26: "a nice first attempt, but very basic... not believable as actual scenery. Add a bit more detail
 # and graphical refinement so it feels more immersive.") Now it's real terrain: a ring of ground round the map
 # with its own shape for each kind, coloured by height and steepness, with patchwork fields and hedgerows on the
@@ -18,8 +18,8 @@ const Graphics = preload("res://scripts/graphics.gd")
 static func _low() -> bool:
 	return Graphics.quality <= 0
 
-const KINDS := ["none", "hills", "ocean", "mountains", "city", "rainbow"]
-const NAMES := ["None", "Rolling hills", "Ocean", "Mountains", "City skyline", "Rainbow valley"]
+const KINDS := ["none", "hills", "ocean", "mountains", "city", "rainbow", "island"]   # (new kinds go last: maps store the name)
+const NAMES := ["None", "Rolling hills", "Ocean", "Mountains", "City skyline", "Rainbow valley", "Floating island (Heaven's Gate)"]
 
 const SEA_SHADER := """
 shader_type spatial;
@@ -120,7 +120,8 @@ void fragment() {
 static var _hole := 0.0
 
 
-static func make(kind: String, half: float, seed_text: String, hole := 0.0) -> Node3D:
+# `ground`: the map's floor colour (the floating island's top carries the floor on out to its edge).
+static func make(kind: String, half: float, seed_text: String, hole := 0.0, ground := Color(0.36, 0.52, 0.26)) -> Node3D:
 	_hole = hole
 	var n := Node3D.new()
 	n.name = "Backdrop"
@@ -139,6 +140,8 @@ static func make(kind: String, half: float, seed_text: String, hole := 0.0) -> N
 			_city(n, half, rng)
 		"rainbow":
 			_rainbow_valley(n, half, rng)
+		"island":
+			_island(n, half, rng, ground)
 	for c in n.find_children("*", "GeometryInstance3D", true, false):
 		(c as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return n
@@ -963,3 +966,744 @@ static func _valley_fall(height: Callable, a: Vector2, side: Vector2) -> MeshIns
 	m.set_shader_parameter("speed", 0.35)
 	mi.material_override = m
 	return mi
+
+
+# ---------------------------------------------------------------- floating island (Heaven's Gate)
+
+# (Ted's wife, Dec 15: "add a land/scenery like this example floating island? The only playable/buildable space would
+# be the surface of the island (which is flat). Maybe this could be the Heaven's Gate scenery? It's nice to have the
+# farmland details drawn in that appear to be WAY below the floating island." Her picture was reference only.)
+# The map's floor is the flat top of an island in the sky. Its top runs on past the walls (in the floor's own colour
+# and ground texture) to a ragged edge a few metres out, then a soil lip, a cliff of layered rock and a craggy underside
+# tapering to a point, hanging into a bank of cumulus. Far below: a patchwork of fields, hedges, roads, rivers and
+# woods (one flat sheet, all drawn in its shader, its fields a fifth of real size so they read as a kilometre down),
+# hazed in the fog's colour (`Haze`), with mountains round the horizon and big clouds drifting at the island's height.
+# The outline: a square with rounded corners round the walls' outer faces (half + 1.5) grown by 1.6 to ~8 m (noise
+# round the rim, so every edge is a little different), so the map sits on the island and the cliff is just past the
+# walls wherever you stand: close enough that from the wall you look over it and down (from further in the edge hides
+# what's below: the fields are for whoever goes to the edge, climbs or flies). Nothing here collides: the walls are what stop you, as on every map (main.gd), and
+# anyone who gets out anyway falls through all of it and is put back at their start (main.lost_at, _rescue_lost_player).
+const ISLAND_DROP := 170.0     # m from the island's top down to the farmland (a first guess, like every number here)
+const ISLAND_MIN_RIM := 1.6    # the edge is never closer than this past the walls' outer faces (m)
+const HAZE_FARM := 0.25        # the far things' haze, as a share of the map's fog density (first guesses)
+const HAZE_HILLS := 0.3
+const HAZE_CLOUDS := 0.45
+
+# The far things (farmland, mountains, far clouds) take a lighter haze of their own instead of the map's fog: at the
+# map's own density (tuned for a map ~60 m across) everything 170 m down was 80-90% fog. Same colour as the map's fog,
+# kept in step by `Haze` (time of day, weather, the day/night cycle); `haze_k` is how much of the fog's density.
+const HAZE_CODE := """
+uniform vec3 haze : source_color = vec3(0.85, 0.62, 0.62);
+uniform float haze_density = 0.0016;
+"""
+const HAZE_FOG := """
+	FOG = vec4(haze, 1.0 - exp(-haze_density * length(VERTEX)));
+"""
+
+const PUFF_SHADER := """
+shader_type spatial;
+render_mode skip_vertex_transform, cull_disabled, specular_disabled, shadows_disabled, ambient_light_disabled, alpha_to_coverage_and_one;
+// One cumulus billow on one square (two triangles) that always faces the camera: its lumpy round shape, its depth (so
+// billows sink into each other like real ones) and its light are all worked out here, so there are no facets to see.
+// The lumps are noise over the billow's own directions in the world, so they stay put as the camera moves round. The
+// bottom is cut flat in the world (a cumulus's base) unless you're under it. The edge fades over a few hundredths of
+// the radius (alpha to coverage: soft with MSAA, a clean cut without it).
+// COLOR: the tint, and in alpha how open the billow is (1 out in the light, lower ones in the bank's own shade).
+uniform vec3 fill = vec3(0.6, 0.63, 0.7);     // the shade's own light (linear): set by `Haze` from the fog's brightness
+uniform float detail = 1.0;                  // 0 on Low: one octave, no lumps in the shading
+uniform vec3 haze : source_color = vec3(0.85, 0.62, 0.62);
+uniform float haze_density = 0.0;
+varying vec3 cw;
+varying float rad;
+varying float cz;
+varying vec4 tint;
+varying vec2 q;
+varying float thin;
+float hv(vec3 p) {   // (a whole-number hash: the same value at a lattice corner wherever it's asked from)
+	uvec3 u = uvec3(ivec3(floor(p)) + 65536);
+	uint h = u.x * 1597334677u ^ u.y * 3812015801u ^ u.z * 2798796415u;
+	h = (h ^ (h >> 15u)) * 2246822519u;
+	h ^= h >> 13u;
+	return float(h & 16777215u) / 16777215.0;
+}
+float n3(vec3 p) {
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(hv(i), hv(i + vec3(1, 0, 0)), f.x), mix(hv(i + vec3(0, 1, 0)), hv(i + vec3(1, 1, 0)), f.x), f.y),
+			mix(mix(hv(i + vec3(0, 0, 1)), hv(i + vec3(1, 0, 1)), f.x), mix(hv(i + vec3(0, 1, 1)), hv(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+float lumps(vec3 d) {   // 0..1 over the billow's directions: big lumps, smaller ones on them (cauliflower)
+	float v = n3(d * 2.4 + cw * 0.173) * 0.6;
+	if (detail > 0.5) {
+		v += n3(d * 5.3 + cw * 0.291 + 11.0) * 0.3 + n3(d * 10.7 + 23.0) * 0.06;
+	} else {
+		v += 0.2;
+	}
+	return v;
+}
+void vertex() {
+	cw = MODEL_MATRIX[3].xyz;
+	rad = length(MODEL_MATRIX[0].xyz);
+	tint = vec4(pow(COLOR.rgb, vec3(2.2)), COLOR.a);
+	q = VERTEX.xy * 2.0;
+	vec3 cv = (VIEW_MATRIX * vec4(cw, 1.0)).xyz;
+	cz = cv.z;
+	VERTEX = cv + vec3(q * rad * 1.3, 0.0);   // (1.3: the lumps reach past the radius)
+	NORMAL = vec3(0.0, 0.0, 1.0);
+}
+void fragment() {
+	vec2 p = q * 1.3;   // in radii
+	float pl = length(p);
+	vec3 dv = normalize(vec3(p, sqrt(max(1.0 - pl * pl, 0.0))));
+	vec3 dw = (INV_VIEW_MATRIX * vec4(dv, 0.0)).xyz;
+	float l0 = lumps(dw);
+	// the outline: the lumps taken round the rim in the screen's plane (star-shaped, so never a hole inside it)
+	vec2 ed = pl > 1e-4 ? p / pl : vec2(1.0, 0.0);
+	float rr = 0.82 + 0.4 * lumps((INV_VIEW_MATRIX * vec4(ed, 0.0, 0.0)).xyz);
+	float inside = rr - pl;
+	if (inside <= 0.0) {
+		discard;
+	}
+	float h = sqrt(max(rr * rr - pl * pl, 0.0));
+	vec3 ow = (INV_VIEW_MATRIX * vec4(vec3(p, h) * rad, 0.0)).xyz;
+	float base = -0.3 * rad;
+	float under = step(CAMERA_POSITION_WORLD.y, cw.y + base);
+	float keep = max(smoothstep(0.0, 0.06 * rad, ow.y - base), under);
+	vec3 n = vec3(p, h);
+	if (detail > 0.5) {
+		float e = 0.06;
+		float gx = lumps(normalize(dw + INV_VIEW_MATRIX[0].xyz * e)) - l0;
+		float gy = lumps(normalize(dw + INV_VIEW_MATRIX[1].xyz * e)) - l0;
+		n -= vec3(gx, gy, 0.0) * 5.0;   // (stronger and the billows look crumbly, like popcorn)
+	}
+	n = normalize(n);
+	vec3 pv = vec3(VERTEX.xy, cz + h * rad);
+	if (pv.z > -0.05) {
+		discard;
+	}
+	vec4 clip = PROJECTION_MATRIX * vec4(pv, 1.0);
+	DEPTH = clip.z / clip.w;
+	NORMAL = n;
+	thin = 1.0 - h / rr;
+	vec3 nw = (INV_VIEW_MATRIX * vec4(n, 0.0)).xyz;
+	float up = smoothstep(-0.8, 0.75, nw.y);
+	ALBEDO = tint.rgb * 0.95;
+	// the shade's own light: white on top, a little blue-grey underneath and deeper in the bank
+	EMISSION = ALBEDO * fill * mix(vec3(0.74, 0.79, 0.9), vec3(1.0), up) * mix(0.62, 1.0, tint.a);
+	ROUGHNESS = 1.0;
+	ALPHA = smoothstep(0.0, 0.06, inside) * keep;
+	ALPHA_SCISSOR_THRESHOLD = 0.5;
+	//FOG
+}
+void light() {
+	float ndl = dot(NORMAL, LIGHT);
+	float wrap = clamp((ndl + 0.55) / 1.55, 0.0, 1.0);   // (light wraps a long way round: sunlit cloud is soft)
+	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * wrap * (0.3 + 0.7 * wrap) * 1.1 / PI;
+	// light coming through the thin edges, most when the sun is behind the cloud (its silver lining)
+	float behind = pow(clamp(dot(LIGHT, -VIEW), 0.0, 1.0), 3.0);
+	DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * thin * thin * (0.2 + 1.2 * behind) / PI;
+}
+"""
+
+# The land far below, drawn on one flat sheet: big blocks of land (a warped grid) each split into strips of field,
+# hedgerows round every field, lanes along some block edges with a hamlet where two meet, two winding rivers, woods in
+# clumps. Everything is measured in world metres. Fine lines and field colours ease to their average as they get
+# smaller than a pixel (fwidth), so nothing shimmers when you move.
+const FARM_SHADER := """
+shader_type spatial;
+render_mode specular_disabled;
+uniform float seed = 0.0;
+uniform float low = 0.0;
+uniform float hole = 0.0;   // (under the island: never seen, not drawn)
+const float FARM_SCALE = 5.0;
+varying vec3 wp;
+""" + HAZE_CODE + """
+float hh(vec2 p) {
+	uvec2 q = uvec2(ivec2(floor(p)) + 65536);
+	uint h = q.x * 1597334677u ^ q.y * 3812015801u;
+	h = (h ^ (h >> 15u)) * 2246822519u;
+	h ^= h >> 13u;
+	return float(h & 16777215u) / 16777215.0;
+}
+float vn(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hh(i), hh(i + vec2(1, 0)), f.x), mix(hh(i + vec2(0, 1)), hh(i + vec2(1, 1)), f.x), f.y);
+}
+float fbm(vec2 p) {
+	float a = 0.5;
+	float s = 0.0;
+	for (int i = 0; i < 4; i++) { s += vn(p) * a; p = p * 2.03 + vec2(17.1, 9.3); a *= 0.5; }
+	return s / 0.9375;
+}
+float rv(vec2 p) {   // (a river's noise: its zero line is the river)
+	return vn(p) * 0.72 + vn(p * 2.1 + vec2(3.3, 8.1)) * 0.28 - 0.5;
+}
+// how much of a pixel a line `w` metres either side of d = 0 covers, eased to its average once it's thinner than a pixel
+float line(float d, float w) {
+	float f = max(fwidth(d), 1e-4);
+	float hard = clamp((w - abs(d)) / f + 0.5, 0.0, 1.0);
+	return mix(clamp(w / f, 0.0, 1.0) * 0.7, hard, clamp(w / f - 0.5, 0.0, 1.0));
+}
+vec3 crop(float h) {
+	if (h < 0.2) return vec3(0.36, 0.52, 0.24);    // pasture
+	if (h < 0.36) return vec3(0.46, 0.6, 0.29);    // young crop
+	if (h < 0.5) return vec3(0.78, 0.71, 0.4);     // ripe wheat
+	if (h < 0.62) return vec3(0.52, 0.41, 0.29);   // ploughed
+	if (h < 0.74) return vec3(0.6, 0.65, 0.33);    // hay
+	if (h < 0.8) return vec3(0.84, 0.79, 0.32);    // rapeseed
+	if (h < 0.9) return vec3(0.3, 0.45, 0.22);     // dark pasture
+	return vec3(0.68, 0.6, 0.44);                  // stubble
+}
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	if (max(abs(wp.x), abs(wp.z)) < hole) { discard; }
+	// (measured in "land metres": FARM_SCALE of them to a real one, so a field 150 land metres long is ~30 m here: from
+	// 170 m up that reads as fields seen from a kilometre or so, i.e. WAY down)
+	vec2 p = wp.xz * FARM_SCALE + vec2(seed * 131.0, seed * 77.0);
+	float px = max(length(fwidth(p)), 1e-3);           // land metres per pixel here
+	vec2 q = p + (vec2(fbm(p * 0.0035), fbm(p * 0.0035 + 7.3)) - 0.5) * 90.0;
+	// blocks of land, each split into strips of field
+	vec2 bs = vec2(150.0, 118.0);
+	vec2 bid = floor(q / bs);
+	vec2 bf = q / bs - bid;
+	float hb = hh(bid + 0.5);
+	float n = 2.0 + floor(hh(bid + 3.5) * 4.0);
+	bool alx = hb < 0.5;
+	float co = alx ? bf.x : bf.y;
+	float sid = floor(co * n);
+	float sf = fract(co * n);
+	float hf = hh(bid * 7.0 + vec2(sid, alx ? 1.0 : 2.0) + 0.5);
+	vec3 col = crop(hf) * (0.92 + 0.16 * vn(q * 0.03 + hf * 40.0));
+	// furrows along the strips in ploughed land, crop rows in the rest, gone well before they'd shimmer
+	float along = alx ? q.y : q.x;
+	float rows = sin(along * 6.2832 / (hf < 0.62 && hf > 0.5 ? 1.4 : 2.6));
+	col *= 1.0 + rows * 0.06 * (1.0 - smoothstep(0.25, 0.6, px)) * (1.0 - low);
+	// far off: every field eases to one average colour
+	col = mix(col, vec3(0.53, 0.58, 0.32), smoothstep(6.0, 22.0, px));
+	// hedgerows round every field
+	float de = min(min(bf.x, 1.0 - bf.x) * bs.x, min(bf.y, 1.0 - bf.y) * bs.y);
+	float ds = min(sf, 1.0 - sf) * (alx ? bs.x : bs.y) / n;
+	float hedge = line(min(de, ds), 1.1);
+	col = mix(col, vec3(0.2, 0.32, 0.15) * (0.85 + 0.3 * vn(q * 0.5)), hedge);
+	// woods
+	float wd = fbm(p * 0.0055 + 11.0);
+	float wood = smoothstep(0.6, 0.63, wd);
+	float crowns = vn(p * 0.45) * 0.6 + vn(p * 1.1) * 0.4;
+	col = mix(col, mix(vec3(0.13, 0.25, 0.11), vec3(0.26, 0.4, 0.18), mix(crowns, 0.5, smoothstep(0.4, 1.2, px))), wood);
+	// lanes on some block edges, a hamlet where two meet
+	float kx = floor(q.x / bs.x + 0.5);
+	float kz = floor(q.y / bs.y + 0.5);
+	float dx = abs(q.x - kx * bs.x);
+	float dz = abs(q.y - kz * bs.y);
+	float rx = step(hh(vec2(kx, 0.5) + 41.0), 0.55);
+	float rz = step(hh(vec2(0.5, kz) + 83.0), 0.55);
+	float lane = max(line(dx, 2.2) * rx, line(dz, 2.2) * rz);
+	if (rx * rz > 0.5 && dx < 30.0 && dz < 30.0 && hh(vec2(kx, kz) + 7.0) < 0.6) {
+		vec2 cell = floor(q / 7.0);
+		float house = step(0.45, hh(cell + 2.0)) * (1.0 - step(26.0, max(dx, dz)));
+		vec3 roof = hh(cell + 9.0) < 0.6 ? vec3(0.62, 0.3, 0.22) : vec3(0.48, 0.47, 0.5);
+		vec2 inc = fract(q / 7.0);
+		float body = step(0.18, inc.x) * step(inc.x, 0.82) * step(0.22, inc.y) * step(inc.y, 0.78);
+		col = mix(col, roof, house * body * (1.0 - smoothstep(0.5, 2.0, px)) + house * 0.35 * smoothstep(0.5, 2.0, px));
+	}
+	col = mix(col, vec3(0.74, 0.7, 0.6), lane);
+	// a river and a smaller one wandering across, with pale banks: the zero line of a noise, its width measured in land
+	// metres (the noise's value over its slope), so it never swells into a lake where the noise runs flat
+	// (two octaves at a low frequency, the place warped a little: a few long meanders, not a maze of loops)
+	for (int r = 0; r < 2; r++) {
+		float f = r == 0 ? 0.00042 : 0.0006;
+		vec2 o = vec2(float(r) * 13.7, float(r) * 5.1);
+		vec2 q = p + (vec2(vn(p * 0.0021 + o), vn(p * 0.0021 + o + 7.3)) - 0.5) * 700.0;
+		float v = rv(q * f + o);
+		float e = 4.0;
+		vec2 g = vec2(rv((q + vec2(e, 0.0)) * f + o) - v, rv((q + vec2(0.0, e)) * f + o) - v) / e;
+		float d = abs(v) / max(length(g), 1e-6);
+		float w = (r == 0 ? 15.0 : 9.0) * (0.8 + 0.4 * vn(p * 0.004 + o));
+		col = mix(col, vec3(0.62, 0.66, 0.5), line(d, w * 1.9) * 0.6);
+		col = mix(col, vec3(0.28, 0.45, 0.56), line(d, w));
+	}
+	ALBEDO = pow(clamp(col, vec3(0.0), vec3(1.0)), vec3(2.2));
+	ROUGHNESS = 1.0;
+""" + HAZE_FOG + """
+}
+"""
+
+const MOUNT_SHADER := """
+shader_type spatial;
+render_mode specular_disabled;
+""" + HAZE_CODE + """
+void fragment() {
+	ALBEDO = pow(COLOR.rgb, vec3(2.2));   // (vertex colours arrive as written)
+	ROUGHNESS = 1.0;
+""" + HAZE_FOG + """
+}
+"""
+
+
+# Keeps the far things' haze the colour of the map's fog, its density a share of the fog's (checked twice a second).
+class Haze extends Node:
+	var mats: Array = []   # [ShaderMaterial, share of the fog's density]
+	var _wait := 0.0
+	var _last := Color(-1, -1, -1)
+	var _dens := -1.0
+
+	func _process(delta: float) -> void:
+		_wait -= delta
+		if _wait > 0.0:
+			return
+		_wait = 0.5
+		var w := get_viewport().find_world_3d() if get_viewport() != null else null
+		var env: Environment = w.environment if w != null else null
+		if env == null:
+			return
+		var d := env.fog_density if env.fog_enabled else 0.0
+		if env.fog_light_color == _last and d == _dens:
+			return
+		_last = env.fog_light_color
+		_dens = d
+		var lum := _last.r * 0.3 + _last.g * 0.59 + _last.b * 0.11
+		for m in mats:
+			(m[0] as ShaderMaterial).set_shader_parameter("haze", Vector3(_last.r, _last.g, _last.b))
+			(m[0] as ShaderMaterial).set_shader_parameter("haze_density", d * float(m[1]))
+			# (the clouds' shade: as bright as the fog, a touch cooler; a first guess)
+			(m[0] as ShaderMaterial).set_shader_parameter("fill", Vector3(0.88, 0.91, 1.0) * lum * 0.95)
+
+
+static var _quad: QuadMesh
+
+
+# Billows as camera-facing squares, one MultiMesh (two triangles each: the look is all PUFF_SHADER's). `far`: hazed
+# with `haze_k` of the fog's density instead of the map's own fog. Every field's shade follows the fog's brightness
+# through `haze` (`fill`).
+static func _billow_field(n: Node3D, name: String, puffs: Array, haze: Haze, haze_k := 0.0, far := false) -> void:
+	if puffs.is_empty():
+		return
+	if _quad == null:
+		_quad = QuadMesh.new()
+		_quad.size = Vector2(1, 1)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = _quad
+	mm.instance_count = puffs.size()
+	for i in puffs.size():
+		var pf: Array = puffs[i]   # [centre, scale (Vector3: x is the radius), yaw (unused), tint (alpha: how open)]
+		var rr: float = (pf[1] as Vector3).x
+		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(rr, rr, rr)), pf[0]))
+		mm.set_instance_color(i, pf[3])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = name
+	mmi.multimesh = mm
+	mmi.extra_cull_margin = 40.0   # (the squares turn to face you: the flat instances' box doesn't cover them)
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var m := ShaderMaterial.new()
+	var sh := Shader.new()
+	sh.code = PUFF_SHADER.replace("//FOG", HAZE_FOG if far else "")
+	m.shader = sh
+	m.set_shader_parameter("detail", 0.0 if _low() else 1.0)
+	mmi.material_override = m
+	n.add_child(mmi)
+	haze.mats.append([m, haze_k])
+
+
+# A heap of billows: one big one, others round its shoulders with their bottoms level (the base of a cumulus), and a
+# couple of small ones on top (the cauliflower). Entries: [centre, Vector3(radius), yaw, tint (alpha: how open)].
+static func _heap(out: Array, at: Vector3, size: float, n: int, open: float, tint: Color, rng: RandomNumberGenerator, stretch := 1.0) -> void:
+	var b := Basis(Vector3.UP, rng.randf() * TAU)
+	var r0 := size * 0.85
+	var base := at.y - r0 * 0.3
+	out.append([at, Vector3(r0, r0, r0), 0.0, Color(tint.r, tint.g, tint.b, open)])
+	for k in n - 1:
+		var a := TAU * (k + rng.randf_range(0.0, 0.7)) / maxf(1.0, n - 1)
+		var r := size * rng.randf_range(0.42, 0.68)
+		var reach := size * rng.randf_range(0.6, 1.0)
+		var off := b * Vector3(cos(a) * reach * stretch, 0.0, sin(a) * reach * 0.75)
+		var rise := size * rng.randf_range(0.0, 0.3) * clampf(1.0 - off.length() / (size * 1.2 * stretch), 0.0, 1.0)
+		out.append([Vector3(at.x + off.x, base + r * 0.3 + rise, at.z + off.z), Vector3(r, r, r), 0.0, Color(tint.r, tint.g, tint.b, open * rng.randf_range(0.85, 1.0))])
+	for k in 2:
+		var r := size * rng.randf_range(0.3, 0.42)
+		var off := b * Vector3(rng.randf_range(-0.4, 0.4) * size * stretch, 0.0, rng.randf_range(-0.3, 0.3) * size)
+		out.append([at + off + Vector3(0, r0 * 0.5, 0), Vector3(r, r, r), 0.0, Color(tint.r, tint.g, tint.b, minf(1.0, open * 1.1))])
+
+
+# Where a ray from the middle along `dir` leaves a square of half-size `b` with its corners rounded by `m` (the square
+# grown by m all round).
+static func _rounded_square(dir: Vector2, b: float, m: float) -> float:
+	var lo := 0.0
+	var hi := (b + m) * 1.5 + 1.0
+	for it in 30:
+		var r := (lo + hi) * 0.5
+		var p := (dir * r).abs() - Vector2(b, b)
+		var d := Vector2(maxf(p.x, 0.0), maxf(p.y, 0.0)).length() + minf(maxf(p.x, p.y), 0.0)
+		if d < m:
+			lo = r
+		else:
+			hi = r
+	return (lo + hi) * 0.5
+
+
+# The rim is broken in chunks: about RIM_CHUNK metres of rim each, their ends shifted by noise (0.25 of a chunk at
+# most, so none comes out under ~1.7 m: no thin spikes). Each chunk is notched, stands out, or carries a ledge
+# (`_chunk_rand` with its own salt), the same for every ray in it, so its sides run along rays: square, chunky breaks.
+const RIM_CHUNK := 3.2   # m (a first guess)
+
+static func _rim_warp(seed: int) -> FastNoiseLite:
+	return _noise(seed + 11, 6.0, FastNoiseLite.TYPE_SIMPLEX_SMOOTH, 1)
+
+
+static func _rim_chunk(half: float, a: float, warp: FastNoiseLite) -> int:
+	var count := maxi(8, roundi(TAU * (half + 4.0) / RIM_CHUNK))
+	var c := Vector2(cos(a), sin(a))
+	return posmod(floori(a / TAU * count + 0.25 * warp.get_noise_2d(c.x * 0.6, c.y * 0.6)), count)
+
+
+static func _chunk_rand(seed: int, chunk: int, salt: int) -> float:
+	return float(hash(Vector3i(seed, chunk, salt)) % 10007) / 10007.0
+
+
+# The island's rim: [angle, distance] for `around` angles from +x toward +z (around is a multiple of 8, so the square's
+# corners fall on rays).
+static func island_outline(half: float, seed: int, around: int) -> PackedFloat32Array:
+	var rim := _noise(seed, 1.0, FastNoiseLite.TYPE_SIMPLEX_SMOOTH, 3)
+	var fine := _noise(seed + 9, 6.0, FastNoiseLite.TYPE_SIMPLEX, 2)
+	var warp := _rim_warp(seed)
+	var out := PackedFloat32Array()
+	var b := half + 1.5
+	var k := clampf(half / 28.0, 0.7, 1.6)   # (bigger maps, bigger bites)
+	for i in around:
+		var a := TAU * i / around
+		var c := Vector2(cos(a), sin(a))
+		var big := rim.get_noise_2d(c.x * 1.3, c.y * 1.3) * 0.5 + 0.5          # (round the rim: the noise is sampled on a circle)
+		# headlands and bays (`big`), wide shallow lobes (`fine` runs at 6 a unit: c * 0.35 is ~13 round the rim), then
+		# the rim broken in chunks (`_rim_chunk`): some bitten in as square notches, a few standing out, most left be
+		var lobe := fine.get_noise_2d(c.x * 0.35, c.y * 0.35)
+		var v := _chunk_rand(seed, _rim_chunk(half, a, warp), 1)
+		var step := -1.2 * k if v < 0.3 else (0.7 * k if v > 0.82 else 0.0)
+		var m := 1.6 + 4.5 * k * smoothstep(0.25, 0.85, big) + 1.0 * lobe + step
+		out.append(_rounded_square(c, b, maxf(m, ISLAND_MIN_RIM)))
+	return out
+
+
+static func _island(n: Node3D, half: float, rng: RandomNumberGenerator, ground: Color) -> void:
+	var low := _low()
+	var s := rng.randi()
+	var around := 200 if low else 320
+	var rim := island_outline(half, s, around)
+	var R := 0.0
+	for r in rim:
+		R = maxf(R, r)
+	var y0 := 0.0 if _hole <= 0.0 else -0.05   # (on a land map the land is level at 0 by the walls: stay just under it)
+	var sq := half + 1.0 if _hole <= 0.0 else _hole   # (the floor reaches half + 1; a land map keeps half + 1.5 clear)
+	var dirs := []
+	for i in around:
+		var a := TAU * i / around
+		dirs.append(Vector3(cos(a), 0.0, sin(a)))
+	# --- the top, from the floor's edge to the rim, in the floor's own colour and ground texture
+	var top := SurfaceTool.new()
+	top.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var lip := Color(0.62, 0.52, 0.42)
+	# ledges: on about one chunk in six (not a notched one) the top ends short of the rim and the rest is a slumped
+	# shelf 0.3-0.8 m lower, 0.8-1.6 m wide (first guesses). lip_y: where the cliff starts, per ray.
+	var warp := _rim_warp(s)
+	var ledge_w := PackedFloat32Array()
+	var lip_y := PackedFloat32Array()
+	for i in around:
+		var ch := _rim_chunk(half, TAU * i / around, warp)
+		var w := 0.0
+		var dp := 0.32
+		if _chunk_rand(s, ch, 2) < 0.17 and _chunk_rand(s, ch, 1) >= 0.3:
+			var dd: Vector3 = dirs[i]
+			var inner_r := (dd / maxf(absf(dd.x), absf(dd.z)) * sq).length()
+			w = minf(lerpf(0.8, 1.6, _chunk_rand(s, ch, 3)), rim[i] - inner_r - 0.5)
+			dp = lerpf(0.3, 0.8, _chunk_rand(s, ch, 4)) + 0.12
+			if w < 0.5:
+				w = 0.0
+				dp = 0.32
+		ledge_w.append(w)
+		lip_y.append(y0 - dp)
+	var rings := []   # per ring, per angle: [point, colour]
+	for j in 6:
+		var row := []
+		for i in around:
+			var d: Vector3 = dirs[i]
+			var inner := d / maxf(absf(d.x), absf(d.z)) * sq
+			var r: float = rim[i]
+			var w: float = ledge_w[i]
+			var te := r - w   # (where the top ends: the rim, or the ledge's back)
+			var pt: Vector3
+			var col := Color.WHITE
+			match j:
+				0: pt = inner + Vector3(0, y0, 0)
+				1: pt = d * maxf(te - 1.1, inner.length() + 0.05) + Vector3(0, y0, 0)
+				2:
+					pt = d * maxf(te - (0.15 if w > 0.0 else 0.35), inner.length() + 0.1) + Vector3(0, y0 - 0.06, 0)
+					col = Color(0.9, 0.86, 0.8)
+				3:
+					if w > 0.0:   # (the slumped step's face, soil)
+						pt = d * te + Vector3(0, lip_y[i] + 0.1, 0)
+						col = lip
+					else:
+						pt = d * (r - 0.2) + Vector3(0, y0 - 0.14, 0)
+						col = Color(0.86, 0.8, 0.72)
+				4:
+					if w > 0.0:   # (the ledge's grassy top)
+						pt = d * (te + 0.15) + Vector3(0, lip_y[i] + 0.06, 0)
+						col = Color(0.85, 0.85, 0.82)
+					else:
+						pt = d * (r - 0.1) + Vector3(0, y0 - 0.22, 0)
+						col = lip.lerp(Color.WHITE, 0.4)
+				_:
+					pt = d * r + Vector3(0, lip_y[i], 0)
+					col = lip if w <= 0.0 else Color(0.78, 0.74, 0.66)
+			row.append([pt, col])
+		rings.append(row)
+	for j in 5:
+		for i in around:
+			var i1 := (i + 1) % around
+			var q := [rings[j][i], rings[j][i1], rings[j + 1][i1], rings[j + 1][i]]
+			for k in [0, 2, 1, 0, 3, 2]:   # (outward rings, angles toward +z: this winds clockwise seen from above)
+				top.set_color(q[k][1])
+				top.set_normal(Vector3.UP)
+				top.add_vertex(q[k][0])
+	var tm := StandardMaterial3D.new()
+	tm.albedo_color = ground
+	Surfaces.apply(tm, "ground")
+	tm.uv1_world_triplanar = true   # (the same pattern as the floor it carries on from)
+	tm.vertex_color_use_as_albedo = true
+	tm.vertex_color_is_srgb = true
+	var top_mi := MeshInstance3D.new()
+	top_mi.name = "IslandTop"
+	top_mi.mesh = top.commit()
+	top_mi.material_override = tm
+	n.add_child(top_mi)
+	# --- the cliff and the underside: rows of the rim pulled in and down, crags from noise, to a point far below
+	var crag := _noise(s + 1, 0.09, FastNoiseLite.TYPE_SIMPLEX_SMOOTH, 3)
+	var strata := _noise(s + 2, 0.02, FastNoiseLite.TYPE_SIMPLEX_SMOOTH, 2)
+	var hang := _noise(s + 3, 0.05, FastNoiseLite.TYPE_CELLULAR, 1)
+	hang.cellular_return_type = FastNoiseLite.RETURN_DISTANCE
+	var tip_d := maxf(28.0, R * 1.05)
+	var profile := [[1.0, y0 - 0.32], [1.0, -0.75], [1.012, -1.6], [0.995, -2.6], [1.004, -3.7], [0.975, -5.2], [0.985, -6.6], [0.955, -8.2], [0.93, -9.6]]
+	var under := 7 if low else 10
+	for u in range(1, under + 1):
+		var t := float(u) / under
+		profile.append([0.93 * pow(1.0 - t, 0.8) + 0.015 * (1.0 - t), -9.6 - pow(t, 1.25) * (tip_d - 9.6)])
+	var soil := Color(0.3, 0.22, 0.15)
+	var rows := []
+	for j in profile.size():
+		var kr: float = profile[j][0]
+		var yy: float = profile[j][1]
+		var deep := clampf(-yy / tip_d, 0.0, 1.0)
+		var row := []
+		for i in around:
+			var d: Vector3 = dirs[i]
+			var r: float = rim[i] * kr
+			var y_here := yy
+			if j == 0:
+				y_here = lip_y[i]
+			elif j == 1:
+				y_here = minf(yy, lip_y[i] - 0.4)
+			var p := d * r + Vector3(0, y_here, 0)
+			if j > 0:
+				# crags: out and in by noise, more of it lower down; hanging knobs pull the underside down
+				var cn := crag.get_noise_3d(p.x, p.y * 1.7, p.z)
+				r += cn * lerpf(0.35, 3.2, smoothstep(0.0, 0.5, deep)) * (1.0 if j > 2 else 0.25)
+				p = d * maxf(r, 0.0) + Vector3(0, y_here, 0)
+				if j >= 9:
+					var hk := 1.0 - clampf(hang.get_noise_2d(p.x, p.z) * 1.4, 0.0, 1.0)
+					p.y -= hk * hk * 6.0 * sin(deep * PI) * (R / 35.0)
+			# colour: a thin band of soil at the very top, then grey rock in layers (paler and darker beds, slanting a
+			# little), darker and cooler underneath
+			var c := soil
+			if j > 0:
+				var band := sin(p.y * 1.1 + strata.get_noise_2d(p.x, p.z) * 5.0) * 0.5 + 0.5
+				# (a little blue in the grey: the warm sky light would turn a neutral grey mauve)
+				var rock := Color(0.43, 0.46, 0.52).lerp(Color(0.66, 0.69, 0.74), band * band)
+				rock = rock.lerp(Color(0.32, 0.33, 0.38), smoothstep(0.15, 0.7, deep))
+				c = rock.darkened(0.14 * (crag.get_noise_3d(p.x * 3.0, p.y * 3.0, p.z * 3.0) * 0.5 + 0.5))
+			row.append([p, c])
+		rows.append(row)
+	var cliff := SurfaceTool.new()
+	cliff.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for j in rows.size() - 1:
+		for i in around:
+			var i1 := (i + 1) % around
+			var q := [rows[j][i], rows[j][i1], rows[j + 1][i1], rows[j + 1][i]]
+			for k in [0, 2, 1, 0, 3, 2]:   # (facing out: the same order as the top's, these rows going down)
+				cliff.set_color(q[k][1])
+				cliff.add_vertex(q[k][0])
+	var tip := Vector3(0, -tip_d - 3.0 * (R / 35.0), 0)
+	var last: Array = rows[rows.size() - 1]
+	for i in around:
+		var i1 := (i + 1) % around
+		for e in [[last[i], 0], [tip, 1], [last[i1], 0]]:
+			if e[1] == 1:
+				cliff.set_color(Color(0.33, 0.32, 0.34))
+				cliff.add_vertex(e[0])
+			else:
+				cliff.set_color(e[0][1])
+				cliff.add_vertex(e[0][0])
+	cliff.index()
+	cliff.generate_normals()
+	var cliff_mi := MeshInstance3D.new()
+	cliff_mi.name = "IslandRock"
+	cliff_mi.mesh = cliff.commit()
+	var rm := StandardMaterial3D.new()
+	rm.vertex_color_use_as_albedo = true
+	rm.vertex_color_is_srgb = true
+	Surfaces.apply(rm, "stone")
+	rm.roughness = 0.95
+	rm.uv1_scale *= 0.5   # (a bigger grain: it's a cliff, not a cobble)
+	cliff_mi.material_override = rm
+	n.add_child(cliff_mi)
+	var haze := Haze.new()
+	haze.name = "Haze"
+	n.add_child(haze)
+	# --- the cloud bank the island hangs in: heaps round the rim (their tops just under it), more lower down, and a
+	# collar standing out past the edge with its tops about level with the island's (the bank seen from on it)
+	# Near the island, every heap's top stays under the line from an eye at the wall (1.6 m up, a capsule from it) over
+	# the lip: from the map you see the fields between the heaps, not a wall of cloud. (A first guess at the margin.)
+	var below_sight := func(dir: Vector3, r: float, out: float, sz: float) -> float:
+		var g := maxf(r - _rounded_square(Vector2(dir.x, dir.z), half + 0.6, 0.0) - 0.6, 0.5)   # (the lip rounds off over its last ~0.6 m)
+		return -1.6 / g * out - 0.6 - sz * 0.9
+	var puffs := []
+	var deep := []   # (the bank's lower layers)
+	var ks := R / 35.0
+	var nb := 24 if low else 40
+	for layer in 4:
+		for b in nb:
+			if layer == 3 and b % 3 != 0:
+				continue
+			if layer == 0 and b % 2 == 1:   # (gaps, so the rock shows between the heaps)
+				continue
+			if low and layer == 2 and b % 2 == 1:
+				continue
+			var i := (b * around / nb + rng.randi_range(0, around / nb - 1)) % around
+			var d: Vector3 = dirs[i]
+			var r: float = rim[i]
+			var tint := Color(1.0, 1.0, 1.0).lerp(Color(0.96, 0.97, 1.0), rng.randf())
+			match layer:
+				0:   # the top of the bank, hugging the cliff just under the lip
+					var sz := rng.randf_range(3.5, 6.0) * ks
+					var out := rng.randf_range(0.1, 0.5) * sz
+					var y := minf(-rng.randf_range(5.0, 9.0) * ks - sz * 0.78, below_sight.call(d, r, out, sz))
+					_heap(puffs, d * (r + out) + Vector3(0, y, 0), sz, 3, 1.0, tint, rng, 1.3)
+				1:   # its swelling middle, further out
+					var sz := rng.randf_range(6.0, 9.0) * ks
+					var out := rng.randf_range(0.2, 0.7) * sz
+					var y := minf(-rng.randf_range(10.0, 15.0) * ks - sz * 0.4, below_sight.call(d, r, out, sz))
+					_heap(deep, d * (r + out) + Vector3(0, y, 0), sz, 2, 0.85, tint, rng, 1.3)
+				2:   # and its shaded underside, round the rock's lower half
+					var sz := rng.randf_range(9.0, 13.0) * ks
+					_heap(deep, d * r * rng.randf_range(0.55, 0.95) + Vector3(0, -rng.randf_range(14.0, 22.0) * ks, 0), sz, 2, 0.55, tint, rng, 1.2)
+				_:   # a few heaps standing off the edge, a little below it (they frame the view down without hiding it)
+					var sz := rng.randf_range(4.0, 6.5) * ks
+					var out := 3.0 + sz * rng.randf_range(2.0, 3.0)
+					var y := minf(-rng.randf_range(4.0, 8.0) * ks - sz * 0.78, below_sight.call(d, r, out, sz))
+					_heap(puffs, d * (r + out) + Vector3(0, y, 0), sz, 4, 1.0, tint, rng, 1.25)
+	# a few strays drifting away from the bank
+	for k in (4 if low else 9):
+		var a := rng.randf() * TAU
+		var sz := rng.randf_range(3.0, 5.0) * ks
+		var dir := Vector3(cos(a), 0, sin(a))
+		var dist := R * rng.randf_range(1.45, 1.9)
+		var y := minf(-rng.randf_range(5.0, 18.0) * ks, below_sight.call(dir, R, dist - R, sz))
+		_heap(puffs, dir * dist + Vector3(0, y, 0), sz, 3, 0.95, Color.WHITE, rng)
+	# a heap's side billows land anywhere round it: push down any that would still show over the lip
+	for pf: Array in puffs + deep:
+		var at: Vector3 = pf[0]
+		var flat := Vector2(at.x, at.z)
+		if flat.length() < 0.01:
+			continue
+		var i := posmod(roundi(atan2(at.z, at.x) / TAU * around), around)
+		var out := flat.length() - rim[i]
+		var peak: float = at.y + (pf[1] as Vector3).y * 1.22   # (the lumps reach to 1.22 of the radius)
+		var limit: float = -1.0 if out <= 0.0 else below_sight.call(dirs[i], rim[i], out, 0.0) - 0.4
+		if peak > limit:
+			pf[0] = at - Vector3(0, peak - limit, 0)
+	_billow_field(n, "CloudBank", puffs + deep, haze)
+	# --- far below: the farmland, a ring of mountains round it, and big clouds drifting at about the island's height
+	var farm := MeshInstance3D.new()
+	farm.name = "Farmland"
+	var fp := PlaneMesh.new()
+	fp.size = Vector2(2000, 2000)   # (past the mountains' foot, 900 m out: no edge to see)
+	farm.mesh = fp
+	var fm := ShaderMaterial.new()
+	var fsh := Shader.new()
+	fsh.code = FARM_SHADER
+	fm.shader = fsh
+	fm.set_shader_parameter("seed", float(s % 1000))
+	fm.set_shader_parameter("low", 1.0 if low else 0.0)
+	fm.set_shader_parameter("hole", 0.0)   # (no hole under the island: from far out you'd see the sky's ground through it)
+	farm.material_override = fm
+	farm.position.y = -ISLAND_DROP
+	n.add_child(farm)
+	haze.mats.append([fm, HAZE_FARM])
+	_far_mountains(n, rng, s, haze)
+	var far := []
+	for c in (10 if low else 22):
+		var a := rng.randf() * TAU
+		var dist := rng.randf_range(maxf(R * 2.5, 130.0), 470.0)
+		var at := Vector3(cos(a) * dist, rng.randf_range(-35.0, 45.0), sin(a) * dist)   # (none lower: from the island they would hide the fields)
+		var size := rng.randf_range(12.0, 24.0)
+		var tint := Color(1, 1, 1)
+		if rng.randf() < 0.18:
+			tint = Color(1.0, 0.86, 0.94) if rng.randf() < 0.5 else Color(0.9, 0.87, 1.0)   # (a few far ones blush or lavender: heaven's light)
+		for k in rng.randi_range(1, 2 if low else 3):   # (a heap or a few side by side, a long low cloud)
+			var off := Basis(Vector3.UP, a + PI * 0.5) * Vector3(rng.randf_range(-1.6, 1.6) * size, rng.randf_range(-0.15, 0.2) * size, rng.randf_range(-0.4, 0.4) * size)
+			_heap(far, at + off, size * rng.randf_range(0.7, 1.0), rng.randi_range(4, 6), 0.95, tint, rng, 1.4)
+	_billow_field(n, "FarClouds", far, haze, HAZE_CLOUDS, true)
+
+
+# Hazy mountains all round the farmland, the ring rising to its crest at the outside (so its outer edge is a skyline).
+static func _far_mountains(n: Node3D, rng: RandomNumberGenerator, s: int, haze: Haze) -> void:
+	var ridge := _noise(s + 5, 0.003, FastNoiseLite.TYPE_SIMPLEX_SMOOTH, 3)   # (soft, rounded ranges: no spikes)
+	var detail := _noise(s + 6, 0.012)
+	var r0 := 480.0
+	var r1 := 900.0
+	var base := -ISLAND_DROP
+	var around := 130 if _low() else 220
+	var radial := 11 if _low() else 18
+	var height := func(x: float, z: float) -> float:
+		var d := Vector2(x, z).length()
+		var t := clampf((d - r0) / (r1 - r0), 0.0, 1.0)
+		var peaks := smoothstep(0.2, 0.95, ridge.get_noise_2d(x, z) * 0.5 + 0.5)
+		return base + smoothstep(0.0, 0.8, t) * (25.0 + peaks * peaks * (3.0 - 2.0 * peaks) * 165.0) + detail.get_noise_2d(x, z) * 5.0 * t
+	var pts := []
+	for i in radial + 1:
+		var t := float(i) / radial
+		var r := lerpf(r0, r1, pow(t, 0.8))
+		var row := []
+		for j in around:
+			var a := TAU * j / around
+			var x := cos(a) * r
+			var z := sin(a) * r
+			row.append(Vector3(x, height.call(x, z), z))
+		pts.append(row)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in radial:
+		for j in around:
+			var j1 := (j + 1) % around
+			for p: Vector3 in [pts[i][j], pts[i + 1][j], pts[i + 1][j1], pts[i][j], pts[i + 1][j1], pts[i][j1]]:
+				var h := p.y - base
+				var c := Color(0.3, 0.42, 0.27).lerp(Color(0.45, 0.46, 0.52), smoothstep(50.0, 140.0, h))
+				c = c.lerp(Color(0.93, 0.95, 1.0), smoothstep(150.0, 190.0, h + detail.get_noise_2d(p.x, p.z) * 25.0))
+				st.set_color(c)
+				st.add_vertex(p)
+	st.index()
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.name = "FarMountains"
+	mi.mesh = st.commit()
+	var m := ShaderMaterial.new()
+	var sh := Shader.new()
+	sh.code = MOUNT_SHADER
+	m.shader = sh
+	mi.material_override = m
+	n.add_child(mi)
+	haze.mats.append([m, HAZE_HILLS])

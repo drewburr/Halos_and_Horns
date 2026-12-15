@@ -1,48 +1,65 @@
-# Bakes the SHAPE of the game's wordmark (Dec 14 rebuild, Ted's wife: "completely redo the title... make it as similar
-# as you can" to her mock-up). Only shape data is baked here; the look (polished gold, lit stone, lava, embers, fire,
-# the halo and the chapel's star) is drawn live by title_art.gd's shaders on the GPU, so the same pictures serve the
-# boot splash (tools/make_splash.gd renders them into splash.png), the loading screen and the title screen.
+# Bakes the SHAPE of the game's wordmark (Dec 15 rebuild, Ted's wife's note 4 that day: the title is "still not what we're
+# looking for... get as close to this as you possibly can" to her mock-up, and "do the horns magma effect the same way"
+# as the Dec 11-13 version: lava cracks that glow and run hot toward the letters' feet, with sparks running down them).
+# Only shape data is baked here; the look (polished gold, lit stone, lava, sparks, fire, the halo and the chapel's star)
+# is drawn live by title_art.gd's shaders on the GPU, so the same pictures serve the boot splash (tools/make_splash.gd
+# renders them into splash.png), the loading screen and the title screen.
 #   assets/splash/wordmark.png       RGB the base colour (stone, horns; gold is the shader's), A coverage   1600 x 1400
 #   assets/splash/wordmark_nrm.png   RG the surface's slope as a normal (0.5 + 0.5 n, y down), B signed distance to
 #                                    the letter's edge (0.5 + d / 32 px: inside > 0.5), A 1
-#   assets/splash/wordmark_fx.png    R lava (cracks and the molten rims), G gold, B where the &'s fire burns, A horns
-#   assets/splash/wordmark_flow.png  (read unfiltered) HORNS's edges: RG how far round its outline a pixel's nearest
-#                                    edge point is (16 bits, repeating about every FLOW_PERIOD px, seamless), B the
-#                                    outline's own random number, A 1 where RG means something. The embers run on it.
-# Lettering: "Halos" is Windows' Edwardian Script ITC and the "&" Lucida Calligraphy, both thickened with a broad pen nib
-# (only these pictures ship, never the fonts); HORNS is the bundled New Rocker (SIL OFL). The gold has a V-cut (chisel)
-# profile like the mock-up's, HORNS a carved bevel. The swashes, cracks and the horns on the H are drawn here.
+#   assets/splash/wordmark_fx.png    R lava (the cracks' molten cores and the letters' hot feet and rims), G gold,
+#                                    B where the &'s fire burns, A horns
+#   assets/splash/wordmark_flow.png  (read unfiltered) the lava cracks: RG how far along its crack a pixel is (16 bits,
+#                                    repeating every FLOW_PERIOD px, each crack starting at its own random place, a
+#                                    branch carrying on from where it leaves), B the crack's own random number, A 1 on a
+#                                    crack. The sparks run down it (the Dec 11 way: Ted's "little sparks of fire going
+#                                    through" the streaks).
+# HORNS is written in her mock-up's own pixels (2048 x 1152; `G()` maps them onto the 1600 x 1400 picture), the gold
+# (GOLD) in the output's own pixels, so either can be checked straight against hers: `py tools/make_wordmark.py --check=<folder>` also writes the shapes
+# laid over a picture given with --ref=<png> (the mock-up itself is never shipped or copied: only measured).
+# Lettering: "Halos" and the "&" start from two fonts that come with Windows (Edwardian Script ITC and Lucida
+# Calligraphy; see SCRIPT below), set upright, fitted letter by letter into her letters' places and given her weight
+# (the downstrokes' shades widened, the hairlines thickened a little): only the baked picture uses them, no font
+# ships. The flourishes are drawn here with a pointed pen along smoothed spines traced on her mock-up, ending in
+# round scrolls; HORNS letter by letter (stems, bowls and thorns as polygons: no font has her thorned capitals), as
+# are the cracks and horns.
 # Run from the project folder:  py tools/make_wordmark.py   then re-run tools/make_splash.gd (the boot splash has
 # the logo baked in). Needs numpy and Pillow only. Takes about a minute.
 import math
 import os
 import random
+import sys
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "assets", "splash")
-SCRIPT_FONT = r"C:\Windows\Fonts\ITCEDSCR.TTF"     # Edwardian Script ITC: "Halos"
-AMP_FONT = r"C:\Windows\Fonts\LCALLIG.TTF"         # Lucida Calligraphy: the "&"
-STONE_FONT = os.path.join(HERE, "..", "assets", "fonts", "NewRocker-Regular.ttf")
 W, H = 1600, 1400          # the output (title_art.gd WORDMARK_ASPECT)
 S = 2                      # supersampling
 W2, H2 = W * S, H * S
+# her mock-up's pixels -> ours (the whole design, halo to thorn tips, fills the picture with a small margin)
+G_ORIGIN = (448.6, 70.0)
+G_SCALE = 1.4
 # the live halo (fractions of the picture): its centre and half-width (title_art.gd HALO_C / HALO_RX: keep in step)
-HALO_C = (0.5, 0.083)
-HALO_RX = 0.135
+HALO_C = (0.502, 0.082)
+HALO_RX = 0.129
 SD_RANGE = 16.0            # px (output) each side of an edge that wordmark_nrm.png's B channel covers
-FLOW_PERIOD = 300.0        # px (output) between one ember slot and the next round an outline
+FLOW_PERIOD = 260.0        # px (output) a spark travels between one start of the flow values and the next
 
-rng = random.Random(1214)
+rng = random.Random(1215)
+
+
+def G(x, y):
+    """a place in her mock-up's pixels -> output px"""
+    return ((x - G_ORIGIN[0]) * G_SCALE, (y - G_ORIGIN[1]) * G_SCALE)
+
+
+def GP(pts):
+    return [np.array(G(*p), float) for p in pts]
 
 
 # ------------------------------------------------------------------ helpers (arrays are (H2, W2) float32, 0..1)
-
-def blank():
-    return np.zeros((H2, W2), np.float32)
-
 
 def to_img(a):
     return Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8), "L")
@@ -79,6 +96,10 @@ def shift(a, dy, dx, fill=0.0):
     return out
 
 
+def erode(a, px):
+    return np.clip((blur(a, px) - 0.5) * 2.5 + 0.5, 0, 1) * (a > 0.5)
+
+
 def noise(cell, seed, octaves=3, shape=(H2, W2)):
     """smooth value noise 0..1, cell in px"""
     g = np.random.default_rng(seed)
@@ -111,32 +132,12 @@ def down(a):
     return a.reshape(H, S, W, S, a.shape[2]).mean(axis=(1, 3))
 
 
+def canvas():
+    im = Image.new("L", (W2, H2), 0)
+    return im, ImageDraw.Draw(im)
+
+
 # ------------------------------------------------------------------ a broad pen nib (thickens the thin script faces)
-
-def nib_dilate(m, length, width, ang):
-    """grey dilation by an elliptical nib (length x width px at angle ang): thick-thin comes from the pen's angle.
-    Done as a line along the nib, then a small octagon for its width."""
-    out = m.copy()
-    ca, sa = math.cos(ang), math.sin(ang)
-    half = (length - width) * 0.5
-    seen = set()
-    for i in range(int(half * 2) + 1):
-        t = -half + i
-        o = (int(round(t * sa)), int(round(t * ca)))
-        if o in seen:
-            continue
-        seen.add(o)
-        np.maximum(out, shift(m, o[0], o[1]), out)
-    r = int(round(width * 0.5))
-    for k in range(r):
-        base = out.copy()
-        offs = [(-1, 0), (1, 0), (0, -1), (0, 1)] + ([(-1, -1), (-1, 1), (1, -1), (1, 1)] if k % 2 == 0 else [])
-        for (dy, dx) in offs:
-            np.maximum(out, shift(base, dy, dx), out)
-    return out
-
-
-# ------------------------------------------------------------------ pen strokes (the swashes)
 
 def catmull(points, per=24):
     pts = [points[0]] + list(points) + [points[-1]]
@@ -151,229 +152,269 @@ def catmull(points, per=24):
     return out
 
 
-def spiral_end(path, turns, shrink, sense, radius):
-    """carry on from the path's end into a curl (a spiral tightening by `shrink` per turn)"""
-    p = path[-1]
-    d = path[-1] - path[-3]
-    d = d / (np.linalg.norm(d) + 1e-9)
-    step = 2 * math.pi * radius / 90.0
-    ang = math.atan2(d[1], d[0])
-    out = list(path)
-    for i in range(int(turns * 90)):
-        k = shrink ** (i / 90.0)
-        ang += sense * (2 * math.pi / 90)
-        p = p + np.array([math.cos(ang), math.sin(ang)]) * step * k
-        out.append(p)
-    return out
+def outline(items, per=18):
+    """a closed outline in her pixels: plain (x, y) are corners, ("q", x, y) a quadratic control between the corners
+    either side of it. Returns output-px points (supersampled) for a polygon."""
+    pts = []
+    n = len(items)
+    i = 0
+    corners = [k for k in range(n) if items[k][0] != "q"]
+    for ci, k in enumerate(corners):
+        a = np.array(G(*items[k]), float)
+        nxt = corners[(ci + 1) % len(corners)]
+        ctrl = [items[j] for j in range(k + 1, nxt if nxt > k else n) if items[j][0] == "q"]
+        if nxt < k:
+            ctrl += [items[j] for j in range(0, nxt) if items[j][0] == "q"]
+        b = np.array(G(*items[nxt]), float)
+        pts.append(a)
+        if ctrl:
+            c = np.array(G(ctrl[0][1], ctrl[0][2]), float)
+            for s in range(1, per):
+                t = s / per
+                pts.append((1 - t) * (1 - t) * a + 2 * (1 - t) * t * c + t * t * b)
+    return [tuple(p * S) for p in pts]
 
 
-def stroke(draw, path, w0, w1=None, swell=0.35, end=0.2):
-    """a tapered stroke along the path: from w0 wide (px, output) swelling in, thinning to a point over the last `end`"""
+def fill(d, items, v=255):
+    d.polygon(outline(items), fill=v)
+
+
+def thorn(d, base0, base1, tip, bend=0.0):
+    """a thorn: from the base edge (two points in her pixels) out to the tip, its sides bowed by `bend` (a fraction
+    of its length, + bows toward base0's side's outside)"""
+    b0, b1, tp = np.array(base0, float), np.array(base1, float), np.array(tip, float)
+    mid = (b0 + b1) * 0.5
+    ax = tp - mid
+    nn = np.array([-ax[1], ax[0]])
+    c0 = (b0 + tp) * 0.5 + nn * bend * 0.5
+    c1 = (b1 + tp) * 0.5 + nn * bend * 0.5
+    fill(d, [tuple(b0), ("q", c0[0], c0[1]), tuple(tp), ("q", c1[0], c1[1]), tuple(b1)])
+
+
+def band(d, pts, w0, w1=None, per=20, closed=False):
+    """a stroke of round-ended width w0 -> w1 (her px) along a catmull path through pts (her px)"""
     w1 = w0 if w1 is None else w1
+    path = catmull(pts + ([pts[0], pts[1]] if closed else []), per)
     n = len(path)
     for i in range(n - 1):
         t = i / max(1, n - 1)
-        def wd(t):
-            w = w0 + (w1 - w0) * t
-            if t < swell:
-                w *= 0.35 + 0.65 * (t / swell) ** 0.6
-            if t > 1 - end:
-                w *= max(0.08, ((1 - t) / end) ** 0.9)
-            return w
+        wa = (w0 + (w1 - w0) * t) * 0.5 * G_SCALE * S
+        a = np.array(G(*path[i])) * S
+        b = np.array(G(*path[i + 1])) * S
+        dd = b - a
+        ln = np.linalg.norm(dd) + 1e-9
+        nn = np.array([-dd[1], dd[0]]) / ln * wa
+        d.polygon([tuple(a + nn), tuple(b + nn), tuple(b - nn), tuple(a - nn)], fill=255)
+        d.ellipse([b[0] - wa, b[1] - wa, b[0] + wa, b[1] + wa], fill=255)
+
+
+# ------------------------------------------------------------------ the gold pen (swashes)
+
+def smooth(pts, rounds=3):
+    """Chaikin corner cutting (ends kept): a traced spine's kinks rounded into an even curve"""
+    p = [np.array(q, float) for q in pts]
+    for _ in range(rounds):
+        if len(p) < 3:
+            break
+        q = [p[0]]
+        for i in range(len(p) - 1):
+            q += [p[i] * 0.75 + p[i + 1] * 0.25, p[i] * 0.25 + p[i + 1] * 0.75]
+        q.append(p[-1])
+        p = q
+    return p
+
+
+def curl_end(path, r0, turns=1.15):
+    """carries a path on into a round scroll: a spiral of first radius r0 turning the way the path already bends"""
+    p = [np.array(q, float) for q in path]
+    a, b, c = p[-3], p[-2], p[-1]
+    t = c - b
+    t = t / (np.linalg.norm(t) + 1e-9)
+    bend = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])
+    sense = 1.0 if bend >= 0 else -1.0
+    nrm = np.array([-t[1], t[0]]) * sense
+    centre = c + nrm * r0
+    ang0 = math.atan2(c[1] - centre[1], c[0] - centre[0])
+    n = int(40 * turns)
+    for i in range(1, n + 1):
+        u = i / n
+        ang = ang0 + sense * u * turns * math.tau
+        r = r0 * (1.0 - 0.55 * u)
+        p.append(centre + np.array([math.cos(ang), math.sin(ang)]) * r)
+    return p
+
+
+def ppen(d, pts, thick, thin, taper=(0.12, 0.2), per=14, slant=(-0.36, 1.0), end_w=0.15, curl=0.0, swell=0.0):
+    """a pointed-pen stroke along pts (OUTPUT px, smoothed): thick where the pen runs down the slant, a hairline
+    where it runs up or across (copperplate), swelling smoothly between, tapering at both ends; with `curl` it rolls
+    up at its end into a round scroll of that first radius, finished with a small ball"""
+    path = catmull(smooth(pts), max(2, per // 4))
+    if curl > 0:
+        path = curl_end(path, curl)
+    n = len(path)
+    sl = np.array(slant, float)
+    sl = sl / np.linalg.norm(sl)
+    f = []
+    for i in range(n):
+        a, b = path[max(0, i - 1)], path[min(n - 1, i + 1)]
+        v = b - a
+        v = v / (np.linalg.norm(v) + 1e-9)
+        f.append(max(0.0, float(np.dot(v, sl))) ** 1.0)
+    k = max(1, per // 3)
+    f = [sum(f[max(0, i - k):i + k + 1]) / len(f[max(0, i - k):i + k + 1]) for i in range(n)]
+    for i in range(n - 1):
+        def wd(j):
+            t = j / max(1, n - 1)
+            w = thin + (thick - thin) * max(f[j], swell * math.sin(math.pi * min(1.0, t * 1.15)))
+            if taper[0] > 0 and t < taper[0]:
+                w *= end_w + (1 - end_w) * (t / taper[0]) ** 0.7
+            if taper[1] > 0 and t > 1 - taper[1]:
+                w *= end_w + (1 - end_w) * ((1 - t) / taper[1]) ** 0.8
+            return w * 0.5 * S
         a, b = path[i] * S, path[i + 1] * S
-        d = b - a
-        ln = np.linalg.norm(d) + 1e-9
-        nn = np.array([-d[1], d[0]]) / ln
-        wa, wb = wd(t) * S * 0.5, wd((i + 1) / max(1, n - 1)) * S * 0.5
-        draw.polygon([tuple(a + nn * wa), tuple(b + nn * wb), tuple(b - nn * wb), tuple(a - nn * wa)], fill=255)
-        draw.ellipse([b[0] - wb, b[1] - wb, b[0] + wb, b[1] + wb], fill=255)
+        wa, wb = wd(i), wd(i + 1)
+        dd = b - a
+        ln = np.linalg.norm(dd) + 1e-9
+        nn = np.array([-dd[1], dd[0]]) / ln
+        d.polygon([tuple(a + nn * wa), tuple(b + nn * wb), tuple(b - nn * wb), tuple(a - nn * wa)], fill=255)
+        d.ellipse([b[0] - wb, b[1] - wb, b[0] + wb, b[1] + wb], fill=255)
+    if curl > 0:
+        e = path[-1] * S
+        rb = thin * 0.6 * S
+        d.ellipse([e[0] - rb, e[1] - rb, e[0] + rb, e[1] + rb], fill=255)
 
 
-def scroll(draw, pts, turns, sense, w, radius, shrink=0.3, end=0.18):
-    stroke(draw, spiral_end(catmull(pts), turns, shrink, sense, radius), w, w * 0.8, 0.25, end)
+# The flourishes, stroke by stroke (OUTPUT px; spines traced on her mock-up): ("pen", group, points, thick, thin,
+# taper, slant, curl) is a pointed-pen stroke (ppen) swelling through its middle and rolling up at its end into a
+# round scroll of first radius `curl`. Few and clean: smooth swells and round scrolls read better than many leaves.
+# GOLD-STROKES-BEGIN
+GOLD = [
+    # left: a stem rising off the H's foot, out and up, rolling into a round scroll
+    ("pen", "swash", [(186, 652), (160, 604), (148, 548), (156, 492), (178, 450), (196, 420)], 24, 6, (0.15, 0.35), (0.0, 1.0), 22),
+    # left: a lower stroke sweeping out to the left into a scroll that turns down
+    ("pen", "swash", [(190, 646), (146, 616), (104, 600), (70, 604)], 22, 6, (0.15, 0.4), (0.3, 1.0), 18),
+    # right: off the s's back, out and up round its top and back along over it into a scroll (hers frames the s so)
+    ("pen", "swash", [(1346, 470), (1388, 430), (1410, 378), (1402, 330), (1368, 300), (1312, 288), (1246, 292), (1180, 302), (1136, 300)], 26, 6, (0.08, 0.3), (0.3, 1.0), 24),
+    # the long wave from the &'s right arm out to the lower right, rolling up into a scroll
+    ("pen", "swash", [(884, 758), (930, 730), (985, 708), (1050, 698), (1120, 702), (1200, 712), (1280, 714), (1350, 704), (1408, 678), (1440, 640), (1448, 600)], 30, 6, (0.0, 0.3), (0.3, 1.0), 24),
+    # under the wave: a counter-scroll curling back the other way
+    ("pen", "swash", [(1180, 712), (1222, 742), (1270, 752), (1316, 744)], 18, 5, (0.15, 0.4), (0.3, 1.0), 14),
+    # over the wave, at its start: a small scroll rising off it
+    ("pen", "swash", [(1010, 704), (998, 676), (1004, 650)], 16, 5, (0.2, 0.4), (0.0, 1.0), 12),
+]
+# GOLD-STROKES-END
 
 
-def leaf(draw, base, tip, bulge, side):
-    """an acanthus-like leaf: two curves from base to tip, one bowed out"""
-    base, tip = np.array(base, float), np.array(tip, float)
-    d = tip - base
-    nn = np.array([-d[1], d[0]]) / (np.linalg.norm(d) + 1e-9) * side
-    pts = []
-    for i in range(21):
-        t = i / 20
-        pts.append(base + d * t + nn * bulge * math.sin(math.pi * t) * (1 - 0.35 * t))
-    for i in range(21):
-        t = 1 - i / 20
-        pts.append(base + d * t + nn * bulge * 0.25 * math.sin(math.pi * t))
-    draw.polygon([tuple(p * S) for p in pts], fill=255)
+PEN_THICK = 1.2   # her shades are fuller than the traced numbers (measured on her picture: 45-57 px)
+PEN_THIN = 1.0
+CURL = 1.5        # the scrolls a size up: round, confident ends
 
 
-# ------------------------------------------------------------------ layout
-
-def text_mask(text, font, x, y):
-    im = Image.new("L", (W2, H2), 0)
-    ImageDraw.Draw(im).text((x * S, y * S), text, font=font, fill=255)
+def gold_mask(group):
+    if group in SCRIPT:
+        return np.maximum.reduce([script_piece(*pc) for pc in SCRIPT[group]])
+    im, d = canvas()
+    for g in GOLD:
+        if g[1] != group:
+            continue
+        if g[0] == "pen":
+            ppen(d, g[2], g[3] * PEN_THICK, g[4] * PEN_THIN, taper=g[5], slant=g[6], curl=(g[7] if len(g) > 7 else 0.0) * CURL, swell=0.75)
     return from_img(im)
 
 
-def bbox_of(m):
-    ys, xs = np.nonzero(m > 0.5)
-    return xs.min() / S, ys.min() / S, xs.max() / S, ys.max() / S
+# The letters: (font file in C:/Windows/Fonts, text, box x0 y0 x1 y1 in OUTPUT px (her letters' places), how far it
+# is set upright (shear), how much wider the shades get (px, a flat nib across the downstrokes), how much every
+# stroke thickens (px, round)). Her script is upright, heavy and tall, so the H and "alos" are fitted apart.
+SCRIPT = {
+    "halos": [("ITCEDSCR.TTF", "H", (172, 222, 765, 700), 0.2, 11, 3),
+              ("ITCEDSCR.TTF", "alos", (660, 215, 1345, 640), 0.2, 10, 3)],
+    "amp": [("LCALLIG.TTF", "&", (738, 650, 988, 885), 0.0, 6, 2)],
+}
 
 
-def layout():
-    L = {}
-    # Halos: a little left of the middle (her swashes run further out on the right), cap height ~420
-    f_script = ImageFont.truetype(SCRIPT_FONT, 590 * S)
-    bb = f_script.getbbox("Halos")
-    wd = (bb[2] - bb[0]) / S
-    cx, top = W * 0.475, 196
-    L["halos"] = text_mask("Halos", f_script, cx - wd * 0.5 - bb[0] / S, top - bb[1] / S)
-    # the &: between the words, a touch right of the middle, about half as tall as Halos
-    f_amp = ImageFont.truetype(AMP_FONT, 300 * S)
-    bb = f_amp.getbbox("&")
-    k = 228.0 / ((bb[3] - bb[1]) / S)
-    f_amp = ImageFont.truetype(AMP_FONT, int(300 * S * k))
-    bb = f_amp.getbbox("&")
-    aw, ah = (bb[2] - bb[0]) / S, (bb[3] - bb[1]) / S
-    acx, acy = W * 0.515, 768
-    L["amp"] = text_mask("&", f_amp, acx - aw * 0.5 - bb[0] / S, acy - ah * 0.5 - bb[1] / S)
-    # HORNS: letter by letter (tighter than the font sets them), then drawn a little narrower, as hers are
-    f_stone = ImageFont.truetype(STONE_FONT, 468 * S)
-    word = "HORNS"
-    track = [0, -12, -9, -11, 0]
-    adv = [f_stone.getlength(ch) / S for ch in word]
-    total = sum(adv) + sum(track[1:])
-    top = 912
-    hb = f_stone.getbbox("H")
-    im = Image.new("L", (W2, H2), 0)
-    d = ImageDraw.Draw(im)
-    x = W * 0.5 - total * 0.5
-    letters = []
-    for i, ch in enumerate(word):
-        if i:
-            x += track[i]
-        d.text((x * S, (top - hb[1] / S) * S), ch, font=f_stone, fill=255)
-        letters.append(x)
-        x += adv[i]
-    m = from_img(im)
-    sq = 0.88   # (narrower about the middle)
-    col = (np.arange(W2, dtype=np.float32) - W2 * 0.5) / sq + W2 * 0.5
-    src = np.clip(col.round().astype(np.int32), 0, W2 - 1)
-    inside = (col >= 0) & (col < W2)
-    m = np.where(inside[None, :], m[:, src], 0.0)
-    L["horns"] = m
-    hx0 = (letters[0] + hb[0] / S - W * 0.5) * sq + W * 0.5
-    hx1 = (letters[0] + hb[2] / S - W * 0.5) * sq + W * 0.5
-    L["h_box"] = (hx0, top, hx1, top + (hb[3] - hb[1]) / S)
-    L["horns_box"] = bbox_of(m)
-    L["halos_box"] = bbox_of(L["halos"])
-    L["amp_box"] = bbox_of(L["amp"])
-    return L
-
-
-def pen(draw, path, nib, nib_ang=math.radians(-42), taper=(0.15, 0.25), hair=1.6):
-    """a broad-nib stroke (as the lettering's own nib): the nib (`nib` px long, at nib_ang) dragged along the path,
-    so thick and thin come from the stroke's direction; it swells in over `taper[0]` and thins to a point over
-    `taper[1]` of its length. `hair`: the narrowest a stroke running along the nib gets (px)."""
-    n = len(path)
-    nd = np.array([math.cos(nib_ang), math.sin(nib_ang)])
-    for i in range(n - 1):
-        def half(j):
-            t = j / max(1, n - 1)
-            w = 1.0
-            if t < taper[0]:
-                w = 0.3 + 0.7 * (t / taper[0]) ** 0.7
-            elif t > 1 - taper[1]:
-                w = 0.05 + 0.95 * ((1 - t) / taper[1]) ** 0.8
-            return nd * nib * 0.5 * w, w
-        a, b = np.array(path[i], float) * S, np.array(path[i + 1], float) * S
-        (ha, wa), (hb, wb) = half(i), half(i + 1)
-        ha, hb = ha * S, hb * S
-        dd = b - a
-        ln = np.linalg.norm(dd) + 1e-9
-        perp = np.array([-dd[1], dd[0]]) / ln * hair * 0.5 * S
-        pa, pb = perp * max(0.35, wa), perp * max(0.35, wb)
-        draw.polygon([tuple(a + ha + pa), tuple(b + hb + pb), tuple(b - hb - pb), tuple(a - ha - pa)], fill=255)
-
-
-def spiral(c, r0, a0, turns, sense, shrink):
-    c = np.array(c, float)
-    out = []
-    n = int(turns * 90)
-    for i in range(n + 1):
-        th = i / 90 * 2 * math.pi
-        a = a0 + sense * th
-        r = r0 * shrink ** (th / (2 * math.pi))
-        out.append(c + r * np.array([math.cos(a), math.sin(a)]))
+def script_piece(font, text, box, shear, shade, grow):
+    """one SCRIPT piece as a coverage mask (supersampled)"""
+    path = os.path.join(os.environ.get("WINDIR", "C:/Windows"), "Fonts", font)
+    if not os.path.exists(path):
+        sys.exit("make_wordmark: needs the Windows font %s (comes with Windows / Office)" % font)
+    ft = ImageFont.truetype(path, 600)
+    im = Image.new("L", (5000, 1800), 0)
+    ImageDraw.Draw(im).text((900, 400), text, font=ft, fill=255)
+    im = im.transform(im.size, Image.AFFINE, (1, -shear, shear * 1000, 0, 1, 0), Image.BICUBIC)
+    x0, y0, x1, y1 = box
+    im = im.crop(im.getbbox()).resize((int((x1 - x0) * S), int((y1 - y0) * S)), Image.LANCZOS)
+    pad = int(30 * S)
+    a = np.pad(np.asarray(im, np.float32) / 255.0, pad)
+    b = a.copy()
+    for dx in range(-int(shade * S / 2), int(shade * S / 2) + 1):
+        b = np.maximum(b, shift(a, 0, dx))
+    r = int(grow * S)
+    c = b.copy()
+    for dy in range(-r, r + 1):
+        for dx in range(-r, r + 1):
+            if dx * dx + dy * dy <= r * r:
+                c = np.maximum(c, shift(b, dy, dx))
+    out = np.zeros((H2, W2), np.float32)
+    oy, ox = int(y0 * S) - pad, int(x0 * S) - pad
+    out[oy:oy + c.shape[0], ox:ox + c.shape[1]] = c
     return out
 
 
-def volute(d, lead, c, r0, a0, turns, sense, nib, shrink=0.42, taper=(0.12, 0.3)):
-    """a pen stroke through the lead-in points that winds into a scroll round c (starting r0 out at angle a0,
-    `turns` round; sense 1 is clockwise on screen) and thins to a point at its eye"""
-    sp = spiral(c, r0, a0, turns, sense, shrink)
-    tang = sp[1] - sp[0]
-    tang = tang / (np.linalg.norm(tang) + 1e-9)
-    pts = [np.array(p, float) for p in lead]
-    path = catmull(pts + [sp[0] - tang * r0 * 0.45, sp[0]], 22) + sp[1:]
-    pen(d, path, nib, taper=taper)
-
-
-def leafy(d, pts, wmax, side=1):
-    """an acanthus leaf: a curved crescent along the spine points, swelling to wmax px and pointed at both ends,
-    its belly to one side (side 1 = the spine's left on screen)"""
-    sp = catmull(pts, 26)
-    n = len(sp)
-    left, right = [], []
-    for i in range(n):
-        t = i / (n - 1)
-        a, b = sp[max(0, i - 1)], sp[min(n - 1, i + 1)]
-        v = b - a
-        v = v / (np.linalg.norm(v) + 1e-9)
-        nn = np.array([v[1], -v[0]]) * side
-        w = wmax * math.sin(math.pi * t) ** 0.75 * (1.0 - 0.35 * t)
-        left.append((sp[i] + nn * w * 0.8) * S)
-        right.append((sp[i] - nn * w * 0.2) * S)
-    d.polygon([tuple(p) for p in left + right[::-1]], fill=255)
-
-
-def swashes(L):
-    """the gold flourishes, drawn with a pen like the lettering's, as one mask"""
-    im = Image.new("L", (W2, H2), 0)
-    d = ImageDraw.Draw(im)
-    x0, y0, x1, y1 = L["halos_box"]
-    hg = y1 - y0
-    # left (hers: a big scroll rolling off the H's foot, a lesser one over it curling the other way, leaves)
-    volute(d, [(x0 + 130, y0 + hg * 0.97), (x0 + 60, y0 + hg * 1.0), (x0 - 10, y0 + hg * 0.93)],
-           (x0 - 30, y0 + hg * 0.74), 62, math.pi * 0.62, 1.25, 1, 30)
-    volute(d, [(x0 - 72, y0 + hg * 0.72), (x0 - 95, y0 + hg * 0.55), (x0 - 75, y0 + hg * 0.4)],
-           (x0 - 30, y0 + hg * 0.38), 40, math.pi * 1.0, 1.2, 1, 20)
-    leafy(d, [(x0 - 40, y0 + hg * 0.98), (x0 - 100, y0 + hg * 0.99), (x0 - 140, y0 + hg * 0.9)], 27, -1)
-    leafy(d, [(x0 - 95, y0 + hg * 0.66), (x0 - 135, y0 + hg * 0.6), (x0 - 150, y0 + hg * 0.48)], 21, -1)
-    # right: out of the s, up into a big scroll over the s, a branch out and down into a second scroll, leaves
-    volute(d, [(x1 - 30, y0 + hg * 0.88), (x1 + 20, y0 + hg * 0.66), (x1 + 45, y0 + hg * 0.42), (x1 + 85, y0 + hg * 0.2)],
-           (x1 + 150, y0 + hg * 0.22), 64, math.pi * 1.0, 1.3, 1, 30)
-    volute(d, [(x1 + 42, y0 + hg * 0.52), (x1 + 100, y0 + hg * 0.56), (x1 + 150, y0 + hg * 0.66)],
-           (x1 + 150, y0 + hg * 0.86), 46, -math.pi * 0.5, 1.25, 1, 22)
-    leafy(d, [(x1 + 70, y0 + hg * 0.42), (x1 + 130, y0 + hg * 0.46), (x1 + 190, y0 + hg * 0.42), (x1 + 225, y0 + hg * 0.32)], 25, 1)
-    leafy(d, [(x1 + 30, y0 + hg * 0.68), (x1 + 50, y0 + hg * 0.86), (x1 + 85, y0 + hg * 0.98)], 20, 1)
-    # from the &'s bar: a long wave out to the right that winds up into a scroll, a little curl hanging off it, leaves
-    ax0, ay0, ax1, ay1 = L["amp_box"]
-    ah = ay1 - ay0
-    volute(d, [(ax1 - 45, ay0 + ah * 0.52), (ax1 + 40, ay0 + ah * 0.38), (ax1 + 140, ay0 + ah * 0.44), (ax1 + 240, ay0 + ah * 0.34),
-               (ax1 + 300, ay0 + ah * 0.16)], (ax1 + 280, ay0 - ah * 0.06), 40, math.pi * 0.1, 1.25, -1, 24)
-    volute(d, [(ax1 + 100, ay0 + ah * 0.43), (ax1 + 140, ay0 + ah * 0.58)], (ax1 + 115, ay0 + ah * 0.72), 26, -math.pi * 0.05, 1.2, 1, 16)
-    leafy(d, [(ax1 + 170, ay0 + ah * 0.42), (ax1 + 215, ay0 + ah * 0.56), (ax1 + 265, ay0 + ah * 0.56)], 19, -1)
-    leafy(d, [(ax1 + 50, ay0 + ah * 0.42), (ax1 + 85, ay0 + ah * 0.22), (ax1 + 135, ay0 + ah * 0.14)], 19, 1)
-    return from_img(im)
+def horns_letters():
+    """HORNS in her thorned stone capitals, letter by letter (her px). Returns the mask and the H's box and stems."""
+    im, d = canvas()
+    # H: two stems flaring at the ends, a bar, thorns: one off each stem's top inner corner, one out of each side at
+    # the bar, the outer feet swept into long curved thorns, the inner feet short spurs
+    for (xl, xr) in [(575, 632), (688, 748)]:
+        fill(d, [(xl - 4, 700), (xr + 4, 694), ("q", xr - 3, 760), (xr - 4, 830), ("q", xr - 3, 900), (xr + 3, 958),
+                 (xl - 3, 958), ("q", xl + 4, 900), (xl + 5, 830), ("q", xl + 4, 760)])
+    fill(d, [(625, 812), ("q", 660, 802), (695, 810), (695, 846), ("q", 660, 852), (625, 848)])
+    thorn(d, (624, 700), (636, 724), (652, 679), 0.0)
+    thorn(d, (697, 724), (708, 700), (681, 679), 0.0)
+    thorn(d, (580, 818), (582, 862), (514, 888), -0.18)
+    thorn(d, (744, 802), (744, 842), (780, 808), 0.12)
+    thorn(d, (573, 935), (614, 962), (528, 1030), 0.22)
+    thorn(d, (620, 940), (630, 962), (655, 970), 0.0)
+    thorn(d, (690, 962), (700, 940), (680, 970), 0.0)
+    thorn(d, (720, 962), (750, 932), (808, 1030), -0.22)
+    # O: a pointed lens, a spike top and bottom, sharp at the sides, the counter pointed too
+    fill(d, [(876, 704), ("q", 905, 722), (940, 733), ("q", 972, 772), (981, 846), ("q", 975, 905), (948, 946),
+             ("q", 910, 962), (882, 992), ("q", 856, 962), (816, 946), ("q", 784, 905), (773, 846), ("q", 780, 772),
+             (812, 733), ("q", 846, 722)])
+    fill(d, [(878, 758), ("q", 915, 790), (912, 850), ("q", 908, 905), (880, 936), ("q", 848, 905), (844, 850),
+             ("q", 842, 790)], 0)
+    # R: stem with a thorned head serif and spurred foot, a bowl pointed at its right, the leg a long sweeping thorn
+    fill(d, [(992, 742), (1046, 742), ("q", 1042, 850), (1046, 952), (990, 952), ("q", 996, 850)])
+    fill(d, [(964, 738), ("q", 1010, 726), (1060, 728), ("q", 1132, 722), (1148, 790), ("q", 1138, 845), (1068, 862),
+             (1040, 862), (1040, 834), ("q", 1100, 832), (1104, 800), ("q", 1100, 760), (1046, 762), (1000, 760)])
+    fill(d, [(1046, 840), (1092, 846), ("q", 1110, 930), (1210, 1010), ("q", 1110, 985), (1078, 930), ("q", 1062, 880),
+             (1046, 880)])
+    fill(d, [(966, 966), ("q", 1010, 950), (1066, 966), (1042, 946), (992, 946)])
+    # N: thin-topped stems with spiked serifs, the heavy diagonal running down into the right stem's point
+    fill(d, [(1162, 740), (1200, 740), ("q", 1196, 850), (1201, 952), (1163, 952), ("q", 1167, 850)])
+    fill(d, [(1146, 732), ("q", 1182, 742), (1224, 732), (1204, 754), (1160, 754)])
+    fill(d, [(1150, 966), ("q", 1186, 952), (1232, 966), (1204, 944), (1162, 944)])
+    fill(d, [(1166, 736), (1214, 736), (1328, 1014), (1288, 950)])
+    fill(d, [(1284, 744), (1318, 744), ("q", 1318, 880), (1332, 1014), ("q", 1298, 930), (1286, 860)])
+    fill(d, [(1264, 732), ("q", 1300, 742), (1352, 732), (1322, 754), (1282, 754)])
+    # S: one heavy stroke, a hooked spur off its top right, spikes off the top, the right side, the foot and the tail
+    band(d, [(1500, 800), (1506, 748), (1478, 716), (1430, 712), (1384, 734), (1366, 784), (1398, 830), (1462, 866),
+             (1508, 900), (1514, 946), (1482, 982), (1428, 990), (1386, 966), (1370, 926)], 50, 42)
+    thorn(d, (1488, 728), (1510, 760), (1524, 662), 0.1)
+    thorn(d, (1420, 702), (1456, 704), (1440, 670), 0.0)
+    thorn(d, (1520, 860), (1526, 900), (1534, 872), 0.0)
+    thorn(d, (1416, 1000), (1458, 1000), (1436, 1024), 0.0)
+    thorn(d, (1348, 930), (1386, 920), (1364, 866), 0.05)
+    thorn(d, (1480, 790), (1518, 798), (1488, 808), 0.0)
+    m = from_img(im)
+    h_box = (G(573, 694)[0], G(573, 694)[1], G(750, 958)[0], G(750, 958)[1])
+    return m, h_box
 
 
 # ------------------------------------------------------------------ distances (jump flooding, numpy)
 
 def nearest_edge(mask):
-    """mask (H2, W2) bool. For every pixel within ~120 px (supersampled) of the mask's edge: the nearest edge pixel
-    (an inside pixel with an outside 4-neighbour). Returns (sy, sx), -1 where none was found."""
+    """mask (H2, W2) bool. For every pixel within ~120 px (supersampled) of the mask's edge: the nearest edge pixel."""
     pad = np.pad(mask, 1)
     edge = mask & ~(pad[:-2, 1:-1] & pad[2:, 1:-1] & pad[1:-1, :-2] & pad[1:-1, 2:])
     yy = np.arange(H2, dtype=np.int32)[:, None]
@@ -407,7 +448,6 @@ def distances(mask_f):
     yy = np.arange(H2, dtype=np.float32)[:, None]
     xx = np.arange(W2, dtype=np.float32)[None, :]
     found = sy >= 0
-    # the edge itself lies half a pixel out from an edge pixel's middle, across the mask's own gradient
     g = blur(mask_f, 3)
     gy, gx = np.gradient(g)
     gl = np.sqrt(gx * gx + gy * gy) + 1e-6
@@ -422,131 +462,63 @@ def distances(mask_f):
     dy_, dx_ = vy / dist, vx / dist
     dy_ = np.where(mask, dy_, -dy_)
     dx_ = np.where(mask, dx_, -dx_)
-    return sd.astype(np.float32), dx_.astype(np.float32), dy_.astype(np.float32), sy, sx, edge
+    return sd.astype(np.float32), dx_.astype(np.float32), dy_.astype(np.float32)
 
 
-# ------------------------------------------------------------------ outlines traced in order (for the embers)
-
-NB = [(0, -1), (-1, -1), (-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1)]   # clockwise from west
-
-
-def trace(mask, edge):
-    """Moore-neighbour tracing: every outline of the mask, in order, as lists of (y, x)"""
-    hh, ww = mask.shape
-    visited = np.zeros_like(edge)
-    out = []
-    ys, xs = np.nonzero(edge)
-    for y0, x0 in zip(ys.tolist(), xs.tolist()):
-        if visited[y0, x0]:
-            continue
-        # backtrack: an outside 4-neighbour
-        bk = None
-        for k in (0, 2, 4, 6):
-            yy, xx = y0 + NB[k][0], x0 + NB[k][1]
-            if not (0 <= yy < hh and 0 <= xx < ww) or not mask[yy, xx]:
-                bk = k
-                break
-        if bk is None:
-            continue
-        pts = [(y0, x0)]
-        visited[y0, x0] = True
-        py, px, b = y0, x0, bk
-        start = (y0, x0, bk)
-        for _ in range(200000):
-            found = False
-            for j in range(1, 9):
-                k = (b + j) % 8
-                yy, xx = py + NB[k][0], px + NB[k][1]
-                if 0 <= yy < hh and 0 <= xx < ww and mask[yy, xx]:
-                    # the new backtrack: the neighbour checked just before, seen from the new pixel
-                    pk = (b + j - 1) % 8
-                    by, bx = py + NB[pk][0], px + NB[pk][1]
-                    py, px = yy, xx
-                    b = NB.index((by - py, bx - px)) if (by - py, bx - px) in NB else 0
-                    found = True
-                    break
-            if not found:
-                break
-            if (py, px, b) == start or (len(pts) > 2 and (py, px) == (y0, x0)):
-                break
-            pts.append((py, px))
-            visited[py, px] = True
-        out.append(pts)
-    return out
-
-
-def flow_field(mask, edge, sy, sx, seed):
-    """per pixel near HORNS's edges: (u in 0..1 round its outline, repeating ~every FLOW_PERIOD px; outline id)"""
-    r = random.Random(seed)
-    param = np.full(mask.shape, -1.0, np.float32)
-    ids = np.zeros(mask.shape, np.float32)
-    for pts in trace(mask, edge):
-        if len(pts) < 40:
-            continue
-        p = np.array(pts, np.float32)
-        # smooth the staircase so the length round is true
-        k = 9
-        pp = np.concatenate([p[-k:], p, p[:k]])
-        cs = np.cumsum(pp, axis=0)
-        sm = (cs[2 * k:] - cs[:-2 * k]) / (2 * k)
-        sm = sm[:len(p)]
-        seg = np.linalg.norm(np.diff(np.concatenate([sm, sm[:1]]), axis=0), axis=1)
-        s = np.concatenate([[0.0], np.cumsum(seg)[:-1]]) / S
-        total = float(np.sum(seg)) / S
-        reps = max(1, int(round(total / FLOW_PERIOD)))
-        u = (s / total * reps + r.random()) % 1.0
-        param[p[:, 0].astype(int), p[:, 1].astype(int)] = u
-        ids[p[:, 0].astype(int), p[:, 1].astype(int)] = r.random()
-    # edge pixels the tracing missed take a traced neighbour's place
-    for _ in range(3):
-        miss = edge & (param < 0)
-        if not miss.any():
-            break
-        for (dy, dx) in NB:
-            nb = shift(param, dy, dx, -1.0)
-            nbi = shift(ids, dy, dx, 0.0)
-            take = miss & (nb >= 0) & (param < 0)
-            param = np.where(take, nb, param)
-            ids = np.where(take, nbi, ids)
-    syc, sxc = np.clip(sy, 0, H2 - 1), np.clip(sx, 0, W2 - 1)
-    u = np.where(sy >= 0, param[syc, sxc], -1.0)
-    i = np.where(sy >= 0, ids[syc, sxc], 0.0)
-    return u, i
-
-
-# ------------------------------------------------------------------ lava cracks in the stone
+# ------------------------------------------------------------------ lava cracks in the stone (the Dec 11 way)
 
 def cracks(mask, box, seed):
-    """jittered walks from inside the letters, branching; thick ones run hot, hairlines off them"""
+    """lava cracks: jittered walks from inside the letters, branching; more of them, and wider, toward the letters'
+    feet (as hers: the lower half is broken up and molten). Returns (core 0..1, flow u, flow id, on-crack) where the
+    flow says how far along its crack each pixel is (a branch carries on from where it leaves)."""
     r = random.Random(seed)
-    im = Image.new("L", (W2, H2), 0)
-    d = ImageDraw.Draw(im)
+    fr = random.Random(seed + 991)
+    im, d = canvas()
+    fu = Image.new("F", (W, H), 0.0)
+    fi = Image.new("F", (W, H), 0.0)
+    fon = Image.new("L", (W, H), 0)
+    du, di, don = ImageDraw.Draw(fu), ImageDraw.Draw(fi), ImageDraw.Draw(fon)
     x0, y0, x1, y1 = box
     m8 = mask > 0.5
     made, tries = 0, 0
-    while made < 70 and tries < 8000:
+    while made < 95 and tries < 12000:
         tries += 1
-        x, y = r.uniform(x0, x1), r.uniform(y0 + (y1 - y0) * 0.1, y1)
+        x = r.uniform(x0, x1)
+        yr = r.random() ** 0.7          # (more starts low down)
+        y = y0 + (y1 - y0) * (0.08 + 0.92 * yr)
         if not m8[int(y * S), int(x * S)]:
             continue
         made += 1
+        low = (y - y0) / (y1 - y0)
         ang = r.uniform(0, math.tau)
-        w = r.uniform(3.0, 6.5)
-        stack = [(x, y, ang, w, r.randint(8, 20))]
+        w = r.uniform(2.6, 4.2) + 4.0 * low * r.uniform(0.6, 1.0)
+        cid = fr.random()
+        stack = [(x, y, ang, w, r.randint(6, 16), fr.uniform(0.0, FLOW_PERIOD))]
         while stack:
-            x, y, ang, w, steps = stack.pop()
+            x, y, ang, w, steps, run = stack.pop()
             for _ in range(steps):
-                ang += r.uniform(-0.6, 0.6)
-                nx, ny = x + math.cos(ang) * 11, y + math.sin(ang) * 11
+                ang += r.uniform(-0.5, 0.5)
+                nx, ny = x + math.cos(ang) * 9, y + math.sin(ang) * 9
                 d.line([(x * S, y * S), (nx * S, ny * S)], fill=255, width=max(1, int(w * S)))
+                for k in range(3):
+                    ax, ay = x + (nx - x) * k / 3.0, y + (ny - y) * k / 3.0
+                    bx, by = x + (nx - x) * (k + 1) / 3.0, y + (ny - y) * (k + 1) / 3.0
+                    u = ((run + 3.0 * k) % FLOW_PERIOD) / FLOW_PERIOD
+                    lw = max(2, int(round(w + 1)))
+                    du.line([(ax, ay), (bx, by)], fill=u, width=lw)
+                    di.line([(ax, ay), (bx, by)], fill=cid, width=lw)
+                    don.line([(ax, ay), (bx, by)], fill=255, width=lw)
+                run += 9.0
                 x, y = nx, ny
-                w *= 0.9
-                if w < 0.9:
+                w *= 0.93
+                if w < 0.8:
                     break
-                if r.random() < 0.14:
-                    stack.append((x, y, ang + r.choice([-1, 1]) * r.uniform(0.6, 1.3), w * 0.7, r.randint(3, 9)))
-    c = from_img(im.filter(ImageFilter.GaussianBlur(0.7 * S)))
-    return c
+                if r.random() < 0.13:
+                    stack.append((x, y, ang + r.choice([-1, 1]) * r.uniform(0.6, 1.2), w * 0.75, r.randint(3, 9), run))
+    core = from_img(im.filter(ImageFilter.GaussianBlur(0.8 * S))) * erode(mask, 2 * S)
+    inside = down(erode(mask, 2 * S)) > 0.5
+    on = (np.asarray(fon) > 127) & inside
+    return core, np.asarray(fu, np.float32), np.asarray(fi, np.float32), on
 
 
 # ------------------------------------------------------------------ horns (ridged, rising from the H)
@@ -564,13 +536,13 @@ def horn(alb, nrm, root, side, length, w0):
     for i in range(1, n):
         seg.append(seg[-1] + np.linalg.norm(sp[i] - sp[i - 1]))
     total = seg[-1]
-    period = w0 * 0.38
+    period = w0 * 0.42
     da, dn = ImageDraw.Draw(alb), ImageDraw.Draw(nrm)
     M = 16
 
     def width(i):
         t = seg[i] / total
-        return w0 * (1 - t) ** 0.85 + 1.4
+        return w0 * (1 - t) ** 0.8 + 1.4
 
     def frame(i):
         a, b = sp[max(0, i - 1)], sp[min(n - 1, i + 1)]
@@ -586,20 +558,20 @@ def horn(alb, nrm, root, side, length, w0):
             u0, u1 = -1 + 2 * j / M, -1 + 2 * (j + 1) / M
             uc = (u0 + u1) * 0.5
             # rings wrap round the horn: each ring bulges, the groove between them tilts the surface along the horn
-            s = seg[i] / period + 0.22 * uc * uc
+            s = seg[i] / period + 0.25 * uc * uc
             ph = s - math.floor(s)
-            along = math.cos(math.pi * 2 * ph) * 0.0 + (0.5 - ph) * 1.1   # the ring's front faces back, its back up
+            along = (0.5 - ph) * 1.3
             groove = math.sin(math.pi * ph) ** 0.5
             nz = math.sqrt(max(0.0, 1 - uc * uc))
             nv = na * uc * 1.0 + ta * along * nz * 0.9
-            nn = np.array([nv[0], nv[1], nz * (0.75 + 0.25 * groove)])
+            nn = np.array([nv[0], nv[1], nz * (0.7 + 0.3 * groove)])
             nn = nn / np.linalg.norm(nn)
-            # colour: dark horn, warmer and redder at the root, darker in the grooves
-            k = max(0.0, 1 - t / 0.35)
-            base = np.array([62, 46, 40], float) * (0.55 + 0.45 * groove)
-            base = base * (1 - k * 0.45) + np.array([120, 36, 14], float) * k * 0.55 * (0.6 + 0.4 * groove)
-            tipk = max(0.0, (t - 0.75) / 0.25)
-            base = base * (1 - tipk * 0.4) + np.array([150, 132, 112], float) * tipk * 0.4
+            # colour (hers): near-black horn, oxblood brown on each ring's crown, darker grooves, a dull tip
+            k = max(0.0, 1 - t / 0.3)
+            base = np.array([70, 40, 34], float) * (0.4 + 0.6 * groove)
+            base = base * (1 - k * 0.35) + np.array([110, 34, 16], float) * k * 0.4 * (0.6 + 0.4 * groove)
+            tipk = max(0.0, (t - 0.8) / 0.2)
+            base = base * (1 - tipk * 0.5) + np.array([40, 30, 28], float) * tipk * 0.5
             a0, b0 = sp[i], sp[i + 1]
             poly = [tuple((a0 + na * wa * u0) * S), tuple((b0 + nb * wb * u0) * S),
                     tuple((b0 + nb * wb * u1) * S), tuple((a0 + na * wa * u1) * S)]
@@ -609,54 +581,91 @@ def horn(alb, nrm, root, side, length, w0):
 
 # ------------------------------------------------------------------ the whole thing
 
-def main():
-    L = layout()
-    print("layout: Halos", L["halos_box"], "& ", L["amp_box"], "HORNS", L["horns_box"])
-    # gold: the script and swashes, thickened by one pen nib so they share a hand
-    gold = np.maximum.reduce([nib_dilate(L["halos"], 26 * S, 8 * S, math.radians(-42)),
-                              nib_dilate(L["amp"], 7 * S, 3 * S, math.radians(-42)), swashes(L)])
+def shapes():
+    stone, h_box = horns_letters()
+    return gold_mask("halos"), gold_mask("amp"), gold_mask("swash"), stone, h_box
+
+
+def check(folder, ref):
+    """the shapes laid over a picture (her pixels), for comparing outlines by eye"""
+    halos, amp, sw, stone, h_box = shapes()
+    m = down(np.maximum.reduce([halos, amp, sw, stone]))
+    os.makedirs(folder, exist_ok=True)
+    out = np.zeros((H, W, 3), np.float32)
+    if ref:
+        im = Image.open(ref).convert("RGB")
+        x0, y0 = G_ORIGIN
+        im = im.crop((int(x0), int(y0), int(x0 + W / G_SCALE), int(y0 + H / G_SCALE))).resize((W, H), Image.LANCZOS)
+        out = np.asarray(im, np.float32) / 255.0 * 0.7
+    edge = np.clip(np.abs(np.gradient(m)[0]) + np.abs(np.gradient(m)[1]), 0, 1) * 3
+    out = out * (1 - np.clip(edge, 0, 1)[..., None]) + np.array([0.2, 1.0, 0.4]) * np.clip(edge, 0, 1)[..., None]
+    Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8)).save(os.path.join(folder, "check_overlay.png"))
+    Image.fromarray((np.clip(m, 0, 1) * 255).astype(np.uint8)).save(os.path.join(folder, "check_mask.png"))
+    print("check written", folder)
+
+
+def main(out_dir):
+    halos, amp, sw, stone_m, h_box = shapes()
+    gold = np.maximum.reduce([halos, amp, sw])
     gold = np.clip((blur(gold, 1.2 * S) - 0.5) * 3 + 0.5, 0, 1)   # (rounds the pen's corners a hair)
-    stone_m = L["horns"]
     # a few chips bitten out of the stone's edges
-    b = blur(stone_m, 5 * S)
-    n = noise(22 * S, 5, 3)
-    stone_m = stone_m * (b > 0.5 + (n - 0.5) * 0.55)
-    stone_m = np.clip(blur(stone_m, 1) * 1.0, 0, 1)
+    b = blur(stone_m, 4 * S)
+    n = noise(20 * S, 5, 3)
+    stone_m = stone_m * (b > 0.5 + (n - 0.5) * 0.45)
+    stone_m = np.clip((blur(stone_m, 1.0 * S) - 0.5) * 3 + 0.5, 0, 1)
 
     # distances and directions: gold and stone never touch, so one pass serves both
     both = np.maximum(gold, stone_m)
-    sd, dx, dy, sy, sx, edge = distances(both)
+    sd, dx, dy = distances(both)
     is_gold = gold > 0.5
     is_stone = (stone_m > 0.5) & ~is_gold
+    x0, y0, x1, y1 = (lambda ys, xs: (xs.min() / S, ys.min() / S, xs.max() / S, ys.max() / S))(*np.nonzero(stone_m > 0.5))
+    hbox = (x0, G(0, 730)[1], x1, G(0, 965)[1])     # (cap height: the thorns run past it)
 
-    # ---- slopes -> normals (n tilts out toward the nearest edge: a V-cut ridge down every stroke's middle)
+    # ---- slopes -> normals. Gold: a rounded lip, then a gentle V down each stroke's middle (hers is polished and
+    # bevelled with a fine ridge). Stone: a steep chiselled bevel to a ridge (hers are carved to a sharp spine).
     dpos = np.maximum(sd, 0.0)
-    slope_g = 0.78 + 1.6 * np.exp(-dpos / 1.4)            # a rounded lip, then the chisel's straight face
-    slope_s = 0.75 + 1.3 * np.exp(-dpos / 1.8)
+    # (gold: a rounded tube, as her polished strokes: each place's height follows a circle across its stroke, the
+    # stroke's half-width taken as the largest distance-to-edge nearby)
+    hw = np.maximum(dpos * is_gold, 0.0)
+    for _ in range(int(30 * S)):
+        hw = np.maximum.reduce([hw, shift(hw, 1, 0), shift(hw, -1, 0), shift(hw, 0, 1), shift(hw, 0, -1)])
+    hw = blur(hw, 6 * S)
+    xg = np.clip(dpos / np.maximum(hw, 1.0), 0.0, 1.0)
+    tube = np.minimum(2.0, (1.0 - xg) / np.sqrt(np.maximum(1.0 - (1.0 - xg) ** 2, 1e-2)))
+    # a polished face rounding over at its edges (a bevel), and a fine V cut down the middle of the broad strokes
+    groove = np.exp(-np.maximum(hw - dpos, 0.0) / 1.6) * np.clip((hw - 7.0) / 6.0, 0, 1)
+    slope_g = 0.15 * tube + 1.3 * np.exp(-dpos / 2.8) - 0.4 * groove
+    slope_s = 0.95 + 1.2 * np.exp(-dpos / 2.0)
     slope = np.where(is_gold, slope_g, slope_s)
-    # stone: rough, chipped faces (noise bumps), grooves where it cracked
     yy = (np.arange(H2, dtype=np.float32)[:, None] / S)
-    rough = noise(34 * S, 11, 3) * 0.8 + noise(6 * S, 12, 2) * 0.2
+    rough = noise(30 * S, 11, 3) * 0.75 + noise(5 * S, 12, 2) * 0.25
     ry_, rx_ = np.gradient(rough)
-    cr = cracks(stone_m, L["horns_box"], 7) * (sd > 2.5) * is_stone
+    cr, fu, fid, fon = cracks(stone_m, hbox, 7)
     cry, crx = np.gradient(blur(cr, 2 * S))
-    nx = -slope * dx
-    ny = -slope * dy
+    # (directions off the smoothed distance's own gradient: the nearest-edge directions are ragged along a drawn
+    # edge and streaked the gold)
+    gy_, gx_ = np.gradient(blur(sd, 1.5 * S))
+    gl = np.sqrt(gx_ * gx_ + gy_ * gy_) + 1e-6
+    sdx = np.where(gl > 0.05, gx_ / gl, dx)
+    sdy = np.where(gl > 0.05, gy_ / gl, dy)
+    nx = -slope * sdx
+    ny = -slope * sdy
     sk = is_stone.astype(np.float32)
-    nx = nx + sk * (-rx_ * 22.0 * S + crx * 5.0 * S)
-    ny = ny + sk * (-ry_ * 22.0 * S + cry * 5.0 * S)
+    nx = nx + sk * (-rx_ * 14.0 * S + crx * 6.0 * S)
+    ny = ny + sk * (-ry_ * 14.0 * S + cry * 6.0 * S)
     nz = np.ones_like(nx)
     ln = np.sqrt(nx * nx + ny * ny + nz * nz)
     nx, ny, nz = nx / ln, ny / ln, nz / ln
 
-    # ---- horns on the H (Ted, Dec 13: half the length and girth they had; keep that size)
-    hx0, hy0, hx1, hy1 = L["h_box"]
+    # ---- horns on the H (Ted, Dec 13: half the length and girth they had; keep that size), rooted on each stem's top
+    hx0, hy0, hx1, hy1 = h_box
     hw = hx1 - hx0
-    hl = (hy1 - hy0) * 0.38
+    hl = (hy1 - hy0) * 0.4
     h_alb = Image.new("RGBA", (W2, H2), (0, 0, 0, 0))
     h_nrm = Image.new("RGBA", (W2, H2), (128, 128, 255, 0))
-    horn(h_alb, h_nrm, (hx0 + hw * 0.21, hy0 + 16), -1, hl, hw * 0.13)
-    horn(h_alb, h_nrm, (hx0 + hw * 0.79, hy0 + 16), 1, hl, hw * 0.13)
+    horn(h_alb, h_nrm, (hx0 + hw * 0.17, hy0 + 14), -1, hl, hw * 0.15)
+    horn(h_alb, h_nrm, (hx0 + hw * 0.83, hy0 + 14), 1, hl, hw * 0.15)
     h_alb = np.asarray(h_alb.filter(ImageFilter.GaussianBlur(0.45 * S)), np.float32) / 255.0
     h_nrm = np.asarray(h_nrm, np.float32) / 255.0
     m_horn = h_alb[..., 3]
@@ -665,73 +674,77 @@ def main():
     ny = ny * (1 - m_horn) + hn[..., 1] * m_horn
     nz = nz * (1 - m_horn) + hn[..., 2] * m_horn
 
-    # ---- base colour: stone (grey, scorched near the lava), horns; gold left to the shader (a mid gold here)
-    n1 = noise(46 * S, 21, 4)
-    n2 = noise(10 * S, 22, 2)
-    stone_c = ramp(0.2 + 0.55 * n1 + 0.3 * (n2 - 0.5), [(0.0, (46, 40, 40)), (0.45, (92, 86, 84)), (0.75, (124, 117, 112)),
-                                                       (1.0, (150, 142, 136))])
-    x0, y0, x1, y1 = L["horns_box"]
-    yrel = np.clip((yy - y0) / (y1 - y0), 0, 1)
-    near_lava = np.clip(blur(cr, 6 * S) * 2.2, 0, 1)
-    scorch = np.clip(near_lava * 0.7 + np.clip(yrel - 0.55, 0, 1) * 1.2 * (sd < 6), 0, 1)
-    stone_c = stone_c * (1 - scorch[..., None] * 0.55) + np.array([0.32, 0.1, 0.06]) * scorch[..., None] * 0.55
+    # ---- base colour: dark charcoal stone with paler worn faces, scorched round the lava; horns; gold is the shader's
+    n1 = noise(40 * S, 21, 4)
+    n2 = noise(9 * S, 22, 2)
+    stone_c = ramp(0.22 + 0.5 * n1 + 0.3 * (n2 - 0.5), [(0.0, (44, 41, 42)), (0.45, (88, 84, 84)), (0.75, (122, 117, 114)),
+                                                       (1.0, (150, 145, 140))])
+    yrel = np.clip((yy - hbox[1]) / (hbox[3] - hbox[1]), -0.3, 1.3)
+    near_lava = np.clip(blur(cr, 5 * S) * 2.4, 0, 1)
+    scorch = np.clip(near_lava * 0.75 + np.clip(yrel - 0.45, 0, 1) * 1.0 * (sd < 7), 0, 1)
+    stone_c = stone_c * (1 - scorch[..., None] * 0.6) + np.array([0.3, 0.07, 0.03]) * scorch[..., None] * 0.6
     gold_c = np.broadcast_to(np.array([0.86, 0.64, 0.22], np.float32), stone_c.shape)
     rgb = np.where(is_gold[..., None], gold_c, stone_c)
     rgb = rgb * (1 - m_horn[..., None]) + h_alb[..., :3] * m_horn[..., None]
     cover = np.clip(np.maximum(both, m_horn), 0, 1)
 
-    # ---- lava: the cracks, and the molten rims (the lower part of each letter and every edge glow from inside)
-    rim = np.clip(1 - dpos / 7.0, 0, 1) * is_stone
-    heat = rim * (0.25 + 1.1 * np.clip(yrel - 0.35, 0, 1) ** 1.2) * (0.55 + 0.9 * n1)
-    pool = np.clip(yrel - 0.7, 0, 1) * 2.2 * (n2 > 0.5) * np.clip(1 - dpos / 16.0, 0, 1) * is_stone
-    lava = np.clip(np.maximum(cr, np.clip(heat + pool, 0, 1)), 0, 1) * (1 - m_horn)
+    # ---- lava (Dec 11's treatment): the cracks' cores, and the molten rims: every letter's lower part and its edges
+    # glow from inside, hottest at the feet (as hers), a few molten pools breaking through low down
+    rim = np.clip(1 - dpos / 11.0, 0, 1) ** 1.5 * is_stone
+    heat = rim * (0.18 + 1.4 * np.clip(yrel - 0.3, 0, 1) ** 1.1) * (0.6 + 0.8 * n1)
+    heat = heat + is_stone * 0.4 * np.clip((yrel - 0.5) * 1.8, 0, 1) * (0.4 + 0.9 * n1) * near_lava
+    pool = 0.3 * np.clip(yrel - 0.7, 0, 1) * 2.2 * blur((n2 > 0.6).astype(np.float32), 3 * S) * erode(stone_m, 4 * S) * is_stone
+    lava = np.clip(np.maximum(cr * (0.75 + 0.35 * np.clip(yrel, 0, 1)), np.clip(heat + pool, 0, 1)), 0, 1) * (1 - m_horn)
 
-    # ---- where the &'s fire burns: it licks up off the &'s own edges (as in the mock-up), more on its left and lower
-    # right. B = how much fire starts at a place (a band hugging the glyph, patchy); then every place takes the most
-    # fire under it, fading with the height above it, so the shader's tongues rise off the strokes.
-    ax0, ay0, ax1, ay1 = L["amp_box"]
+    # ---- where the &'s fire burns: wispy tongues licking up and outward off the &'s left and right sides (as hers),
+    # none over its middle
+    ax0, ay0, ax1, ay1 = 738.0, 650.0, 988.0, 885.0
     aw, ah = ax1 - ax0, ay1 - ay0
-    amp_g = nib_dilate(L["amp"], 7 * S, 3 * S, math.radians(-42))
-    band = np.clip(blur(amp_g, 5 * S) * 2.4, 0, 1) * np.clip(1.4 - blur(amp_g, 2 * S) * 1.4, 0, 1)
+    band_ = np.clip(blur(amp, 5 * S) * 2.4, 0, 1) * np.clip(1.4 - blur(amp, 2 * S) * 1.4, 0, 1)
     xx = np.arange(W2, dtype=np.float32)[None, :] / S
     xrel = (xx - ax0) / aw
     yrel_a = np.clip((yy - ay0) / ah, -1, 2)
-    side = np.clip(np.maximum(0.55 - xrel, xrel - 0.55) * 2.2, 0, 1)         # the left and right flanks
-    lowk = np.clip((yrel_a - 0.25) * 1.6, 0, 1)                               # the lower part burns more
-    patch = noise(26 * S, 41, 2)
-    base = band * np.clip(0.25 + 0.55 * side + 0.45 * lowk, 0, 1) * np.clip((patch - 0.25) * 2.0, 0, 1)
-    rise = 64 * S
-    fire = base.copy()
+    left = np.clip((0.5 - xrel) * 2.5, 0, 1) * np.clip((yrel_a - 0.15) * 2.5, 0, 1)
+    right = np.clip((xrel - 0.55) * 2.5, 0, 1) * np.clip((yrel_a - 0.3) * 2.5, 0, 1)
+    patch = np.clip((noise(22 * S, 41, 2) - 0.1) * 2.2, 0, 1)
+    near = np.clip((aw * 0.95 - np.abs(xx - (ax0 + aw * 0.5))) / 40.0, 0, 1)
+    bl = band_ * left * patch * near
+    br = band_ * right * patch * near
+    rise = 70 * S
+    fire = np.maximum(bl, br)
     for k in range(2 * S, rise, 2 * S):
-        fire = np.maximum(fire, shift(base, -k, 0) * (1 - k / rise) ** 1.3)
-    fire = blur(fire, 2.5 * S)
-    fire = np.clip(fire * 1.5, 0, 1)
-
-    # ---- the embers' flow round HORNS's outlines
-    u, ids = flow_field(stone_m > 0.5, edge & (stone_m > 0.5), sy, sx, 33)
-    valid = (u >= 0) & (np.abs(sd) < SD_RANGE) & ~is_gold & (m_horn < 0.5)
+        fall = (1 - k / rise) ** 1.4
+        lean = int(k * 0.3)
+        fire = np.maximum(fire, np.maximum(shift(bl, -k, -lean), shift(br, -k, lean)) * fall)
+    fire = blur(fire, 5 * S)
+    fire = np.clip(fire * 1.1, 0, 1)
 
     # ---- write (output size)
+    os.makedirs(out_dir, exist_ok=True)
     a1 = down(cover)
     rgb1 = down(rgb * cover[..., None]) / np.maximum(a1[..., None], 1e-4)
     Image.fromarray((np.dstack([np.clip(rgb1, 0, 1), np.clip(a1, 0, 1)]) * 255 + 0.5).astype(np.uint8), "RGBA") \
-        .save(os.path.join(OUT, "wordmark.png"))
+        .save(os.path.join(out_dir, "wordmark.png"))
     n3 = down(np.dstack([nx, ny, nz]))
     n3 = n3 / np.linalg.norm(n3, axis=2, keepdims=True)
     sd1 = down(sd)
     mh1 = down(m_horn)
     sd1 = np.where(mh1 > 0.02, np.maximum(sd1, mh1 * 3.0 - 0.5), sd1)   # (the horns count as inside; nothing else moves)
     nrm = np.dstack([0.5 + 0.5 * n3[..., 0], 0.5 + 0.5 * n3[..., 1], np.clip(0.5 + sd1 / (2 * SD_RANGE), 0, 1), np.ones((H, W))])
-    Image.fromarray((nrm * 255 + 0.5).astype(np.uint8), "RGBA").save(os.path.join(OUT, "wordmark_nrm.png"))
+    Image.fromarray((nrm * 255 + 0.5).astype(np.uint8), "RGBA").save(os.path.join(out_dir, "wordmark_nrm.png"))
     fx = np.dstack([down(lava), down(gold), down(fire), down(m_horn)])
-    Image.fromarray((np.clip(fx, 0, 1) * 255 + 0.5).astype(np.uint8), "RGBA").save(os.path.join(OUT, "wordmark_fx.png"))
-    # (unfiltered data: take one supersample per pixel, never an average of two places round an outline)
-    us, vs, idd = u[1::S, 1::S], valid[1::S, 1::S], ids[1::S, 1::S]
-    q = np.where(vs, np.clip((us * 65535).round(), 0, 65535), 0).astype(np.int64)
-    flow = np.dstack([(q >> 8) & 255, q & 255, np.where(vs, (idd * 255).round(), 0), np.where(vs, 255, 0)]).astype(np.uint8)
-    Image.fromarray(flow, "RGBA").save(os.path.join(OUT, "wordmark_flow.png"))
-    print("wordmark written")
+    Image.fromarray((np.clip(fx, 0, 1) * 255 + 0.5).astype(np.uint8), "RGBA").save(os.path.join(out_dir, "wordmark_fx.png"))
+    # (unfiltered data: one value per pixel, never an average of two places along a crack)
+    on = fon & (down(m_horn) < 0.5)
+    q = np.where(on, np.clip((fu * 65535).round(), 0, 65535), 0).astype(np.int64)
+    flow = np.dstack([(q >> 8) & 255, q & 255, np.where(on, (fid * 255).round(), 0), np.where(on, 255, 0)]).astype(np.uint8)
+    Image.fromarray(flow, "RGBA").save(os.path.join(out_dir, "wordmark_flow.png"))
+    print("wordmark written", out_dir)
 
 
 if __name__ == "__main__":
-    main()
+    opts = dict(a[2:].split("=", 1) if "=" in a else (a[2:], "1") for a in sys.argv[1:] if a.startswith("--"))
+    if "check" in opts:
+        check(opts["check"], opts.get("ref", ""))
+    else:
+        main(opts.get("out", OUT))

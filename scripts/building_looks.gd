@@ -52,6 +52,7 @@ const NAMES := {
 	"cloister": ["Pale limestone", "Golden sandstone", "Overgrown", "Snowbound"],
 	# lighthouse.gd LOOKS
 	"lighthouse": ["White and gold", "Red and white bands", "Weathered gray stone", "Night watch (lit)"],
+	"darkhouse": ["Festering basalt", "Bile-green rot", "Charred bone-ash", "Black vigil (lit)"],
 	# halo_cafe.gd header (0, 1, 3 heaven; 2 hell)
 	"halo_cafe": ["Holy Grounds: white and sky blue", "Golden Hour: cream and honey", "Hellish: Devil's Brew",
 		"Cloud Nine: sky-blue walls"],

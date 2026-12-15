@@ -31,6 +31,7 @@ const BlessingPreview = preload("res://scripts/blessing_preview.gd")
 const Unlocks = preload("res://scripts/unlocks.gd")   # (unlocks, v0.13.0)
 const VoucherPanel = preload("res://scripts/voucher_panel.gd")   # (unlocks)
 const LookBackups = preload("res://scripts/look_backups.gd")   # (saved looks kept safe: Dec 14)
+const SkinCycle = preload("res://scripts/skin_cycle.gd")   # (moving skins: Dec 15)
 const SLOTS := [["crown", "Halo / Horns"], ["head", "Head"], ["upper", "Upper body"],
 		["lower", "Lower body"], ["skin", "Skin"], ["trail", "Blessing / Flame"]]
 const MAX_LOOKS := 60
@@ -308,7 +309,9 @@ func _fill_skins(grid: GridContainer, cur: Dictionary) -> void:
 		var on: bool = cur.get("skin") == id or (cur.get("skin") == "natural" and ((id in outfit_ids and own_hex != "" and hex.to_lower() == own_hex) or id == folds))
 		_option_card(grid, "skin", o, cur, true, on, hex)
 		var card: Button = grid.get_child(grid.get_child_count() - 1)
-		card.tooltip_text = "%s\n%s" % [o[1], "A plain colour" if id in plain else ("An outfit's own skin colour (%s)" % o[1] if id in outfit_ids else "")]
+		card.tooltip_text = "%s\n%s" % [o[1], ("Shifts slowly through its colors, the whole body at once" if SkinCycle.is_cycle(id) else "A plain colour") if id in plain else ("An outfit's own skin colour (%s)" % o[1] if id in outfit_ids else "")]
+		if SkinCycle.is_cycle(id) and str(cur["head"]) in SkinCycle.STILL:
+			card.tooltip_text += "\n(Not on this outfit: its own fur, scales or armor keep their colors.)"
 
 
 # One option's card. A piece for your body (and any halo or horns): that piece alone. `fits` false: made for another
@@ -334,6 +337,8 @@ func _option_card(grid: GridContainer, slot: String, o: Array, cur: Dictionary, 
 		# hex in a vec3 uniform, which arrives linear, and turn it linear again, so on a lit body a colour shows as its
 		# linear value: deeper and richer than the hex. Measured on Jess, Karen, Vesper, Liora, Amari in the Preview.)
 		tex = OutfitThumbs.swatch(Color(hex).srgb_to_linear(), false, 0.3) if hex != "" else null
+		if SkinCycle.is_cycle(str(o[0])):   # (a moving skin, Dec 15: the colours it goes through)
+			tex = SkinCycle.card(str(o[0]))
 	elif fits:
 		tex = thumbs.piece(team, slot, o[0])
 		key = OutfitThumbs.piece_key(team, slot, o[0])

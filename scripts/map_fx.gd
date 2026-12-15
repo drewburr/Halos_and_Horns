@@ -460,11 +460,21 @@ void vertex() {
 		vec3 body = pickmode == 3 ? col_a.rgb : tint;
 		tint = mix(mix(hot, body, smoothstep(0.0, 0.3, cool)), dull, smoothstep(0.45, 1.0, cool));
 	}
-	// never smaller than a pixel or so: fainter instead (far fireflies used to twinkle on and off as snow did)
+	// Never under 1.5 pixels on screen: bigger and fainter instead, the same light spread wider, and gone below half
+	// a pixel. A small bright sprite fell between whole pixels and back as it moved, so far embers, fireflies, sparks
+	// and snow twinkled on and off (Ted, Dec 15: "bright flashing through the back-right window" of the Den, where
+	// his embers rise). The old floor was on the whole square at about a pixel, but a dot's bright heart is only
+	// about a third of its square, and it never got fainter than a fifth.
+	// px: pixels a metre spans here (a flat camera too); core: the share of its square a shape really fills.
 	float dist = length(wp - CAMERA_POSITION_WORLD);
-	float least = dist * 0.0016;
-	float shown = max(sz, least);
-	fade = a * clamp((sz * sz) / (shown * shown), 0.2, 1.0) * smoothstep(0.5, 1.6, dist);
+	vec4 clip = PROJECTION_MATRIX * (VIEW_MATRIX * vec4(wp, 1.0));
+	float px = 0.5 * abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y / max(clip.w, 0.001);   // (abs: on Vulkan its y is flipped)
+	float core = shp < 1.5 ? 0.3 : 0.6;
+	float seen = sz * px * core;                       // its own size on screen, in pixels
+	float shown = max(sz, 1.5 / max(px * core, 1e-6));
+	float kept = sz / shown;                           // a streak only widens: its length is its own
+	kept = dot(along, along) > 0.5 ? kept : kept * kept;
+	fade = a * kept * smoothstep(0.15, 0.5, seen) * smoothstep(0.5, 1.6, dist);
 	vec3 right = normalize(INV_VIEW_MATRIX[0].xyz);
 	vec3 up = normalize(INV_VIEW_MATRIX[1].xyz);
 	if (upright > 0.5) {

@@ -434,6 +434,8 @@ static func clean(raw: Dictionary) -> Dictionary:
 				c["still"] = true   # the ride stands still (Ted, Dec 10; rides.gd set_still)
 			if p["kind"] in HollowBuildings.FOUNTAINS and p.get("dry", false) == true:
 				c["dry"] = true   # the fountain is turned off (Ted, Dec 10; fountain.gd set_flowing)
+			if p["kind"] == "darkhouse" and p.get("beam") == "flame":
+				c["beam"] = "flame"   # the darkhouse spits flames, not darkness (Ted, Dec 15; darkhouse.gd set_beam)
 			if p["kind"] == "shop" and typeof(p.get("sign")) == TYPE_STRING:
 				c["sign"] = HollowBuildings.HouseShop.clean_sign(p["sign"])   # the shop's name ("" = a blank sign)
 		elif t == "sidewalk":
@@ -587,7 +589,7 @@ static func clean_piece(p) -> Dictionary:
 const SETTING_KEYS := ["name", "author", "size", "ceiling", "ground_color", "wall_color", "random_props", "time", "weather", "cycle", "backdrop", "terrain"]
 const TIMES := ["day", "dusk", "night"]
 const WEATHERS := ["clear", "sunny_cloudy", "cloudy", "fog", "snow", "rain"]
-const BACKDROPS := ["none", "hills", "ocean", "mountains", "city", "rainbow"]   # (backdrop.gd)
+const BACKDROPS := ["none", "hills", "ocean", "mountains", "city", "rainbow", "island"]   # (backdrop.gd; new kinds go last)
 const CYCLES := [0, 5, 10, 20, 30]    # minutes for a whole day/night cycle (0: off)
 const LOOKS := 8                      # a structure's look: models.gd LOOK_NAMES
 

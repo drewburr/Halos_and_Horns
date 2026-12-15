@@ -5,7 +5,7 @@
 #   back left   the server wall: two racks built into a surround behind glass (fixtures; the floor in front is left
 #               for the server-rack prop), "the cloud" on top in heaven, horns in hell, a cable tray otherwise;
 #   back        the counter (bare top), and behind it on the back wall the feature: a sky screen (heaven), the
-#               firewall aflame (hell), a status board (plain);
+#               firewall aflame (hell), a hide-and-seek cartoon on a big screen (plain; computer_shop.gd scene 6);
 #   back right  the repair bench (an anti-static mat let into its top), a bare pegboard and shelf over it;
 #   left        three gaming pods between dividers, each a built-in desk and a screen on a wall arm;
 #   right       the trophy shelf (bare: trophies are props) under its plaque;
@@ -62,7 +62,7 @@ const POSTERS := [
 		["front", 1.1, 1.75, 0.6, 0.85, ["OFF.", "WAIT.", "ON.", "(WE CHARGE", "FOR THE WAIT)"], "power"]],
 ]
 const TROPHY_TITLE := ["HALL OF GOOD GAMES", "HALL OF GLOAT", "HALL OF FAME", "HALL OF FAME"]
-const FEATURE_TITLE := ["THE CLOUD: ALWAYS UP", "FIREWALL", "ALL SYSTEMS GO", "ALL SYSTEMS GO"]
+const FEATURE_TITLE := ["THE CLOUD: ALWAYS UP", "FIREWALL", "NOW PLAYING: HIDE & SEEK", "NOW PLAYING: HIDE & SEEK"]
 const SERVER_TITLE := ["HEAVENLY HOSTS", "UNHOLY HOSTS", "HOSTS", "HOSTS"]
 
 
@@ -241,7 +241,7 @@ static func _server(k: Dictionary, look: int, c: Dictionary, CS) -> void:
 				ry += 0.2
 
 
-# Behind the counter: the sky screen (heaven), the firewall's flames and lettering (hell), the status board (plain).
+# Behind the counter: the sky screen (heaven), the firewall's flames and lettering (hell), the cartoon (plain).
 static func _feature(k: Dictionary, look: int, c: Dictionary, CS) -> void:
 	var fx0: float = FEATURE[0]
 	var fx1: float = FEATURE[1]
@@ -256,10 +256,13 @@ static func _feature(k: Dictionary, look: int, c: Dictionary, CS) -> void:
 		CS.text(K.s(k, "gloss"), FEATURE_TITLE[1], Transform3D(Basis(), Vector3(mid, 2.72, zf + 0.0015)), 0.3, fx1 - fx0, c["ink"])
 		CS.text(K.s(k, "gloss"), "NOTHING GETS THROUGH", Transform3D(Basis(), Vector3(mid, 2.55, zf + 0.0015)), 0.09, fx1 - fx0, Color("#d9cdb5"))
 		return
+	# (plain looks: scene 6, a hide-and-seek cartoon, played in a park (2) or a sandbox (3): COLOR.b says which.
+	# Dec 15, Ted: the old status board's green squares read as nothing.)
 	var scene := 0 if look == 0 else 6
 	CS.uv_quad(CS.uv_st(k, "cs_screen"), Vector3(fx0, fy0, -ZI + 0.0415), Vector3(fx1, fy0, -ZI + 0.0415), Vector3(fx1, fy1, -ZI + 0.0415),
-			Vector3(fx0, fy1, -ZI + 0.0415), Vector3.BACK, Vector2(0, 0), Vector2(1, 1), Color(scene / 8.0, 0.41, 0, 1))
-	CS.text(K.s(k, "gloss"), FEATURE_TITLE[look], Transform3D(Basis(), Vector3(mid, fy1 + 0.16, -WALL_Z + 0.002)), 0.13, fx1 - fx0, c["ink"])
+			Vector3(fx0, fy1, -ZI + 0.0415), Vector3.BACK, Vector2(0, 0), Vector2(1, 1), Color(scene / 8.0, 0.41, 1.0 if look == 3 else 0.0, 1))
+	# (the title stands 2 cm off the wall: at 2 mm it was inside the lining and never showed; dark on the plain walls)
+	CS.text(K.s(k, "gloss"), FEATURE_TITLE[look], Transform3D(Basis(), Vector3(mid, fy1 + 0.16, -WALL_Z + 0.02)), 0.13, fx1 - fx0, c["ink"] if look == 0 else c["skirt"])
 	if look == 0:   # clouds along the screen's foot, a halo over the title
 		var puffs := K.s(k, "paint")
 		for i in 5:

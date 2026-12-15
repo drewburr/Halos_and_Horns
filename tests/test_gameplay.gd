@@ -500,6 +500,15 @@ func _run() -> void:
 		await process_frame
 	var back: Vector3 = main.player.global_position
 	check(absf(back.x) < main.MAP_HALF and absf(back.z) < main.MAP_HALF and back.y > -4.0, "...and whoever gets out anyway is put back at the start (%s)" % back.snapped(Vector3.ONE * 0.1))
+	# (Dec 15, the floating island: nobody may be left standing under the map, here on the slab that catches falls under the land)
+	var below_land := Vector3(2.0, -2.95, 2.0)
+	var was_lost: bool = main.lost_at(below_land)
+	main.player.teleport_to(below_land)
+	await frames(2)
+	for i in 3:
+		await process_frame
+	var up: Vector3 = main.player.global_position
+	check(was_lost and up.y > main.terrain_height(Vector2(up.x, up.z)) - 1.0, "...and nobody is left standing under the land, out of sight (%s)" % up.snapped(Vector3.ONE * 0.1))
 	main.load_map(MD.load_file(MD.BUILT_IN[0]), MD.BUILT_IN[0])
 	main.start_practice()
 	await frames(10)

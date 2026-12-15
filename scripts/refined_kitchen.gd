@@ -871,8 +871,10 @@ static func _prep_things(k: Dictionary, at: Vector3) -> void:
 
 # The washing-up waiting by a sink at x = sink_x (each dish a part of its own: E turns them filthy).
 static func _dirty_dishes(k: Dictionary, at: Vector3, sink_x: float) -> void:
+	# (Dec 15, Ted's wife: plates nest. Each sits 25 mm over the one under it, its foot ring in that one's well and
+	# its rim just over the rim below: the bottom plate shows its full height, the others little more than a rim.)
 	for i in 3:
-		P.plate(_s(k, "china:Dish%d" % i), at + Vector3(-0.62 + 0.012 * i, 0.012 + 0.03 * i, 0.12 - 0.01 * i), 1.0, P.CHINA)
+		P.plate(_s(k, "china:Dish%d" % i), at + Vector3(-0.62 + 0.004 * i, 0.012 + 0.025 * i, 0.12 - 0.003 * i), 1.0, P.CHINA)
 	P.bowl(_s(k, "china:Dish3"), at + Vector3(-0.12, 0.012, -0.38), 0.7, P.CHINA)
 	P.bowl(_s(k, "china:Dish4"), at + Vector3(-0.12, 0.06, -0.38), 0.7, P.CHINA)
 	# (Ted, Nov 29: the clean stack had scraps on it; and the dishes in the sink went through its sides and

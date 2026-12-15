@@ -477,6 +477,10 @@ static func g_candle(k: Dictionary, xf: Transform3D, r: float, h: float, melted 
 
 
 # A pewter plate on xf (0.73 across unscaled). Named: a part of its own (a stack's plates hop).
+# Stacked, each plate sits STACK_STEP (x its scale) over the one under it: its foot in that one's well, its rim
+# just clear of the rim below (the profile's tightest spot is the foot ring, 2 mm clear at 3 mm off-centre).
+const STACK_STEP := 0.0275
+const STACK_PLATES := 13
 static func g_plate(k: Dictionary, xf: Transform3D, name := "") -> void:
 	_in(k, "pewter" if name == "" else "pewter:" + name, xf, func(t: SurfaceTool):
 		P.lathe(t, [[0.0, 0.006, PEWTER.darkened(0.2)], [0.2, 0.006], [0.22, 0.0], [0.25, 0.0], [0.265, 0.014, PEWTER.darkened(0.1)], [0.355, 0.07], [0.365, 0.078, PEWTER.lightened(0.05)],
@@ -902,7 +906,7 @@ static func _table_spread(k: Dictionary, xf: Transform3D, len: float, seed: int)
 			0: g_meal(k, xf * _t(Vector3(x, 0, z), rng.randf() * TAU, 0.82), true)
 			1:
 				for j in 3:
-					g_plate(k, xf * _t(Vector3(x + 0.01 * j, 0.03 * j, z), rng.randf() * TAU, 0.8))
+					g_plate(k, xf * _t(Vector3(x + 0.003 * j, STACK_STEP * 0.8 * j, z), rng.randf() * TAU, 0.8))   # (nested: Dec 15)
 			2: g_meal(k, xf * _t(Vector3(x, 0, z), rng.randf() * TAU, 0.8), false)
 			3: g_plate(k, xf * _t(Vector3(x, 0, z), 0.0, 0.5))
 		g_bottle(k, xf * _t(Vector3(-x * 0.9, 0, z + 0.12), rng.randf() * TAU, 0.75), ["A", "B", "C"][(i + seed) % 3], "green" if i % 2 == 0 else "brown")
@@ -1038,8 +1042,12 @@ static func _compose(k: Dictionary, name: String) -> void:
 		"plate": g_plate(k, here)
 		"plate_small": g_plate(k, _t(Vector3.ZERO, 0.0, 0.5))
 		"plate_stack":
-			for j in 4:
-				g_plate(k, _t(Vector3(0.012 * (j % 2), 0.1 * j, -0.01 * j), 0.5 * j), "Plate%d" % j)
+			# (Dec 15, Ted's wife: plates are dished, so a stack nests: the bottom one shows its full height and each
+			# one above barely more than its rim. A plate's foot sits in the well of the one under it, STACK_STEP up;
+			# thirteen of them make the KayKit stack's height. The top four are parts of their own: they hop.)
+			for j in STACK_PLATES:
+				var top := j - (STACK_PLATES - 4)
+				g_plate(k, _t(Vector3(0.003 * sin(j * 2.3), STACK_STEP * j, 0.003 * cos(j * 1.9)), 0.5 * j), "Plate%d" % top if top >= 0 else "")
 		"plate_food_A": g_meal(k, here, true)
 		"plate_food_B": g_meal(k, here, false)
 		"shelves":
@@ -1081,7 +1089,7 @@ static func _compose(k: Dictionary, name: String) -> void:
 			for j in 3:
 				g_bottle(k, _t(Vector3(-0.42 + 0.14 * j, 0.75, 1.1 - 0.12 * j), 0.5 * j, 0.75), ["C", "B", "A"][j], "green")
 			for j in 3:
-				g_plate(k, _t(Vector3(-0.35, 0.75 + 0.03 * j, 0.2), 0.3 * j, 0.7))
+				g_plate(k, _t(Vector3(-0.35, 0.75 + STACK_STEP * 0.7 * j, 0.2), 0.3 * j, 0.7))   # (nested: Dec 15)
 		"table_small_decorated_A":
 			g_table(k, here, 0.75, 0.75)
 			_in(k, "iron", here, func(t: SurfaceTool): CP._ring(t, Vector3(-0.05, 0.775, 0.05), 0.2, 0.02, IRON, 22, 6))

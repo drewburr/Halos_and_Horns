@@ -157,7 +157,7 @@ static func _smin(a: float, b: float, k: float) -> float:
 
 # The front's fullness: the pectorals, a soft belly under them, and the lower belly and pelvis (_pelvis).
 static func _front(y: float, x: float, bridge: float) -> float:
-	return _pecs(y, x, bridge) + 0.005 * g(y - 1.22, 0.07) * g(x, 0.1) + _pelvis(y, x)
+	return _pecs(y, x, bridge) + 0.005 * g(y - 1.22, 0.07) * g(x, 0.1) + _pelvis(y, x, bridge)
 
 
 # The lower belly and the front of the pelvis (Dec 14, Ted: "He needs slightly more lower abdomen, and his pelvis needs
@@ -169,10 +169,15 @@ static func _front(y: float, x: float, bridge: float) -> float:
 const PELVIS := [[0.95, 0.0], [0.962, 0.007], [0.975, 0.014], [0.99, 0.02], [1.01, 0.024], [1.04, 0.026],
 		[1.07, 0.0245], [1.1, 0.021], [1.14, 0.016], [1.19, 0.011], [1.25, 0.006], [1.31, 0.002], [1.36, 0.0]]
 const PELVIS_W := [[0.95, 0.05], [0.975, 0.068], [1.0, 0.085], [1.05, 0.105], [1.12, 0.12], [1.2, 0.13], [1.36, 0.14]]
-static func _pelvis(y: float, x: float) -> float:
+# Under cloth (bridge > 0) its lowest part is narrower (PELVIS_TUCK): the trousers lie back into the groin either side
+# of the bulge and meet in a narrow crotch, instead of one broad pad rounding under between the thighs (Dec 15, Ted's
+# wife: the old placement read as "a full diaper"). Bare skin is unchanged.
+const PELVIS_TUCK := 0.5
+static func _pelvis(y: float, x: float, bridge := 0.0) -> float:
 	if y >= 1.36:
 		return 0.0
-	var u := absf(x) / K.curve(PELVIS_W, y)
+	var w := K.curve(PELVIS_W, y) * (1.0 - PELVIS_TUCK * minf(bridge, 1.0) * smoothstep(1.06, 0.975, y))
+	var u := absf(x) / w
 	return K.curve(PELVIS, y) * exp(-u * u * u * u)
 
 
@@ -220,13 +225,28 @@ static func neck_skin_r(y: float) -> float:
 # furred men are unchanged): a soft rounded volume low between the thighs, standing a few millimetres proud of the
 # thighs' front line, rounding under into the crotch and easing up into a flat fly; the cloth drawn over it makes two
 # shallow folds each side that run up and out toward the hips. No outline, nothing more. Forward (z) by (y, x).
-const BULGE := [[0.955, 0.012], [0.963, 0.019], [0.972, 0.026], [0.985, 0.031], [1.0, 0.0285], [1.02, 0.0195],
-		[1.045, 0.011], [1.075, 0.0047], [1.11, 0.0005], [1.13, 0.0]]
-# (Dec 14: three quarters of it now: the pelvis under it, _pelvis, came forward)
-const BULGE_K := 0.72
-const BULGE_W := [[0.955, 0.036], [0.985, 0.042], [1.02, 0.048], [1.07, 0.056], [1.13, 0.06]]
-# the folds: [x0, y0, x1, y1, depth] (his left; mirrored), each a soft ridge fading in and out along its length
-const BULGE_FOLDS := [[0.026, 1.03, 0.105, 1.082, 0.002], [0.034, 1.006, 0.1, 1.038, 0.0015]]
+# (Dec 15, Ted's wife: "your placement makes it look like it's wearing a full diaper... Adding wrinkles in the pants...
+# implies that there is something there"; the profile "somewhere between" her two pictures.) Rebuilt: the volume is
+# narrower (BULGE_W, about half the old spread at the bottom) and sits at the front, its fullest just above where the
+# thighs part, with a short round under into the crotch; the pelvis under the cloth is narrower low down (PELVIS_TUCK),
+# so the trousers lie back into the groin beside it and the crotch meets in a narrow point, not a broad pad. In profile
+# a small convex rise over the line from the belly, about 1 cm at real size. The folds are the "whiskers" of real
+# trousers: shallow soft ridges with a valley under each, fanning up and out from beside the bulge toward the hips.
+const BULGE := [[0.955, 0.0], [0.965, 0.006], [0.975, 0.0135], [0.985, 0.0205], [0.995, 0.0255], [1.005, 0.0275],
+		[1.015, 0.027], [1.03, 0.0215], [1.05, 0.0125], [1.07, 0.0055], [1.09, 0.0015], [1.11, 0.0]]
+const BULGE_K := 0.8
+const BULGE_W := [[0.955, 0.018], [0.975, 0.024], [0.995, 0.03], [1.02, 0.034], [1.06, 0.04], [1.11, 0.046]]
+# the folds: [x0, y0, x1, y1, depth] (his left; mirrored): two long thin creases (shallow grooves, no ridge), the
+# "whiskers" of real trousers, running from beside the bulge out and a little up toward the hip pocket, far enough apart
+# that they never merge into one patch, strongest a little way out from the bulge and fading at both ends
+const BULGE_FOLDS := [[0.034, 0.99, 0.12, 1.04, 0.0035], [0.04, 1.022, 0.122, 1.078, 0.0028]]
+const FOLD_S := 0.008
+# The folds' shading is drawn deeper than their shape (FOLD_SHADE: true_normals works the torso's normals out with the
+# folds that much deeper), so they read as crease lines at Wardrobe distance in any skin's cloth shader while the
+# surface itself only dips a few millimetres. The clothed lower rings are close enough (torso_ys fine, _ring_a's
+# gather) for a crease this thin to come out as a line, not patches.
+const FOLD_SHADE := 5.0
+static var _fold_shade := 1.0
 static func _bulge(y: float, x: float) -> float:
 	var ax := absf(x)
 	var w := K.curve(BULGE_W, y)
@@ -236,19 +256,72 @@ static func _bulge(y: float, x: float) -> float:
 		var a := Vector2(f[0], f[1])
 		var d := Vector2(float(f[2]) - a.x, float(f[3]) - a.y)
 		var t := clampf((Vector2(ax, y) - a).dot(d) / d.length_squared(), 0.0, 1.0)
-		var dist := (Vector2(ax, y) - (a + d * t)).length()
-		z += float(f[4]) * sin(PI * t) * g(dist, 0.0055)
+		var off := Vector2(ax, y) - (a + d * t)
+		var nrm := Vector2(-d.y, d.x).normalized()       # (up and in: the ridge's upper side)
+		var s := off.dot(nrm)
+		var along := smoothstep(0.0, 0.15, t) * smoothstep(1.0, 0.6, t)
+		z -= float(f[4]) * _fold_shade * along * g(s, FOLD_S)
 	return z
+
+
+# Clothed, in front: where the trouser legs come out of the torso's front either side of the bulge, the torso rises to
+# meet each thigh tangentially from just inside it (a fillet), so the cloth runs on into the leg with a soft groin
+# crease instead of a hard seam (Dec 15: that seam, round under the bulge and up both groins, was the outline of a
+# diaper). It never comes outside the bare thigh (GROIN_IN - GROIN_K / 4 > 0), so no leg, bare or eased, is covered.
+const GROIN_IN := 0.0065
+const GROIN_K := 0.024
+static func _groin(p: Vector3, zc: float, bridge: float) -> Vector3:
+	var thighs := _thighs(p.y)
+	if thighs.is_empty():
+		return p
+	var v := Vector2(p.x, p.z - zc)
+	var r := v.length()
+	if r < 1e-6:
+		return p
+	var u := v / r
+	var wf := smoothstep(0.05, 0.4, u.y) * minf(bridge, 1.0) * smoothstep(0.957, 0.982, p.y) * smoothstep(1.215, 1.17, p.y)
+	if wf <= 0.0:
+		return p
+	var r0 := r
+	for t: Array in thighs:
+		var th := FW.ray_out(u, Vector2(t[0], float(t[1]) - zc), t[2], t[3])
+		r = _smax(r, th - GROIN_IN, GROIN_K)
+	r = lerpf(r0, r, wf)
+	return Vector3(u.x * r, p.y, zc + u.y * r)
+
+
+# Clothed: the inseams. Real trousers meet between the legs in an upside-down Y: the cloth runs up the inside of each
+# thigh to one crotch point just under the fly, with nothing rounded below it. Here the torso's lowest rings are drawn
+# up at his middle (INSEAM_D at the bottom ring, none INSEAM_H above it), nothing at each inner thigh: from the front
+# the torso's lower edge rises in straight lines from each inner thigh to a point under the bulge, and the bulge's
+# underside is a short slope into that point (the point brought INSEAM_FWD forward, so it is shallow), instead of
+# a round underside spanning the gap between the legs (Dec 15, Ted's wife: that read as "a full diaper"). Front and
+# back alike: seen through the gap from the front, a level bottom behind would draw the line straight across again.
+# The lift falls off evenly (linear) up the rings: a smoothstep piled the lowest rings into one near-level shelf
+# under the bulge, which drew a hard dark band across the gap.
+const INSEAM_H := 0.07
+const INSEAM_D := 0.034
+const INSEAM_FWD := 0.03
+static func _inseam(p: Vector3, y: float, bridge: float) -> Vector3:
+	if y >= CROTCH_Y + INSEAM_H:
+		return p
+	var inner := leg_center(1.0, y).x - leg_r(y)
+	var w := 1.0 - clampf(absf(p.x) / inner, 0.0, 1.0)
+	var t := clampf(1.0 - (y - CROTCH_Y) / INSEAM_H, 0.0, 1.0)
+	var k := minf(bridge, 1.0) * t * w
+	p.y += INSEAM_D * k
+	p.z += INSEAM_FWD * k * smoothstep(0.0, 0.03, p.z)
+	return p
 
 
 # The angle round the torso of point j of n (torso_point's a; j 0 his back, n / 2 his front). Clothed lower rings
 # (fine) gather their points in toward his front middle, for the bulge and its folds (fading out up to the belt).
-const FINE_C := 0.4
-const FINE_S := 0.09
+const FINE_C := 0.6
+const FINE_S := 0.15
 static func _ring_a(j: int, n: int, y: float, fine: bool) -> float:
 	var t := float(j) / n - 0.5
 	if fine:
-		var k := FINE_C * smoothstep(1.17, 1.09, y)
+		var k := FINE_C * smoothstep(1.2, 1.13, y)
 		t -= k * t * exp(-(t / FINE_S) * (t / FINE_S))
 	return TAU * t + PI * 0.5
 
@@ -265,6 +338,9 @@ static func torso_point(y: float, a: float, bridge := 0.0) -> Vector3:
 	var p := _torso_raw(y, a, bridge)
 	if y < 1.26:
 		p = FW.shape_lower(p, K.curve(_col(TORSO, 3), y), bridge, GLUTE, CLEFT_K, _thighs(y))
+		if bridge > 0.0:
+			p = _groin(p, K.curve(_col(TORSO, 3), y), bridge)
+			p = _inseam(p, y, bridge)
 	if y > 1.835:
 		var zc := neck_zc(y)
 		var v := Vector2(p.x, p.z - zc)
@@ -289,7 +365,7 @@ static func _torso_raw(y: float, a: float, bridge: float) -> Vector3:
 	if s > 0.0:
 		z += _front(y, x, bridge) * smoothstep(0.0, 0.6, s)
 		z += _collarbones(y, absf(x)) * smoothstep(0.2, 0.7, s)
-		if y < 1.13 and bridge > 0.0:
+		if y < 1.17 and bridge > 0.0:
 			z += _bulge(y, x) * minf(bridge, 1.0) * smoothstep(0.0, 0.6, s)
 	else:
 		z += 0.007 * g(x, 0.026) * smoothstep(1.2, 1.35, y) * smoothstep(1.86, 1.7, y) * (-s)   # the spine's groove
@@ -361,7 +437,7 @@ static func torso_ys(y0 := CROTCH_Y, y1 := TOP_Y, fine := false) -> Array:
 		step = minf(step, lerpf(0.022, 0.009, g(y - 0.97, 0.03)))      # the bottom closing
 		step = minf(step, lerpf(0.022, 0.0065, g(y - 0.99, 0.028)))    # the buttocks' round under, the gluteal fold
 		if fine:
-			step = minf(step, lerpf(0.022, 0.0095, g(y - 1.04, 0.05)))   # clothed: the fly's folds (_bulge)
+			step = minf(step, lerpf(0.022, 0.0055, g(y - 1.06, 0.06)))   # clothed: the fly's folds (_bulge)
 		y = minf(y + step, y1)
 		out.append(y)
 	if out[-1] < y1:
@@ -391,7 +467,52 @@ static func torso(b, segs := 48, bridge := 0.0, d := 0.0, y0 := CROTCH_Y, y1 := 
 				p -= torso_normal(y, a, bridge) * k
 			ring.append(p)
 		rings.append(ring)
-	b.tube(rings, caps)
+	if bridge > 0.0 and y0 < 1.06:
+		_torso_tube(b, rings, caps, torso_ys(y0, y1, fine), segs, bridge, fine)
+	else:
+		b.tube(rings, caps)
+
+
+# The bag's tube, but low on a clothed torso each face is turned by the surface's own normal: the inseams draw the
+# front middle up into a short tuck under the bulge (_inseam), nearly level and facing down, and the bag's rule (the
+# face's offset from the rings' middles) turned those faces inside out (holes seen from the front). The same vertices,
+# order and UVs as tube(); only the faces' turn is decided differently.
+static func _torso_tube(b, rings: Array, caps: bool, ys: Array, segs: int, bridge: float, fine: bool) -> void:
+	var n: int = rings[0].size()
+	var cen := []
+	for r in rings:
+		var c := Vector3.ZERO
+		for p in r:
+			c += p / n
+		cen.append(c)
+	var base: int = b.v.size()
+	var last := maxf(rings.size() - 1, 1)
+	for i in rings.size():
+		for j in n:
+			b.add(rings[i][j], Vector2(float(j) / n, float(i) / last), Vector2(float(i) / last, float(j) / n))
+	for i in rings.size() - 1:
+		var mid: Vector3 = (cen[i] + cen[i + 1]) * 0.5
+		var ym := 0.5 * (float(ys[i]) + float(ys[i + 1]))
+		for j in n:
+			var j2 := (j + 1) % n
+			var a := base + i * n + j
+			var bb := base + i * n + j2
+			var c := base + (i + 1) * n + j2
+			var d := base + (i + 1) * n + j
+			var o: Vector3 = (b.v[a] + b.v[bb] + b.v[c] + b.v[d]) * 0.25 - mid
+			if ym < 1.06:
+				var a0 := _ring_a(j, n, ym, fine)
+				var a1 := _ring_a(j + 1, n, ym, fine)
+				o = torso_normal(ym, 0.5 * (a0 + a1), bridge)
+			b.tri(a, bb, c, o)
+			b.tri(a, c, d, o)
+	if caps:
+		for e in [0, rings.size() - 1]:
+			var o2: int = 1 if e == 0 else rings.size() - 2
+			var out: Vector3 = (cen[e] as Vector3) - (cen[o2] as Vector3)
+			var m: int = b.add(cen[e], Vector2(0.5, 0.5), Vector2(float(e) / last, 0.0))
+			for j in n:
+				b.tri(m, base + e * n + j, base + e * n + (j + 1) % n, out)
 
 
 # How far the bare torso is drawn inside its surface at (y, a): 0 outside the arms' foot loops, easing in to
@@ -642,6 +763,28 @@ static func _neck_normal(y: float, a: float) -> Vector3:
 	return n
 
 
+# Clothed, between the legs (shading only): the slope under the bulge never faces further down than UNDER_MAX_DOWN
+# (straight down it went near black, a hard band across the gap), and the torso's lowest ring along each inseam is
+# turned down into the gap by CREASE_TURN, so the fork reads as a soft crease line up each inner thigh to the point.
+const UNDER_MAX_DOWN := 0.3
+const CREASE_TURN := 0.55
+static func _crotch_shade(n: Vector3, y: float, a: float, bridge: float, edge: bool) -> Vector3:
+	var p := torso_point(y, a, bridge)
+	var inner := leg_center(1.0, y).x - leg_r(y)
+	var w := smoothstep(inner + 0.01, inner * 0.6, absf(p.x)) * smoothstep(-0.01, 0.02, p.z)
+	if w <= 0.0:
+		return n
+	if edge:
+		var down := Vector3(signf(p.x) * 0.5, -1.0, 0.25).normalized()
+		return n.lerp(down, CREASE_TURN * w).normalized()
+	if n.y < -UNDER_MAX_DOWN:
+		var h := Vector2(n.x, n.z).normalized() if Vector2(n.x, n.z).length() > 1e-4 else Vector2(0.0, 1.0)
+		var r := sqrt(1.0 - UNDER_MAX_DOWN * UNDER_MAX_DOWN)
+		var up := Vector3(h.x * r, -UNDER_MAX_DOWN, h.y * r)
+		n = n.lerp(up, w).normalized()
+	return n
+
+
 static func true_normals(b, m: ArrayMesh) -> ArrayMesh:
 	if not b.has_meta("f_true"):
 		return m
@@ -654,6 +797,7 @@ static func true_normals(b, m: ArrayMesh) -> ArrayMesh:
 		if e[0] == "t":
 			var bridge: float = e[4]
 			var fine: bool = e.size() > 5 and e[5]
+			_fold_shade = FOLD_SHADE if bridge > 0.0 else 1.0
 			for i in list.size():
 				for j in n_round:
 					var a := _ring_a(j, n_round, list[i], fine)
@@ -664,7 +808,10 @@ static func true_normals(b, m: ArrayMesh) -> ArrayMesh:
 						var p := torso_point(list[i], a, bridge)
 						var an := atan2((p.z - neck_zc(list[i])) / 1.05, p.x)
 						n = n.lerp(_neck_normal(list[i], an), to_neck).normalized()
+					if bridge > 0.0 and list[i] < CROTCH_Y + INSEAM_H:
+						n = _crotch_shade(n, list[i], a, bridge, i == 0)
 					nrm[base + i * n_round + j] = n
+			_fold_shade = 1.0
 		elif e[0] == "n":
 			for i in list.size():
 				for j in n_round:

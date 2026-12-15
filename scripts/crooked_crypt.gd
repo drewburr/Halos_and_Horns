@@ -41,6 +41,7 @@ const P = preload("res://scripts/kitchen_parts.gd")
 const CP = preload("res://scripts/classic_props.gd")
 const DK = preload("res://scripts/door_kit.gd")
 const Smithy = preload("res://scripts/village_smithy.gd")
+const DenSkull = preload("res://scripts/den_skull.gd")
 
 const ROOF_ASH := false   # (lead, Dec 13: the roof's ash drifts read as scattered white bricks; the tops keep their ash)
 const LOOKS := ["Crooked Crypt (mossy grey)", "Crooked Crypt (black basalt)", "Crooked Crypt (bone ossuary)", "Crooked Crypt (ashen)"]
@@ -721,7 +722,7 @@ static func _steps(kv: Dictionary, pl: Dictionary, rng: RandomNumberGenerator) -
 		_blk(st, p0, p1 - Vector3(0, 0.12, 0), _fin(dc, RV.DRESSED))
 		_blk(st, Vector3(p0.x - 0.04, p1.y - 0.12, p0.z - 0.04), Vector3(p1.x + 0.04, p1.y, p1.z + 0.04), _fin(dc.darkened(0.05), RV.DRESSED), true)
 		var face := Vector3((p0.x + p1.x) * 0.5, p0.y + 0.62, p1.z)
-		_skull(RV._s(kv, "paint"), face, Vector3.BACK, 1.25, dc.lightened(0.06))
+		_skull(RV._s(kv, "cc_skull"), face, Vector3.BACK, 1.25, dc.lightened(0.06))
 
 
 # ---- the stair down
@@ -841,8 +842,8 @@ static func _vault(kv: Dictionary, ku: Dictionary, pl: Dictionary, rng: RandomNu
 			var x0 := S.x + sx * 0.5
 			var x1 := x0 + sx * 0.018
 			_blk(st, Vector3(minf(x0, x1), S.y + 0.3, S.z + zc - 0.22), Vector3(maxf(x0, x1), S.y + 0.72, S.z + zc + 0.22), _fin(dc.lightened(0.04), RV.DRESSED), true)
-	_skull(RV._s(kv, "paint"), S + Vector3(0, 0.58, 1.15), Vector3.BACK, 1.0, dc.lightened(0.08))
-	_skull(RV._s(kv, "paint"), S + Vector3(0, 0.58, -1.15), Vector3.FORWARD, 1.0, dc.lightened(0.08))
+	_skull(RV._s(kv, "cc_skull"), S + Vector3(0, 0.58, 1.15), Vector3.BACK, 1.0, dc.lightened(0.08))
+	_skull(RV._s(kv, "cc_skull"), S + Vector3(0, 0.58, -1.15), Vector3.FORWARD, 1.0, dc.lightened(0.08), 1)
 	# the lid: a slab with a low ridged top, in its own frame
 	var lid := _lid_xf()
 	var lc := _fin(dc.lightened(0.03), RV.DRESSED)
@@ -888,7 +889,7 @@ static func _vault(kv: Dictionary, ku: Dictionary, pl: Dictionary, rng: RandomNu
 			_blk(st, Vector3(RX0 - 0.03, row[0] - 0.08, lz[0] - 0.06), Vector3(RX0 + 0.04, row[0] + 0.012, lz[1] + 0.06), _fin(dc.darkened(0.04), RV.DRESSED), true)
 	_blk(st, Vector3(NICHE[0] - 0.08, NICHE[2] - 0.1, RZ0 - 0.03), Vector3(NICHE[1] + 0.08, NICHE[2] + 0.012, RZ0 + 0.05), _fin(dc.darkened(0.04), RV.DRESSED), true)
 	# a skull carved over the niche
-	_skull(RV._s(kv, "paint"), Vector3((NICHE[0] + NICHE[1]) * 0.5, NICHE[3] + 0.08, RZ0), Vector3.BACK, 1.1, sc.lightened(0.12))
+	_skull(RV._s(kv, "cc_skull"), Vector3((NICHE[0] + NICHE[1]) * 0.5, NICHE[3] + 0.2, RZ0), Vector3.BACK, 0.95, sc.lightened(0.12), 2)   # (clear above the niche: its cut back must be against the wall)
 
 
 # A candle flame: the shared one (flame_fx.gd, Dec 14), a card the shader turns to the camera. `w` and `h` are the
@@ -994,7 +995,7 @@ static func _mausoleum(km: Dictionary, pl: Dictionary, look: int) -> void:
 	# the front gable: a horned skull carved in it
 	var tz := MZ1
 	var tc := Vector3(RCX, EAVE + 0.5, tz)
-	_skull(RV._s(km, "paint"), tc, Vector3.BACK, 2.0, dc.lightened(0.06))
+	_skull(RV._s(km, "cc_skull"), tc, Vector3.BACK, 2.0, dc.lightened(0.06))
 	for s: float in [-1.0, 1.0]:
 		_horn(RV._s(km, "paint"), tc + Vector3(s * 0.16, 0.18, 0.02), Vector3.BACK, s, 0.62, 0.085, pl["horn"], pl["horn_tip"])
 	# the finial: a stone block on the front apex, an iron spike with two little horns, set crooked
@@ -1132,22 +1133,372 @@ static func _tube_c(st: SurfaceTool, pts: Array, radii: Array, cols: Array, side
 	P.grp0(st)
 
 
-# A skull in relief, half sunk in a face (c: on the face, at the skull's middle; face: which way it looks), k its scale.
-static func _skull(st: SurfaceTool, c: Vector3, face: Vector3, k: float, col: Color) -> void:
+# A skull in relief, half sunk in a face (c: on the face, at the skull's middle; face: which way it looks), k its scale
+# (1: about 23 cm across). Ted, Dec 15: "please fix the skull - especially the teeth and lower-jaw" (the old one was a
+# ball with a round jaw lump and five box teeth). It is the Demon Den's anatomical skull now (den_skull.gd: braincase,
+# brow, real socket and nose hollows, cheekbones, a horseshoe of fourteen shaped teeth, a lower jaw with its own
+# twelve), made SKULL_K x bigger than life per unit of k, cut off flat SKULL_SINK into the face it is set in (nothing
+# behind that is drawn: the cut is inside the stone, so no back pokes through a thin wall), and coloured in this
+# skull's own colour: the den's shading kept as light and dark, the teeth a little paler. variant: which of the den's
+# five skulls (0 whole with its jaw; 1 heavy, teeth lost; 2 no jaw; 3 no jaw, broken brow; 4 jaw agape).
+# Second pass, the same day (the first read as faceted low-poly, flat white, up close): each of the den's smoothing
+# regions is ONE smoothing group here (dome and face, cheekbones, jaw: soft; the socket and nose hollows and every tooth
+# their own, so only those keep hard rims), skulls from SKULL_FINE up are subdivided once onto a curved surface
+# (_skull_fine: PN-triangle midpoints, so the dome's outline is round too), and the colour is aged bone that belongs to
+# the building: the crypt's colour warmed, mottled by a noise in world space, grimed in the crevices (worked out from
+# the surface's own hollowness), underneath, round the teeth and where it goes into the stone.
+const SKULL_K := 1.62
+const SKULL_SINK := 0.012
+const SKULL_FINE := 0.9                       # k from which a skull is subdivided all over (smaller: only its long edges)
+const SKULL_EDGE := 0.04                     # (life metres) the edges a small skull still has split: they make its outline
+const SKULL_AGE := Color(0.79, 0.72, 0.56)    # aged bone, mixed into the crypt's colour
+const SKULL_GRIME := Color(0.24, 0.2, 0.15)   # what collects in the hollows
+const SKULL_OCC := 6.0                        # how much nearby skull over a corner counts as fully shut in (a first guess)
+
+static func _skull(st: SurfaceTool, c: Vector3, face: Vector3, k: float, col: Color, variant := 0) -> void:
 	var z := face.normalized()
 	var x := Vector3.UP.cross(z).normalized()
 	var y := z.cross(x)
-	var xf := Transform3D(Basis(x, y, z) * k, c)
-	var dark := Color(0.035, 0.03, 0.03)
-	P.into(st, xf, func(t: SurfaceTool) -> void:
-		P.blob(t, Vector3(0, -0.08, -0.02), Vector3(0.115, 0.105, 0.07), col, 0.0, 0.0, Color(-1, 0, 0), 6)
-		P.blob(t, Vector3(0, -0.17, -0.008), Vector3(0.068, 0.03, 0.05), col.darkened(0.04), 0.0, 0.0, Color(-1, 0, 0), 4)
-		for s: float in [-1.0, 1.0]:
-			P.blob(t, Vector3(s * 0.044, -0.02, 0.026), Vector3(0.031, 0.027, 0.024), dark, 0.0, 0.0, Color(-1, 0, 0), 4)
-		P.blob(t, Vector3(0, -0.062, 0.034), Vector3(0.015, 0.018, 0.016), dark, 0.0, 0.0, Color(-1, 0, 0), 4)
-		for i in 5:
-			var tx := (float(i) - 2.0) * 0.021
-			P.hbox(t, Vector3(tx, -0.105, 0.024 - absf(tx) * 0.35), Vector3(0.016, 0.026, 0.05), col.lightened(0.1)))
+	var s := k * SKULL_K
+	var xf := Transform3D(Basis(x, y, z) * s, c - y * (0.065 * k))
+	var zc := -SKULL_SINK / s   # (the cut, in the skull's own space: its z = 0 is the face it is set in)
+	var ref := DenSkull.PALE.get_luminance()
+	var bone := col.lerp(SKULL_AGE, 0.35)
+	var tooth := bone.lightened(0.1).lerp(Color(0.86, 0.8, 0.62), 0.25)
+	var seed := c * 3.1 + Vector3(variant * 17.0, 0.0, 0.0)
+	var gmap := {}
+	var group := -1
+	for t: Array in _skull_fine(variant, 1 if k >= SKULL_FINE else 2):
+		if t[1] != group:   # (one smoothing group per den region, however the den's triangles come in order)
+			group = t[1]
+			if gmap.has(group):
+				st.set_smooth_group(gmap[group])
+				st.set_uv2(Vector2(gmap[group], 0))
+			else:
+				P.grp(st)
+				gmap[group] = P._group
+		var pts: Array = t[2]
+		var cols: Array = t[3]
+		var gr: Array = t[4]
+		var base: Color = tooth if int(t[0]) == 1 else bone
+		var poly := []
+		var pc := []
+		var pg := []
+		for i in 3:   # clipped to the face: the part of the triangle in front of the cut
+			var a: Vector3 = pts[i]
+			var b: Vector3 = pts[(i + 1) % 3]
+			if a.z >= zc:
+				poly.append(a)
+				pc.append(cols[i])
+				pg.append(gr[i])
+			if (a.z >= zc) != (b.z >= zc):
+				var f := (zc - a.z) / (b.z - a.z)
+				poly.append(a.lerp(b, f))
+				pc.append((cols[i] as Color).lerp(cols[(i + 1) % 3], f))
+				pg.append(lerpf(gr[i], gr[(i + 1) % 3], f))
+		for i in range(1, poly.size() - 1):
+			for j: int in [0, i, i + 1]:
+				var p: Vector3 = poly[j]
+				var wp := xf * p
+				var shade := clampf((pc[j] as Color).get_luminance() / ref, 0.05, 1.08)
+				# a broad tone, so no two skulls are the same (the stains and pores are SKULL_SHADER's, per pixel)
+				var tone := 0.88 + 0.18 * _skull_noise(wp * 5.0 + seed)
+				# grime: the surface's own hollows, and a dark seat where it goes into the stone
+				var g := clampf(float(pg[j]) + (1.0 - smoothstep(0.0, 0.03 / s, p.z - zc)) * 0.55, 0.0, 1.0)
+				var cl := Color(base.r * shade * tone, base.g * shade * tone, base.b * shade * tone)
+				st.set_color(cl.lerp(SKULL_GRIME * maxf(shade, 0.35), g * 0.85))
+				st.add_vertex(wp)
+	P.grp0(st)
+
+
+# Smooth value noise, 0..1 (the skulls' mottling; its own hash, never the global RNG).
+static func _skull_noise(p: Vector3) -> float:
+	var i := p.floor()
+	var f := p - i
+	f = f * f * (Vector3.ONE * 3.0 - f * 2.0)
+	var h := func(q: Vector3) -> float:
+		var n := int(q.x) * 73856093 ^ int(q.y) * 19349663 ^ int(q.z) * 83492791
+		n = (n ^ (n >> 13)) * 1274126177
+		return float((n ^ (n >> 16)) & 0xffff) / 65535.0
+	var x00 := lerpf(h.call(i), h.call(i + Vector3(1, 0, 0)), f.x)
+	var x10 := lerpf(h.call(i + Vector3(0, 1, 0)), h.call(i + Vector3(1, 1, 0)), f.x)
+	var x01 := lerpf(h.call(i + Vector3(0, 0, 1)), h.call(i + Vector3(1, 0, 1)), f.x)
+	var x11 := lerpf(h.call(i + Vector3(0, 1, 1)), h.call(i + Vector3(1, 1, 1)), f.x)
+	return lerpf(lerpf(x00, x10, f.y), lerpf(x01, x11, f.y), f.z)
+
+
+static var _skull_cache := {}
+
+# A den skull's triangles, wound: [bucket, group, [a, b, c], [colours]]. Each is first turned the way the den turns it
+# (by its facing hint); then every piece of surface is made to agree with itself across its shared edges (a few of the
+# den's triangles behind the socket's outer pillar come out wound against their neighbours from their hint alone:
+# test_faces saw them as "flipped" here, and faces_known.gd lists one on the Den's caged skeleton), each piece kept the
+# way most of its triangles' hints say.
+static func _skull_tris(variant: int) -> Array:
+	if _skull_cache.has(variant):
+		return _skull_cache[variant]
+	var out := []
+	for t: Array in DenSkull._data(variant)["t"]:
+		var pts := [t[2], t[3], t[4]]
+		var cols := [t[6], t[7], t[8]]
+		if ((pts[1] as Vector3) - pts[0]).cross((pts[2] as Vector3) - pts[0]).dot(t[5]) > 0.0:
+			pts = [pts[0], pts[2], pts[1]]
+			cols = [cols[0], cols[2], cols[1]]
+		out.append([t[0], t[1], pts, cols, t[5]])
+	# edges (by rounded corners) -> the triangles that use them, per bucket
+	var key := func(p: Vector3) -> Vector3i: return Vector3i((p * 200000.0).round())
+	var edges := {}
+	for i in out.size():
+		var p: Array = out[i][2]
+		for e in 3:
+			var a: Vector3i = key.call(p[e])
+			var b: Vector3i = key.call(p[(e + 1) % 3])
+			var ek := [out[i][0], a, b] if str(a) < str(b) else [out[i][0], b, a]
+			if not edges.has(ek):
+				edges[ek] = []
+			edges[ek].append([i, str(a) < str(b)])
+	var flip := {}
+	var seen := {}
+	var nb := {}
+	for ek in edges:
+		var users: Array = edges[ek]
+		if users.size() == 2:   # (only edges two triangles share: a seam three meet at says nothing)
+			for q in 2:
+				var me: Array = users[q]
+				var other: Array = users[1 - q]
+				if not nb.has(me[0]):
+					nb[me[0]] = []
+				nb[me[0]].append([other[0], me[1] == other[1]])   # [neighbour, the two run the edge the same way]
+	for s in out.size():
+		if seen.has(s):
+			continue
+		var comp := [s]
+		var rel := {s: false}
+		seen[s] = true
+		var head := 0
+		while head < comp.size():
+			var i: int = comp[head]
+			head += 1
+			for n: Array in nb.get(i, []):
+				var j: int = n[0]
+				var want: bool = rel[i] if not n[1] else not rel[i]   # (same way along a shared edge: one of the two is wrong)
+				if not seen.has(j):
+					seen[j] = true
+					rel[j] = want
+					comp.append(j)
+		var votes := 0.0
+		for i: int in comp:
+			var p: Array = out[i][2]
+			var w: Vector3 = ((p[1] as Vector3) - p[0]).cross((p[2] as Vector3) - p[0])
+			var agrees: bool = w.dot(out[i][4]) <= 0.0
+			votes += w.length() * (1.0 if agrees != rel[i] else -1.0)
+		for i: int in comp:
+			if rel[i] != (votes < 0.0):
+				flip[i] = true
+	for i: int in flip:
+		var p: Array = out[i][2]
+		var c: Array = out[i][3]
+		out[i][2] = [p[0], p[2], p[1]]
+		out[i][3] = [c[0], c[2], c[1]]
+	# What is left is a fold: the temple's hollow face and the braincase's front, behind the socket, share an edge
+	# running the same way, each facing out by its hint. The braincase's piece (the one facing forward, shut in behind
+	# the face) is the one turned round.
+	var runs := {}
+	for i in out.size():
+		var p: Array = out[i][2]
+		for e in 3:
+			var ek := [out[i][0], key.call(p[e]), key.call(p[(e + 1) % 3])]
+			if runs.has(ek):
+				var j: int = runs[ek]
+				var fwd := func(q: int) -> float:
+					var pp: Array = out[q][2]
+					return -((pp[1] as Vector3) - pp[0]).cross((pp[2] as Vector3) - pp[0]).normalized().z
+				var turn: int = j if fwd.call(j) > fwd.call(i) else i
+				var tp: Array = out[turn][2]
+				var tc: Array = out[turn][3]
+				out[turn][2] = [tp[0], tp[2], tp[1]]
+				out[turn][3] = [tc[0], tc[2], tc[1]]
+			else:
+				runs[ek] = i
+	_skull_cache[variant] = out
+	return out
+
+
+static var _fine_cache := {}
+
+# A den skull's triangles made ready to draw: [bucket, group, [a, b, c], [colours], [grime x 3]], subdivided `level`
+# times. Bone regions are split onto a curved surface (each edge's middle put where a PN triangle would have it, from
+# the smooth normals at its two ends), except edges a region shares with another, or that are open: those split
+# straight, so neighbours still meet. The socket and nose hollows (dark cones) and the teeth are split straight / left.
+# Grime (0..1) at a corner: how hollow the surface is there (its neighbours' middle against its normal), more under
+# overhangs, along the seams between regions, and on a tooth near the bone it comes out of.
+static func _skull_fine(variant: int, level: int) -> Array:
+	var ck := variant * 10 + level
+	if _fine_cache.has(ck):
+		return _fine_cache[ck]
+	var key := func(p: Vector3) -> Vector3i: return Vector3i((p * 200000.0).round())
+	var ekey := func(a: Vector3i, b: Vector3i) -> Array: return [a, b] if str(a) < str(b) else [b, a]
+	var tris := []
+	var lum := {}   # mean colour per bone region: hollows are the dark ones
+	for t: Array in _skull_tris(variant):
+		tris.append([t[0], t[1], (t[2] as Array).duplicate(), (t[3] as Array).duplicate()])
+		if int(t[0]) == 0:
+			var e: Array = lum.get(t[1], [0.0, 0])
+			for cc: Color in t[3]:
+				e[0] += cc.get_luminance()
+				e[1] += 1
+			lum[t[1]] = e
+	var hollow := {}
+	for g in lum:
+		hollow[g] = float(lum[g][0]) / int(lum[g][1]) < 0.4
+	var thr := 0.0 if level == 1 else SKULL_EDGE   # (level 2: only edges longer than this are split)
+	for l in (1 if level > 0 else 0):
+		var nr := _skull_normals(tris, key)
+		var users := {}
+		for t: Array in tris:
+			if int(t[0]) != 0:
+				continue
+			for e in 3:
+				var ek: Array = ekey.call(key.call(t[2][e]), key.call(t[2][(e + 1) % 3]))
+				var u: Dictionary = users.get(ek, {})
+				u[t[1]] = int(u.get(t[1], 0)) + 1
+				users[ek] = u
+		var out := []
+		for t: Array in tris:
+			if int(t[0]) != 0:
+				out.append(t)
+				continue
+			var p: Array = t[2]
+			var c: Array = t[3]
+			var v := [p[0], p[1], p[2], null, null, null]   # corners, then each edge's middle (if it is split)
+			var vc := [c[0], c[1], c[2], null, null, null]
+			var cut := []
+			for e in 3:
+				var a: Vector3 = p[e]
+				var b: Vector3 = p[(e + 1) % 3]
+				if a.distance_to(b) <= thr:
+					continue
+				cut.append(e)
+				var ka: Vector3i = key.call(a)
+				var kb: Vector3i = key.call(b)
+				var u: Dictionary = users[ekey.call(ka, kb)]
+				var mid := (a + b) * 0.5
+				if not hollow[t[1]] and u.size() == 1 and int(u.values()[0]) == 2:
+					var na: Vector3 = nr[[t[1], ka]]
+					var nb: Vector3 = nr[[t[1], kb]]
+					mid -= (na * (b - a).dot(na) + nb * (a - b).dot(nb)) / 8.0
+				v[3 + e] = mid
+				vc[3 + e] = (c[e] as Color).lerp(c[(e + 1) % 3], 0.5)
+			var parts := []   # (each keeps the triangle's winding)
+			match cut.size():
+				0:
+					parts = [[0, 1, 2]]
+				1:
+					var e: int = cut[0]
+					parts = [[e, 3 + e, (e + 2) % 3], [3 + e, (e + 1) % 3, (e + 2) % 3]]
+				2:
+					var ua := 3 - int(cut[0]) - int(cut[1])   # (the edge left whole: from corner ua to the next)
+					var ub := (ua + 1) % 3
+					var uc := (ua + 2) % 3
+					parts = [[3 + ub, uc, 3 + uc], [ua, ub, 3 + ub], [ua, 3 + ub, 3 + uc]]
+				3:
+					parts = [[0, 3, 5], [3, 1, 4], [5, 4, 2], [3, 4, 5]]
+			for q: Array in parts:
+				out.append([t[0], t[1], [v[q[0]], v[q[1]], v[q[2]]], [vc[q[0]], vc[q[1]], vc[q[2]]]])
+		tris = out
+	# grime
+	var nr := _skull_normals(tris, key)
+	var nbs := {}      # [group, corner] -> the corners joined to it
+	var where := {}    # corner -> the bone regions that use it
+	var cells := {}    # bone corners by 4 mm cell (for the teeth)
+	for t: Array in tris:
+		for e in 3:
+			var kp: Vector3i = key.call(t[2][e])
+			var nk := [t[1], kp]
+			var lst: Dictionary = nbs.get(nk, {})
+			lst[t[2][(e + 1) % 3]] = true
+			lst[t[2][(e + 2) % 3]] = true
+			nbs[nk] = lst
+			if int(t[0]) == 0:
+				var w: Dictionary = where.get(kp, {})
+				w[t[1]] = true
+				where[kp] = w
+				var cell := Vector3i((t[2][e] as Vector3 / 0.004).floor())
+				var cl: Array = cells.get(cell, [])
+				cl.append(t[2][e])
+				cells[cell] = cl
+	# every corner by 1 cm cell, for the occlusion below: how much of the skull stands over a corner within OCC_R
+	var occ_r := 0.022
+	var allc := {}
+	var uniq := {}
+	for t: Array in tris:
+		for q: Vector3 in t[2]:
+			var kq: Vector3i = key.call(q)
+			if not uniq.has(kq):
+				uniq[kq] = true
+				var cell := Vector3i((q / 0.01).floor())
+				var cl: Array = allc.get(cell, [])
+				cl.append(q)
+				allc[cell] = cl
+	var grime := {}
+	for nk: Array in nbs:
+		var p := Vector3(nk[1]) / 200000.0
+		var n: Vector3 = nr[nk]
+		var occ := 0.0
+		var oc := Vector3i((p / 0.01).floor())
+		for dx in range(-3, 4):
+			for dy in range(-3, 4):
+				for dz in range(-3, 4):
+					for q: Vector3 in allc.get(oc + Vector3i(dx, dy, dz), []):
+						var dq := q - p
+						var d := dq.length()
+						if d > 0.0015 and d < occ_r:
+							occ += maxf(n.dot(dq / d) - 0.2, 0.0) * (1.0 - d / occ_r)
+		occ = clampf(occ / SKULL_OCC, 0.0, 1.0)
+		var lst: Dictionary = nbs[nk]
+		var avg := Vector3.ZERO
+		var el := 0.0
+		for q: Vector3 in lst:
+			avg += q
+			el += q.distance_to(p)
+		avg /= lst.size()
+		el /= lst.size()
+		var cav := n.dot(avg - p) / maxf(el, 0.0005)   # (+ hollow, - rounded)
+		var g := occ * 0.85 + clampf((cav + 0.02) * 3.0, 0.0, 0.5) + maxf(-n.y, 0.0) * 0.3 + (0.45 if hollow.get(nk[0], false) else 0.0)
+		if where.has(nk[1]) and (where[nk[1]] as Dictionary).size() > 1:
+			g += 0.45   # (a seam: cheekbone on the face, jaw under the skull)
+		if not where.has(nk[1]):   # (a tooth: dirty near the gum)
+			var near := 1.0
+			var cell := Vector3i((p / 0.004).floor())
+			for dx in range(-1, 2):
+				for dy in range(-1, 2):
+					for dz in range(-1, 2):
+						for q: Vector3 in cells.get(cell + Vector3i(dx, dy, dz), []):
+							near = minf(near, q.distance_to(p) / 0.006)
+			g = 0.1 + (1.0 - clampf(near, 0.0, 1.0)) * 0.45 + occ * 0.3
+		grime[nk] = clampf(g, 0.0, 1.0)
+	var res := []
+	for t: Array in tris:
+		var gr := []
+		for e in 3:
+			gr.append(grime[[t[1], key.call(t[2][e])]])
+		res.append([t[0], t[1], t[2], t[3], gr])
+	_fine_cache[ck] = res
+	return res
+
+
+# Smooth normals of drawn triangles, [group, corner] -> outward (area-weighted; Godot's front faces wind clockwise).
+static func _skull_normals(tris: Array, key: Callable) -> Dictionary:
+	var nr := {}
+	for t: Array in tris:
+		var p: Array = t[2]
+		var w: Vector3 = -((p[1] as Vector3) - p[0]).cross((p[2] as Vector3) - p[0])
+		for e in 3:
+			var nk := [t[1], key.call(p[e])]
+			nr[nk] = nr.get(nk, Vector3.ZERO) + w
+	for nk in nr:
+		nr[nk] = (nr[nk] as Vector3).normalized()
+	return nr
 
 
 # A long bone (a femur): a shaft and two knuckled ends, from a to b.
@@ -1163,36 +1514,82 @@ static func _bone(st: SurfaceTool, a: Vector3, b: Vector3, col: Color) -> void:
 # ---- the ossuary look: skulls set in rows in the mound's walls and the mausoleum's base course, crossed bones on its
 # walls. Every skull is half sunk in its face (a relief, part of the wall, not a loose skull).
 
+# Which of the den's skulls sits at a place along a row (u: metres along it): mostly jawless, as an ossuary's are.
+static func _ossuary_v(u: float) -> int:
+	return [2, 0, 3, 2, 1, 3, 0, 2][posmod(int(round(u * 3.3)), 8)]   # (not 4: its dropped jaw hangs out past the cut, open underneath)
+
+
 static func _ossuary(kv: Dictionary, pl: Dictionary) -> void:
 	var st := RV._s(kv, "paint")
+	var sk := RV._s(kv, "cc_skull")
 	var bc: Color = pl["bone"]
 	var y := 1.55
 	# the mound's front (either side of the steps, clear of the slit), its sides and back
 	for x: float in [-3.75, -1.95, 1.3, 1.85, 2.4, 2.95, 3.5]:
-		_skull(st, Vector3(x, y, PZ1), Vector3.BACK, 0.85, bc.darkened(0.04 * (int(x * 7.0) % 3)))
+		_skull(sk, Vector3(x, y, PZ1), Vector3.BACK, 0.85, bc.darkened(0.04 * (int(x * 7.0) % 3)), _ossuary_v(x))
 	for z: float in [-4.1, -3.5, -2.2, -1.65, -1.1, -0.45, 1.05, 1.65]:
-		_skull(st, Vector3(PX0, y, z), Vector3.LEFT, 0.85, bc)
-		_skull(st, Vector3(PX1, y, z), Vector3.RIGHT, 0.85, bc.darkened(0.03))
+		_skull(sk, Vector3(PX0, y, z), Vector3.LEFT, 0.85, bc, _ossuary_v(z))
+		_skull(sk, Vector3(PX1, y, z), Vector3.RIGHT, 0.85, bc.darkened(0.03), _ossuary_v(z + 7.0))
 	for x: float in [-3.6, -3.0, -1.8, -1.2, -0.6, 0.0, 0.6, 1.2, 2.6, 3.2, 3.75]:
-		_skull(st, Vector3(x, y, PZ0), Vector3.FORWARD, 0.85, bc)
+		_skull(sk, Vector3(x, y, PZ0), Vector3.FORWARD, 0.85, bc, _ossuary_v(x + 3.0))
 	# the mausoleum (leaned): a skull row along the base course and crossed bones on the side walls
 	var xf := lx()
 	var bt := MF + 0.16
 	for x: float in [-2.45, -1.95, 0.85, 1.35, 1.85, 2.35]:
-		_skull(st, xf * Vector3(x, bt, MZ1 + 0.1), Vector3.BACK, 0.72, bc)
+		_skull(sk, xf * Vector3(x, bt, MZ1 + 0.1), Vector3.BACK, 0.72, bc, _ossuary_v(x + 11.0))
 	for z: float in [-3.4, -2.55, -1.7, -0.85, 0.0, 0.85]:
-		_skull(st, xf * Vector3(MX0 - 0.1, bt, z), Vector3.LEFT, 0.72, bc)
-		_skull(st, xf * Vector3(MX1 + 0.1, bt, z), Vector3.RIGHT, 0.72, bc.darkened(0.03))
+		_skull(sk, xf * Vector3(MX0 - 0.1, bt, z), Vector3.LEFT, 0.72, bc, _ossuary_v(z + 5.0))
+		_skull(sk, xf * Vector3(MX1 + 0.1, bt, z), Vector3.RIGHT, 0.72, bc.darkened(0.03), _ossuary_v(z + 13.0))
 	for z: float in [-2.6, -0.3]:
 		for ex: Array in [[MX0, -1.0], [MX1, 1.0]]:
 			var x: float = ex[0] + float(ex[1]) * 0.03
 			var c := Vector3(x, MF + 1.4, z)
 			for s: float in [-1.0, 1.0]:
 				_bone(st, xf * (c + Vector3(0, -0.36, -0.36 * s)), xf * (c + Vector3(0, 0.36, 0.36 * s)), bc)
-			_skull(st, xf * (c + Vector3(float(ex[1]) * 0.03, 0.0, 0)), Vector3(ex[1], 0, 0), 0.8, bc.lightened(0.03))
+			_skull(sk, xf * (c + Vector3(float(ex[1]) * 0.03, 0.0, 0)), Vector3(ex[1], 0, 0), 0.8, bc.lightened(0.03))
 
 
 # ---------------------------------------------------------------- materials
+
+# The skulls (bucket "cc_skull"): matte old bone. The vertex colour carries each skull's shading and grime (_skull);
+# this adds, per pixel and in world metres, broad yellowed stains, darker blotches and fine pores, so a skull reads as
+# aged bone up close however few triangles it has. (Vertex colours arrive raw in a custom shader: turned linear here.)
+const SKULL_SHADER := """
+shader_type spatial;
+render_mode diffuse_burley;
+varying vec3 wp;
+
+float hh(vec3 p) {
+	uvec3 q = uvec3(ivec3(floor(p)) + 32768);
+	uint h = q.x * 1597334677u ^ q.y * 3812015801u ^ q.z * 2798796415u;
+	h = (h ^ (h >> 16u)) * 2246822519u;
+	return float(h ^ (h >> 13u)) / 4294967295.0;
+}
+float vn(vec3 p) {
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(hh(i), hh(i + vec3(1, 0, 0)), f.x), mix(hh(i + vec3(0, 1, 0)), hh(i + vec3(1, 1, 0)), f.x), f.y),
+		mix(mix(hh(i + vec3(0, 0, 1)), hh(i + vec3(1, 0, 1)), f.x), mix(hh(i + vec3(0, 1, 1)), hh(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	vec3 c = pow(clamp(COLOR.rgb, 0.0, 1.0), vec3(2.2));
+	float st = vn(wp * 11.0) * 0.6 + vn(wp * 29.0 + 7.3) * 0.4;     // stains, 3-9 cm
+	float blot = smoothstep(0.58, 0.82, st);
+	float pore = vn(wp * 150.0) * 0.6 + vn(wp * 330.0 + 2.1) * 0.4;  // pits, a few mm
+	c *= 0.84 + 0.28 * st;
+	c = mix(c, c * vec3(0.62, 0.52, 0.38), blot * 0.55);           // yellow-brown blotches
+	c *= 0.86 + 0.14 * smoothstep(0.2, 0.6, pore);
+	ALBEDO = c;
+	ROUGHNESS = 0.86 - 0.12 * (1.0 - blot);
+	SPECULAR = 0.3;
+}
+"""
 
 const FLAME_SHADER := """
 shader_type spatial;
@@ -1236,6 +1633,10 @@ static func material(m: String) -> Material:
 			out = FlameFX.material("candle")
 		"dark":
 			out = RV._mat("paint")
+		"cc_skull":   # (matte old bone: the glossy "paint" washed the skulls' grime out to a plain white)
+			var sm := ShaderMaterial.new()
+			sm.shader = _shader("cc_skull", SKULL_SHADER)
+			out = sm
 		_:
 			out = RV._mat(m)
 	_mats[m] = out
@@ -1271,7 +1672,7 @@ static func stone_material(crust: String) -> Material:
 
 # Every material the crypt draws with that the village kit doesn't (for fx_warmup.gd).
 static func materials() -> Array:
-	return [material("cc_flame"), stone_material("soot"), stone_material("ash")]
+	return [material("cc_flame"), material("cc_skull"), stone_material("soot"), stone_material("ash")]
 
 
 static func _shader(key: String, code: String) -> Shader:

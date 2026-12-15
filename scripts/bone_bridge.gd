@@ -12,8 +12,8 @@
 #   lava_moat         a straight 6.4 m section of moat: a sunken bed of slowly flowing lava 3 m wide between two
 #                     brimstone banks (a battered inner wall, a walkable top, an outer slope down to the ground). The
 #                     bank's wobble is zero at both ends, so sections (and corners) join without a seam. Scalable:
-#                     "size" x stretches it along its length (the lava shader measures in metres, so its pattern
-#                     doesn't stretch; the banks' rock does, a little).
+#                     "size" x stretches it along its length (the lava shader measures in world metres, so its pattern
+#                     doesn't stretch and runs on unbroken from section to section; the banks' rock does, a little).
 #   lava_moat_corner  a quarter turn, 6.4 x 6.4 m: it joins a straight (turned 90 degrees) at its back (-z) and left (-x)
 #                     sides, each opening centred on that side.
 # Looks (the same number on every kind, so bridge look N sits on moat look N):
@@ -200,6 +200,7 @@ static func lava_material(look: int) -> ShaderMaterial:
 	m.set_shader_parameter("glow", p[5])
 	m.set_shader_parameter("speed", p[6])
 	m.set_shader_parameter("half_w", WL)
+	m.set_shader_parameter("bend_r", HALF)
 	_mats[key] = m
 	return m
 
@@ -817,8 +818,9 @@ static func _end_post(k: Dictionary, shapes: Array, P: Dictionary, s: float, e: 
 # ---------------------------------------------------------------- the lava
 
 # Crust plates drifting down the channel on the molten stuff, warped slowly; the hot stuff glows under the glow
-# threshold (at most `glow` linear). Measured in metres along the channel (UV.x times the piece's own stretch), so a
-# resized section's pattern isn't stretched. Mode 1: a slow sea of cloud.
+# threshold (at most `glow` linear). Measured in world metres along the channel (Dec 15: sections in a row, turned
+# either way round or resized, flow as one; corners blend what their two neighbours show), so nothing stretches and
+# nothing restarts at a join. Mode 1: a slow sea of cloud.
 const LAVA_SHADER := """
 shader_type spatial;
 render_mode diffuse_burley;
@@ -830,7 +832,16 @@ uniform float open = 0.45;
 uniform float glow = 0.6;
 uniform float speed = 0.05;
 uniform float half_w = 1.5;
-varying vec2 fp;
+uniform float bend_r = 3.2;   // the corner's channel radius (HALF): its openings are local (0, 0, -bend_r) and (-bend_r, 0, 0)
+varying vec2 fa;      // where this point is in the flow (metres: along the flow, across it)
+varying vec2 fb;      // a corner's second answer, carried on from its other opening
+varying float wb;     // a corner's share of fb (0 at its back opening, 1 at its left one)
+varying float acr;    // across the channel, -1 .. 1 at the lava's edges (UV.y)
+varying vec3 ea;      // world directions fa grows in (along, across), and fb's: the cloud's bumps are worked out in world
+varying vec3 sa;      // space from them (a tangent-space normal map flipped wherever a piece's flow ran against its UVs)
+varying vec3 eb;
+varying vec3 sb;
+varying vec3 wup;
 
 float hh(vec2 p) {
 	uvec2 q = uvec2(ivec2(floor(p)) + 32768);
@@ -848,23 +859,82 @@ float fbm(vec2 p) {
 	return vn(p) * 0.55 + vn(mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * p * 2.03 + 17.0) * 0.3 + vn(mat2(vec2(0.28, -0.96), vec2(0.96, 0.28)) * p * 4.01 + 41.0) * 0.15;
 }
 
-void vertex() {
-	// (UV2.x 1: the corner, stretched both ways alike; else a straight, along its own x, across its z)
-	float sx = length(MODEL_MATRIX[0].xyz);
-	float sz = length(MODEL_MATRIX[2].xyz);
-	float sc = sqrt(sx * sz);
-	fp = UV2.x > 0.5 ? vec2(UV.x * sc, UV.y * half_w * sc) : vec2(UV.x * sx, UV.y * half_w * sz);
+// Which way a channel running along `d` (world) flows: the same answer for d and -d, so two straights end to end
+// flow the same way whichever way round each was placed.
+float flow_sign(vec3 d) {
+	return dot(d, vec3(1.0, 0.0, 0.37)) >= 0.0 ? 1.0 : -1.0;
+}
+vec3 side_of(vec3 d) {
+	return vec3(-d.z, 0.0, d.x);
 }
 
-void fragment() {
+void vertex() {
+	// The pattern is laid in WORLD metres (Ted, Dec 15: "with multiple pieces, it looks like continuous flow"): a
+	// straight's point is measured along and across its channel's world direction (flow_sign picks the way), so every
+	// section in a row, turned either way round, stretched or not, carries one pattern across its joins. A corner
+	// (UV2.x 1) works out what each neighbouring straight would show, unrolled round the bend from that opening
+	// (fa from its back, fb from its left), and the fragment blends the two through the bend: each opening matches
+	// its straight exactly. Where both neighbours flow into the bend (or both out of it) the two meet in its middle.
+	vec3 ax = normalize(MODEL_MATRIX[0].xyz);
+	vec3 az = normalize(MODEL_MATRIX[2].xyz);
+	acr = UV.y;
+	wup = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	if (UV2.x > 0.5) {
+		float sc = sqrt(length(MODEL_MATRIX[0].xyz) * length(MODEL_MATRIX[2].xyz));
+		float th = UV.x / bend_r;          // (UV.x: metres round the middle line at scale 1)
+		float d = UV.y * half_w * sc;      // out from the bend's centre
+		vec3 d1 = az * flow_sign(az);      // the back opening's straight (runs along local z)
+		vec3 w1 = (MODEL_MATRIX * vec4(0.0, 0.0, -bend_r, 1.0)).xyz;
+		fa = vec2(dot(w1, d1) + flow_sign(az) * th * bend_r * sc, dot(w1, side_of(d1)) + d * dot(ax, side_of(d1)));
+		vec3 d2 = ax * flow_sign(ax);      // the left opening's straight (runs along local x)
+		vec3 w2 = (MODEL_MATRIX * vec4(-bend_r, 0.0, 0.0, 1.0)).xyz;
+		fb = vec2(dot(w2, d2) + flow_sign(ax) * (1.5707963 - th) * bend_r * sc, dot(w2, side_of(d2)) + d * dot(az, side_of(d2)));
+		wb = th / 1.5707963;
+		vec3 tw = normalize((MODEL_MATRIX * vec4(-sin(th), 0.0, cos(th), 0.0)).xyz);   // round the bend (th growing)
+		vec3 uw = normalize((MODEL_MATRIX * vec4(cos(th), 0.0, sin(th), 0.0)).xyz);    // out from its centre
+		ea = tw * flow_sign(az);
+		sa = uw * sign(dot(ax, side_of(d1)));
+		eb = -tw * flow_sign(ax);
+		sb = uw * sign(dot(az, side_of(d2)));
+	} else {
+		vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		vec3 dd = ax * flow_sign(ax);
+		fa = vec2(dot(wp, dd), dot(wp, side_of(dd)));
+		fb = fa;
+		wb = 0.0;
+		ea = dd;
+		sa = side_of(dd);
+		eb = ea;
+		sb = sa;
+	}
+}
+
+// The noise the look is made of, at one place in the flow. Lava: plates, fine grain, cracks, slow heat. Cloud: the
+// puffs and two neighbours (for its bumps).
+vec4 fields(vec2 fp) {
 	vec2 q = fp - vec2(TIME * speed, 0.0);
 	vec2 w = vec2(fbm(q * 0.35 + vec2(0.0, TIME * 0.012)), fbm(q * 0.35 + vec2(5.2, -TIME * 0.01)));
 	vec2 r = q + (w - 0.5) * 1.6;
-	float across = clamp(abs(fp.y) / half_w, 0.0, 1.2);
 	if (mode == 1) {
-		float c0 = fbm(r * 0.6);
-		float cx = fbm(r * 0.6 + vec2(0.12, 0.0));
-		float cz = fbm(r * 0.6 + vec2(0.0, 0.12));
+		return vec4(fbm(r * 0.6), fbm(r * 0.6 + vec2(0.12, 0.0)), fbm(r * 0.6 + vec2(0.0, 0.12)), 0.5);
+	}
+	return vec4(fbm(r * 0.9), vn(r * 4.0 + 3.0), vn(r * 2.3 + 9.0), vn(q * 0.22 + vec2(TIME * 0.02, 3.0)));
+}
+
+void fragment() {
+	vec4 f = fields(fa);
+	vec3 bump = ea * (f.x - f.y) + sa * (f.x - f.z);   // (the cloud's slope, in world space)
+	float t = smoothstep(0.1, 0.9, wb);
+	if (t > 0.0) {
+		// two noises blended keeping their contrast (a plain mix flattens the middle of the bend to an even crust)
+		vec4 g = fields(fb);
+		float k = 1.0 / sqrt((1.0 - t) * (1.0 - t) + t * t);
+		f = clamp(0.5 + ((f - 0.5) * (1.0 - t) + (g - 0.5) * t) * k, 0.0, 1.0);
+		bump = (bump * (1.0 - t) + (eb * (g.x - g.y) + sb * (g.x - g.z)) * t) * k;
+	}
+	float across = clamp(abs(acr), 0.0, 1.2);
+	if (mode == 1) {
+		float c0 = f.x;
 		float puff = smoothstep(0.25, 0.8, c0);
 		vec3 col = mix(warm, hot, puff);
 		col = mix(col, crust, smoothstep(0.75, 1.05, across) * 0.5);
@@ -873,18 +943,17 @@ void fragment() {
 		EMISSION = col * glow;
 		ROUGHNESS = 1.0;
 		SPECULAR = 0.1;
-		NORMAL_MAP = normalize(vec3((c0 - cx) * 6.0, (c0 - cz) * 6.0, 1.0)) * 0.5 + 0.5;
-		NORMAL_MAP_DEPTH = 0.6;
+		NORMAL = normalize((VIEW_MATRIX * vec4(normalize(wup + bump * 3.6), 0.0)).xyz);   // (was a normal map: x6, depth 0.6)
 	} else {
-		float n = fbm(r * 0.9);
-		float fine = vn(r * 4.0 + 3.0);
+		float n = f.x;
+		float fine = f.y;
 		float edge = smoothstep(0.55, 1.0, across);
 		// molten where the crust's plates part: soft edges, more crust toward the banks
 		float t = 1.0 - open;
 		float molten = smoothstep(t - 0.1, t + 0.1, n - edge * 0.35 + (fine - 0.5) * 0.12);
-		float heat = molten * (0.6 + 0.4 * fine) * (0.82 + 0.18 * vn(q * 0.22 + vec2(TIME * 0.02, 3.0)));
+		float heat = molten * (0.6 + 0.4 * fine) * (0.82 + 0.18 * f.w);
 		// thin dull cracks through the crust, widened with distance so they never shimmer
-		float cn = vn(r * 2.3 + 9.0);
+		float cn = f.z;
 		float fw = fwidth(cn);
 		float crack = (1.0 - smoothstep(0.0, 0.035 + fw * 1.5, abs(cn - 0.5))) * (1.0 - molten) * (1.0 - edge * 0.7);
 		crack *= 1.0 - smoothstep(0.02, 0.08, fw);

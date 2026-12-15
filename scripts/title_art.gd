@@ -1,13 +1,14 @@
 # The game's look on its opening screens (Ted, Dec 10: "something incredible (and more up-to-date)" for the splash,
 # the loading wait and the title screen). Shared by the boot splash renderer (tools/make_splash.gd), the loading
 # screen (loading_screen.gd) and the title screen (title_screen.gd):
-#   Logo         the wordmark (Dec 14 rebuild to Ted's wife's mock-up): polished gold script "Halos" with swashes, a
-#                gold "&" in fire, carved stone "HORNS" with lava in its cracks, embers running round its edges and
-#                horns on the H, under a thick glossy gold halo with the chapel's star inside it. The shapes are
+#   Logo         the wordmark (Dec 15 rebuild, as close as we can get to Ted's wife's mock-up): polished gold
+#                copperplate "Halos" with acanthus swashes, a gold "&" in fire, thorned stone "HORNS" whose cracks
+#                run with bright lava (the Dec 11-13 treatment she asked to have back) and sparks, horns on the H,
+#                under a thick glossy gold halo with the chapel's star inside it. The shapes are
 #                baked by tools/make_wordmark.py; everything you see of them is lit and animated here, on the GPU.
 #   Motes        halos falling on the left, embers rising on the right (drawn by hand: no particles).
 #   menu_theme() buttons, panels and fields for the title menu.
-# Fonts (assets/fonts, SIL Open Font License, licences beside them): New Rocker (HORNS, baked), Inter for the UI.
+# Fonts (assets/fonts, SIL Open Font License, licences beside them): New Rocker (lobby titles), Inter for the UI.
 # (No class_name: use it through `const TitleArt = preload("res://scripts/title_art.gd")`.)
 extends RefCounted
 
@@ -58,14 +59,14 @@ static func spaced(base: Font, glyph_px: int) -> FontVariation:
 
 # The wordmark's shapes, baked by tools/make_wordmark.py (see its header for every channel): wordmark.png (base colour,
 # coverage), wordmark_nrm.png (surface normal, distance to the edge), wordmark_fx.png (lava, gold, fire, horns),
-# wordmark_flow.png (where round HORNS's outlines each edge pixel is: the embers run on it; read unfiltered).
+# wordmark_flow.png (how far along its lava crack each crack pixel is: the sparks run down the cracks; read unfiltered).
 const WORDMARK_PATH := "res://assets/splash/wordmark.png"
 const WORDMARK_NRM_PATH := "res://assets/splash/wordmark_nrm.png"
 const WORDMARK_FX_PATH := "res://assets/splash/wordmark_fx.png"
 const WORDMARK_FLOW_PATH := "res://assets/splash/wordmark_flow.png"
 const WORDMARK_ASPECT := 1600.0 / 1400.0
-const HALO_C := Vector2(0.5, 0.083)    # the halo's centre and radius, as fractions of the picture's width / height
-const HALO_RX := 0.135                 # (make_wordmark.py HALO_C / HALO_RX: keep the two in step)
+const HALO_C := Vector2(0.502, 0.082)  # the halo's centre and radius, as fractions of the picture's width / height
+const HALO_RX := 0.129                 # (make_wordmark.py HALO_C / HALO_RX: keep the two in step)
 const STAR := Color(1.0, 0.9, 0.62)    # the chapel's star colour
 const HALO_EXTENT := Vector2(1.45, 0.82)   # the halo shader's rect, half size in ring radii (room for glow and star)
 
@@ -77,8 +78,8 @@ const vec3 KEY = vec3(-0.52, -0.62, 0.59);
 vec3 gold_ramp(float t) {
 	t = clamp(t, 0.0, 1.25);
 	vec3 c = mix(vec3(0.13, 0.055, 0.01), vec3(0.42, 0.22, 0.04), smoothstep(0.0, 0.22, t));
-	c = mix(c, vec3(0.78, 0.5, 0.13), smoothstep(0.18, 0.45, t));
-	c = mix(c, vec3(0.96, 0.76, 0.3), smoothstep(0.4, 0.68, t));
+	c = mix(c, vec3(0.68, 0.48, 0.2), smoothstep(0.18, 0.45, t));
+	c = mix(c, vec3(0.9, 0.76, 0.44), smoothstep(0.4, 0.68, t));
 	c = mix(c, vec3(1.0, 0.91, 0.6), smoothstep(0.64, 0.9, t));
 	c = mix(c, vec3(1.0, 0.99, 0.9), smoothstep(0.88, 1.15, t));
 	return c;
@@ -124,30 +125,22 @@ vec3 lava_ramp(float t) {
 	c = mix(c, vec3(1.0, 0.78, 0.3), smoothstep(0.6, 0.9, t));
 	return mix(c, vec3(1.0, 0.96, 0.78), smoothstep(0.9, 1.2, t));
 }
-// embers running round HORNS's outlines: one to a slot (FLOW_PERIOD px) on every outline, each its own speed, each
-// fading in and out over many seconds (never a flash). Returns (spark, the heated line behind it, its soft light)
-vec3 embers(vec2 uv, float sd) {
+// sparks running down HORNS's lava cracks (Ted, Dec 11: "little sparks of fire going through them every here and
+// there", the treatment his wife asked to have back on Dec 15): one head to a stretch of crack (FLOW_PERIOD 260 px,
+// make_wordmark.py), each crack its own speed and start, a short hot tail behind it. Which ones burn drifts slowly
+// (each crack fades in and out over seconds, never a flash). Returns (head, tail).
+vec2 spark(vec2 uv) {
 	vec4 f = texture(flow, uv);
-	if (f.a < 0.5) return vec3(0.0);
+	if (f.a < 0.5) return vec2(0.0);
 	float u = (f.r * 65280.0 + f.g * 255.0) / 65535.0;
 	float id = f.b * 255.0;
-	vec3 e = vec3(0.0);
-	for (int k = 0; k < 1; k++) {
-		float hk = h1(id * 7.0 + float(k) * 31.0);
-		float speed = 0.12 + 0.1 * hk;                          // slots a second (x 300 px)
-		float head = fract(clock * speed + h1(id * 13.0 + float(k) * 5.0) + float(k) * 0.5);
-		float db = fract(head - u);                             // how far behind this ember's head (0..1 of a slot)
-		float dpx = db * 300.0;
-		float near = min(dpx, (1.0 - db) * 300.0);              // to the head, either way
-		// it burns by where it is: an ember passing through a cool patch dims and comes back (slowly: the patches are
-		// ~280 px and drift, so an ember takes seconds to fade in or out)
-		float amp = smoothstep(0.25, 0.55, vnoise(uv * px_size / 280.0 + vec2(id * 0.37 + hk, clock * 0.05)));
-		float r2 = near * near + sd * sd;
-		float hd = exp(-r2 / 18.0) + exp(-r2 / 110.0) * 0.5;    // a round white-hot spark and its halo
-		float tr = (dpx < 220.0 ? exp(-dpx / 50.0) : 0.0) * exp(-(sd + 1.0) * (sd + 1.0) / 9.0);   // (just outside the rim)   // the heated line it leaves
-		e += amp * vec3(hd, tr, exp(-r2 / 200.0) * smoothstep(15.0, 7.0, abs(sd)));   // (the band ends at 16 px)
-	}
-	return e;
+	float hk = h1(id * 7.0);
+	float head = fract(clock * (0.32 + 0.3 * hk) + h1(id * 13.0));
+	float dpx = fract(head - u) * 260.0;                     // px behind the head
+	float amp = smoothstep(0.42, 0.7, vnoise(vec2(id * 1.37, clock * 0.16 + hk * 9.0)));
+	float hd = exp(-dpx / 5.0) * smoothstep(0.0, 1.5, dpx + 1.5);
+	float tl = dpx < 120.0 ? exp(-dpx / 34.0) : 0.0;
+	return amp * vec2(hd, tl);
 }
 void fragment() {
 	vec2 uv = UV;
@@ -179,7 +172,7 @@ void fragment() {
 	float breathe = 0.85 + 0.15 * sin(t * 1.1 + uv.x * 5.0 + uv.y * 3.0);
 	float flowing = 0.8 + 0.4 * fbm(uv * px_size / 26.0 + vec2(t * 0.25, -t * 0.12));
 	float lv = f.r * breathe * flowing;
-	s_col = mix(s_col, lava_ramp(lv * 1.05), clamp(f.r * 1.3, 0.0, 1.0));
+	s_col = mix(s_col, lava_ramp(lv * 0.82), clamp(f.r * 1.5, 0.0, 1.0));
 	// --- horns: dark, polished, ridged
 	vec3 h_col = base.rgb * (0.25 + 0.95 * dif) + vec3(1.0, 0.92, 0.85) * pow(max(dot(r, k), 0.0), 26.0) * 0.55
 			+ vec3(1.0, 0.5, 0.3) * pow(1.0 - n.z, 3.0) * 0.12;
@@ -187,27 +180,32 @@ void fragment() {
 	// --- around it: a soft dark bed, lava glow, a little gold glow
 	float bedA = clamp(textureLod(TEXTURE, uv, 5.5).a * 1.6, 0.0, 1.0) * bed;
 	vec4 lg = textureLod(fx, uv, 3.0) * 0.5 + textureLod(fx, uv, 5.0) * 0.5;
-	vec3 glow = vec3(1.0, 0.3, 0.04) * lg.r * 0.8 * (0.9 + 0.1 * breathe) + vec3(1.0, 0.75, 0.35) * lg.g * 0.1;
+	vec3 glow = vec3(1.0, 0.26, 0.03) * lg.r * 1.4 * (0.9 + 0.1 * breathe) + vec3(1.0, 0.75, 0.35) * lg.g * 0.1;
 	vec4 P = vec4(glow, bedA);
 	// --- the &'s fire: tongues licking up off its strokes (fx.b: how much fire is under a place), behind the gold
 	if (f.b > 0.01) {
 		vec2 px = uv * px_size;
-		float sway = fbm(px / 60.0 + vec2(t * 0.35, t * 0.9)) - 0.5;
-		vec2 q = vec2((px.x + sway * 26.0) / 15.0, px.y / 30.0 + t * 1.6);
-		float nf = fbm(q) * 0.7 + fbm(q * 2.3 + vec2(5.0, t * 1.2)) * 0.3;
-		float fi = f.b * 1.15 - nf * 0.85 + 0.1;
-		float fa = smoothstep(0.0, 0.22, fi) * (1.0 - cov * gold);
-		vec3 fc = lava_ramp(0.25 + fi * 0.85) * 1.15;
+		// (wisps: thin tongues, tall and narrow, swaying as they rise; a soft edge, never a hard cut)
+		float sway = fbm(px / 70.0 + vec2(t * 0.3, t * 0.8)) - 0.5;
+		vec2 q = vec2((px.x + sway * 40.0) / 11.0, px.y / 40.0 + t * 1.3);
+		float nf = fbm(q) * 0.65 + fbm(q * 2.1 + vec2(5.0, t * 1.1)) * 0.35;
+		nf = abs(nf * 2.0 - 1.0) * 1.3;                // (low along the noise's middle lines: thin separate tongues)
+		float fi = f.b * 1.3 - nf * 1.0 + 0.05;
+		float fa = smoothstep(0.02, 0.4, fi) * 0.88 * (1.0 - cov * gold);
+		vec3 fc = lava_ramp(0.18 + fi * 0.75) * 1.15;
 		P.rgb = P.rgb * (1.0 - fa) + fc * fa + vec3(1.0, 0.35, 0.05) * f.b * 0.12;
 		P.a = fa + P.a * (1.0 - fa);
 	}
 	P.rgb = P.rgb * (1.0 - cov) + col * cov;
 	P.a = cov + P.a * (1.0 - cov);
-	// --- embers on HORNS's edges: a round white-hot spark, the edge glowing behind it, a soft light round it
-	vec3 e = embers(uv, sd);
-	if (e.x + e.y + e.z > 0.001) {
-		P.rgb += vec3(1.0, 0.95, 0.82) * e.x * 1.6 + mix(vec3(1.0, 0.5, 0.1), vec3(1.0, 0.93, 0.72), e.y * e.y) * e.y * 2.0 + vec3(1.0, 0.42, 0.08) * e.z * 0.55;
-		P.a = max(P.a, clamp(e.x + e.y * 0.6 + e.z * 0.4, 0.0, 1.0));
+	// --- sparks down the lava cracks: a white-hot head, the crack glowing behind it, an orange flare round it (the
+	// four neighbours a few texels out)
+	vec2 sp = spark(uv);
+	vec2 ox = vec2(4.0 / px_size.x, 0.0), oy = vec2(0.0, 4.0 / px_size.y);
+	vec2 fl = spark(uv + ox) + spark(uv - ox) + spark(uv + oy) + spark(uv - oy);
+	if (sp.x + sp.y + fl.x + fl.y > 0.001) {
+		P.rgb += vec3(1.0, 0.95, 0.75) * sp.x * 2.2 + vec3(1.0, 0.7, 0.25) * sp.y * 0.9 + vec3(1.0, 0.5, 0.12) * (fl.x * 0.5 + fl.y * 0.12);
+		P.a = max(P.a, clamp(fl.x * 0.4, 0.0, 1.0));
 	}
 	COLOR = P * vc.a;
 }

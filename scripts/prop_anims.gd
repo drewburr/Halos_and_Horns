@@ -94,7 +94,7 @@ static func _build() -> Dictionary:
 	t["restaurant/table_round_A_decorated"] = {"kind": "bite", "r": 0.13, "min_y": 0.765, "max_h": 0.35}   # (above the table top: 0.75)
 	t["dungeon/plate_food_A"] = {"kind": "bite", "r": 0.13}
 	t["restaurant/dishrack_plates"] = {"kind": "hop", "pick": [Color("d3dadd")]}
-	t["dungeon/plate_stack"] = {"kind": "hop"}
+	t["dungeon/plate_stack"] = {"kind": "hop", "stack": true}   # (nested plates: prop_animator._hop fans the top four up together)
 	t["dungeon/table_small_decorated_B"] = {"kind": "spill", "min_y": 0.74}
 	t["restaurant/kitchentable_A_large_decorated"] = {"kind": "disarray", "min_y": 0.74}
 	t["restaurant/kitchentable_sink_large_decorated"] = {"kind": "dirty", "min_y": 0.48}

@@ -1,23 +1,30 @@
 # The fairground carousel (the map builder's note S12, Dec 10: "Make it animated, if possible (have it slowly
-# rotating and the horses and other figures on it go up and down)"). All original, heaven-and-hell flavoured.
-# Rebuilt Dec 14 (her third note on it: "the same level of detail as the existing structures... The characters going
-# up and down should have a shiny look to them", with two photos of real carousels as reference only):
-#   a stone plinth (still); a turning platform with a carved, gilt-lined skirt; a centre column of arched mirrors and
-#   painted panels in beaded gilt frames between fluted gilt pilasters, ringed with bulbs; a coffered ceiling (a
-#   beaded gilt frame round every coffer, a red lamp in a gilt rosette, cream beams edged in gilt pearls); the
-#   rounding board: sixteen facets, each a cream cartouche with C-scroll ears, a shell and acanthus round heaven's
-#   winged halo or hell's horned medallion, a bevelled mirror shield on every corner, four carved crests rising
-#   above it, a bulb band, rope and pearl mouldings; a striped tent roof with gilt ribs; a cupola, orb and halo.
+# rotating and the horses and other figures on it go up and down)"). All original.
+# Rebuilt Dec 14 (her third note: "the same level of detail as the existing structures... a shiny look") and again
+# Dec 15 (her fourth, with photos of real carousels as reference only: the figures "look more like cheap pool
+# inflatables than carousel animals... a little more substantial/beefy/muscular", glossier, glazed; an elephant like
+# her photo's, a zebra, a sea horse; the sleighs more ornate; "the center pillar a lot larger"):
+#   a stone plinth (still); a turning platform with a carved, gilt-lined skirt; a big twelve-sided centre drum (it
+#   takes up the middle of the deck, as on the real ones): every face an arched mirror in a beaded gilt frame ringed
+#   with bulbs, a shell crest over it, a painted panel under it, carved dado and rails, gilt barley-twist pilasters at
+#   the corners; a coffered ceiling; the rounding board: sixteen facets, each a cream cartouche, a bevelled mirror
+#   shield on every corner, four carved crests, a bulb band; a striped tent roof with gilt ribs; a cupola and orb.
 #   The carving and gilding on the flat panels is drawn by ride_geo.gd's shader (ORNATE), the rest is geometry.
-#   Twelve places on barley-twist brass poles: three winged horses, two horses, an elephant (trunk raised, tusks,
-#   a quilted blanket with tassels, a jewelled band), two demon goats with ram's horns, two little dragons, a swan
-#   chariot and an ember chariot (the chariots stay put, as real ones do). The figures are glossy enamel under a
-#   clear coat (ride_geo ENAMEL), with gilt trim, cut stones, quilted blankets, carved manes and feathers; their
-#   saddles, blankets and stones (and the elephant's hide) take each look's own colours.
-# rides.gd turns it (one turn in PERIOD s) and lifts each figure on its pole (BOB m either way, one rise and fall
-# in BOB_PERIOD s, neighbours out of step) from the wall clock. Figures are built once per kind, colour and look and
-# shared by every carousel. Collision: a solid drum up to the canopy (nobody walks through the figures; the
-# platform can't be stepped on) and the roof and cupola, which can be stood on.
+#   Twelve places: five horses (a winged white one, chestnut, palomino, a black one with gilt horns and a flame-red
+#   mane, a dapple grey), two zebras, two sea horses (a fish's tail coiled under them, fins), an elephant (trunk
+#   raised high and curled back, mouth open, a quilted blanket hung with tassels, a jewelled strap and neck band)
+#   and two sleighs (scrolled sides carved and gilded, a painted medallion, quilted seats, curling gilt runners).
+#   The animals are SCULPTED (`_sculpt`): each body, neck, head and leg is one loft pushed out by muscles (haunch,
+#   shoulder, forearm, gaskin, jowl...), the glaze pooling darker in the hollows between them and under the belly
+#   (a shade per vertex), under ride_geo's lacquer (ENAMEL: a thick clear coat mirroring a crisp window of sky).
+#   Each form gets as many sides as keep it round (SIDE_TOL) and its shading eases into what it grows out of
+#   (`_blend_into`: leg into body, neck into body, head into neck), so the glaze reads as one wet carved surface;
+#   hard edges only where carving has them (hooves, saddle, blanket hems, fins, tusks, the sleighs' boards).
+#   Ted, Dec 15: "60k for the carousel" (a SHOWPIECE in test_models).
+# rides.gd turns it (one turn in PERIOD s) and lifts each animal on its pole (BOB m either way, one rise and fall
+# in BOB_PERIOD s, neighbours out of step) from the wall clock; the sleighs stay put, as real ones do. Figures are
+# built once per kind, colour and look and shared by every carousel. Collision: a solid drum up to the canopy
+# (nobody walks through the figures; the platform can't be stepped on) and the roof and cupola, which can be stood on.
 # Looks: Heaven & Hell, Heavenly, Hellfire, Candy. "color" repaints the roof's coloured stripes and the board.
 extends RefCounted
 
@@ -31,19 +38,33 @@ const BASE_R := 4.75
 const BASE_TOP := 0.3
 const DECK_R := 4.5
 const DECK_TOP := 0.5
-const COL_R := 0.85        # the column's octagon (to the middle of a face)
+const COL_R := 2.0         # the centre drum: twelve faces, 2 m out to the middle of each (a 4.1 m drum)
+const COL_N := 12
 const CEIL_Y := 4.0
 const ROOF_Y := 4.38
 const ROOF_R := 4.78
 const PEAK_Y := 5.95
 const SLOT_R := 3.45
-const RIDE_Y := 1.85       # a horse's middle, at rest
+const RIDE_Y := 1.85       # an animal's middle, at rest
 const DRUM_R := 4.62
 const RB := 4.72           # the rounding board's corners (16 flat facets, corners on the roof's ribs)
 const BOARD_TOP := ROOF_Y - 0.01
 const BOARD_LOW := 3.62
 const BAND := 0.115        # the bulb band under the top moulding
-const CEIL_IN := 0.7       # the ceiling's inner edge (inside the column, which stands up into it)
+const CEIL_IN := 0.7       # the ceiling's inner edge (inside the drum, which stands up into it)
+# a drum face (from the deck): the painted panel's middle and half size, the mirror's foot and height (ride_geo's
+# ORN_COLUMN draws round these: keep them in step)
+const MIRROR_Y0 := 1.25
+const MIRROR_H := 1.6
+const COFFER_IN := 2.3
+# the sculpted figures' detail (first guesses, set to land under the budget): a facet stands at most SIDE_TOL off
+# the true round, a sample along a part is at most ALONG long; JOIN_SOFT how far out a part's shading eases into
+# the part it grows from
+const SIDE_TOL := 0.007
+const ALONG := 0.08
+const MAX_SIDES := 16
+const MAX_PER := 5
+const JOIN_SOFT := 0.07     # the ceiling coffers run from here out 1.75 m (ride_geo's ORN_COFFER)
 
 # per look: [stripe (takes the colour), stripe 2, skirt and bands, ceiling, coffers, column paint, bulbs, cartouches,
 # ceiling lamps]
@@ -58,46 +79,40 @@ const IVORY := Color(0.96, 0.93, 0.84)
 const EYE := Color(0.1, 0.06, 0.05)
 
 # the twelve places, round the way it turns: [figure kind, colours]
-const SLOTS := [["winged", "seraph"], ["goat", "ember"], ["horse", "chestnut"], ["chariot", "swan"],
-		["winged", "palomino"], ["dragon", "red"], ["elephant", "jumbo"], ["goat", "ember"], ["horse", "grey"],
-		["chariot", "ember"], ["winged", "palomino"], ["dragon", "red"]]
+const SLOTS := [["horse", "pegasus"], ["zebra", "zebra"], ["seahorse", "sea_blue"], ["sleigh", "sleigh_cream"],
+		["horse", "chestnut"], ["elephant", "jumbo"], ["horse", "palomino"], ["zebra", "zebra_b"],
+		["horse", "nightmare"], ["sleigh", "sleigh_red"], ["seahorse", "sea_coral"], ["horse", "dapple"]]
 
-# [coat, mane/tail, saddle, hooves, wings, blanket, stones, band (the elephant's)]
-const COATS := {
-	"seraph": [Color(0.96, 0.95, 0.92), Color(0.93, 0.76, 0.36), Color(0.2, 0.4, 0.84), GOLD, Color(0.99, 0.98, 0.95), Color(0.56, 0.75, 0.97), Color(0.85, 0.1, 0.2), GOLD],
-	"palomino": [Color(0.9, 0.73, 0.44), Color(0.98, 0.95, 0.86), Color(0.84, 0.25, 0.4), GOLD, Color(0.99, 0.94, 0.83), Color(0.97, 0.56, 0.72), Color(0.2, 0.45, 0.95), GOLD],
-	"chestnut": [Color(0.55, 0.27, 0.13), Color(0.2, 0.11, 0.06), Color(0.12, 0.45, 0.28), Color(0.14, 0.11, 0.1), Color.WHITE, Color(0.96, 0.8, 0.3), Color(0.9, 0.12, 0.2), GOLD],
-	"grey": [Color(0.8, 0.81, 0.84), Color(0.32, 0.32, 0.36), Color(0.45, 0.22, 0.6), Color(0.14, 0.12, 0.12), Color.WHITE, Color(0.25, 0.6, 0.75), Color(0.96, 0.72, 0.15), GOLD],
-	"ember": [Color(0.15, 0.11, 0.12), Color(0.3, 0.24, 0.24), Color(0.72, 0.08, 0.08), GOLD, Color.WHITE, Color(0.36, 0.05, 0.07), Color(1.0, 0.5, 0.1), GOLD],
-	"red": [Color(0.74, 0.14, 0.1), Color(0.45, 0.05, 0.09), Color(0.15, 0.1, 0.12), GOLD, Color(0.45, 0.05, 0.09), Color(0.32, 0.13, 0.45), Color(0.15, 0.8, 0.4), GOLD],
-	"jumbo": [Color(0.56, 0.57, 0.62), Color(0.28, 0.28, 0.31), Color(0.25, 0.68, 0.78), IVORY, Color.WHITE, Color(0.95, 0.45, 0.7), Color(0.9, 0.1, 0.16), Color(0.15, 0.62, 0.66)],
+# coat, mane (fins), saddle, hooves, accent (wings, the elephant's saddle cloth, a sleigh's trim), blanket, stones
+const FIGS := {
+	"pegasus": [Color(0.97, 0.95, 0.91), Color(0.93, 0.76, 0.36), Color(0.2, 0.4, 0.84), GOLD, Color(0.99, 0.98, 0.95), Color(0.56, 0.75, 0.97), Color(0.85, 0.1, 0.2)],
+	"chestnut": [Color(0.46, 0.19, 0.08), Color(0.2, 0.11, 0.06), Color(0.12, 0.45, 0.28), Color(0.14, 0.11, 0.1), Color.WHITE, Color(0.96, 0.8, 0.3), Color(0.9, 0.12, 0.2)],
+	"palomino": [Color(0.92, 0.74, 0.43), Color(0.99, 0.96, 0.88), Color(0.84, 0.25, 0.4), GOLD, Color.WHITE, Color(0.97, 0.56, 0.72), Color(0.2, 0.45, 0.95)],
+	"nightmare": [Color(0.1, 0.085, 0.1), Color(0.92, 0.26, 0.06), Color(0.72, 0.08, 0.08), GOLD, Color.WHITE, Color(0.36, 0.05, 0.07), Color(1.0, 0.5, 0.1)],
+	"dapple": [Color(0.88, 0.89, 0.92), Color(0.34, 0.34, 0.38), Color(0.45, 0.22, 0.6), Color(0.16, 0.14, 0.14), Color.WHITE, Color(0.25, 0.6, 0.75), Color(0.96, 0.72, 0.15)],
+	"zebra": [Color(0.97, 0.96, 0.93), Color(0.08, 0.07, 0.08), Color(0.8, 0.12, 0.14), Color(0.1, 0.09, 0.09), Color.WHITE, Color(0.2, 0.42, 0.9), Color(0.98, 0.78, 0.2)],
+	"zebra_b": [Color(0.97, 0.96, 0.93), Color(0.08, 0.07, 0.08), Color(0.1, 0.55, 0.5), Color(0.1, 0.09, 0.09), Color.WHITE, Color(0.96, 0.5, 0.2), Color(0.6, 0.2, 0.8)],
+	"sea_blue": [Color(0.13, 0.52, 0.8), Color(0.9, 0.45, 0.7), Color(0.62, 0.36, 0.2), Color(0.13, 0.52, 0.8), Color(0.82, 0.5, 0.86), Color(0.15, 0.6, 0.35), Color(0.2, 0.75, 0.8)],
+	"sea_coral": [Color(0.95, 0.47, 0.38), Color(0.98, 0.8, 0.35), Color(0.2, 0.35, 0.7), Color(0.95, 0.47, 0.38), Color(0.4, 0.85, 0.8), Color(0.3, 0.3, 0.75), Color(0.95, 0.2, 0.3)],
+	"jumbo": [Color(0.5, 0.5, 0.53), Color(0.36, 0.36, 0.38), Color(0.5, 0.2, 0.12), IVORY, Color(0.6, 0.9, 0.8), Color(0.96, 0.52, 0.76), Color(0.62, 0.35, 0.85)],
+	"sleigh_cream": [Color(0.97, 0.95, 0.9), Color(0.25, 0.45, 0.9), Color(0.56, 0.74, 0.97), GOLD, GOLD, Color(0.25, 0.45, 0.9), Color(0.85, 0.1, 0.2)],
+	"sleigh_red": [Color(0.55, 0.06, 0.08), Color(0.1, 0.06, 0.07), Color(0.1, 0.42, 0.36), GOLD, GOLD, Color(0.36, 0.05, 0.07), Color(0.2, 0.75, 0.45)],
 }
-# each look's own saddles, blankets and stones (the first look is COATS as written): [saddle, blanket, stones]; the
-# elephant also [.., coat, band]
-const TACK := [
-	{},
-	{"seraph": [Color(0.97, 0.92, 0.76), Color(0.6, 0.78, 0.98), Color(0.2, 0.42, 0.95)],
-		"palomino": [Color(0.58, 0.74, 0.96), Color(0.99, 0.95, 0.86), Color(0.2, 0.42, 0.95)],
-		"chestnut": [Color(0.97, 0.92, 0.76), Color(0.6, 0.78, 0.98), Color(0.96, 0.72, 0.15)],
-		"grey": [Color(0.76, 0.66, 0.92), Color(0.99, 0.95, 0.86), Color(0.2, 0.42, 0.95)],
-		"ember": [Color(0.97, 0.92, 0.76), Color(0.6, 0.78, 0.98), Color(0.96, 0.72, 0.15)],
-		"red": [Color(0.97, 0.92, 0.76), Color(0.76, 0.66, 0.92), Color(0.2, 0.42, 0.95)],
-		"jumbo": [Color(0.96, 0.86, 0.52), Color(0.56, 0.73, 0.96), Color(0.2, 0.42, 0.95), Color(0.92, 0.92, 0.95), Color(0.76, 0.66, 0.93)]},
-	{"seraph": [Color(0.12, 0.08, 0.09), Color(0.6, 0.06, 0.05), Color(1.0, 0.45, 0.08)],
-		"palomino": [Color(0.6, 0.06, 0.05), Color(0.14, 0.08, 0.09), Color(1.0, 0.45, 0.08)],
-		"chestnut": [Color(0.12, 0.08, 0.09), Color(0.6, 0.06, 0.05), Color(1.0, 0.75, 0.15)],
-		"grey": [Color(0.6, 0.06, 0.05), Color(0.14, 0.08, 0.09), Color(1.0, 0.45, 0.08)],
-		"ember": [Color(0.12, 0.08, 0.09), Color(0.6, 0.06, 0.05), Color(1.0, 0.45, 0.08)],
-		"red": [Color(0.12, 0.08, 0.09), Color(0.42, 0.05, 0.05), Color(1.0, 0.75, 0.15)],
-		"jumbo": [Color(0.12, 0.08, 0.09), Color(0.62, 0.07, 0.05), Color(1.0, 0.45, 0.08), Color(0.24, 0.21, 0.23), Color(0.95, 0.42, 0.08)]},
-	{"seraph": [Color(0.97, 0.56, 0.76), Color(0.64, 0.92, 0.8), Color(0.74, 0.5, 0.95)],
-		"palomino": [Color(0.64, 0.92, 0.8), Color(0.97, 0.62, 0.8), Color(0.74, 0.5, 0.95)],
-		"chestnut": [Color(0.97, 0.56, 0.76), Color(0.99, 0.88, 0.5), Color(0.3, 0.75, 0.95)],
-		"grey": [Color(0.74, 0.6, 0.94), Color(0.64, 0.92, 0.8), Color(0.97, 0.4, 0.7)],
-		"ember": [Color(0.97, 0.56, 0.76), Color(0.74, 0.6, 0.94), Color(0.3, 0.75, 0.95)],
-		"red": [Color(0.64, 0.92, 0.8), Color(0.97, 0.62, 0.8), Color(0.74, 0.5, 0.95)],
-		"jumbo": [Color(0.97, 0.56, 0.76), Color(0.62, 0.92, 0.8), Color(0.95, 0.3, 0.62), Color(0.78, 0.7, 0.93), Color(0.99, 0.86, 0.4)]},
+const FIG_ORDER := ["pegasus", "chestnut", "palomino", "nightmare", "dapple", "zebra", "zebra_b", "sea_blue", "sea_coral", "jumbo", "sleigh_cream", "sleigh_red"]
+# the other looks' saddles, blankets and stones (dealt round the figures in turn): [saddle, blanket, stones]
+const LOOK_TACK := [
+	[],
+	[[Color(0.97, 0.92, 0.76), Color(0.6, 0.78, 0.98), Color(0.2, 0.42, 0.95)], [Color(0.58, 0.74, 0.96), Color(0.99, 0.95, 0.86), Color(0.96, 0.72, 0.15)],
+		[Color(0.76, 0.66, 0.92), Color(0.99, 0.95, 0.86), Color(0.2, 0.42, 0.95)]],
+	[[Color(0.12, 0.08, 0.09), Color(0.6, 0.06, 0.05), Color(1.0, 0.45, 0.08)], [Color(0.6, 0.06, 0.05), Color(0.14, 0.08, 0.09), Color(1.0, 0.75, 0.15)],
+		[Color(0.3, 0.05, 0.06), Color(0.42, 0.05, 0.05), Color(1.0, 0.45, 0.08)]],
+	[[Color(0.97, 0.56, 0.76), Color(0.64, 0.92, 0.8), Color(0.74, 0.5, 0.95)], [Color(0.64, 0.92, 0.8), Color(0.97, 0.62, 0.8), Color(0.3, 0.75, 0.95)],
+		[Color(0.74, 0.6, 0.94), Color(0.99, 0.88, 0.5), Color(0.97, 0.4, 0.7)]],
 ]
+# the sleighs' own colours in the other looks: [body, cushions]
+const SLEIGH_LOOK := [[], [[Color(0.97, 0.95, 0.9), Color(0.56, 0.74, 0.97)], [Color(0.97, 0.95, 0.9), Color(0.96, 0.8, 0.55)]],
+		[[Color(0.12, 0.07, 0.08), Color(0.6, 0.06, 0.05)], [Color(0.45, 0.04, 0.05), Color(0.12, 0.08, 0.09)]],
+		[[Color(0.97, 0.7, 0.84), Color(0.64, 0.92, 0.8)], [Color(0.64, 0.9, 0.8), Color(0.97, 0.62, 0.8)]]]
 const TASSELS := [Color(0.2, 0.42, 0.9), Color(0.25, 0.7, 0.3), Color(0.98, 0.78, 0.2), Color(0.85, 0.12, 0.15)]
 
 static var _figures := {}
@@ -131,8 +146,8 @@ static func build(look: int) -> Dictionary:
 		var bas := Basis(fwd, Vector3.UP, fwd.cross(Vector3.UP))
 		var kind: String = SLOTS[i][0]
 		var mesh := _figure(kind, SLOTS[i][1], look)
-		var y := DECK_TOP if kind == "chariot" else RIDE_Y
-		figs.append([mesh, Transform3D(bas, d * SLOT_R + Vector3(0, y, 0)), PI * 0.5 * float(i), kind != "chariot"])
+		var y := DECK_TOP if kind == "sleigh" else RIDE_Y
+		figs.append([mesh, Transform3D(bas, d * SLOT_R + Vector3(0, y, 0)), PI * 0.5 * float(i), kind != "sleigh"])
 	var bulbs := _bulbs(pal[6])
 	var tris := b.triangles() + s.triangles() + int(bulbs[3]) * (bulbs[1] as Array).size()
 	for f in figs:
@@ -184,51 +199,80 @@ static func _platform(s: G, pal: Array) -> void:
 	s.torus(DECK_R + 0.022, 0.016, DECK_TOP - 0.035, 48, 3)
 
 
+# The face width of the twelve-sided drum.
+static func _col_w() -> float:
+	return 2.0 * COL_R * tan(PI / COL_N)
+
+
+# The big centre drum (the map builder, Dec 15: "a lot larger like the one in the images... It should take up quite a
+# bit of the rotating platform"): twelve faces 1.07 m wide, 2 m out (it was an octagon 0.85 m out). Each face: carved
+# and gilded by the shader (ORN_COLUMN: dado, rails, frames, spandrels), a painted panel low down, an arched mirror in
+# a beaded gilt frame with a shell crest over it (bulbs round the arch: _bulbs), a gilt barley-twist pilaster on every
+# corner; a moulded plinth at its foot and a cornice under the ceiling, gilt ropes on both.
 static func _column(s: G, pal: Array) -> void:
-	var w := 2.0 * COL_R * tan(PI / 8.0)
-	var h := CEIL_Y - DECK_TOP
-	# the round plinth it stands on, a gilt rope round its top; a cornice and a gilt rope up under the ceiling
+	var w := _col_w()
+	var corner := 1.0 / cos(PI / COL_N)     # (a lathe's radius at the corners, for a face this far out)
+	var a0 := 0.0                           # (corners at k / 12 of a turn: the faces sit between the poles' places)
 	s.paint(pal[2], G.PAINT)
-	s.lathe([Vector2(0.0, DECK_TOP + 0.22), Vector2(COL_R + 0.12, DECK_TOP + 0.22), Vector2(COL_R + 0.16, DECK_TOP + 0.17),
-			Vector2(COL_R + 0.16, DECK_TOP + 0.04), Vector2(COL_R + 0.1, DECK_TOP), Vector2(COL_R - 0.1, DECK_TOP)], 24)
+	s.lathe([Vector2(0.0, DECK_TOP + 0.22), Vector2((COL_R + 0.1) * corner, DECK_TOP + 0.22), Vector2((COL_R + 0.14) * corner, DECK_TOP + 0.17),
+			Vector2((COL_R + 0.14) * corner, DECK_TOP + 0.04), Vector2((COL_R + 0.08) * corner, DECK_TOP), Vector2((COL_R - 0.1) * corner, DECK_TOP)], COL_N, Vector3.ZERO, a0, a0 + TAU)
 	s.paint(GOLD, G.BRASS, 0.0, G.GILT_ROPE)
-	s.torus(COL_R + 0.135, 0.022, DECK_TOP + 0.215, 24, 3)
+	s.torus((COL_R + 0.115) * corner, 0.022, DECK_TOP + 0.215, COL_N, 3)
 	s.paint(pal[2], G.PAINT)
-	s.lathe([Vector2(COL_R + 0.02, CEIL_Y - 0.36), Vector2(COL_R + 0.09, CEIL_Y - 0.3), Vector2(COL_R + 0.11, CEIL_Y - 0.2), Vector2(COL_R + 0.02, CEIL_Y - 0.1)], 24)
+	s.lathe([Vector2((COL_R - 0.02) * corner, CEIL_Y - 0.36), Vector2((COL_R + 0.08) * corner, CEIL_Y - 0.3), Vector2((COL_R + 0.12) * corner, CEIL_Y - 0.18),
+			Vector2((COL_R + 0.02) * corner, CEIL_Y - 0.06)], COL_N, Vector3.ZERO, a0, a0 + TAU)
 	s.paint(GOLD, G.BRASS, 0.0, G.GILT_BEADS)
-	s.torus(COL_R + 0.1, 0.026, CEIL_Y - 0.3, 24, 3)
-	for k in 8:
-		var a := TAU * (float(k) + 0.5) / 8.0
-		var d := _dir(a)
+	s.torus((COL_R + 0.09) * corner, 0.026, CEIL_Y - 0.3, COL_N, 3)
+	var y0 := DECK_TOP + 0.22
+	var y1 := CEIL_Y - 0.36
+	var pw := w - 0.3
+	var shell := [Vector2(0.0, -0.01), Vector2(0.1, 0.0), Vector2(0.115, 0.06), Vector2(0.09, 0.12), Vector2(0.05, 0.16), Vector2(0.0, 0.175),
+			Vector2(-0.05, 0.16), Vector2(-0.09, 0.12), Vector2(-0.115, 0.06), Vector2(-0.1, 0.0)]
+	for k in COL_N:
+		var d := _dir(TAU * (float(k) + 0.5) / COL_N)
 		var side := Vector3.UP.cross(d).normalized()
-		var bas := Basis(side, Vector3.UP, d)
-		s.paint(pal[5], G.PAINT)
-		s.box(Transform3D(bas, d * (COL_R - 0.04) + Vector3(0, DECK_TOP + (h + 0.1) * 0.5, 0)), Vector3(w + 0.02, h + 0.1, 0.08))   # (up into the ceiling)
-		# the face: pilasters, frames, keystones, rails and dado, carved and gilded by the shader
-		var o := d * (COL_R + 0.006)
-		var y0 := DECK_TOP + 0.22
-		var y1 := CEIL_Y - 0.36
+		var o := d * COL_R
+		# the face itself (the drum's wall), carved and gilded by the shader
 		s.paint(pal[5], G.ORNATE, 0.0, G.ORN_COLUMN)
 		s.quad_uv(o - side * w * 0.5 + Vector3(0, y0, 0), o + side * w * 0.5 + Vector3(0, y0, 0), o + side * w * 0.5 + Vector3(0, y1, 0),
 				o - side * w * 0.5 + Vector3(0, y1, 0), d, Vector2(-w * 0.5, y0 - DECK_TOP), Vector2(w * 0.5, y0 - DECK_TOP),
 				Vector2(w * 0.5, y1 - DECK_TOP), Vector2(-w * 0.5, y1 - DECK_TOP))
-		# two panels a face: mirror over picture or picture over mirror, arched at the top
-		for tier in 2:
-			var py := DECK_TOP + (0.5 if tier == 0 else 2.0)
-			var ph := 1.3 if tier == 0 else 1.15
-			var pw := w - 0.16
-			var mirror := (k + tier) % 2 == 0
-			var po := d * (COL_R + 0.014) + Vector3(0, py, 0)
-			if mirror:
-				s.paint(Color(0.78, 0.82, 0.86), G.MIRROR)
-			else:
-				s.paint(Color.WHITE, G.PICTURE, 0.0, float((k / 2 + tier) % 2))
-			var outline := [Vector2(-pw * 0.5, 0.0), Vector2(pw * 0.5, 0.0), Vector2(pw * 0.5, ph - pw * 0.5)]
-			for q in range(1, 6):
-				var t := PI * float(q) / 6.0
-				outline.append(Vector2(cos(t) * pw * 0.5, ph - pw * 0.5 + sin(t) * pw * 0.5))
-			outline.append(Vector2(-pw * 0.5, ph - pw * 0.5))
-			_panel(s, po, side, Vector3.UP, d, outline, ph)
+		# the painted panel (heaven and hell by turns) and the mirror, arched at the top
+		s.paint(Color.WHITE, G.PICTURE, 0.0, float(k % 2))
+		_panel(s, d * (COL_R + 0.006) + Vector3(0, DECK_TOP + 0.5, 0), side, Vector3.UP, d,
+				[Vector2(-0.31, 0.0), Vector2(0.31, 0.0), Vector2(0.31, 0.55), Vector2(-0.31, 0.55)], 0.55)
+		var pf := d * (COL_R + 0.016) + Vector3(0, DECK_TOP + 0.5, 0)
+		s.paint(GOLD, G.BRASS, 0.0, G.GILT_BEADS)
+		s.tube(PackedVector3Array([pf - side * 0.325 - Vector3.UP * 0.015, pf + side * 0.325 - Vector3.UP * 0.015,
+				pf + side * 0.325 + Vector3.UP * 0.565, pf - side * 0.325 + Vector3.UP * 0.565]), [0.014], 3, true)
+		var outline := [Vector2(-pw * 0.5, 0.0), Vector2(pw * 0.5, 0.0), Vector2(pw * 0.5, MIRROR_H - pw * 0.5)]
+		for q in range(1, 8):
+			var t := PI * float(q) / 8.0
+			outline.append(Vector2(cos(t) * pw * 0.5, MIRROR_H - pw * 0.5 + sin(t) * pw * 0.5))
+		outline.append(Vector2(-pw * 0.5, MIRROR_H - pw * 0.5))
+		var mo := d * (COL_R + 0.008) + Vector3(0, DECK_TOP + MIRROR_Y0, 0)
+		s.paint(Color(0.8, 0.84, 0.88), G.MIRROR)
+		_panel(s, mo, side, Vector3.UP, d, outline, MIRROR_H)
+		# its gilt frame: a beaded roll round the arch and down the sides, a rail under it
+		var frame := PackedVector3Array()
+		frame.append(mo + d * 0.018 + side * (pw * 0.5 + 0.02) + Vector3(0, -0.02, 0))
+		for q in 7:
+			var t := PI * float(q) / 6.0
+			frame.append(mo + d * 0.018 + side * cos(t) * (pw * 0.5 + 0.02) + Vector3.UP * (MIRROR_H - pw * 0.5 + sin(t) * (pw * 0.5 + 0.02)))
+		frame.append(mo + d * 0.018 - side * (pw * 0.5 + 0.02) + Vector3(0, -0.02, 0))
+		s.paint(GOLD, G.BRASS, 0.0, G.GILT_BEADS)
+		s.tube(frame, [0.026], 3, false)
+		# a gilt shell cresting the arch
+		s.paint(GOLD, G.BRASS)
+		s.card(mo + d * 0.03 + Vector3.UP * (MIRROR_H + 0.04), side, Vector3.UP, shell, 0.03)
+		# the pilaster on the face's left corner: a gilt barley twist on a block, a capital over it
+		var cp := _dir(TAU * float(k) / COL_N) * (COL_R * corner) + d.lerp(_dir(TAU * float(k) / COL_N), 0.5).normalized() * 0.02
+		s.paint(GOLD, G.TWIST)
+		s.tube(PackedVector3Array([cp + Vector3(0, y0 + 0.12, 0), cp + Vector3(0, y1 - 0.08, 0)]), [0.045], 10, false, false)
+		s.paint(GOLD, G.BRASS)
+		var pb := Basis(side, Vector3.UP, d)
+		s.box(Transform3D(pb, cp + Vector3(0, y0 + 0.06, 0)), Vector3(0.13, 0.12, 0.13))
+		s.box(Transform3D(pb, cp + Vector3(0, y1 - 0.04, 0)), Vector3(0.14, 0.08, 0.14))
 
 
 # A flat panel (its own UVs 0..1 across and up, for the picture shader), facing `n`.
@@ -246,7 +290,7 @@ static func _panel(s: G, o: Vector3, u: Vector3, v: Vector3, n: Vector3, outline
 
 
 static func _canopy(s: G, pal: Array) -> void:
-	# the ceiling: sixteen sectors from inside the column out to the rounding board; in each a coffer (carved and
+	# the ceiling: sixteen sectors from inside the drum out to the rounding board; in each a coffer (carved and
 	# gilded by the shader: a beaded frame, a gilt line, a rosette, the lamp's glow), a red lamp; cream beams under
 	# the joins edged with gilt pearls; gilt ropes round the inner and outer edges
 	for k in 16:
@@ -255,22 +299,22 @@ static func _canopy(s: G, pal: Array) -> void:
 		s.paint(pal[3], G.LIT)
 		s.quad(_dir(a0) * CEIL_IN + Vector3(0, _ceil_y(CEIL_IN), 0), _dir(a1) * CEIL_IN + Vector3(0, _ceil_y(CEIL_IN), 0),
 				_dir(a1) * (RB - 0.01) + Vector3(0, CEIL_Y, 0), _dir(a0) * (RB - 0.01) + Vector3(0, CEIL_Y, 0), Vector3.DOWN)
-		# the coffer: a trapezoid along the sector's middle line, 1.3 m out to 3.85 m, half width 0.19 m to 0.64 m (as
-		# the shader's coffer wants; its UVs in metres so the carving stays true across both triangles)
+		# the coffer: a trapezoid along the sector's middle line from COFFER_IN out 1.75 m, half width 0.34 m to 0.66 m
+		# (as the shader's coffer wants; its UVs in metres so the carving stays true across both triangles)
 		var dm := _dir((a0 + a1) * 0.5)
 		var sd := Vector3.UP.cross(dm).normalized()
 		var on := func(r: float, x: float) -> Vector3:
 			var p := dm * r + sd * x
 			return p + Vector3(0, _ceil_y(r / cos(PI / 16.0)) - 0.017, 0)
 		s.paint(pal[4], G.ORNATE, 0.0, G.ORN_COFFER)
-		s.quad_uv(on.call(1.3, -0.19), on.call(1.3, 0.19), on.call(3.85, 0.64), on.call(3.85, -0.64), Vector3.DOWN,
-				Vector2(-0.19, 0), Vector2(0.19, 0), Vector2(0.64, 2.55), Vector2(-0.64, 2.55))
-		var lamp: Vector3 = on.call(2.9, 0.0)
+		s.quad_uv(on.call(COFFER_IN, -0.34), on.call(COFFER_IN, 0.34), on.call(COFFER_IN + 1.75, 0.66), on.call(COFFER_IN + 1.75, -0.66), Vector3.DOWN,
+				Vector2(-0.34, 0), Vector2(0.34, 0), Vector2(0.66, 1.75), Vector2(-0.66, 1.75))
+		var lamp: Vector3 = on.call(COFFER_IN + 1.05, 0.0)
 		s.paint(pal[8], G.BULB)
-		s.ellipsoid(lamp + Vector3(0, -0.012, 0), Vector3(0.07, 0.045, 0.07), 2, 8)
+		s.ellipsoid(lamp + Vector3(0, -0.012, 0), Vector3(0.07, 0.045, 0.07), 2, 6)
 	for k in 16:
 		var d := _dir(TAU * float(k) / 16.0)
-		var r0 := COL_R + 0.05
+		var r0 := COL_R + 0.12
 		var r1 := RB - 0.07
 		var p0 := d * r0 + Vector3(0, _ceil_y(r0) - 0.04, 0)
 		var p1 := d * r1 + Vector3(0, _ceil_y(r1) - 0.04, 0)
@@ -286,7 +330,7 @@ static func _canopy(s: G, pal: Array) -> void:
 	var outer := PackedVector3Array()
 	for k in 16:
 		var d := _dir(TAU * (float(k) + 0.5) / 16.0)
-		inner.append(d * 1.22 + Vector3(0, _ceil_y(1.22) - 0.02, 0))
+		inner.append(d * (COL_R + 0.24) + Vector3(0, _ceil_y(COL_R + 0.24) - 0.02, 0))
 		outer.append(d * 4.6 + Vector3(0, _ceil_y(4.6) - 0.025, 0))
 	s.tube(inner, [0.02], 3, true)
 	s.tube(outer, [0.025], 3, true)
@@ -334,7 +378,7 @@ static func _canopy(s: G, pal: Array) -> void:
 		_feather_wing(s, Vector3(0, fy + 0.42, side * 0.12), Vector3(0, 0, side), 0.26, GOLD, G.BRASS, false)
 
 
-# The ceiling's height at a distance from the middle (it rises a little toward the column).
+# The ceiling's height at a distance from the middle (it rises a little toward the drum).
 static func _ceil_y(r: float) -> float:
 	return lerpf(CEIL_Y + 0.07, CEIL_Y, (r - CEIL_IN) / (RB - CEIL_IN))
 
@@ -349,9 +393,9 @@ static func _facet(k: int) -> Array:
 
 # The rounding board under the roof's edge, as on a real carousel: sixteen facets (in the stripe colour: they take
 # the piece's "color"), each a cream cartouche (ORNATE: carved and gilded by the shader, heaven's and hell's emblems
-# by turns) under a band of bulbs; a bevelled mirror shield in a gilt frame on every corner, a fan cresting over it
-# and a drop under it; on four facets a carved crest rising over the board (heaven's winged halo in a sunburst,
-# hell's horned medallion between bat wings); gilt rope along the top, pearls under the band and along the foot.
+# by turns) under a band of bulbs; a bevelled mirror shield in a gilt frame on every corner with a fan cresting
+# over it; on four facets a carved crest rising over the board (heaven's winged halo in a sunburst, hell's horned
+# medallion between bat wings); gilt rope along the top, pearls under the band and along the foot.
 static func _board(s: G, pal: Array) -> void:
 	var top := PackedVector3Array()
 	var band := PackedVector3Array()
@@ -366,7 +410,9 @@ static func _board(s: G, pal: Array) -> void:
 		s.paint(pal[0], G.PAINT, 1.0, 0.92)
 		s.box(Transform3D(bas, o - d * 0.016 + Vector3.UP * (BOARD_LOW + BOARD_TOP) * 0.5), Vector3(hw * 2.0, BOARD_TOP - BOARD_LOW, 0.03))
 		s.paint(pal[2], G.PAINT)
-		s.box(Transform3D(bas, o + d * 0.004 + Vector3.UP * (BOARD_TOP - 0.01 - BAND * 0.5)), Vector3(hw * 2.0 - 0.01, BAND - 0.02, 0.012))
+		var bc := o + d * 0.004 + Vector3.UP * (BOARD_TOP - 0.01 - BAND * 0.5)
+		var bh := (BAND - 0.02) * 0.5
+		s.quad(bc - u * (hw - 0.005) - Vector3.UP * bh, bc + u * (hw - 0.005) - Vector3.UP * bh, bc + u * (hw - 0.005) + Vector3.UP * bh, bc - u * (hw - 0.005) + Vector3.UP * bh, d)
 		var c := o + d * 0.007 + Vector3.UP * ((BOARD_LOW + BOARD_TOP - BAND) * 0.5)
 		s.paint(pal[7], G.ORNATE, 0.0, G.ORN_BOARD_HEAVEN if k % 2 == 0 else G.ORN_BOARD_HELL)
 		s.quad_uv(c - u * 0.78 - Vector3.UP * 0.28, c + u * 0.78 - Vector3.UP * 0.28, c + u * 0.78 + Vector3.UP * 0.28, c - u * 0.78 + Vector3.UP * 0.28, d,
@@ -382,7 +428,7 @@ static func _board(s: G, pal: Array) -> void:
 	s.paint(GOLD, G.BRASS, 0.0, G.GILT_BEADS)
 	s.tube(band, [0.012], 3, true)
 	s.tube(foot, [0.018], 3, true)
-	# the corners: a bevelled mirror in a gilt shield, a fan cresting over it, a drop under it
+	# the corners: a bevelled mirror in a gilt shield, a fan cresting over it
 	var shield := [Vector2(0.0, 0.32), Vector2(0.065, 0.26), Vector2(0.115, 0.19), Vector2(0.125, 0.04), Vector2(0.1, -0.12),
 			Vector2(0.06, -0.24), Vector2(0.0, -0.3), Vector2(-0.06, -0.24), Vector2(-0.1, -0.12), Vector2(-0.125, 0.04),
 			Vector2(-0.115, 0.19), Vector2(-0.065, 0.26)]
@@ -393,9 +439,8 @@ static func _board(s: G, pal: Array) -> void:
 		var side := Vector3.UP.cross(dv).normalized()
 		var c := dv * (RB + 0.03) + Vector3.UP * 3.93
 		s.paint(GOLD, G.BRASS)
-		s.card(c, side, Vector3.UP, shield, 0.03)
-		s.card(c + Vector3.UP * 0.34 + dv * 0.008, side, Vector3.UP, fan, 0.018)
-		s.ellipsoid(c + Vector3.UP * -0.34, Vector3(0.035, 0.05, 0.035), 2, 6)
+		s.card(c, side, Vector3.UP, shield, 0.0)
+		s.card(c + Vector3.UP * 0.34 + dv * 0.02, side, Vector3.UP, fan, 0.0)
 		s.paint(Color(0.8, 0.84, 0.88), G.MIRROR)
 		_panel(s, c + dv * 0.021 - Vector3.UP * 0.21, side, Vector3.UP, dv, shield.map(func(p: Vector2) -> Vector2: return p * 0.7 + Vector2(0, 0.21)), 0.434)
 
@@ -491,7 +536,7 @@ static func _flat_wing(s: G, root: Vector3, along: Vector3, _d: Vector3, span: f
 static func _poles(s: G, pal: Array) -> void:
 	var top := _ceil_y(SLOT_R) + 0.01
 	for i in SLOTS.size():
-		if SLOTS[i][0] == "chariot":
+		if SLOTS[i][0] == "sleigh":
 			continue
 		var d := _dir(TAU * float(i) / SLOTS.size())
 		var at := d * SLOT_R
@@ -506,7 +551,7 @@ static func _poles(s: G, pal: Array) -> void:
 
 
 # The bulbs, every one chasing round from the same clock: along the rounding board's band and foot, beside and under
-# every mirror shield, along the ceiling's beams, round the column's cornice and its upper arches, up the roof ribs.
+# every mirror shield, along the ceiling's beams, round every mirror's arch on the drum, up the roof ribs.
 # [mesh, transforms, phases (a chase round the ring), triangles one].
 static func _bulbs(c: Color) -> Array:
 	var g := G.new()
@@ -533,38 +578,41 @@ static func _bulbs(c: Color) -> Array:
 		var sc := d * (RB + 0.05) + Vector3.UP * 3.93
 		for e in [-1.0, 1.0]:
 			put.call(sc + side * e * 0.165 + Vector3.UP * 0.04, 0.25 + e * 0.25)
-		put.call(sc + Vector3.UP * -0.43, 0.75)
+		put.call(sc + Vector3.UP * -0.36, 0.75)
 		for q in 2:
-			var r := 2.1 + 1.3 * float(q)
+			var r := 2.7 + 1.1 * float(q)
 			put.call(d * r + Vector3(0, _ceil_y(r) - 0.04 - 0.08, 0), float(q) / 2.0)
-		var dc := _dir(TAU * (float(k) + 0.5) / 16.0)
-		put.call(dc * (COL_R + 0.13) + Vector3(0, CEIL_Y - 0.36, 0), float(k % 2) / 2.0)
-	var w := 2.0 * COL_R * tan(PI / 8.0)
-	var pw := w - 0.16
-	for k in 8:
-		var d := _dir(TAU * (float(k) + 0.5) / 8.0)
+	var pw := _col_w() - 0.3
+	for k in COL_N:
+		var d := _dir(TAU * (float(k) + 0.5) / COL_N)
 		var side := Vector3.UP.cross(d).normalized()
-		var ac := d * (COL_R + 0.04) + Vector3(0, DECK_TOP + 2.0 + 1.15 - pw * 0.5, 0)
-		for q in 5:
-			var t := PI * float(q) / 4.0
-			put.call(ac + side * cos(t) * (pw * 0.5 + 0.075) + Vector3.UP * sin(t) * (pw * 0.5 + 0.075), float(q) / 5.0)
+		var ac := d * (COL_R + 0.05) + Vector3(0, DECK_TOP + MIRROR_Y0 + MIRROR_H - pw * 0.5, 0)
+		for q in 7:
+			var t := PI * float(q) / 6.0
+			put.call(ac + side * cos(t) * (pw * 0.5 + 0.1) + Vector3.UP * sin(t) * (pw * 0.5 + 0.1), float(q) / 7.0)
 	return [g.commit(), xfs, ph, g.triangles()]
 
 
 # ---------------------------------------------------------------- the figures (each faces +x; the pole is the y axis;
 # +z is the outer side, the one riders see from outside)
 
+# A figure's colours: FIGS' own, the other looks' tack dealt round in turn.
 static func _colours(name: String, look: int) -> Array:
-	var c: Array = (COATS[name] as Array).duplicate()
-	var t: Dictionary = TACK[look]
-	if t.has(name):
-		var o: Array = t[name]
+	var c: Array = (FIGS[name] as Array).duplicate()
+	var i := FIG_ORDER.find(name)
+	if name.begins_with("sleigh"):
+		if look > 0:
+			var sl: Array = SLEIGH_LOOK[look][i % 2]
+			c[0] = sl[0]
+			c[2] = sl[1]
+			c[5] = sl[1]
+		return c
+	if look > 0:
+		var tk: Array = LOOK_TACK[look]
+		var o: Array = tk[i % tk.size()]
 		c[2] = o[0]
 		c[5] = o[1]
 		c[6] = o[2]
-		if o.size() > 3:
-			c[0] = o[3]
-			c[7] = o[4]
 	return c
 
 
@@ -573,25 +621,188 @@ static func _figure(kind: String, colours: String, look := 0) -> ArrayMesh:
 	if _figures.has(key):
 		return _figures[key]
 	var g := G.new()
-	var c := _colours(colours, look) if COATS.has(colours) else []
+	var c := _colours(colours, look)
 	match kind:
-		"winged": _horse(g, c, true)
-		"horse": _horse(g, c, false)
-		"goat": _goat(g, c)
-		"dragon": _dragon(g, c)
+		"horse": _horse(g, c, {"winged": colours == "pegasus", "horns": colours == "nightmare",
+				"pat": G.PAT_DAPPLE if colours == "dapple" else G.PAT_PLAIN})
+		"zebra": _horse(g, c, {"zebra": true, "pat": G.PAT_ZEBRA})
+		"seahorse": _seahorse(g, c)
 		"elephant": _elephant(g, c)
-		"chariot": _chariot(g, colours, look)
+		"sleigh": _sleigh(g, c, colours == "sleigh_cream")
 	var m := g.commit()
 	m.set_meta("tris", g.triangles())
 	_figures[key] = m
 	return m
 
 
+# ---- sculpting
+
+# How far the muscles push a point out (or in): each [centre, radius, amount] a soft round swell, mirrored across
+# the middle (z) unless a fourth element says false.
+static func _push(p: Vector3, bumps: Array) -> float:
+	var k := 0.0
+	for b: Array in bumps:
+		var c: Vector3 = b[0]
+		var r2: float = float(b[1]) * float(b[1])
+		k += float(b[2]) * exp(-p.distance_squared_to(c) / r2)
+		if absf(c.z) > 0.001 and (b.size() < 4 or b[3]):
+			k += float(b[2]) * exp(-p.distance_squared_to(Vector3(c.x, c.y, -c.z)) / r2)
+	return k
+
+
+# A sculpted part: a loft along `pts` (a smooth curve through them, `per` samples a span), section i a superellipse
+# (`squ`) of half sizes hw (across: toward t x up) and hh (toward the `up_hint` at the start, carried along), its middle
+# moved `off` along that up; every point then pushed out along its own radius by the muscles in `bumps` (_push).
+# The glaze pools in the hollows: each point's shade drops where it sits lower than its neighbours (between two
+# muscles) and toward the underside. `caps`: 1 closes the first end, 2 the last, 3 both (to a point).
+# Returns [centres, ups, sides, half widths, half heights] along the smoothed path.
+static func _sculpt(g: G, pts: Array, hw: Array, hh: Array, segs: int, bumps: Array, squ := 2.0, up_hint := Vector3.UP,
+		per := 2, caps := 3, off: Array = [], host: Array = []) -> Array:
+	# as many sides as keep every facet within SIDE_TOL of the true round (`segs` the least), and samples along so
+	# none is longer than ALONG (`per` the least): round forms read round, their glaze one wet surface
+	# (a negative `segs` is kept as it is: carved slabs, locks and tufts)
+	var rmax := 0.0
+	for i in hw.size():
+		rmax += maxf(float(hw[i]), float(hh[i])) / float(hw.size())
+	if segs < 0:
+		segs = -segs
+	else:
+		if rmax > SIDE_TOL:
+			segs = clampi(ceili(PI / acos(1.0 - SIDE_TOL / rmax)), segs, maxi(segs, MAX_SIDES))
+		for i in pts.size() - 1:
+			per = clampi(ceili((pts[i] as Vector3).distance_to(pts[i + 1]) / ALONG), per, MAX_PER)
+	var path := G.spline(pts, per)
+	var W: Array = G.spline_radii(hw, per)
+	var H: Array = G.spline_radii(hh, per)
+	var O: Array = G.spline_radii(off, per) if not off.is_empty() else []
+	var n := path.size()
+	var e := 2.0 / squ
+	var rows := []
+	var disp := []
+	var cens := []
+	var ups := []
+	var sides := []
+	var prev := Vector3.ZERO
+	for i in n:
+		var t := (path[mini(i + 1, n - 1)] - path[maxi(i - 1, 0)]).normalized()
+		# (the first from the hint, each next one carried along from the last, so a coil never twists)
+		var from := up_hint if prev == Vector3.ZERO else prev
+		var up := from - t * from.dot(t)
+		if up.length_squared() < 0.0001:
+			up = up_hint - t * up_hint.dot(t)
+		up = up.normalized()
+		prev = up
+		var side := t.cross(up).normalized()
+		var c := path[i] + (up * float(O[i]) if not O.is_empty() else Vector3.ZERO)
+		var row := PackedVector3Array()
+		var dr := PackedFloat32Array()
+		for j in segs:
+			var a := TAU * float(j) / float(segs)
+			var ca := cos(a)
+			var sa := sin(a)
+			var p := c + side * signf(ca) * pow(absf(ca), e) * float(W[i]) + up * signf(sa) * pow(absf(sa), e) * float(H[i])
+			var k := _push(p, bumps) if not bumps.is_empty() else 0.0
+			row.append(p + (p - c).normalized() * k)
+			dr.append(k)
+		rows.append(row)
+		disp.append(dr)
+		cens.append(c)
+		ups.append(up)
+		sides.append(side)
+	var shades := []
+	for i in n:
+		var sr := PackedFloat32Array()
+		var dr: PackedFloat32Array = disp[i]
+		var row: PackedVector3Array = rows[i]
+		for j in segs:
+			var nb := (dr[(j + 1) % segs] + dr[(j - 1 + segs) % segs]) * 0.5
+			if i > 0 and i < n - 1:
+				nb = (nb + ((disp[i - 1] as PackedFloat32Array)[j] + (disp[i + 1] as PackedFloat32Array)[j]) * 0.5) * 0.5
+			var hollow := nb - dr[j]
+			var rd: Vector3 = (row[j] - (cens[i] as Vector3)).normalized()
+			var sh := 1.0 - hollow * 16.0 + dr[j] * 1.5
+			sh *= lerpf(0.78, 1.0, smoothstep(-0.85, 0.25, rd.y))
+			sr.append(clampf(sh, 0.62, 1.12))
+		shades.append(sr)
+	if caps & 1:
+		var r0 := PackedVector3Array()
+		var s0 := PackedFloat32Array()
+		for j in segs:
+			r0.append(path[0])
+			s0.append((shades[0] as PackedFloat32Array)[j])
+		rows.push_front(r0)
+		shades.push_front(s0)
+	if caps & 2:
+		var r1 := PackedVector3Array()
+		var s1 := PackedFloat32Array()
+		for j in segs:
+			r1.append(path[n - 1])
+			s1.append((shades[shades.size() - 1] as PackedFloat32Array)[j])
+		rows.append(r1)
+		shades.append(s1)
+	var fix := Callable()
+	if not host.is_empty():
+		fix = func(p: Vector3, nrm: Vector3) -> Vector3: return _blend_into(host, p, nrm)
+	g.grid(rows, true, true, false, Vector3.ZERO, shades, fix)
+	return [cens, ups, sides, W, H]
+
+
+# Where a part grows out of another (`host`, what _sculpt returned for it), its normals turn to the host's surface
+# over JOIN_SOFT outside it, so leg and body (neck and body, head and neck) read as one carved piece, not a tube
+# stuck into a log.
+static func _blend_into(host: Array, p: Vector3, nrm: Vector3) -> Vector3:
+	var cens: Array = host[0]
+	var best := 0
+	var bd := INF
+	for i in cens.size():
+		var d := p.distance_squared_to(cens[i])
+		if d < bd:
+			bd = d
+			best = i
+	var c: Vector3 = cens[best]
+	var up: Vector3 = host[1][best]
+	var side: Vector3 = host[2][best]
+	var w: float = host[3][best]
+	var h: float = host[4][best]
+	var v := p - c
+	var a := v.dot(side) / w
+	var b := v.dot(up) / h
+	var f := sqrt(a * a + b * b)
+	var hn := (side * (a / w) + up * (b / h)).normalized()
+	var out := (f - 1.0) * minf(w, h)
+	var k := 1.0 - smoothstep(0.0, JOIN_SOFT, out)
+	if k <= 0.0 or hn.dot(nrm) < -0.2:
+		return nrm
+	return nrm.lerp(hn, k * 0.85).normalized()
+
+
+# A leg through its joints (hw across, hh front to back, so a cannon is flat as a real one is), its joints swollen,
+# a hoof (or a fin, a foot) on the end in another colour.
+static func _leg(g: G, pts: Array, hw: Array, hh: Array, coat: Color, pat: float, hoof: Color, joints: Array = [], hoof_len := 0.075,
+		host: Array = []) -> void:
+	g.paint(coat, G.ENAMEL, 0.0, pat)
+	var bumps := []
+	for j: int in joints:
+		bumps.append([pts[j], float(hh[j]) * 1.1, float(hh[j]) * 0.18, false])
+	_sculpt(g, pts, hw, hh, 11, bumps, 2.0, Vector3(1, 0, 0), 2, 0, [], host)
+	if hoof_len <= 0.0:
+		return
+	var n := pts.size()
+	var a: Vector3 = pts[n - 2]
+	var b: Vector3 = pts[n - 1]
+	var dv := (b - a).normalized()
+	var rw: float = hw[n - 1]
+	var rh: float = hh[n - 1]
+	g.paint(hoof, G.BRASS if hoof == GOLD else G.ENAMEL)
+	_sculpt(g, [b - dv * 0.012, b + dv * hoof_len], [rw * 1.06, rw * 1.28], [rh * 1.06, rh * 1.32],
+			7, [], 2.2, Vector3(1, 0, 0), 1, 2)
+
+
 # Gilt collars where the pole comes out of the saddle and out of the belly.
 static func _pole_collars(g: G, top: float, belly: float) -> void:
 	g.paint(GOLD, G.BRASS, 0.0, G.GILT_BEADS)
-	g.lathe([Vector2(0.034, top - 0.03), Vector2(0.056, top + 0.004), Vector2(0.034, top + 0.03)], 8)
-	g.lathe([Vector2(0.034, belly + 0.03), Vector2(0.056, belly - 0.004), Vector2(0.034, belly - 0.035)], 8)
+	g.lathe([Vector2(0.034, top - 0.03), Vector2(0.056, top + 0.004), Vector2(0.034, top + 0.03)], 6)
+	g.lathe([Vector2(0.034, belly + 0.03), Vector2(0.056, belly - 0.004), Vector2(0.034, belly - 0.035)], 6)
 
 
 # A cut stone in a gilt bezel, its face looking along n.
@@ -609,13 +820,13 @@ static func _gem(g: G, p: Vector3, n: Vector3, r: float, col: Color) -> void:
 static func _tassel(g: G, top: Vector3, col: Color, len := 0.085) -> void:
 	var at := Vector3(top.x, 0.0, top.z)
 	g.paint(GOLD, G.BRASS)
-	g.lathe([Vector2(0.006, top.y + 0.004), Vector2(0.016, top.y - 0.018)], 5, at)
+	g.lathe([Vector2(0.008, top.y + 0.004), Vector2(0.019, top.y - 0.02)], 6, at)
 	g.paint(col, G.ENAMEL, 0.0, G.PAT_HAIR)
-	var y0 := top.y - 0.018
-	g.lathe([Vector2(0.016, y0), Vector2(0.023, y0 - len * 0.45), Vector2(0.021, y0 - len * 0.85), Vector2(0.0, y0 - len)], 5, at)
+	var y0 := top.y - 0.02
+	g.lathe([Vector2(0.019, y0), Vector2(0.027, y0 - len * 0.55), Vector2(0.0, y0 - len)], 6, at)
 
 
-# The cross-section of a body loft at x: [middle y, half width, half height] (sections as given to G.loft).
+# The cross-section of a body loft at x: [middle y, half width, half height] (sections as [centre, hw, hh]).
 static func _sec_at(secs: Array, x: float) -> Array:
 	var n := secs.size()
 	for i in n - 1:
@@ -627,11 +838,11 @@ static func _sec_at(secs: Array, x: float) -> Array:
 	return [0.0, 0.1, 0.1]
 
 
-# A quilted blanket draped over a body loft (squ as the loft's) from x0 to x1, `off` clear of it, hanging `drop`
-# radians down from the top each way (a Callable of 0..1 along it: pi/2 reaches the widest). A gilt beaded hem and
-# edges; tassels on the hems, `per_side` each side. Returns the top of the blanket at x = `seat_x`.
+# A quilted blanket draped over a body (sections [centre, hw, hh], squareness squ) from x0 to x1, `off` clear of it,
+# hanging `drop` radians down from the top each way (a Callable of 0..1 along it: pi/2 reaches the widest). A gilt
+# beaded hem and edges; tassels on the hems, `per_side` each side. Returns the top of the blanket at x = `seat_x`.
 static func _blanket(g: G, secs: Array, squ: float, x0: float, x1: float, drop: Callable, off: float, col: Color,
-		seat_x: float, per_side := 0, tassels := TASSELS, cols := 6, rows := 8) -> float:
+		seat_x: float, per_side := 0, tassels := TASSELS, cols := 6, rows := 8, pat := G.PAT_QUILT) -> float:
 	var e := 2.0 / squ
 	var grid := []
 	var hem_l := []
@@ -650,53 +861,48 @@ static func _blanket(g: G, secs: Array, squ: float, x0: float, x1: float, drop: 
 		grid.append(row)
 		hem_l.append(row[0])
 		hem_r.append(row[rows - 1])
-	g.paint(col, G.ENAMEL, 0.0, G.PAT_QUILT)
+	g.paint(col, G.ENAMEL, 0.0, pat)
 	g.grid(grid, false, false, false, Vector3.UP)
 	g.paint(GOLD, G.BRASS, 0.0, G.GILT_BEADS)
-	g.tube(PackedVector3Array(hem_l), [0.012], 3, false, false)
-	g.tube(PackedVector3Array(hem_r), [0.012], 3, false, false)
-	g.tube(grid[0], [0.01], 3, false, false)
-	g.tube(grid[cols - 1], [0.01], 3, false, false)
+	g.tube(PackedVector3Array(hem_l), [0.013], 3, false, false)
+	g.tube(PackedVector3Array(hem_r), [0.013], 3, false, false)
 	for i in per_side:
 		var t := (float(i) + 0.5) / float(per_side) * float(cols - 1)
 		var k := clampi(int(round(t)), 0, cols - 1)
 		var hl: Vector3 = hem_l[k]
 		var hr: Vector3 = hem_r[k]
-		_tassel(g, hl + Vector3(0, -0.005, 0), tassels[(i * 2) % tassels.size()])
-		_tassel(g, hr + Vector3(0, -0.005, 0), tassels[(i * 2 + 1) % tassels.size()])
+		_tassel(g, hl + Vector3(0, -0.006, 0), tassels[(i * 2) % tassels.size()])
+		_tassel(g, hr + Vector3(0, -0.006, 0), tassels[(i * 2 + 1) % tassels.size()])
 	var s := _sec_at(secs, seat_x)
 	return float(s[0]) + float(s[2]) + off
 
 
-# A carved saddle at (x, y = the blanket's top), `w` its half width: seat, cantle behind, pommel in front (the
-# pole comes up through the seat's front), a gilt rim of pearls; stirrups hanging `hang` out either side.
+# A carved saddle at (x, y = the blanket's top), `w` its half width: a dished seat, a rolled cantle behind with gilt
+# scroll ends, a pommel in front (the pole comes up through the seat's front), a gilt rim of pearls; stirrups
+# hanging `hang` out either side.
 static func _saddle(g: G, x: float, y: float, w: float, col: Color, hang: float) -> void:
 	g.paint(col, G.ENAMEL)
-	g.ellipsoid(Vector3(x, y + 0.012, 0), Vector3(0.19, 0.03, w), 3, 10)
-	# a rolled cantle behind (a carved scroll at each end) and a round pommel in front
-	g.ellipsoid(Vector3(x - 0.165, y + 0.035, 0), Vector3(0.04, 0.045, w * 0.86), 3, 8)
-	g.paint(GOLD, G.BRASS)
-	for sd: float in [-1.0, 1.0]:
-		g.ellipsoid(Vector3(x - 0.165, y + 0.035, sd * w * 0.86), Vector3(0.03, 0.03, 0.012), 2, 6)
+	g.ellipsoid(Vector3(x, y + 0.012, 0), Vector3(0.2, 0.032, w), 3, 10)
+	g.ellipsoid(Vector3(x - 0.175, y + 0.04, 0), Vector3(0.045, 0.05, w * 0.86), 3, 8)
 	g.paint(col, G.ENAMEL)
-	g.ellipsoid(Vector3(x + 0.165, y + 0.035, 0), Vector3(0.045, 0.045, 0.06), 3, 8)
+	g.ellipsoid(Vector3(x + 0.175, y + 0.04, 0), Vector3(0.05, 0.05, 0.065), 3, 6)
 	g.paint(GOLD, G.BRASS, 0.0, G.GILT_BEADS)
 	var rim := PackedVector3Array()
-	for i in 12:
-		var t := TAU * float(i) / 12.0
-		rim.append(Vector3(x + cos(t) * 0.19, y + 0.012, sin(t) * w))
-	g.tube(rim, [0.01], 3, true)
+	for i in 10:
+		var t := TAU * float(i) / 10.0
+		rim.append(Vector3(x + cos(t) * 0.2, y + 0.014, sin(t) * w))
+	g.tube(rim, [0.011], 3, true)
 	if hang > 0.0:
 		for sd: float in [-1.0, 1.0]:
 			var p0 := Vector3(x + 0.02, y + 0.005, sd * w * 0.95)
 			var p1 := Vector3(x + 0.03, y - 0.3, sd * hang)
 			g.paint(col.darkened(0.2), G.ENAMEL)
-			g.tube(PackedVector3Array([p0, p1]), [0.008], 3, false, false)
+			g.tube(PackedVector3Array([p0, p1]), [0.009], 3, false, false)
 			g.paint(GOLD, G.BRASS)
-			g.tube(PackedVector3Array([p1, p1 + Vector3(0.045, -0.035, 0), p1 + Vector3(0.04, -0.085, 0), p1 + Vector3(-0.04, -0.085, 0), p1 + Vector3(-0.045, -0.035, 0)]), [0.007], 3, true)
+			g.tube(PackedVector3Array([p1, p1 + Vector3(0.045, -0.035, 0), p1 + Vector3(0.0, -0.085, 0), p1 + Vector3(-0.045, -0.035, 0)]), [0.008], 3, true)
 
 
-# A row of points round a loft's section (for straps, collars and bands): the section at centre c, half sizes hw, hh,
+# A row of points round a section (for straps, collars and bands): the section at centre c, half sizes hw, hh,
 # `n` points from angle a0 to a1 (0 = top, pi/2 = +z side), pushed `out` clear; `up` the section's up, `side` its side.
 static func _round(c: Vector3, side: Vector3, up: Vector3, hw: float, hh: float, a0: float, a1: float, n: int, out: float) -> PackedVector3Array:
 	var pts := PackedVector3Array()
@@ -706,27 +912,10 @@ static func _round(c: Vector3, side: Vector3, up: Vector3, hw: float, hh: float,
 	return pts
 
 
-# A head as a loft along a straight line from `p0` (its back) to `p1` (the tip): stations [t, toward the jaw, half
-# width, half depth]; the jaw side is the one away from `brow`. Returns [centre, half width, half depth, brow] per station.
-static func _head(g: G, p0: Vector3, p1: Vector3, brow: Vector3, stations: Array, segs: int, squ: float) -> Array:
-	var ax := p1 - p0
-	var up := (brow - ax.normalized() * brow.dot(ax.normalized())).normalized()
-	var secs := []
-	for st: Array in stations:
-		secs.append([p0 + ax * float(st[0]) - up * float(st[1]), st[2], st[3], up])
-	g.loft(secs, segs, squ)
-	return secs
-
-
-# A leg through its joints (`pts`, radii per joint), its last span a hoof (or a claw) of another colour.
-static func _leg(g: G, pts: Array, radii: Array, coat: Color, hoof: Color, hoof_f := G.ENAMEL, sides := 7, pat := G.PAT_PLAIN) -> void:
-	var n := pts.size()
-	g.paint(coat, G.ENAMEL, 0.0, pat)
-	g.tube(PackedVector3Array(pts.slice(0, n - 1)), radii.slice(0, n - 1), sides, false, false)
-	g.paint(hoof, hoof_f)
-	var a: Vector3 = pts[n - 2]
-	var b: Vector3 = pts[n - 1]
-	g.tube(PackedVector3Array([a.lerp(b, 0.2), b]), [float(radii[n - 2]) * 1.06, float(radii[n - 2]) * 1.3], sides)
+# A glass eye: dark and glossy (the sculpted brow over it is the lid).
+static func _eye(g: G, p: Vector3, n: Vector3, r: float) -> void:
+	g.paint(EYE, G.JEWEL)
+	g.ellipsoid(p, Vector3(r, r * 0.6, r * 0.85), 2, 6, _bn(n))
 
 
 # A carved wing, as on a real carousel: a scalloped board of flight feathers swept up and back, a smaller board of
@@ -767,486 +956,599 @@ static func _feather_wing(g: G, root: Vector3, out: Vector3, span: float, col: C
 		g.tube(edge, [span * 0.032], 4)
 
 
-static func _horse(g: G, c: Array, winged: bool) -> void:
+# ---- the animals
+
+# A carousel horse (and the zebra on the same frame), carved as a jumper: a deep chest and a big round haunch, an
+# arched crested neck, a refined head with a full jowl, flared nostrils and a glass eye; muscled forearms and gaskins
+# over flat, slim cannons, swollen knees, hocks and fetlocks; front legs tucked, hind legs reaching back; a carved
+# mane falling down the outer side (a zebra's stands up), a flowing tail (a zebra's is a tufted switch). Tack: a
+# quilted blanket under a carved saddle with stirrups, a jewelled breast collar, a bridle with jewelled rosettes and
+# gilt reins. opt: winged (feathered wings), horns (small gilt horns), zebra, pat (the coat's pattern).
+static func _horse(g: G, c: Array, opt: Dictionary) -> void:
 	var coat: Color = c[0]
 	var mane: Color = c[1]
 	var saddle: Color = c[2]
 	var hoof: Color = c[3]
-	var hoof_f := G.BRASS if hoof == GOLD else G.ENAMEL
-	g.paint(coat, G.ENAMEL)
-	# body: rump to chest, deeper than wide, a carved shoulder and haunch on each side
-	var body := [[Vector3(-0.57, 0.05, 0), 0.05, 0.06], [Vector3(-0.53, 0.04, 0), 0.12, 0.15], [Vector3(-0.45, 0.03, 0), 0.163, 0.195],
-			[Vector3(-0.33, 0.02, 0), 0.178, 0.208], [Vector3(-0.18, 0.0, 0), 0.172, 0.198], [Vector3(-0.02, -0.02, 0), 0.168, 0.193],
-			[Vector3(0.14, -0.01, 0), 0.172, 0.198], [Vector3(0.28, 0.02, 0), 0.176, 0.205], [Vector3(0.39, 0.05, 0), 0.16, 0.19],
-			[Vector3(0.47, 0.08, 0), 0.11, 0.14], [Vector3(0.51, 0.1, 0), 0.04, 0.06]]
-	g.loft(body, 12, 2.3)
+	var pat: float = opt.get("pat", G.PAT_PLAIN)
+	var zebra: bool = opt.get("zebra", false)
+	g.paint(coat, G.ENAMEL, 0.0, pat)
+	# ---- the body, rump to chest
+	var bx := [-0.62, -0.56, -0.43, -0.2, 0.05, 0.27, 0.43, 0.52]
+	var by := [0.06, 0.055, 0.03, -0.01, -0.03, -0.01, 0.02, 0.05]
+	var bw := [0.06, 0.16, 0.205, 0.185, 0.19, 0.2, 0.16, 0.06]
+	var bh := [0.08, 0.19, 0.235, 0.228, 0.255, 0.262, 0.215, 0.09]
+	var body := []
+	var secs := []
+	for i in bx.size():
+		body.append(Vector3(bx[i], by[i], 0))
+		secs.append([Vector3(bx[i], by[i], 0), bw[i] + 0.012, bh[i] + 0.01])
+	# (first guesses, tuned by eye on renders: a carved horse's muscles are bold, not lifelike)
+	var muscles := [
+		[Vector3(-0.43, 0.06, 0.2), 0.13, 0.04],     # the haunch
+		[Vector3(-0.32, -0.14, 0.19), 0.08, 0.03],   # the stifle
+		[Vector3(-0.22, -0.04, 0.2), 0.07, -0.025],  # the flank's hollow
+		[Vector3(0.12, 0.0, 0.2), 0.06, -0.02],      # behind the shoulder
+		[Vector3(0.28, 0.06, 0.2), 0.1, 0.035],      # the shoulder
+		[Vector3(0.25, -0.18, 0.18), 0.06, 0.02],    # the elbow
+		[Vector3(0.45, -0.08, 0.08), 0.07, 0.035],   # the chest
+		[Vector3(0.0, -0.27, 0.0), 0.14, 0.015],     # the belly
+		[Vector3(0.3, 0.26, 0.0), 0.07, 0.02],       # the withers
+		[Vector3(-0.55, 0.24, 0.0), 0.05, -0.012],   # the croup's cleft
+	]
+	var torso := _sculpt(g, body, bw, bh, 12, muscles, 2.2, Vector3.UP, 2, 3)
+	# ---- the neck, arched and crested, out of the top of the chest
+	var neck_pts := [Vector3(0.28, 0.02, 0), Vector3(0.4, 0.22, 0), Vector3(0.49, 0.42, 0), Vector3(0.56, 0.57, 0), Vector3(0.61, 0.71, 0)]
+	var nw := [0.15, 0.115, 0.09, 0.074, 0.062]
+	var nh := [0.22, 0.17, 0.13, 0.1, 0.082]
+	var neck := _sculpt(g, neck_pts, nw, nh, 10, [
+			[Vector3(0.43, 0.22, 0.09), 0.08, 0.012],      # the muscle down the neck's side
+			[Vector3(0.49, 0.4, 0.07), 0.04, -0.008],      # the groove along the throat
+			[Vector3(0.44, 0.42, 0.0), 0.1, 0.012]], 2.1, Vector3.UP, 2, 0, [0.0, 0.012, 0.018, 0.012, 0.0], torso)
+	# ---- the head: poll to muzzle, a deep round jowl, a flat brow, flared nostrils
+	var hp := [Vector3(0.585, 0.75, 0), Vector3(0.655, 0.69, 0), Vector3(0.74, 0.6, 0), Vector3(0.82, 0.52, 0), Vector3(0.885, 0.455, 0), Vector3(0.912, 0.425, 0)]
+	var brow := Vector3(0.7, 0.7, 0).normalized()
+	g.paint(coat, G.ENAMEL, 0.0, pat)
+	_sculpt(g, hp, [0.052, 0.074, 0.066, 0.054, 0.05, 0.03], [0.06, 0.1, 0.084, 0.064, 0.058, 0.034], 10, [
+			[Vector3(0.665, 0.6, 0.066), 0.055, 0.014],    # the jowl
+			[Vector3(0.7, 0.69, 0.056), 0.03, 0.008],      # the brow over the eye
+			[Vector3(0.745, 0.62, 0.06), 0.03, 0.006],     # the cheekbone
+			[Vector3(0.875, 0.48, 0.042), 0.026, 0.012],   # a nostril
+			[Vector3(0.87, 0.428, 0.046), 0.022, -0.008]], # the corner of the mouth
+			2.3, brow, 1, 2, [0.0, -0.03, -0.02, -0.006, 0.0, 0.0], neck)
 	for sd: float in [-1.0, 1.0]:
-		g.ellipsoid(Vector3(0.3, 0.04, sd * 0.07), Vector3(0.13, 0.15, 0.11), 3, 8, Basis(Vector3.BACK, -0.35))
-		g.ellipsoid(Vector3(-0.38, 0.0, sd * 0.075), Vector3(0.15, 0.16, 0.11), 3, 8, Basis(Vector3.BACK, 0.3))
-	# neck, arched, deep front to back
-	var neck := [[Vector3(0.26, 0.1, 0), 0.13, 0.17], [Vector3(0.37, 0.26, 0), 0.112, 0.145], [Vector3(0.46, 0.42, 0), 0.092, 0.115],
-			[Vector3(0.53, 0.55, 0), 0.076, 0.094], [Vector3(0.575, 0.65, 0), 0.06, 0.075], [Vector3(0.6, 0.72, 0), 0.047, 0.055]]
-	g.loft(neck, 12, 2.1)
-	# head: poll to muzzle, the jowl deep and round, a flat brow, the nose a little dished, the muzzle flaring
-	var p0 := Vector3(0.59, 0.73, 0)
-	var p1 := Vector3(0.88, 0.43, 0)
-	var head := _head(g, p0, p1, Vector3(0.7, 0.7, 0), [[0.0, 0.0, 0.045, 0.05], [0.1, 0.03, 0.066, 0.086], [0.27, 0.04, 0.072, 0.097],
-			[0.44, 0.02, 0.06, 0.072], [0.62, 0.004, 0.049, 0.058], [0.8, 0.0, 0.052, 0.058], [0.93, 0.0, 0.046, 0.05], [1.0, 0.0, 0.024, 0.026]], 12, 2.4)
-	var ax := (p1 - p0).normalized()
-	var brow: Vector3 = head[0][3]
-	var side := Vector3.BACK
-	for sd: float in [-1.0, 1.0]:
-		# a glass eye, nostrils, a pricked ear
-		var e: Array = head[2]
-		_eye(g, (e[0] as Vector3) + brow * 0.03 + side * sd * (float(e[1]) * 0.9), side * sd + brow * 0.25 + ax * 0.2, 0.017)
-		var m: Array = head[6]
-		g.paint(Color(0.12, 0.06, 0.06), G.ENAMEL)
-		g.ellipsoid((m[0] as Vector3) + side * sd * float(m[1]) * 0.62 + brow * 0.012 + ax * 0.02, Vector3(0.012, 0.009, 0.008), 2, 5)
-		g.paint(coat, G.ENAMEL)
-		var eb := p0 + brow * 0.035 + side * sd * 0.032
-		g.tube(PackedVector3Array([eb, eb + brow * 0.05 - ax * 0.015 + side * sd * 0.008, eb + brow * 0.085 - ax * 0.03 + side * sd * 0.012]), [0.021, 0.016, 0.002], 5)
-	# mane: a carved mass lying over the crest of the neck and falling down its outer side (the side riders see),
-	# thickest in its middle, its lower edge waved into locks that sweep back; strands carved down it; a forelock
-	g.paint(mane, G.ENAMEL, 0.0, G.PAT_HAIR)
-	var mane_rows := []
-	for r in 6:
-		mane_rows.append(PackedVector3Array())
-	for j in 9:
-		var s := lerpf(0.6, float(neck.size() - 1), float(j) / 8.0)
-		var i0 := mini(int(s), neck.size() - 2)
-		var f := s - float(i0)
-		var cn := (neck[i0][0] as Vector3).lerp(neck[i0 + 1][0], f)
-		var tn := ((neck[i0 + 1][0] as Vector3) - (neck[i0][0] as Vector3)).normalized()
-		var upv := Vector3(-tn.y, tn.x, 0.0)
-		var hw := lerpf(neck[i0][1], neck[i0 + 1][1], f)
-		var hh := lerpf(neck[i0][2], neck[i0 + 1][2], f)
-		var low := 1.05 + 0.32 * absf(sin(PI * float(j) / 8.0 * 3.5)) - 0.25 * float(j) / 8.0
-		for r in 6:
-			var u := float(r) / 5.0
-			var a := lerpf(-0.3, low, u)
-			var out := 0.004 + 0.034 * pow(sin(PI * minf(u * 1.15, 1.0)), 0.7)
-			var p := cn + upv * cos(a) * (hh + out) + Vector3.BACK * sin(a) * (hw + out) - tn * 0.045 * u * u
-			var row: PackedVector3Array = mane_rows[r]
-			row.append(p)
-			mane_rows[r] = row
-	g.grid(mane_rows, false, false, false, Vector3.BACK)
-	var fl := p0 + brow * 0.045
-	g.tube(G.spline([fl - ax * 0.01, fl + ax * 0.07 + brow * 0.012 + side * 0.02, fl + ax * 0.15 + brow * -0.005 + side * 0.03], 2), [0.022, 0.024, 0.018, 0.01, 0.003], 4)
-	# tail: a flowing carved tail in two locks
-	g.tube(G.spline([Vector3(-0.54, 0.07, 0), Vector3(-0.66, 0.02, 0.02), Vector3(-0.75, -0.14, 0.04), Vector3(-0.77, -0.32, 0.03), Vector3(-0.71, -0.46, 0.0)], 2),
-			G.spline_radii([0.04, 0.055, 0.05, 0.035, 0.008], 2), 5)
-	g.tube(G.spline([Vector3(-0.67, 0.0, 0.0), Vector3(-0.74, -0.1, -0.045), Vector3(-0.72, -0.24, -0.06), Vector3(-0.64, -0.31, -0.05)], 2),
-			G.spline_radii([0.03, 0.032, 0.022, 0.004], 2), 4)
-	# legs: a jumper's pose (front legs tucked, one higher; hind legs reaching back), carved joints
-	_leg(g, [Vector3(0.31, 0.0, 0.1), Vector3(0.35, -0.15, 0.105), Vector3(0.43, -0.26, 0.11), Vector3(0.5, -0.33, 0.11), Vector3(0.48, -0.42, 0.11),
-			Vector3(0.44, -0.5, 0.11), Vector3(0.455, -0.535, 0.11), Vector3(0.49, -0.6, 0.11)], [0.08, 0.06, 0.047, 0.045, 0.034, 0.036, 0.032, 0.03], coat, hoof, hoof_f)
-	_leg(g, [Vector3(0.3, 0.0, -0.1), Vector3(0.33, -0.17, -0.105), Vector3(0.38, -0.3, -0.11), Vector3(0.41, -0.4, -0.11), Vector3(0.39, -0.52, -0.11),
-			Vector3(0.37, -0.62, -0.11), Vector3(0.385, -0.66, -0.11), Vector3(0.405, -0.725, -0.11)], [0.08, 0.06, 0.047, 0.045, 0.034, 0.036, 0.032, 0.03], coat, hoof, hoof_f)
-	for sd: float in [-1.0, 1.0]:
-		var z := sd * 0.1
-		var r := 0.04 if sd > 0.0 else 0.0
-		_leg(g, [Vector3(-0.36, -0.02, z), Vector3(-0.3, -0.2, z * 1.04), Vector3(-0.38, -0.3, z * 1.08), Vector3(-0.52 - r, -0.36, z * 1.1), Vector3(-0.58 - r, -0.5, z * 1.1),
-				Vector3(-0.62 - r, -0.6, z * 1.1), Vector3(-0.64 - r, -0.64, z * 1.1), Vector3(-0.67 - r, -0.71, z * 1.1)], [0.1, 0.075, 0.06, 0.044, 0.034, 0.036, 0.032, 0.03], coat, hoof, hoof_f)
-	# a quilted blanket under a carved saddle, stirrups, a jewelled breast collar, a bridle with jewelled rosettes
-	var top := _blanket(g, body, 2.3, -0.28, 0.18, func(t: float) -> float: return lerpf(1.45, 1.95, sin(PI * t)), 0.012, c[5], -0.06)
-	_saddle(g, -0.06, top, 0.15, saddle, 0.2)
-	# (the breast collar: round the chest, its ends rising over the shoulders to the blanket's front corners)
-	var bc := _round(Vector3(0.3, 0.0, 0), Vector3.BACK, Vector3(1.0, 0.15, 0).normalized(), 0.17, 0.19, -1.5, 1.5, 9, 0.008)
+		_eye(g, Vector3(0.705, 0.665, sd * 0.066), Vector3(0.1, 0.2, sd), 0.019)
+		g.paint(Color(0.14, 0.07, 0.07), G.ENAMEL)
+		g.ellipsoid(Vector3(0.896, 0.472, sd * 0.03), Vector3(0.014, 0.01, 0.009), 2, 5, Basis(Vector3.BACK, -0.8))
+		# a pricked ear (a zebra's bigger and rounder)
+		g.paint(coat, G.ENAMEL, 0.0, pat)
+		var ez := sd * 0.036
+		var ek := 1.35 if zebra else 1.0
+		_sculpt(g, [Vector3(0.605, 0.765, ez), Vector3(0.59, 0.81, ez * 1.15), Vector3(0.575, 0.76 + 0.105 * ek, ez * 1.25)],
+				[0.022 * ek, 0.021 * ek, 0.004], [0.014, 0.012, 0.003], 6, [], 2.0, Vector3(1, 0, 0), 1, 2)
+	# ---- the mane
+	var nc: Array = neck[0]
+	var nu: Array = neck[1]
+	var nW: Array = neck[3]
+	var nH: Array = neck[4]
+	if zebra:
+		# a short upright mane standing along the crest, striped as the coat is
+		var crest := []
+		var mw := []
+		var mh := []
+		for i in nc.size():
+			if i == 0:
+				continue
+			crest.append((nc[i] as Vector3) + (nu[i] as Vector3) * (float(nH[i]) + 0.018))
+			mw.append(0.016)
+			mh.append(0.045 if i < nc.size() - 1 else 0.03)
+		g.paint(coat, G.ENAMEL, 0.0, G.PAT_ZEBRA)
+		_sculpt(g, crest, mw, mh, -6, [], 2.6, Vector3(-0.7, 0.7, 0), 1, 3)
+	else:
+		# a carved mane: a rounded roll along the crest and overlapping locks under it. Each lock rises from under
+		# the roll, lies on the outer side of the neck in an S (back, forward, back again) and rolls over at its tip;
+		# round in section, thick at the root and tapering, half sunk into the neck and into its neighbours, so where
+		# two meet there is a groove, not a gap. Longer at the withers, every other one a little shorter.
+		g.paint(mane, G.ENAMEL)
+		var cum := [0.0]
+		for i in range(1, nc.size()):
+			cum.append(float(cum[i - 1]) + (nc[i] as Vector3).distance_to(nc[i - 1]))
+		var nl: float = cum[cum.size() - 1]
+		var roll := []
+		for j in 6:
+			var fr := _neck_at(neck, cum, nl * lerpf(0.2, 0.97, float(j) / 5.0))
+			roll.append((fr[0] as Vector3) + (fr[1] as Vector3) * (float(fr[3]) + 0.006) + Vector3.BACK * 0.012)
+		_sculpt(g, roll, [0.026, 0.041, 0.041, 0.038, 0.034, 0.02], [0.022, 0.033, 0.033, 0.03, 0.026, 0.016], -8, [], 2.0,
+				Vector3.UP, 1, 3)
+		var nlock := 6
+		for q in nlock:
+			var f := float(q) / float(nlock - 1)
+			var ln := (1.0 if q % 2 == 0 else 0.86) * (1.0 - 0.25 * f)
+			_mane_lock(g, neck, cum, nl * lerpf(0.26, 0.93, f), ln)
+		# a forelock over the brow
+		_sculpt(g, [Vector3(0.6, 0.79, 0.0), Vector3(0.645, 0.765, 0.012), Vector3(0.69, 0.72, 0.022)], [0.032, 0.028, 0.006], [0.016, 0.014, 0.004],
+				6, [], 2.0, brow, 1, 3)
+	# ---- the tail
+	if zebra:
+		g.paint(coat, G.ENAMEL, 0.0, G.PAT_ZEBRA)
+		_sculpt(g, [Vector3(-0.62, 0.1, 0), Vector3(-0.7, 0.04, 0.01), Vector3(-0.74, -0.08, 0.02), Vector3(-0.75, -0.2, 0.02)], [0.018, 0.016, 0.014, 0.012],
+				[0.022, 0.018, 0.016, 0.014], 6, [], 2.0, Vector3(-1, 0.3, 0), 1, 1)
+		g.paint(mane, G.ENAMEL, 0.0, G.PAT_HAIR)
+		_sculpt(g, [Vector3(-0.75, -0.18, 0.02), Vector3(-0.76, -0.27, 0.025), Vector3(-0.74, -0.37, 0.02), Vector3(-0.71, -0.43, 0.015)],
+				[0.024, 0.032, 0.026, 0.004], [0.03, 0.04, 0.032, 0.005], 6, [], 2.0, Vector3(-1, 0.3, 0), 1, 3)
+	else:
+		g.paint(mane, G.ENAMEL, 0.0, G.PAT_HAIR)
+		_sculpt(g, [Vector3(-0.6, 0.1, 0), Vector3(-0.72, 0.07, 0.02), Vector3(-0.8, -0.07, 0.04), Vector3(-0.83, -0.27, 0.04), Vector3(-0.78, -0.44, 0.02), Vector3(-0.71, -0.53, 0.0)],
+				[0.04, 0.05, 0.055, 0.05, 0.034, 0.008], [0.05, 0.07, 0.072, 0.062, 0.042, 0.008], 6, [], 2.0, Vector3(-1, 0.3, 0), 1, 3)
+	# ---- the legs (a jumper's: front legs tucked, one higher; hind legs reaching back)
+	var lf := [0.105, 0.078, 0.056, 0.042, 0.035, 0.03]
+	var lfd := [0.14, 0.105, 0.072, 0.05, 0.044, 0.035]
+	_leg(g, [Vector3(0.32, -0.05, 0.1), Vector3(0.35, -0.16, 0.106), Vector3(0.42, -0.25, 0.11), Vector3(0.5, -0.3, 0.11), Vector3(0.47, -0.47, 0.11), Vector3(0.5, -0.53, 0.11)],
+			lf, lfd, coat, pat, hoof, [3, 4], 0.075, torso)
+	_leg(g, [Vector3(0.3, -0.05, -0.1), Vector3(0.32, -0.18, -0.106), Vector3(0.36, -0.28, -0.11), Vector3(0.42, -0.36, -0.11), Vector3(0.39, -0.55, -0.11), Vector3(0.42, -0.61, -0.11)],
+			lf, lfd, coat, pat, hoof, [3, 4], 0.075, torso)
+	var lh := [0.13, 0.095, 0.062, 0.042, 0.035, 0.03]
+	var lhd := [0.18, 0.13, 0.085, 0.06, 0.045, 0.035]
+	_leg(g, [Vector3(-0.4, -0.04, 0.1), Vector3(-0.31, -0.19, 0.104), Vector3(-0.38, -0.27, 0.108), Vector3(-0.49, -0.34, 0.11), Vector3(-0.59, -0.52, 0.11), Vector3(-0.63, -0.58, 0.11)],
+			lh, lhd, coat, pat, hoof, [3, 4], 0.075, torso)
+	_leg(g, [Vector3(-0.4, -0.04, -0.1), Vector3(-0.3, -0.21, -0.104), Vector3(-0.36, -0.3, -0.108), Vector3(-0.45, -0.38, -0.11), Vector3(-0.51, -0.58, -0.11), Vector3(-0.54, -0.645, -0.11)],
+			lh, lhd, coat, pat, hoof, [3, 4], 0.075, torso)
+	# ---- tack: a quilted blanket under a carved saddle, a jewelled breast collar, a bridle and gilt reins
+	var top := _blanket(g, secs, 2.2, -0.28, 0.17, func(t: float) -> float: return lerpf(1.45, 1.95, sin(PI * t)), 0.022, c[5], -0.06)
+	_saddle(g, -0.06, top, 0.16, saddle, 0.22)
+	var bc := _round(Vector3(0.31, 0.0, 0), Vector3.BACK, Vector3(1.0, 0.15, 0).normalized(), 0.2, 0.21, -1.45, 1.45, 9, 0.012)
 	var strap := PackedVector3Array()
-	strap.append(Vector3(0.17, 0.13, -0.15))
-	strap.append(Vector3(0.25, 0.07, -0.2))
+	strap.append(Vector3(0.16, 0.15, -0.17))
 	strap.append_array(bc)
-	strap.append(Vector3(0.25, 0.07, 0.2))
-	strap.append(Vector3(0.17, 0.13, 0.15))
+	strap.append(Vector3(0.16, 0.15, 0.17))
 	g.paint(saddle, G.ENAMEL)
-	g.tube(strap, [0.013], 4)
-	for k in [2, 4, 6]:
+	g.tube(strap, [0.015], 3)
+	for k in [4]:
 		var q: Vector3 = bc[k]
-		_gem(g, q + (q - Vector3(0.3, 0.0, 0)).normalized() * 0.012, q - Vector3(0.3, 0.0, 0), 0.018, c[6])
-	var nb: Array = head[5]
-	var ring := _round(nb[0], Vector3.BACK, brow, nb[1], nb[2], 0.0, TAU * 0.9, 9, 0.006)
+		_gem(g, q + (q - Vector3(0.31, 0.0, 0)).normalized() * 0.014, q - Vector3(0.31, 0.0, 0), 0.02, c[6])
+	var nose := Vector3(0.85, 0.48, 0)
+	var ring := _round(nose, Vector3.BACK, brow, 0.056, 0.064, 0.0, TAU * 6.0 / 7.0, 7, 0.006)
 	g.paint(saddle, G.ENAMEL)
 	g.tube(ring, [0.009], 3, true)
 	for sd: float in [-1.0, 1.0]:
-		var cheek := (nb[0] as Vector3) + Vector3.BACK * sd * (float(nb[1]) + 0.006)
-		var behind := p0 + brow * 0.02 + Vector3.BACK * sd * 0.05 - ax * 0.01
+		var cheek := nose + Vector3.BACK * sd * 0.062
+		var behind := Vector3(0.6, 0.76, sd * 0.05)
 		g.paint(saddle, G.ENAMEL)
-		g.tube(PackedVector3Array([cheek, cheek.lerp(behind, 0.5) + Vector3.BACK * sd * 0.012, behind]), [0.008], 3, false, false)
-		_gem(g, cheek.lerp(behind, 0.55) + Vector3.BACK * sd * 0.022, Vector3.BACK * sd, 0.014, c[6])
+		g.tube(PackedVector3Array([cheek, cheek.lerp(behind, 0.5) + Vector3.BACK * sd * 0.022, behind]), [0.008], 3, false, false)
+		_gem(g, cheek.lerp(behind, 0.5) + Vector3.BACK * sd * 0.03, Vector3.BACK * sd, 0.015, c[6])
 		g.paint(GOLD, G.BRASS)
-		g.tube(G.spline([cheek - ax * 0.01, Vector3(0.62, 0.35, sd * 0.13), Vector3(0.42, 0.26, sd * 0.15), Vector3(0.12, top + 0.06, sd * 0.07)], 2), [0.007], 3, false, false)
-	g.paint(saddle, G.ENAMEL)
-	g.tube(_round(p0 + ax * 0.06, Vector3.BACK, brow, 0.05, 0.06, -1.5, 1.5, 5, 0.004), [0.008], 3, false, false)
-	_pole_collars(g, top + 0.04, -0.2)
-	if winged:
+		g.tube(G.spline([cheek - Vector3(0.01, 0.01, 0), Vector3(0.62, 0.33, sd * 0.15), Vector3(0.13, top + 0.06, sd * 0.07)], 2), [0.007], 3, false, false)
+	if opt.get("horns", false):
+		g.paint(GOLD, G.BRASS, 0.0, G.GILT_ROPE)
 		for sd: float in [-1.0, 1.0]:
-			_feather_wing(g, Vector3(0.2, top - 0.02, sd * 0.15), Vector3(0, 0, sd), 0.58, c[4])
+			g.tube(G.spline([Vector3(0.63, 0.77, sd * 0.04), Vector3(0.62, 0.83, sd * 0.06), Vector3(0.57, 0.87, sd * 0.07), Vector3(0.53, 0.86, sd * 0.07)], 2),
+					G.spline_radii([0.017, 0.013, 0.008, 0.002], 2), 5)
+	_pole_collars(g, top + 0.045, -0.26)
+	if opt.get("winged", false):
+		for sd: float in [-1.0, 1.0]:
+			_feather_wing(g, Vector3(0.18, top - 0.03, sd * 0.17), Vector3(0, 0, sd), 0.62, c[4])
 
 
-# A glass eye: dark and glossy, a carved lid over it.
-static func _eye(g: G, p: Vector3, n: Vector3, r: float) -> void:
-	g.paint(EYE, G.JEWEL)
-	g.ellipsoid(p, Vector3(r, r * 0.55, r * 0.85), 2, 6, _bn(n))
+# A sea horse, as the carousels carve them (the map builder's photo, as a reference for its spirit only): a horse's
+# head and chest with a dragonish open mouth and fins for ears, a fin crest down the neck, front legs ending in
+# webbed fins; behind the saddle the body runs into a scaled fish's tail that coils down and round under itself to a
+# forked tail fin, a great ribbed fin rising behind the saddle and little fins along the coil. Pearly scales and fins.
+# The neck's section at `d` metres along its middle (`cum`: the running length at each centre):
+# [centre, up, half width (z), half height (up), along (toward the head)].
+static func _neck_at(neck: Array, cum: Array, d: float) -> Array:
+	var nc: Array = neck[0]
+	var n := nc.size()
+	var i := 0
+	while i < n - 2 and float(cum[i + 1]) < d:
+		i += 1
+	var k := clampf((d - float(cum[i])) / maxf(float(cum[i + 1]) - float(cum[i]), 0.0001), 0.0, 1.0)
+	var c := (nc[i] as Vector3).lerp(nc[i + 1], k)
+	var u := (neck[1][i] as Vector3).lerp(neck[1][i + 1], k).normalized()
+	var w := lerpf(float(neck[3][i]), float(neck[3][i + 1]), k)
+	var h := lerpf(float(neck[4][i]), float(neck[4][i + 1]), k)
+	var t := ((nc[i + 1] as Vector3) - (nc[i] as Vector3)).normalized()
+	return [c, u, w, h, t]
 
 
-static func _goat(g: G, c: Array) -> void:
+# One carved lock of the mane (see _horse): rooted `d0` along the neck, `ln` its length (1 the longest).
+static func _mane_lock(g: G, neck: Array, cum: Array, d0: float, ln: float) -> void:
+	# (first guesses, tuned by eye on renders: about 20 cm of lock, rolling over in a 4 cm curl)
+	var len_l := 0.14 * ln
+	var hw := [0.05, 0.08, 0.08, 0.068, 0.052, 0.04, 0.031, 0.022, 0.011]
+	var hh := [0.026, 0.038, 0.037, 0.031, 0.025, 0.02, 0.017, 0.014, 0.008]
+	var pts := []
+	var nrm := Vector3.BACK
+	var up0 := Vector3.UP
+	var ph1 := -0.15 - 0.4 * ln
+	for j in 5:
+		var s := float(j) / 4.0
+		var ph := lerpf(1.3, ph1, pow(s, 0.85))
+		var back := len_l * (0.5 * s + 0.15 * sin(TAU * s))
+		var fr := _neck_at(neck, cum, d0 - back)
+		var c: Vector3 = fr[0]
+		var u: Vector3 = fr[1]
+		var w: float = fr[2]
+		var h: float = fr[3]
+		nrm = (u * sin(ph) / h + Vector3.BACK * cos(ph) / w).normalized()
+		if j == 0:
+			up0 = nrm
+		# half sunk: the neck and its neighbours swallow the lock's inner half
+		pts.append(c + u * h * sin(ph) + Vector3.BACK * w * cos(ph) + nrm * float(hh[j]) * (0.25 if j == 0 else 0.55))
+	# the tip rolls over: on down, out from the neck and back up over itself, round a curl r across
+	var e: Vector3 = pts[4]
+	var td := (e - (pts[3] as Vector3)).normalized()
+	var r := 0.021 * lerpf(0.85, 1.0, ln)
+	for deg: float in [70.0, 140.0, 210.0, 280.0]:
+		var th := deg_to_rad(deg)
+		pts.append(e + nrm * r + (-nrm * cos(th) + td * sin(th)) * r)
+	# (its root is under the crest's roll: only the tip is closed)
+	_sculpt(g, pts, hw, hh, -8, [], 2.0, up0, 1, 2)
+
+
+static func _seahorse(g: G, c: Array) -> void:
 	var coat: Color = c[0]
-	g.paint(coat, G.ENAMEL)
-	var body := [[Vector3(-0.47, 0.06, 0), 0.05, 0.06], [Vector3(-0.43, 0.04, 0), 0.13, 0.15], [Vector3(-0.31, 0.01, 0), 0.168, 0.18],
-			[Vector3(-0.1, -0.01, 0), 0.172, 0.18], [Vector3(0.1, 0.0, 0), 0.17, 0.19], [Vector3(0.27, 0.05, 0), 0.15, 0.18],
-			[Vector3(0.36, 0.1, 0), 0.1, 0.13], [Vector3(0.41, 0.14, 0), 0.04, 0.05]]
-	g.loft(body, 12, 2.2)
-	g.loft([[Vector3(0.23, 0.12, 0), 0.12, 0.15], [Vector3(0.34, 0.27, 0), 0.095, 0.12], [Vector3(0.42, 0.42, 0), 0.075, 0.09], [Vector3(0.46, 0.5, 0), 0.05, 0.06]], 10)
-	# a long narrow head with a roman nose; glowing eyes; ears out sideways; a carved beard
-	g.paint(coat, G.ENAMEL)
-	var p0 := Vector3(0.44, 0.55, 0)
-	var p1 := Vector3(0.71, 0.29, 0)
-	var head := _head(g, p0, p1, Vector3(0.7, 0.7, 0), [[0.0, 0.0, 0.05, 0.05], [0.15, 0.015, 0.072, 0.075], [0.4, 0.01, 0.06, 0.065],
-			[0.7, 0.0, 0.046, 0.054], [0.9, 0.0, 0.04, 0.042], [1.0, 0.0, 0.02, 0.022]], 10, 2.3)
-	var ax := (p1 - p0).normalized()
-	var brow: Vector3 = head[0][3]
+	var fin: Color = c[1]
+	var pat := G.PAT_PEARL
+	g.paint(coat, G.ENAMEL, 0.0, pat)
+	# the body: chest to the saddle, then on into the tail: back, down and forward in a big coil under itself (one loft;
+	# the coil stays behind the pole)
+	var path := [Vector3(0.54, 0.08, 0), Vector3(0.44, 0.05, 0), Vector3(0.28, 0.01, 0), Vector3(0.1, -0.01, 0), Vector3(-0.1, 0.0, 0),
+			Vector3(-0.32, 0.0, 0), Vector3(-0.55, -0.04, 0.0), Vector3(-0.74, -0.12, 0.005), Vector3(-0.86, -0.28, 0.01), Vector3(-0.86, -0.48, 0.02),
+			Vector3(-0.76, -0.64, 0.03), Vector3(-0.58, -0.72, 0.04), Vector3(-0.4, -0.68, 0.05), Vector3(-0.29, -0.55, 0.06), Vector3(-0.29, -0.42, 0.065),
+			Vector3(-0.37, -0.35, 0.07), Vector3(-0.46, -0.37, 0.075), Vector3(-0.5, -0.44, 0.08)]
+	var w := [0.06, 0.15, 0.19, 0.19, 0.182, 0.168, 0.15, 0.135, 0.12, 0.11, 0.1, 0.09, 0.078, 0.065, 0.052, 0.04, 0.027, 0.01]
+	var h := [0.08, 0.18, 0.228, 0.234, 0.226, 0.205, 0.18, 0.16, 0.14, 0.125, 0.112, 0.1, 0.085, 0.07, 0.056, 0.043, 0.03, 0.01]
+	var body := _sculpt(g, path, w, h, 12, [
+			[Vector3(0.27, 0.06, 0.19), 0.1, 0.03],     # the shoulder
+			[Vector3(0.42, -0.09, 0.09), 0.07, 0.03],   # the chest
+			[Vector3(0.12, 0.0, 0.19), 0.06, -0.018],   # behind the shoulder
+			[Vector3(0.3, 0.24, 0.0), 0.07, 0.018]],    # the withers
+			2.1, Vector3(0, 1, 0.0), 1, 3)
+	var secs := []
+	for i in 7:
+		secs.append([path[6 - i], float(w[6 - i]) + 0.012, float(h[6 - i]) + 0.01])
+	# the neck rising straight up, the head held level, looking ahead
+	var neck := _sculpt(g, [Vector3(0.3, 0.05, 0), Vector3(0.42, 0.26, 0), Vector3(0.5, 0.46, 0), Vector3(0.535, 0.63, 0), Vector3(0.545, 0.76, 0)],
+			[0.13, 0.105, 0.088, 0.074, 0.064], [0.18, 0.15, 0.12, 0.1, 0.088], 10, [[Vector3(0.44, 0.26, 0.09), 0.08, 0.016]], 2.1,
+			Vector3(-0.6, 0.8, 0), 2, 0, [0.0, 0.012, 0.018, 0.012, 0.0], body)
+	var brow := Vector3(0.25, 1.0, 0).normalized()
+	_sculpt(g, [Vector3(0.5, 0.82, 0), Vector3(0.58, 0.83, 0), Vector3(0.67, 0.8, 0), Vector3(0.76, 0.765, 0), Vector3(0.82, 0.745, 0), Vector3(0.845, 0.735, 0)],
+			[0.05, 0.075, 0.066, 0.054, 0.045, 0.025], [0.06, 0.085, 0.07, 0.05, 0.04, 0.025], 10, [
+			[Vector3(0.6, 0.77, 0.07), 0.05, 0.014],     # the jowl
+			[Vector3(0.62, 0.86, 0.055), 0.03, 0.012],   # the brow
+			[Vector3(0.81, 0.77, 0.03), 0.022, 0.01]],   # a nostril
+			2.3, brow, 1, 3, [], neck)
+	# the lower jaw dropped open, a red mouth, little teeth
+	_sculpt(g, [Vector3(0.6, 0.76, 0), Vector3(0.68, 0.71, 0), Vector3(0.76, 0.68, 0), Vector3(0.8, 0.67, 0)], [0.05, 0.045, 0.034, 0.016],
+			[0.026, 0.022, 0.018, 0.01], 10, [], 2.2, Vector3(0.3, 0.95, 0), 1, 2)
+	g.paint(Color(0.62, 0.08, 0.14), G.ENAMEL)
+	g.ellipsoid(Vector3(0.72, 0.725, 0), Vector3(0.08, 0.016, 0.036), 2, 8, Basis(Vector3.BACK, -0.35))
+	g.paint(IVORY, G.ENAMEL)
 	for sd: float in [-1.0, 1.0]:
-		var e: Array = head[1]
-		g.paint(Color(1.0, 0.45, 0.08), G.BULB)
-		g.ellipsoid((e[0] as Vector3) + brow * 0.028 + Vector3.BACK * sd * float(e[1]) * 0.82, Vector3(0.018, 0.013, 0.01), 2, 6)
-		g.paint(coat, G.ENAMEL)
-		g.tube(PackedVector3Array([Vector3(0.5, 0.53, sd * 0.05), Vector3(0.49, 0.5, sd * 0.13), Vector3(0.5, 0.47, sd * 0.17)]), [0.03, 0.025, 0.005], 5)
-		# gilt ram's horns curling back and down round the ears, ridged
-		var horn := []
-		var rad := []
-		for k in 9:
-			var t := float(k) / 8.0
-			var th := PI * 0.4 + t * PI * 1.6
-			var rr := 0.11 * (1.0 - 0.45 * t)
-			horn.append(Vector3(0.45 + cos(th) * rr, 0.5 + sin(th) * rr, sd * (0.05 + 0.11 * t)))
-			rad.append(lerpf(0.044, 0.01, t))
-		g.paint(GOLD, G.BRASS, 0.0, G.GILT_ROPE)
-		g.tube(PackedVector3Array(horn), rad, 6)
-	g.paint(c[1], G.ENAMEL, 0.0, G.PAT_HAIR)
-	g.tube(G.spline([Vector3(0.64, 0.31, 0), Vector3(0.635, 0.22, 0), Vector3(0.6, 0.13, 0)], 2), [0.03, 0.026, 0.018, 0.01, 0.003], 5)
-	# legs (a prancing goat's thinner legs, gilt hooves) and a short tail flicked up
-	_leg(g, [Vector3(0.27, 0.0, 0.09), Vector3(0.3, -0.18, 0.095), Vector3(0.38, -0.28, 0.1), Vector3(0.43, -0.32, 0.1), Vector3(0.39, -0.44, 0.1),
-			Vector3(0.37, -0.5, 0.1), Vector3(0.4, -0.57, 0.1)], [0.065, 0.045, 0.034, 0.033, 0.026, 0.026, 0.024], coat, GOLD, G.BRASS, 6)
-	_leg(g, [Vector3(0.25, 0.0, -0.09), Vector3(0.28, -0.2, -0.095), Vector3(0.33, -0.36, -0.1), Vector3(0.35, -0.42, -0.1), Vector3(0.31, -0.58, -0.1),
-			Vector3(0.31, -0.62, -0.1), Vector3(0.33, -0.68, -0.1)], [0.065, 0.045, 0.034, 0.033, 0.026, 0.026, 0.024], coat, GOLD, G.BRASS, 6)
-	for sd: float in [-1.0, 1.0]:
-		var z := sd * 0.09
-		_leg(g, [Vector3(-0.3, -0.02, z), Vector3(-0.25, -0.2, z * 1.05), Vector3(-0.33, -0.3, z * 1.1), Vector3(-0.47, -0.36, z * 1.1), Vector3(-0.52, -0.56, z * 1.1),
-				Vector3(-0.53, -0.6, z * 1.1), Vector3(-0.56, -0.66, z * 1.1)], [0.085, 0.06, 0.045, 0.032, 0.026, 0.026, 0.024], coat, GOLD, G.BRASS, 6)
-	g.paint(c[1], G.ENAMEL, 0.0, G.PAT_HAIR)
-	g.tube(G.spline([Vector3(-0.44, 0.08, 0), Vector3(-0.5, 0.16, 0), Vector3(-0.52, 0.25, 0)], 2), [0.035, 0.032, 0.026, 0.014, 0.003], 5)
-	# a quilted blanket and a carved saddle; a spiked gilt collar with stones
-	var top := _blanket(g, body, 2.2, -0.26, 0.16, func(t: float) -> float: return lerpf(1.5, 1.95, sin(PI * t)), 0.012, c[5], -0.06)
-	_saddle(g, -0.06, top, 0.14, c[2], 0.0)
-	var cr := _round(Vector3(0.33, 0.26, 0), Vector3.BACK, Vector3(-0.82, 0.57, 0).normalized(), 0.1, 0.125, PI, PI + TAU * 11.0 / 12.0, 12, 0.008)
-	g.paint(GOLD, G.BRASS, 0.0, G.GILT_BEADS)
-	g.tube(cr, [0.018], 4, true)
-	for k in [2, 4, 6, 8]:
-		var q: Vector3 = cr[k]
-		var o := (q - Vector3(0.33, 0.26, 0)).normalized()
-		g.paint(GOLD, G.BRASS)
-		g.tube(PackedVector3Array([q, q + o * 0.05]), [0.012, 0.001], 4)
-	_gem(g, cr[0] + Vector3(0.82, -0.57, 0) * 0.012, Vector3(0.82, -0.57, 0), 0.02, c[6])
-	_pole_collars(g, top + 0.04, -0.18)
-
-
-static func _dragon(g: G, c: Array) -> void:
-	var body: Color = c[0]
-	g.paint(body, G.ENAMEL, 0.0, G.PAT_SCALES)
-	# one long loft from the tail's tip to the head's back, coiling a little
-	var spine := [[Vector3(-0.98, -0.32, 0.06), 0.008, 0.01], [Vector3(-0.92, -0.18, 0.05), 0.03, 0.035], [Vector3(-0.78, -0.06, 0.02), 0.06, 0.06],
-			[Vector3(-0.58, 0.0, 0), 0.1, 0.1], [Vector3(-0.36, 0.0, 0), 0.16, 0.16], [Vector3(-0.12, -0.02, 0), 0.18, 0.19],
-			[Vector3(0.12, 0.0, 0), 0.17, 0.19], [Vector3(0.3, 0.1, 0), 0.13, 0.15], [Vector3(0.42, 0.27, 0), 0.095, 0.11],
-			[Vector3(0.5, 0.44, 0), 0.08, 0.09], [Vector3(0.55, 0.58, 0), 0.075, 0.08], [Vector3(0.57, 0.64, 0), 0.05, 0.05]]
-	g.loft(spine, 12, 2.0)
-	# head: a broad skull to a blunt snout, a lower jaw dropped open, gilt horns back, glowing eyes
-	g.paint(body, G.ENAMEL)
-	var p0 := Vector3(0.53, 0.66, 0)
-	var p1 := Vector3(0.92, 0.55, 0)
-	var head := _head(g, p0, p1, Vector3(0.25, 0.97, 0), [[0.0, 0.0, 0.05, 0.05], [0.15, 0.0, 0.085, 0.072], [0.4, -0.005, 0.078, 0.06],
-			[0.7, 0.0, 0.058, 0.045], [0.92, 0.0, 0.05, 0.038], [1.0, 0.0, 0.028, 0.02]], 10, 2.4)
-	var brow: Vector3 = head[0][3]
-	g.loft([[Vector3(0.6, 0.6, 0), 0.06, 0.03, brow], [Vector3(0.72, 0.52, 0), 0.055, 0.022, brow], [Vector3(0.84, 0.47, 0), 0.042, 0.018, brow], [Vector3(0.88, 0.46, 0), 0.02, 0.01, brow]], 8)
-	g.paint(Color(0.55, 0.06, 0.08), G.ENAMEL)
-	g.ellipsoid(Vector3(0.76, 0.53, 0), Vector3(0.1, 0.012, 0.04), 2, 8, Basis(Vector3.BACK, -0.2))
-	for sd: float in [-1.0, 1.0]:
-		g.paint(Color(1.0, 0.85, 0.2), G.BULB)
-		g.ellipsoid(Vector3(0.68, 0.66, sd * 0.065), Vector3(0.022, 0.016, 0.012), 2, 6)
-		g.paint(GOLD, G.BRASS, 0.0, G.GILT_ROPE)
-		g.tube(G.spline([Vector3(0.6, 0.7, sd * 0.05), Vector3(0.54, 0.78, sd * 0.07), Vector3(0.44, 0.83, sd * 0.08)], 2), [0.026, 0.02, 0.014, 0.008, 0.002], 5)
-		g.paint(Color(0.12, 0.04, 0.04), G.ENAMEL)
-		g.ellipsoid(Vector3(0.9, 0.56, sd * 0.025), Vector3(0.01, 0.008, 0.007), 2, 5)
-		g.paint(IVORY, G.ENAMEL)
 		for k in 2:
-			var tp := Vector3(0.82 - 0.08 * k, 0.535 - 0.02 * k, sd * (0.035 + 0.012 * k))
-			g.tube(PackedVector3Array([tp, tp + Vector3(0.0, -0.035, 0)]), [0.008, 0.001], 4)
-	# gilt spines down the back
-	g.paint(GOLD, G.BRASS)
-	for k in 7:
-		var e: Array = spine[k + 2]
-		var at: Vector3 = e[0]
-		var hh: float = e[2]
-		g.tube(PackedVector3Array([at + Vector3(0, hh * 0.8, 0), at + Vector3(-0.04, hh + 0.06, 0)]), [0.03 * (0.5 + hh * 3.0), 0.002], 4)
-	# stubby legs with gilt claws
+			var tp := Vector3(0.8 - 0.06 * k, 0.74 + 0.015 * k, sd * (0.028 + 0.008 * k))
+			g.tube(PackedVector3Array([tp, tp + Vector3(0.004, -0.028, 0)]), [0.007, 0.001], 4)
 	for sd: float in [-1.0, 1.0]:
-		_leg(g, [Vector3(0.18, -0.04, sd * 0.11), Vector3(0.22, -0.2, sd * 0.125), Vector3(0.32, -0.3, sd * 0.13), Vector3(0.38, -0.39, sd * 0.13), Vector3(0.43, -0.44, sd * 0.13)],
-				[0.07, 0.05, 0.04, 0.032, 0.03], body, GOLD, G.BRASS, 6, G.PAT_SCALES)
-		_leg(g, [Vector3(-0.3, -0.04, sd * 0.12), Vector3(-0.27, -0.24, sd * 0.13), Vector3(-0.44, -0.33, sd * 0.13), Vector3(-0.5, -0.45, sd * 0.13), Vector3(-0.55, -0.5, sd * 0.13)],
-				[0.08, 0.055, 0.04, 0.032, 0.03], body, GOLD, G.BRASS, 6, G.PAT_SCALES)
-	# bat wings: an arm and three fingers, the membrane two-sided between them
+		_eye(g, Vector3(0.63, 0.85, sd * 0.058), Vector3(0.1, 0.3, sd), 0.02)
+		g.paint(Color(0.08, 0.05, 0.06), G.ENAMEL)
+		g.ellipsoid(Vector3(0.835, 0.765, sd * 0.02), Vector3(0.01, 0.008, 0.007), 2, 5)
+		# a fin for an ear, swept back
+		g.paint(fin, G.ENAMEL, 0.0, G.PAT_FIN)
+		g.card(Vector3(0.53, 0.88, sd * 0.045), Vector3(-0.8, 0.45, sd * 0.3).normalized(), Vector3(0.2, 0.95, sd * 0.25).normalized(),
+				[Vector2(0.0, 0.0), Vector2(0.06, -0.02), Vector2(0.13, 0.02), Vector2(0.1, 0.05), Vector2(0.15, 0.08), Vector2(0.08, 0.09), Vector2(0.09, 0.13), Vector2(0.0, 0.05)], 0.012)
+	# the fin crest down the neck: jagged fins laid along the outer side of the crest, pink to violet
+	var nc: Array = neck[0]
+	var nu: Array = neck[1]
+	var nH: Array = neck[4]
+	var nW: Array = neck[3]
+	var spike := [Vector2(0.0, 0.0), Vector2(0.05, -0.01), Vector2(0.11, 0.03), Vector2(0.08, 0.06), Vector2(0.15, 0.1), Vector2(0.06, 0.1), Vector2(0.05, 0.13), Vector2(-0.01, 0.06)]
+	g.paint(fin, G.ENAMEL, 0.0, G.PAT_FIN)
+	for i in range(1, nc.size() - 1, 1):
+		var at: Vector3 = (nc[i] as Vector3) + (nu[i] as Vector3) * (float(nH[i]) * 0.7) + Vector3(0, 0, float(nW[i]) * 0.55)
+		var tdir := ((nc[mini(i + 1, nc.size() - 1)] as Vector3) - (nc[i - 1] as Vector3)).normalized()
+		var outv: Vector3 = ((nu[i] as Vector3) * 0.8 + Vector3(0, 0, 0.6)).normalized()
+		var k := 0.75 + 0.35 * sin(float(i) * 1.3)
+		g.card(at, (-tdir * 0.9 + outv * 0.2).normalized() * k * 1.4, outv * k * 1.4, spike, 0.016)
+	# the front legs, prancing, each ending in a webbed fin
+	var lf := [0.1, 0.075, 0.055, 0.042, 0.036]
+	var lfd := [0.13, 0.095, 0.068, 0.05, 0.042]
+	var legs := [[Vector3(0.33, -0.06, 0.1), Vector3(0.42, -0.2, 0.11), Vector3(0.56, -0.22, 0.115), Vector3(0.7, -0.2, 0.115), Vector3(0.76, -0.19, 0.115)],
+			[Vector3(0.3, -0.06, -0.1), Vector3(0.38, -0.24, -0.11), Vector3(0.52, -0.3, -0.115), Vector3(0.64, -0.34, -0.115), Vector3(0.69, -0.35, -0.115)]]
+	for lg: Array in legs:
+		_leg(g, lg, lf, lfd, coat, pat, coat, [2], 0.0, body)
+		var e: Vector3 = lg[4]
+		var dv := (e - (lg[3] as Vector3)).normalized()
+		g.paint(fin, G.ENAMEL, 0.0, G.PAT_FIN)
+		var side := Vector3.BACK
+		var fu := dv.cross(side).normalized() * -1.0
+		g.card(e - dv * 0.03, dv, fu, [Vector2(0.0, 0.0), Vector2(0.06, -0.07), Vector2(0.1, -0.05), Vector2(0.11, 0.0), Vector2(0.1, 0.05), Vector2(0.06, 0.07)], 0.014)
+	# the great fin behind the saddle (both sides), the forked tail fin, little fins along the coil
+	var bf := [Vector2(0.0, 0.0), Vector2(0.08, 0.16), Vector2(0.16, 0.36), Vector2(0.3, 0.52), Vector2(0.5, 0.62), Vector2(0.46, 0.48),
+			Vector2(0.56, 0.44), Vector2(0.44, 0.32), Vector2(0.52, 0.24), Vector2(0.38, 0.16), Vector2(0.42, 0.06), Vector2(0.26, 0.04), Vector2(0.18, -0.06)]
 	for sd: float in [-1.0, 1.0]:
-		var sh := Vector3(0.12, 0.16, sd * 0.14)
-		var el := Vector3(0.02, 0.44, sd * 0.36)
-		var wr := Vector3(-0.14, 0.62, sd * 0.44)
-		var tips := [Vector3(-0.62, 0.58, sd * 0.5), Vector3(-0.56, 0.36, sd * 0.47), Vector3(-0.44, 0.18, sd * 0.38)]
-		var hip := Vector3(-0.3, 0.12, sd * 0.14)
-		g.paint(body, G.ENAMEL)
-		g.tube(G.spline([sh, el, wr], 2), [0.04, 0.035, 0.03, 0.026, 0.022], 5)
-		g.paint(GOLD, G.BRASS)
-		for t: Vector3 in tips:
-			g.tube(PackedVector3Array([wr, wr.lerp(t, 0.5) + Vector3(0, 0.03, 0), t]), [0.016, 0.011, 0.003], 4)
-		g.paint(c[1], G.ENAMEL)
-		g.two_sided = true
-		var ring := [sh, el, wr] + tips + [hip]
-		var mid := Vector3(-0.2, 0.36, sd * 0.33)
-		var nn := (el - sh).cross(tips[1] - sh).normalized()
-		for k in ring.size() - 1:
-			var q0: Vector3 = ring[k]
-			var q1: Vector3 = ring[k + 1]
-			if k >= 3 and k < 5:
-				var sag := q0.lerp(q1, 0.5).lerp(wr, 0.18)
-				g.tri(mid, q0, sag, nn, nn, nn)
-				g.tri(mid, sag, q1, nn, nn, nn)
-			else:
-				g.tri(mid, q0, q1, nn, nn, nn)
-		g.tri(mid, hip, sh, nn, nn, nn)
-		g.two_sided = false
-	# a quilted blanket, a carved saddle, a jewelled gilt collar
-	var top := _blanket(g, spine.slice(3, 9), 2.0, -0.32, 0.12, func(t: float) -> float: return lerpf(1.5, 1.9, sin(PI * t)), 0.012, c[5], -0.1)
-	_saddle(g, -0.1, top, 0.14, c[2], 0.0)
-	var cr := _round(Vector3(0.41, 0.26, 0), Vector3.BACK, Vector3(-0.83, 0.55, 0).normalized(), 0.1, 0.115, PI - 2.2, PI + 2.2, 9, 0.008)
-	g.paint(GOLD, G.BRASS, 0.0, G.GILT_BEADS)
+		var root := Vector3(-0.3, 0.13, sd * 0.15)
+		var u := Vector3(-0.85, 0.0, sd * 0.38).normalized()
+		var v := Vector3(0.0, 1.0, sd * 0.25).normalized()
+		g.card(root, u * 0.62, v * 0.62, bf, 0.02)
+	var bc: Array = body[0]
+	var tail_end: Vector3 = bc[bc.size() - 1]
+	var tail_dir := (tail_end - (bc[bc.size() - 3] as Vector3)).normalized()
+	var tu := tail_dir
+	var tv := tail_dir.cross(Vector3.BACK).normalized()
+	var tf := [Vector2(-0.02, 0.0), Vector2(0.06, 0.08), Vector2(0.17, 0.17), Vector2(0.13, 0.06), Vector2(0.2, 0.0), Vector2(0.13, -0.06),
+			Vector2(0.17, -0.17), Vector2(0.06, -0.08)]
+	g.card(tail_end - tail_dir * 0.02, tu, tv, tf, 0.02)
+	for i in [8, 10, 12]:
+		var p: Vector3 = bc[i]
+		var p2: Vector3 = bc[i + 1]
+		var td := (p2 - p).normalized()
+		var outv := td.cross(Vector3.BACK).normalized()
+		if outv.dot(p - Vector3(-0.57, -0.45, p.z)) < 0.0:
+			outv = -outv
+		g.card(p + outv * float(h[i]) * 0.8, -td * 0.7, outv * 0.7, [Vector2(0.0, 0.0), Vector2(0.06, 0.05), Vector2(0.14, 0.09), Vector2(0.1, 0.04), Vector2(0.14, 0.0), Vector2(0.04, -0.02)], 0.012)
+	# tack: a blanket, a carved saddle, a jewelled breast collar and bridle
+	var top := _blanket(g, secs, 2.1, -0.26, 0.15, func(t: float) -> float: return lerpf(1.45, 1.9, sin(PI * t)), 0.022, c[5], -0.06)
+	_saddle(g, -0.06, top, 0.15, c[2], 0.0)
+	var cr := _round(Vector3(0.36, 0.12, 0), Vector3.BACK, Vector3(-0.6, 0.8, 0).normalized(), 0.155, 0.17, PI - 2.0, PI + 2.0, 9, 0.012)
+	g.paint(c[2], G.ENAMEL)
 	g.tube(cr, [0.016], 4)
-	for k in [2, 4, 6]:
+	for k in [4]:
 		var q: Vector3 = cr[k]
-		_gem(g, q, q - Vector3(0.41, 0.26, 0), 0.018, c[6])
-	_pole_collars(g, top + 0.04, -0.21)
+		_gem(g, q, q - Vector3(0.36, 0.12, 0), 0.02, c[6])
+	g.paint(c[2], G.ENAMEL)
+	g.tube(_round(Vector3(0.76, 0.765, 0), Vector3.BACK, brow, 0.055, 0.05, -1.4, 1.4, 6, 0.006), [0.008], 3, false, false)
+	_pole_collars(g, top + 0.045, -0.255)
 
 
-# The elephant (the map builder's photo of a real carousel's, as a reference for its spirit only): trunk raised and
-# curling back, ivory tusks, great carved ears, a quilted blanket with a gilt hem and tassels, a carved saddle, a
-# jewelled band round the neck and a gilt plate on the brow, one foreleg lifted; a painted sleeve round the pole
-# under it, as on the real ones.
+# The elephant, after the map builder's photo of a real carousel's (its spirit only: built our own): grey and
+# glossy, rearing a little, head high, the trunk raised straight up and curling back over the brow, mouth open under
+# it, short ivory tusks, ears laid back flat against the head; a front leg lifted and bent; a pink quilted blanket
+# edged in gilt hung with coloured tassels, a mint saddle cloth on it, a carved saddle, a jewelled girth strap down
+# its side and a jewelled band round its neck.
 static func _elephant(g: G, c: Array) -> void:
 	var coat: Color = c[0]
-	g.paint(coat, G.ENAMEL)
-	var body := [[Vector3(-0.5, 0.02, 0), 0.06, 0.07], [Vector3(-0.46, 0.02, 0), 0.17, 0.2], [Vector3(-0.36, 0.02, 0), 0.225, 0.255],
-			[Vector3(-0.2, 0.02, 0), 0.25, 0.275], [Vector3(0.0, 0.03, 0), 0.255, 0.28], [Vector3(0.18, 0.06, 0), 0.25, 0.28],
-			[Vector3(0.3, 0.09, 0), 0.225, 0.265], [Vector3(0.38, 0.12, 0), 0.18, 0.22], [Vector3(0.43, 0.15, 0), 0.1, 0.13]]
-	g.loft(body, 14, 2.1)
-	# the head: a broad dome on a short neck, two bosses on the brow, the trunk's root low in front
-	g.loft([[Vector3(0.33, 0.24, 0), 0.15, 0.19], [Vector3(0.43, 0.29, 0), 0.165, 0.215], [Vector3(0.53, 0.32, 0), 0.155, 0.205],
-			[Vector3(0.61, 0.3, 0), 0.12, 0.165], [Vector3(0.66, 0.25, 0), 0.07, 0.1]], 12, 2.2)
-	for sd: float in [-1.0, 1.0]:
-		g.ellipsoid(Vector3(0.56, 0.43, sd * 0.055), Vector3(0.075, 0.07, 0.07), 3, 8)
-	# the trunk: down out of the face, then raised up in front and curling back at its tip
-	var trunk := [Vector3(0.62, 0.22, 0), Vector3(0.71, 0.15, 0), Vector3(0.8, 0.17, 0), Vector3(0.86, 0.29, 0), Vector3(0.87, 0.45, 0),
-			Vector3(0.83, 0.58, 0), Vector3(0.76, 0.63, 0)]
+	g.paint(coat, G.ENAMEL, 0.0, G.PAT_PLAIN)
+	var bx := [-0.56, -0.52, -0.44, -0.3, -0.12, 0.06, 0.22, 0.34, 0.42, 0.47]
+	var by := [-0.05, -0.05, -0.04, -0.03, -0.0, 0.03, 0.07, 0.11, 0.14, 0.16]
+	var bw := [0.05, 0.17, 0.235, 0.265, 0.27, 0.27, 0.262, 0.235, 0.18, 0.08]
+	var bh := [0.07, 0.22, 0.29, 0.325, 0.335, 0.335, 0.325, 0.295, 0.235, 0.1]
+	var body := []
+	var secs := []
+	for i in bx.size():
+		body.append(Vector3(bx[i], by[i], 0))
+		secs.append([Vector3(bx[i], by[i], 0), bw[i] + 0.012, bh[i] + 0.01])
+	var torso := _sculpt(g, body, bw, bh, 16, [
+			[Vector3(-0.38, 0.0, 0.25), 0.16, 0.02],      # the haunch
+			[Vector3(0.25, 0.04, 0.25), 0.14, 0.022],     # the shoulder
+			[Vector3(-0.1, -0.02, 0.27), 0.08, -0.01],    # the flank
+			[Vector3(0.0, -0.3, 0.0), 0.2, 0.02],         # the belly
+			[Vector3(-0.2, 0.31, 0.0), 0.12, 0.012],      # the back's rise
+			[Vector3(0.36, 0.38, 0.0), 0.1, 0.02]],       # the shoulders' hump
+			2.15, Vector3.UP, 1, 3)
+	# the head: a great dome raised high on a short neck, the brow's two bosses, the trunk's root low in front
+	g.paint(coat, G.ENAMEL, 0.0, G.PAT_PLAIN)
+	var head := _sculpt(g, [Vector3(0.3, 0.2, 0), Vector3(0.42, 0.3, 0), Vector3(0.53, 0.4, 0), Vector3(0.61, 0.45, 0), Vector3(0.66, 0.44, 0)],
+			[0.17, 0.18, 0.17, 0.13, 0.07], [0.2, 0.22, 0.2, 0.15, 0.08], 18, [
+			[Vector3(0.57, 0.56, 0.06), 0.07, 0.018],      # the brow's bosses
+			[Vector3(0.5, 0.38, 0.17), 0.06, -0.012],      # the temple's hollow
+			[Vector3(0.58, 0.32, 0.11), 0.06, 0.012]],     # the cheek
+			2.2, Vector3(-0.5, 1, 0), 2, 3, [0.0, 0.02, 0.03, 0.01, -0.02], torso)
 	g.paint(coat, G.ENAMEL, 0.0, G.PAT_WRINKLE)
-	g.tube(G.spline(trunk, 2), G.spline_radii([0.08, 0.064, 0.052, 0.045, 0.038, 0.031, 0.024], 2), 7)
-	g.paint(coat.darkened(0.35), G.ENAMEL)
-	g.ellipsoid(Vector3(0.755, 0.632, 0), Vector3(0.012, 0.02, 0.02), 2, 6)
-	# its mouth under the trunk, the tusks either side of it
-	g.paint(Color(0.85, 0.45, 0.5), G.ENAMEL)
-	g.ellipsoid(Vector3(0.64, 0.14, 0), Vector3(0.04, 0.025, 0.045), 2, 6)
+	# the trunk: out of the face, straight up, curling back over the brow at its tip
+	var trunk := [Vector3(0.64, 0.36, 0), Vector3(0.71, 0.45, 0), Vector3(0.75, 0.6, 0), Vector3(0.75, 0.76, 0), Vector3(0.71, 0.88, 0),
+			Vector3(0.64, 0.93, 0), Vector3(0.58, 0.9, 0), Vector3(0.57, 0.84, 0), Vector3(0.6, 0.81, 0)]
+	_sculpt(g, trunk, [0.085, 0.07, 0.058, 0.05, 0.043, 0.037, 0.031, 0.026, 0.02], [0.09, 0.072, 0.06, 0.052, 0.045, 0.038, 0.032, 0.027, 0.02],
+			8, [], 2.0, Vector3.BACK, 2, 2, [], head)
+	g.paint(coat.darkened(0.4), G.ENAMEL)
+	g.ellipsoid(Vector3(0.6, 0.808, 0), Vector3(0.016, 0.018, 0.016), 2, 6)
+	# the mouth open under it (pink, a lower lip), the tusks either side
+	g.paint(Color(0.86, 0.48, 0.55), G.ENAMEL)
+	g.ellipsoid(Vector3(0.63, 0.26, 0), Vector3(0.06, 0.04, 0.06), 3, 8, Basis(Vector3.BACK, 0.3))
+	g.paint(coat, G.ENAMEL, 0.0, G.PAT_PLAIN)
+	_sculpt(g, [Vector3(0.56, 0.22, 0), Vector3(0.63, 0.2, 0), Vector3(0.67, 0.22, 0)], [0.07, 0.06, 0.03], [0.03, 0.026, 0.015], 8, [], 2.0, Vector3.UP, 1, 2)
 	for sd: float in [-1.0, 1.0]:
 		g.paint(IVORY, G.ENAMEL)
-		g.tube(PackedVector3Array([Vector3(0.64, 0.18, sd * 0.07), Vector3(0.74, 0.12, sd * 0.09), Vector3(0.83, 0.15, sd * 0.1), Vector3(0.88, 0.23, sd * 0.09)]),
-				[0.026, 0.022, 0.016, 0.004], 6)
+		_sculpt(g, [Vector3(0.62, 0.31, sd * 0.08), Vector3(0.7, 0.32, sd * 0.1), Vector3(0.77, 0.37, sd * 0.1), Vector3(0.8, 0.42, sd * 0.09)],
+				[0.026, 0.022, 0.016, 0.004], [0.026, 0.022, 0.016, 0.004], 7, [], 2.0, Vector3.UP, 1, 2)
 		g.paint(GOLD, G.BRASS, 0.0, G.GILT_BEADS)
 		var keep := g.xf
-		g.xf = keep * Transform3D(_bn(Vector3(0.1, -0.06, sd * 0.02)), Vector3(0.7, 0.147, sd * 0.08))
-		g.torus(0.024, 0.008, 0.0, 8, 3)
+		g.xf = keep * Transform3D(_bn(Vector3(0.9, 0.2, 0.0)), Vector3(0.7, 0.322, sd * 0.1))
+		g.torus(0.026, 0.009, 0.0, 8, 3)
 		g.xf = keep
-	_eye(g, Vector3(0.6, 0.35, 0.14), Vector3(0.3, 0.2, 1.0), 0.02)
-	_eye(g, Vector3(0.6, 0.35, -0.14), Vector3(0.3, 0.2, -1.0), 0.02)
-	# the ears: great carved flaps standing out a little from the head, pink inside, a wavy edge
-	var ear := []
-	for i in 15:
-		var a := deg_to_rad(100.0) - deg_to_rad(220.0) * float(i) / 14.0
-		var p := Vector2(0.04 + cos(a) * 0.23, 0.02 + sin(a) * 0.2)
-		p.y -= 0.035 * maxf(0.0, -sin(a) - 0.4)     # (a lobe hanging at the bottom)
-		ear.append(p)
-	ear.append(Vector2(0.0, -0.06))
-	for sd: float in [-1.0, 1.0]:
-		var o := Vector3(0.49, 0.31, sd * 0.14)
-		var eu := Vector3(-0.42, 0.0, sd * 0.91).normalized()
-		g.paint(coat, G.ENAMEL)
-		g.card(o, eu * 1.3, Vector3.UP * 1.3, ear, 0.022)
-		g.paint(Color(0.93, 0.64, 0.68), G.ENAMEL)
-		var en := eu.cross(Vector3.UP).normalized()
-		if en.x < 0.0:
-			en = -en
-		g.card(o + en * 0.017, eu * 1.3, Vector3.UP * 1.3, ear.map(func(p: Vector2) -> Vector2: return p * 0.8 + Vector2(0.03, 0.0)), 0.0)
-	# legs: thick columns, one foreleg lifted, ivory nails
+		_eye(g, Vector3(0.585, 0.46, sd * 0.148), Vector3(0.35, 0.15, sd), 0.02)
+		# an ear laid back flat on the side of the head, its edge rolled
+		var ear := []
+		for i in 12:
+			var a := deg_to_rad(110.0) - deg_to_rad(250.0) * float(i) / 11.0
+			ear.append(Vector2(-0.02 + cos(a) * 0.15, 0.02 + sin(a) * 0.16 - 0.03 * maxf(0.0, -sin(a))))
+		ear.append(Vector2(0.06, 0.0))
+		g.paint(coat, G.ENAMEL, 0.0, G.PAT_PLAIN)
+		var eo := Vector3(0.43, 0.36, sd * 0.235)
+		var eu := Vector3(-0.97, 0.0, sd * 0.25).normalized()
+		g.card(eo, eu, Vector3.UP, ear, 0.03)
+		# its edge rolled over, a shade darker
+		var rim := PackedVector3Array()
+		for i in range(0, 12, 1):
+			var q: Vector2 = ear[i]
+			rim.append(eo + eu * q.x + Vector3.UP * q.y + Vector3.BACK * sd * 0.012)
+		g.paint(coat.darkened(0.12), G.ENAMEL)
+		g.tube(rim, [0.016], 3, false, false)
+	# the legs: thick columns, knees and ankles swollen; the outer front leg lifted and bent; ivory toenails
+	var lw := [0.15, 0.14, 0.125, 0.118, 0.128]
 	var legs := [
-		[[Vector3(0.22, -0.04, 0.15), Vector3(0.25, -0.2, 0.155), Vector3(0.33, -0.3, 0.155), Vector3(0.36, -0.33, 0.155), Vector3(0.31, -0.43, 0.155), Vector3(0.3, -0.49, 0.155)],
-			[0.115, 0.1, 0.088, 0.086, 0.08, 0.085]],
-		[[Vector3(0.2, -0.04, -0.15), Vector3(0.22, -0.25, -0.155), Vector3(0.23, -0.45, -0.155), Vector3(0.23, -0.6, -0.155), Vector3(0.235, -0.66, -0.155)],
-			[0.115, 0.1, 0.09, 0.086, 0.092]],
-		[[Vector3(-0.3, -0.04, 0.155), Vector3(-0.33, -0.25, 0.16), Vector3(-0.37, -0.42, 0.16), Vector3(-0.39, -0.58, 0.16), Vector3(-0.395, -0.65, 0.16)],
-			[0.135, 0.112, 0.096, 0.088, 0.094]],
-		[[Vector3(-0.3, -0.04, -0.155), Vector3(-0.32, -0.25, -0.16), Vector3(-0.34, -0.42, -0.16), Vector3(-0.35, -0.58, -0.16), Vector3(-0.355, -0.65, -0.16)],
-			[0.135, 0.112, 0.096, 0.088, 0.094]],
+		[Vector3(0.24, -0.05, 0.16), Vector3(0.3, -0.24, 0.165), Vector3(0.43, -0.32, 0.17), Vector3(0.44, -0.44, 0.17), Vector3(0.43, -0.5, 0.17)],
+		[Vector3(0.2, -0.05, -0.16), Vector3(0.21, -0.27, -0.165), Vector3(0.22, -0.45, -0.17), Vector3(0.22, -0.6, -0.17), Vector3(0.22, -0.67, -0.17)],
+		[Vector3(-0.32, -0.05, 0.165), Vector3(-0.34, -0.27, 0.17), Vector3(-0.37, -0.45, 0.17), Vector3(-0.38, -0.59, 0.17), Vector3(-0.38, -0.66, 0.17)],
+		[Vector3(-0.32, -0.05, -0.165), Vector3(-0.33, -0.27, -0.17), Vector3(-0.35, -0.45, -0.17), Vector3(-0.35, -0.59, -0.17), Vector3(-0.35, -0.66, -0.17)],
 	]
 	for lg: Array in legs:
-		var pts: Array = lg[0]
-		var rad: Array = lg[1]
-		g.paint(coat, G.ENAMEL)
-		g.tube(PackedVector3Array(pts), rad, 8, false, true)
-		var foot: Vector3 = pts[pts.size() - 1]
-		var fr: float = rad[rad.size() - 1]
-		var fwd := (foot - (pts[pts.size() - 2] as Vector3)).normalized()
-		var fx := Vector3(1, 0, 0) - fwd * fwd.x
-		fx = fx.normalized()
+		_leg(g, lg, lw, [0.165, 0.15, 0.132, 0.124, 0.134], coat, G.PAT_PLAIN, coat.darkened(0.1), [2], 0.0, torso)
+		var foot: Vector3 = lg[4]
+		var fwd := (foot - (lg[3] as Vector3)).normalized()
+		var fx := (Vector3(1, 0, 0) - fwd * fwd.x).normalized()
 		g.paint(IVORY, G.ENAMEL)
 		for q in 3:
 			var a := (float(q) - 1.0) * 0.55
-			g.ellipsoid(foot - fwd * 0.03 + fx * cos(a) * fr * 0.95 + Vector3.BACK * sin(a) * fr * 0.95, Vector3(0.024, 0.02, 0.022), 2, 4)
+			g.ellipsoid(foot + fwd * 0.015 + fx * cos(a) * 0.1 + Vector3.BACK * sin(a) * 0.1, Vector3(0.026, 0.022, 0.024), 2, 4)
 	# a little tail with a carved tuft
 	g.paint(coat, G.ENAMEL)
-	g.tube(PackedVector3Array([Vector3(-0.49, 0.06, 0), Vector3(-0.56, -0.02, 0.01), Vector3(-0.58, -0.14, 0.02)]), [0.022, 0.016, 0.012], 5, false, false)
+	g.tube(PackedVector3Array([Vector3(-0.55, -0.02, 0), Vector3(-0.62, -0.1, 0.01), Vector3(-0.64, -0.22, 0.02)]), [0.022, 0.016, 0.012], 5, false, false)
 	g.paint(c[1], G.ENAMEL, 0.0, G.PAT_HAIR)
-	g.tube(PackedVector3Array([Vector3(-0.58, -0.13, 0.02), Vector3(-0.585, -0.2, 0.025), Vector3(-0.58, -0.24, 0.02)]), [0.02, 0.026, 0.003], 5)
-	# the blanket, tassels on its hems, the saddle; the jewelled band round the neck, the brow plate
-	var top := _blanket(g, body, 2.1, -0.3, 0.24, func(t: float) -> float: return lerpf(1.55, 1.85, sin(PI * t)), 0.014, c[5], -0.05, 3, TASSELS, 7, 9)
+	g.tube(PackedVector3Array([Vector3(-0.64, -0.21, 0.02), Vector3(-0.645, -0.28, 0.025), Vector3(-0.64, -0.33, 0.02)]), [0.02, 0.027, 0.003], 5)
+	# the pink quilted blanket with coloured tassels, the mint saddle cloth over it, the saddle
+	var drop := func(t: float) -> float: return lerpf(1.5, 1.75, sin(PI * t))
+	_blanket(g, secs, 2.15, -0.32, 0.25, drop, 0.024, c[5], -0.05, 4, TASSELS, 7, 9)
+	var top := _blanket(g, secs, 2.15, -0.22, 0.12, func(t: float) -> float: return lerpf(0.75, 0.9, sin(PI * t)), 0.04, c[4], -0.05, 0, TASSELS, 5, 7, G.PAT_PLAIN)
 	_saddle(g, -0.05, top, 0.17, c[2], 0.0)
-	var band := _round(Vector3(0.37, 0.15, 0), Vector3.BACK, Vector3(-0.2, 0.98, 0).normalized(), 0.2, 0.24, 0.0, TAU * 13.0 / 14.0, 14, 0.008)
-	g.paint(c[7], G.ENAMEL)
-	g.tube(band, [0.026], 4, true)
+	# the jewelled girth strap down the outer side, the band round the neck
+	var gs := []
+	for i in 6:
+		var a := float(i) / 5.0 * 1.55
+		var sec := _sec_at(secs, 0.06)
+		gs.append(Vector3(0.06, float(sec[0]) + cos(a) * (float(sec[2]) + 0.03), sin(a) * (float(sec[1]) + 0.03)))
+	g.paint(Color(0.62, 0.12, 0.1), G.ENAMEL)
+	g.tube(PackedVector3Array(gs), [0.026], 4, false, true)
+	for i in [1, 3]:
+		var q: Vector3 = gs[i]
+		_gem(g, q + (q - Vector3(0.06, 0.03, 0)).normalized() * 0.022, q - Vector3(0.06, 0.03, 0), 0.016, c[6])
+	var band := _round(Vector3(0.38, 0.17, 0), Vector3.BACK, Vector3(-0.5, 0.87, 0).normalized(), 0.2, 0.25, 0.0, TAU * 11.0 / 12.0, 12, 0.012)
+	g.paint(Color(0.28, 0.52, 0.95), G.ENAMEL)
+	g.tube(band, [0.03], 4, true)
 	g.paint(GOLD, G.BRASS, 0.0, G.GILT_BEADS)
-	for e: float in [-0.024, 0.024]:
+	for e: float in [0.028]:
 		var edge := PackedVector3Array()
 		for q: Vector3 in band:
-			edge.append(q + Vector3(0.98, 0.2, 0) * e)
+			edge.append(q + Vector3(0.87, 0.5, 0) * e)
 		g.tube(edge, [0.008], 3, true)
-	for k in [2, 4, 6, 8, 10, 12]:
+	for k in [1, 3, 5]:
 		var q: Vector3 = band[k]
-		_gem(g, q + (q - Vector3(0.37, 0.15, 0)).normalized() * 0.022, q - Vector3(0.37, 0.15, 0), 0.016, c[6] if k % 4 == 2 else c[5])
-	g.paint(GOLD, G.BRASS)
-	var plate := [Vector2(0.0, 0.1), Vector2(0.05, 0.05), Vector2(0.06, -0.02), Vector2(0.03, -0.08), Vector2(0.0, -0.11),
-			Vector2(-0.03, -0.08), Vector2(-0.06, -0.02), Vector2(-0.05, 0.05)]
-	var pn := Vector3(0.85, 0.53, 0).normalized()
-	var pu := Vector3(0.53, -0.85, 0) * -1.0
-	g.card(Vector3(0.645, 0.4, 0), Vector3.BACK, pu, plate, 0.016)
-	_gem(g, Vector3(0.645, 0.4, 0) + pn * 0.012, pn, 0.024, c[6])
-	# the pole's sleeve under the belly: painted, ringed in gilt
-	g.paint(c[6].darkened(0.1), G.ENAMEL)
-	g.lathe([Vector2(0.05, -0.24), Vector2(0.056, -0.28), Vector2(0.052, -0.5), Vector2(0.034, -0.56)], 8)
-	g.paint(GOLD, G.BRASS, 0.0, G.GILT_BEADS)
-	g.lathe([Vector2(0.055, -0.31), Vector2(0.066, -0.34), Vector2(0.055, -0.37)], 8)
-	_pole_collars(g, top + 0.04, -0.235)
+		_gem(g, q + (q - Vector3(0.38, 0.17, 0)).normalized() * 0.028, q - Vector3(0.38, 0.17, 0), 0.017, TASSELS[k % 4])
+	_pole_collars(g, top + 0.045, -0.31)
 
 
-# A bench chariot (origin on the deck, facing +x): floor, quilted seat, back, side panels shaped as wings (feathered for
-# the swan, a bat wing's points for the ember chariot) with a painted oval in a gilt ring, a figurehead.
-static func _chariot(g: G, which: String, look: int) -> void:
-	var swan := which == "swan"
-	var body := Color(0.97, 0.96, 0.92) if swan else Color(0.45, 0.05, 0.06)
-	var cushion: Color = (_colours("seraph" if swan else "ember", look) as Array)[5]
+# A sleigh (origin on the deck, facing +x; the riders sit facing forward): two carved side boards shaped as a
+# sleigh's (low in front, rising to a high scrolled back, the front sweeping up into a big gilt volute), each painted
+# with a carved and gilded flourish round a painted medallion (ORN_SLEIGH), gilt-roped along every edge; gilt runners
+# curling up at the front; a quilted seat and a padded back, a shell crest over the back with a stone in it; a swan's
+# neck rising from the front of the cream one, a gilt flame from the red one's.
+static func _sleigh(g: G, c: Array, swan: bool) -> void:
+	var body: Color = c[0]
+	var cushion: Color = c[2]
+	var half := 0.4
 	g.paint(body, G.ENAMEL)
-	g.box(Transform3D(Basis(), Vector3(0.0, 0.08, 0)), Vector3(1.2, 0.1, 0.74))
-	g.box(Transform3D(Basis(), Vector3(-0.3, 0.2, 0)), Vector3(0.38, 0.2, 0.66))
-	g.box(Transform3D(Basis(), Vector3(-0.56, 0.5, 0)), Vector3(0.08, 0.82, 0.74))
-	g.box(Transform3D(Basis(), Vector3(0.56, 0.3, 0)), Vector3(0.08, 0.42, 0.74))
-	g.paint(cushion, G.ENAMEL, 0.0, G.PAT_QUILT)
-	g.ellipsoid(Vector3(-0.3, 0.33, 0), Vector3(0.2, 0.045, 0.33), 3, 10)
-	g.box(Transform3D(Basis(Vector3.BACK, 0.12), Vector3(-0.505, 0.6, 0)), Vector3(0.03, 0.46, 0.6))
-	g.paint(GOLD, G.BRASS, 0.0, G.GILT_BEADS)
-	g.tube(PackedVector3Array([Vector3(0.0, 0.135, 0.375), Vector3(0.0, 0.135, -0.375)]), [0.012], 3, false, false)
-	# the sides
-	var outline := []
-	if swan:
-		outline = [Vector2(-0.6, 0.02), Vector2(0.62, 0.02), Vector2(0.62, 0.36)]
-		var crest := [Vector2(0.62, 0.36), Vector2(0.36, 0.5), Vector2(0.1, 0.64), Vector2(-0.16, 0.8), Vector2(-0.42, 0.96), Vector2(-0.66, 1.06)]
-		for i in crest.size() - 1:
-			var a: Vector2 = crest[i]
-			var b: Vector2 = crest[i + 1]
-			var nrm := Vector2(-(b - a).y, (b - a).x).normalized()
-			if nrm.y < 0.0:
-				nrm = -nrm
-			for q in 2:
-				var s := float(q + 1) / 3.0
-				outline.append(a.lerp(b, s) + nrm * 0.06 * sin(PI * s))
-			outline.append(b)
-		outline.append(Vector2(-0.7, 0.7))
-	else:
-		outline = [Vector2(-0.6, 0.02), Vector2(0.62, 0.02), Vector2(0.62, 0.36), Vector2(0.4, 0.5), Vector2(0.3, 0.62),
-				Vector2(0.18, 0.55), Vector2(0.02, 0.78), Vector2(-0.1, 0.68), Vector2(-0.28, 0.96), Vector2(-0.38, 0.84),
-				Vector2(-0.62, 1.08), Vector2(-0.66, 0.6)]
-	for sd in [-1.0, 1.0]:
-		if swan:
-			g.paint(body, G.ENAMEL, 0.0, G.PAT_FEATHER)
-		else:
-			g.paint(body, G.ENAMEL, 0.0, G.PAT_SCALES)
-		g.card(Vector3(0, 0, sd * 0.39), Vector3.RIGHT, Vector3.UP, outline, 0.04)
-		g.paint(GOLD, G.BRASS, 0.0, G.GILT_BEADS)
-		var rim := PackedVector3Array()
-		for k in range(2, outline.size()):
-			var p: Vector2 = outline[k]
-			rim.append(Vector3(p.x, p.y, sd * 0.415))
-		g.tube(rim, [0.014], 4, false, true)
-		# an oval painting on each side in a gilt ring: heaven's sky for the swan, hell's fire for the ember chariot
-		var oval := []
-		var ring := PackedVector3Array()
-		var o := Vector3(-0.02, 0.15, sd * 0.416)
-		for k in 16:
-			var t := TAU * float(k) / 16.0
-			var p := Vector2(cos(t) * 0.3, 0.17 + sin(t) * 0.16)
-			oval.append(p)
-			ring.append(o + Vector3(p.x, p.y, sd * 0.004))
-		g.paint(Color.WHITE, G.PICTURE, 0.0, 0.0 if swan else 1.0)
-		_panel(g, o, Vector3.RIGHT, Vector3.UP, Vector3(0, 0, sd), oval, 0.34)
-		g.paint(GOLD, G.BRASS, 0.0, G.GILT_ROPE)
-		g.tube(ring, [0.016], 4, true)
-		_gem(g, Vector3(-0.02, 0.4, sd * 0.43), Vector3(0, 0, sd), 0.022, (_colours("seraph" if swan else "ember", look) as Array)[6])
-	g.paint(GOLD, G.BRASS, 0.0, G.GILT_ROPE)
-	g.tube(PackedVector3Array([Vector3(0.6, 0.52, -0.37), Vector3(0.6, 0.52, 0.37)]), [0.022], 6)
-	g.tube(PackedVector3Array([Vector3(-0.56, 0.92, -0.37), Vector3(-0.56, 0.92, 0.37)]), [0.022], 6)
-	if swan:
-		# the swan at the front: breast, an S-curved neck, head and an orange beak with a black knob
-		g.paint(body, G.ENAMEL, 0.0, G.PAT_FEATHER)
-		g.ellipsoid(Vector3(0.66, 0.36, 0), Vector3(0.14, 0.2, 0.2), 5, 12)
+	g.box(Transform3D(Basis(), Vector3(-0.02, 0.13, 0)), Vector3(1.22, 0.08, half * 2.0 - 0.06))
+	g.box(Transform3D(Basis(), Vector3(-0.27, 0.27, 0)), Vector3(0.42, 0.2, half * 2.0 - 0.06))
+	g.box(Transform3D(Basis(Vector3.BACK, 0.16), Vector3(-0.56, 0.62, 0)), Vector3(0.07, 0.8, half * 2.0 - 0.06))
+	g.box(Transform3D(Basis(), Vector3(0.48, 0.32, 0)), Vector3(0.07, 0.36, half * 2.0 - 0.06))
+	g.paint(cushion, G.ENAMEL)
+	g.ellipsoid(Vector3(-0.27, 0.39, 0), Vector3(0.22, 0.05, half - 0.05), 3, 10)
+	var back := Basis(Vector3.BACK, 0.16)
+	g.box(Transform3D(back, Vector3(-0.505, 0.66, 0)), Vector3(0.05, 0.5, half * 2.0 - 0.14))
+	# gilt buttons tufting the padded back
+	g.paint(GOLD, G.BRASS)
+	for bi in 6:
+		var bp := Vector3(0.027, -0.12 + 0.22 * floorf(float(bi) / 3.0), (float(bi % 3) - 1.0) * 0.2)
+		g.ellipsoid(Vector3(-0.505, 0.66, 0) + back * bp, Vector3(0.012, 0.016, 0.016), 2, 4)
+	# the side boards: a sleigh's outline (x forward, y up), thick, painted; the carving laid on them
+	var outline := [Vector2(-0.64, 0.08), Vector2(0.5, 0.08), Vector2(0.62, 0.14), Vector2(0.66, 0.26), Vector2(0.62, 0.4), Vector2(0.52, 0.46),
+			Vector2(0.4, 0.44), Vector2(0.2, 0.5), Vector2(0.0, 0.58), Vector2(-0.2, 0.7), Vector2(-0.38, 0.86), Vector2(-0.5, 1.02),
+			Vector2(-0.58, 1.12), Vector2(-0.7, 1.12), Vector2(-0.72, 0.98), Vector2(-0.68, 0.7), Vector2(-0.7, 0.4), Vector2(-0.68, 0.2)]
+	for sd: float in [-1.0, 1.0]:
+		var z := sd * half
 		g.paint(body, G.ENAMEL)
-		g.tube(G.spline([Vector3(0.7, 0.45, 0), Vector3(0.82, 0.62, 0), Vector3(0.78, 0.86, 0), Vector3(0.68, 1.02, 0), Vector3(0.72, 1.14, 0)], 3),
-				G.spline_radii([0.08, 0.055, 0.045, 0.042, 0.045], 3), 10)
-		g.ellipsoid(Vector3(0.76, 1.16, 0), Vector3(0.075, 0.055, 0.05), 4, 10)
-		g.paint(Color(0.96, 0.5, 0.12), G.ENAMEL)
-		g.tube(PackedVector3Array([Vector3(0.8, 1.15, 0), Vector3(0.88, 1.12, 0), Vector3(0.93, 1.09, 0)]), [0.028, 0.02, 0.006], 8)
-		g.paint(Color(0.06, 0.05, 0.05), G.ENAMEL)
-		g.ellipsoid(Vector3(0.815, 1.165, 0), Vector3(0.02, 0.025, 0.03), 2, 6)
-		for sd in [-1.0, 1.0]:
-			_eye(g, Vector3(0.775, 1.18, sd * 0.042), Vector3(0, 0, sd), 0.011)
+		g.card(Vector3(0, 0, z), Vector3.RIGHT, Vector3.UP, outline, 0.045)
+		g.paint(GOLD, G.BRASS, 0.0, G.GILT_ROPE)
+		var rim := PackedVector3Array()
+		for p: Vector2 in outline:
+			rim.append(Vector3(p.x, p.y, z + sd * 0.026))
+		g.tube(rim, [0.016], 4, true)
+		# a beaded gilt line carved round inside it, 5 cm in
+		var inner := PackedVector3Array()
+		var no := outline.size()
+		for k in no:
+			var p0: Vector2 = outline[(k - 1 + no) % no]
+			var p1: Vector2 = outline[k]
+			var p2: Vector2 = outline[(k + 1) % no]
+			var e0 := (p1 - p0).normalized()
+			var e1 := (p2 - p1).normalized()
+			var mn := (Vector2(-e0.y, e0.x) + Vector2(-e1.y, e1.x)).normalized()
+			var q := p1 + mn * 0.05 / maxf(0.5, mn.dot(Vector2(-e1.y, e1.x)))
+			inner.append(Vector3(q.x, q.y, z + sd * 0.026))
 		g.paint(GOLD, G.BRASS, 0.0, G.GILT_BEADS)
-		g.torus(0.06, 0.012, 0.0, 14, 3, Vector3(0.7, 0.98, 0))
-		_gem(g, Vector3(0.79, 0.48, 0), Vector3(1, 0.2, 0), 0.026, (_colours("seraph", look) as Array)[6])
-	else:
-		# an ember crest at the front: a little horned imp's face over a gilt flame
+		g.tube(inner, [0.009], 3, true)
+		# the carved flourish and medallion (ORN_SLEIGH), in the board's colour, just proud of it
+		g.paint(body, G.ORNATE, 0.0, G.ORN_SLEIGH)
+		var mc := Vector3(-0.08, 0.36, z + sd * 0.025)
+		var hx := 0.62
+		var hy := 0.25
+		g.quad_uv(mc + Vector3(-hx, -hy, 0), mc + Vector3(hx, -hy, 0), mc + Vector3(hx, hy, 0), mc + Vector3(-hx, hy, 0), Vector3(0, 0, sd),
+				Vector2(-hx, -hy), Vector2(hx, -hy), Vector2(hx, hy), Vector2(-hx, hy))
+		# the volute at the front: a gilt scroll rolling in on itself
+		var vol := []
+		var vr := []
+		for i in 13:
+			var t := float(i) / 12.0
+			var a := PI * 0.1 + t * PI * 2.1
+			var r := 0.13 * (1.0 - 0.72 * t)
+			vol.append(Vector3(0.55 + cos(a) * r, 0.33 + sin(a) * r, z + sd * 0.04))
+			vr.append(lerpf(0.032, 0.012, t))
+		g.paint(GOLD, G.BRASS, 0.0, G.GILT_ROPE)
+		g.tube(PackedVector3Array(vol), vr, 5)
+		# a C-scroll at the back's top
+		var cs := []
+		for i in 9:
+			var t := float(i) / 8.0
+			var a := -PI * 0.4 + t * PI * 1.6
+			var r := 0.085 * (1.0 - 0.55 * t)
+			cs.append(Vector3(-0.62 + cos(a) * r, 1.02 + sin(a) * r, z + sd * 0.04))
+		g.tube(PackedVector3Array(cs), [0.022, 0.012], 4)
+		# a gilt acanthus leaf climbing the high back
 		g.paint(GOLD, G.BRASS)
+		var leaf := [Vector2(-0.62, 0.55), Vector2(-0.55, 0.6), Vector2(-0.5, 0.68), Vector2(-0.47, 0.76), Vector2(-0.5, 0.78), Vector2(-0.46, 0.86),
+				Vector2(-0.5, 0.88), Vector2(-0.48, 0.95), Vector2(-0.55, 0.92), Vector2(-0.58, 0.84), Vector2(-0.6, 0.86), Vector2(-0.63, 0.76),
+				Vector2(-0.66, 0.72), Vector2(-0.65, 0.62)]
+		g.card(Vector3(0, 0, z + sd * 0.028), Vector3.RIGHT, Vector3.UP, leaf, 0.012)
+		# the runner: along under the board, curling up and over at the front
+		var run := [Vector3(-0.66, 0.0, z), Vector3(-0.3, -0.01, z), Vector3(0.3, -0.01, z), Vector3(0.62, 0.03, z), Vector3(0.8, 0.14, z),
+				Vector3(0.84, 0.28, z), Vector3(0.78, 0.36, z), Vector3(0.7, 0.32, z), Vector3(0.71, 0.25, z)]
+		g.paint(GOLD, G.BRASS, 0.0, G.GILT_BEADS)
+		g.tube(G.spline(run, 2), [0.02], 4)
+		for x: float in [-0.45, 0.35]:
+			g.paint(GOLD, G.BRASS)
+			g.tube(PackedVector3Array([Vector3(x, 0.0, z), Vector3(x + 0.04, 0.1, z)]), [0.014], 4, false, false)
+		_gem(g, Vector3(-0.08, 0.66, z + sd * 0.03), Vector3(0, 0.2, sd), 0.026, c[6])
+	# gilt rails along the back's top and the front's, the shell crest over the back
+	g.paint(GOLD, G.BRASS, 0.0, G.GILT_ROPE)
+	g.tube(PackedVector3Array([Vector3(-0.64, 1.12, -half), Vector3(-0.64, 1.12, half)]), [0.024], 6)
+	g.tube(PackedVector3Array([Vector3(0.53, 0.47, -half), Vector3(0.53, 0.47, half)]), [0.02], 6)
+	var shell := []
+	for i in 13:
+		var t := PI * float(i) / 12.0
+		var r := 0.22 if i % 2 == 0 else 0.18
+		shell.append(Vector2(cos(t) * r, sin(t) * r * 0.9))
+	g.paint(GOLD, G.BRASS)
+	g.card(Vector3(-0.64, 1.12, 0), Vector3.BACK, Vector3(0.12, 1.0, 0).normalized(), shell, 0.03)
+	_gem(g, Vector3(-0.62, 1.2, 0), Vector3(1, 0.3, 0), 0.03, c[6])
+	if swan:
+		# a swan's neck rising from the front board, its head bowed forward, an orange bill with a black knob
+		g.paint(body, G.ENAMEL, 0.0, G.PAT_FEATHER)
+		_sculpt(g, [Vector3(0.5, 0.4, 0), Vector3(0.62, 0.55, 0), Vector3(0.62, 0.78, 0), Vector3(0.55, 0.96, 0), Vector3(0.6, 1.08, 0), Vector3(0.68, 1.1, 0)],
+				[0.1, 0.06, 0.047, 0.042, 0.048, 0.04], [0.12, 0.065, 0.05, 0.044, 0.052, 0.04], 10, [], 2.0, Vector3.BACK, 2, 3)
+		g.paint(Color(0.96, 0.5, 0.12), G.ENAMEL)
+		_sculpt(g, [Vector3(0.7, 1.1, 0), Vector3(0.76, 1.08, 0), Vector3(0.8, 1.05, 0)], [0.024, 0.016, 0.004], [0.022, 0.012, 0.003], 7, [], 2.0, Vector3.UP, 1, 2)
+		g.paint(Color(0.06, 0.05, 0.05), G.ENAMEL)
+		g.ellipsoid(Vector3(0.705, 1.115, 0), Vector3(0.018, 0.024, 0.026), 2, 6)
+		for sd: float in [-1.0, 1.0]:
+			_eye(g, Vector3(0.665, 1.12, sd * 0.036), Vector3(0, 0.1, sd), 0.01)
+		g.paint(GOLD, G.BRASS, 0.0, G.GILT_BEADS)
+		g.torus(0.055, 0.012, 0.0, 12, 3, Vector3(0.6, 0.72, 0))
+	else:
+		# a gilt flame rising from the front, a stone at its heart
 		var fl := []
 		for k in 13:
 			var t := PI * float(k) / 12.0
-			var r := 0.34 if k % 2 == 0 else 0.22
-			fl.append(Vector2(-cos(t) * r * 0.9, sin(t) * r))
+			var r := 0.3 if k % 2 == 0 else 0.19
+			fl.append(Vector2(-cos(t) * r * 0.8, sin(t) * r))
 		fl.append(Vector2(0.0, -0.02))
-		g.card(Vector3(0.62, 0.5, 0), Vector3.FORWARD, Vector3.UP, fl, 0.03)
-		g.paint(Color(0.7, 0.08, 0.06), G.ENAMEL)
-		g.ellipsoid(Vector3(0.68, 0.62, 0), Vector3(0.09, 0.11, 0.12), 5, 10)
-		g.paint(Color(1.0, 0.55, 0.1), G.BULB)
-		for sd in [-1.0, 1.0]:
-			g.ellipsoid(Vector3(0.76, 0.65, sd * 0.045), Vector3(0.012, 0.016, 0.02), 2, 6)
-		g.paint(GOLD, G.BRASS, 0.0, G.GILT_ROPE)
-		for sd in [-1.0, 1.0]:
-			g.tube(G.spline([Vector3(0.68, 0.7, sd * 0.07), Vector3(0.7, 0.8, sd * 0.11), Vector3(0.66, 0.88, sd * 0.1)], 2), [0.022, 0.018, 0.014, 0.008, 0.002], 5)
-		g.paint(Color(0.3, 0.04, 0.05), G.ENAMEL)
-		g.ellipsoid(Vector3(0.765, 0.56, 0), Vector3(0.01, 0.012, 0.05), 2, 6)
+		g.paint(GOLD, G.BRASS)
+		g.card(Vector3(0.53, 0.47, 0), Vector3.FORWARD, Vector3.UP, fl, 0.03)
+		_gem(g, Vector3(0.55, 0.6, 0), Vector3(1, 0.1, 0), 0.03, c[6])

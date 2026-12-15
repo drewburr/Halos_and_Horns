@@ -30,7 +30,7 @@ const KNOWN = preload("res://tests/faces_known.gd")
 const PropLib = preload("res://scripts/prop_library.gd")
 
 const KINDS := ["chapel", "den", "classroom", "bakery", "music", "demon_store", "demon_school", "ruin",
-		"cottage", "townhouse", "shop", "barn", "tavern", "computer_shop", "pawn_shop", "forge", "laundromat", "crooked_crypt", "cloister", "lighthouse", "halo_cafe"]
+		"cottage", "townhouse", "shop", "barn", "tavern", "computer_shop", "pawn_shop", "forge", "laundromat", "crooked_crypt", "cloister", "lighthouse", "darkhouse", "halo_cafe"]
 # Structures that are not walk-in but have a hollow you can look into (Dec 14: the crypt's entablature was open
 # underneath; the archery hall's spire hips and bows were open tubes. Its slot between the floors, Ted's note, was
 # too narrow for this check's 20 cm air: seen on renders). Built by Models.make_structure.

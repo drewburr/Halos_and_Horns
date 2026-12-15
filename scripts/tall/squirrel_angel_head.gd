@@ -1,15 +1,27 @@
 # The Squirrel Angel's head (the Squirrel Angel / Skunk Demon pair, Dec 10: Ted's "A squirrel angel and a matching skunk
 # demon for mr squirrel tail and his wife", a tribute to a friend who DJs: a nod through theme and props, never a
 # portrait), the one shader every part of him is painted with, his glasses' lenses and his crown. An ORIGINAL design:
-#   - a red squirrel's round head: a big round skull, chubby cheeks, a short blunt muzzle with a small rosy-brown
-#     nose; the surface is ONE shell, the union of a few smooth ellipsoids seen from one middle (C, inside every part;
-#     _radius: each part's far crossing along a ray, softly maxed), so it has no seams;
+#   - (Dec 15, Ted: "his head is a little too round for a squirrel, and the neck should flow more into the head, rather
+#     than the head suddenly bulging out, and his muzzle needs to be extended out slightly as well. His head should end
+#     up almost an 'ovaloid' kind of shape. Overall, the skull just needs work") the skull REBUILT from a red squirrel's
+#     proportions: the skull is about 46-55 mm long, 27-32 mm across the cheekbones and ~20 mm high, the snout about a
+#     third of its length, eyes high on the sides where the braincase meets the snout, ears on the back of the crown,
+#     and the neck entering under the back of the skull with no step (a squirrel's thick furred neck). In fur and
+#     stylized: an egg about 1 : 0.7 : 0.62 (long : wide : high), its broad end the braincase, tapering down a longer
+#     snout to the nose. Low and long: the braincase is tipped down toward the back (BRAIN_TILT), so ONE gently convex line
+#     runs from the brow over the crown and down the nape into the neck, no bump behind the ears (the neck's top is buried
+#     in the skull and rounded, and blends in softer at the back: K_NAPE); the throat curves down into the neck from the
+#     jaw. Every number in sdf() is a first guess, tuned on renders and side silhouettes.
+#     The surface is ONE signed-distance shape (sdf(): braincase, snout, cheek pads, jaw, neck, smooth-unioned), met
+#     by rays from one middle (C) so the mesh is one seamless shell from the collarbones to the nose (the neck is the
+#     shell's own lower part now, skinned from the body's neck up to the head bone: _shell_w);
 #   - big dark glossy eyes with a cream ring round each; a cheeky smile curling up at the corners and two buck teeth;
-#   - tall tufted ears (dark tufts of fur off their tips), pink-tan inside; whiskers;
+#   - tall tufted ears (dark tufts of fur off their tips), pink-tan inside; whiskers (all kept as they were);
 #   - round black glasses (lenses: their own see-through material);
-#   - (Dec 13, the note: "His head should be larger than it currently is") the whole head is drawn GROW times the size
-#     it is built at, about a point in the neck, easing in up the neck (grow(): only the drawn points move, CUSTOM0
-#     keeps the built ones, so every mask in the shader is still measured in the shapes below; the hellhound's way);
+#   - (Dec 13: "His head should be larger") everything is BUILT at the old size in design space and drawn GROW times
+#     bigger about GROW_PIVOT (grow(): only the drawn points move, CUSTOM0 keeps the built ones, so every mask in the
+#     shader is measured in design space). Since Dec 15 the growth is uniform (no easing up the neck): sdf() is written
+#     in drawn (model) space and the rays are cast in design space through grow();
 #   - the acorn halo (squirrel_angel_acorn.gd, a crown of its own since Dec 13) is drawn from halo_mesh() here.
 # Fur (body, head, locks, the tail) is drawn in the shader from the REST position and the rest normal (CUSTOM1, from
 # HH.finish): strands along a flow, clumps, a soft sheen at the edges; russet with a cream belly. Lattice noise uses
@@ -21,7 +33,7 @@ const M = preload("res://scripts/tall/tall_figure_m.gd")
 const HH = preload("res://scripts/tall/hellhound_head.gd")
 
 # The head's middle (every part of the shell contains it).
-const C := Vector3(0.0, 2.1, 0.03)
+const C := Vector3(0.0, 2.08, 0.03)
 
 # Colours as seen (the shader turns them linear).
 const PALETTE := {
@@ -30,8 +42,9 @@ const PALETTE := {
 	"nose": "#5a3330", "eye": "#140c09", "iris": "#4a2a14", "mouth": "#3a1a14", "tooth": "#f6ecd6",
 	"claw": "#3a2820", "claw_tip": "#a08a78", "pad": "#4c3430", "ear_in": "#d9a08a",
 	"gold": "#f4c55a", "gold_dark": "#94621a", "dark": "#18161b", "cup": "#ff7a14", "silver": "#d2d6dc",
-	# (Dec 13) the gold lame tracksuit: its foil, the dark of its creases, the light it catches; the cream stripes; the zip
-	"lame": "#e8b54a", "lame_dark": "#7d4d0e", "lame_hi": "#ffeab0", "stripe": "#f3ead2", "zip": "#b98a2c",
+	# (Dec 15) the House DJ clothes: the black camp shirt, its Dutch-orange records (and the joggers' piping, the tee's
+	# label), the tee, the charcoal joggers
+	"shirt": "#1c1b20", "rec": "#ff7a14", "tee": "#dedbd3", "jog": "#34343a",
 }
 
 # Part ids (CUSTOM0.w)
@@ -49,18 +62,19 @@ const P_PAD := 12.0
 const P_CUP := 13.0       # the headphones' orange cups
 const P_SILVER := 14.0
 const P_TAIL := 15.0      # the tail's shell: COLOR.rgb along it, COLOR.a a tuft's crest (frosted)
-const P_LAME := 16.0      # gold lame: COLOR.r metres from the nearest stripe's middle x STRIPE_K (1: none near);
-                          # COLOR.a the piece (1 the jacket's body, 0.8 a sleeve, 0.6 the trousers, 0.4 ribbed knit,
-                          # 0.2 the collar); ribbed: UV.x round the band, COLOR.b its ribs / 400
-const P_ZIP := 17.0       # a zip's teeth: UV2.x along it (0..1), COLOR.b its length / 2
+const P_CLOTH := 16.0     # his clothes (Dec 15): COLOR.a the piece (1 the shirt's body, 0.8 its sleeves, 0.7 its collar,
+                          # placket and hem, 0.6 the joggers, 0.4 ribbed knit, 0.2 the tee); on the joggers COLOR.r is
+                          # metres from the outside seam x STRIPE_K (1: none near: the piping); ribbed: UV.x round the
+                          # band, COLOR.b its ribs / 400, COLOR.g 0 charcoal / 0.5 the tee's white
 
 const STRIPE_K := 8.0
-const GROW := 1.18        # the head drawn this much bigger (Dec 13)
-const GROW_Y0 := 1.925    # ... easing in up the neck from here
-const GROW_Y1 := 1.985    # ... to here
-const GROW_PIVOT_Y := 1.975   # about this height (just under his chin: the head grows up and out, the neck stays)
+const GROW := 1.18        # the head drawn this much bigger than it is built (Dec 13), uniformly (Dec 15)
+const GROW_PIVOT_Y := 1.975   # about this point in his neck
+# (the crowns' measure of the head they were made for: the round head's hull before Dec 15, [top, half width], so a
+# crown keeps its size on every other head)
+const OWN_HULL_W := 0.1211
 
-const EYE_DIR := Vector3(0.46, 0.2, 0.86)
+const EYE_DIR := Vector3(0.56, 0.2, 0.8)
 const EYE_R := 0.021
 const EYE_SINK := 0.009
 const MOUTH_DY := -0.025      # the mouth's middle below the nose's
@@ -91,17 +105,39 @@ static func hull() -> PackedVector3Array:
 
 # ---------------- growing it (Dec 13) ----------------
 
-static func grow_k(y: float) -> float:
-	return 1.0 + (GROW - 1.0) * smoothstep(GROW_Y0, GROW_Y1, y)
-
-
 static func grow_pivot() -> Vector3:
 	return Vector3(0.0, GROW_PIVOT_Y, M.neck_zc(GROW_PIVOT_Y))
 
 
 static func grow(p: Vector3) -> Vector3:
 	var pv := grow_pivot()
-	return pv + (p - pv) * grow_k(p.y)
+	return pv + (p - pv) * GROW
+
+
+# Skin weights for the shell (built points): the body's own neck weights low down (so it bends with the chest as every
+# man's neck does, and fits any man's torso), all the head bone from the jaw up.
+static func _shell_w(p: Vector3) -> Dictionary:
+	var q := grow(p)
+	var hd := smoothstep(1.945, 2.03, q.y)
+	if hd >= 0.999:
+		return {"head": 1.0}
+	var w: Dictionary = M.body_weights(q)
+	var out := {}
+	for k in w:
+		out[k] = float(w[k]) * (1.0 - hd)
+	out["head"] = float(out.get("head", 0.0)) + hd
+	if out.size() > 4:
+		var ks := out.keys()
+		ks.sort_custom(func(x, y): return out[x] > out[y])
+		var keep := {}
+		var s := 0.0
+		for i in 4:
+			keep[ks[i]] = out[ks[i]]
+			s += out[ks[i]]
+		for k in keep:
+			keep[k] /= s
+		return keep
+	return out
 
 
 # A built mesh drawn grown: only ARRAY_VERTEX moves (CUSTOM0 keeps the built points the shader measures from).
@@ -123,27 +159,125 @@ static func _grown(m: ArrayMesh) -> ArrayMesh:
 
 # ---------------- the head's surface ----------------
 
-# Where a ray from C along d leaves an ellipsoid (centre c and radii r, from C; C inside it).
-static func _ell(d: Vector3, c: Vector3, r: Vector3) -> float:
-	var dd := d / r
-	var oc := -c / r
-	var a := dd.dot(dd)
-	var bq := 2.0 * oc.dot(dd)
-	var cq := oc.dot(oc) - 1.0
-	var disc := bq * bq - 4.0 * a * cq
-	if disc < 0.0:
-		return 0.0
-	return maxf((-bq + sqrt(disc)) / (2.0 * a), 0.0)
+# ---- the shape, in DRAWN (model) space: metres-ish at the figure's scale, +Z his front, the head's bone at rest ----
+# The braincase: the egg's broad end. Low and long, as a squirrel's is, its long axis tipped down toward the back by
+# BRAIN_TILT, so the crown runs on over the back of the head and down into the nape in one long line (no bump behind
+# the ears: the coordinator's look at the Dec 15 rebuild, "the back of the head is a big round dome that overhangs").
+const BRAIN_C := Vector3(0.0, 2.132, -0.004)
+const BRAIN_R := Vector3(0.101, 0.094, 0.116)
+const BRAIN_TILT := 0.5     # radians (about 29 degrees)
+# The snout: a round cone from under the brow down and forward to the nose (narrowed across by SNOUT_X).
+const SNOUT_A := Vector3(0.0, 2.122, 0.03)
+const SNOUT_RA := 0.08
+const SNOUT_B := Vector3(0.0, 2.086, 0.19)
+const SNOUT_RB := 0.042
+const SNOUT_X := 0.9
+# The cheek pads (a squirrel's full cheeks, widest under and behind the eyes) and the jaw under the snout.
+const CHEEK_C := Vector3(0.064, 2.064, 0.04)
+const CHEEK_R := Vector3(0.073, 0.06, 0.076)
+const JAW_C := Vector3(0.0, 2.034, 0.1)
+const JAW_R := Vector3(0.062, 0.04, 0.1)
+# The neck: the men's neck (thickened as the hound's, HH.neck_r) up into the head, leaning back under the braincase.
+const NECK_BOT := 1.836
+const NECK_TOP := 2.12     # (its top buried in the skull and rounded off: a flat cap's rim made a point at the nape)
+const NECK_LEAN := 0.016    # (the neck's top leans back a little, up under the low back of the skull)
+const NECK_TOP_R := 0.076   # (the neck narrows a little under the head across, so the cheeks and jaw still read in front)
+const NECK_DEEP := 1.2      # (... but its back half stays deep at its top, so the nape fills up to the skull's back; the throat
+                            # side narrows to 0.9 as before)
+# How softly each joins the rest (the bigger, the more it flows).
+const K_SNOUT := 0.055
+const K_CHEEK := 0.035
+const K_JAW := 0.04
+const K_NECK := 0.07       # (at the throat, as before ...)
+const K_NAPE := 0.08       # (... and softer at the back, so the nape runs into the skull with no corner)
 
 
-# The union: a big round skull, chubby cheeks, a short blunt muzzle, the throat (to take the neck), softly maxed.
+static func _sd_ell(p: Vector3, c: Vector3, r: Vector3) -> float:
+	var q := p - c
+	var k0 := (q / r).length()
+	var k1 := (q / (r * r)).length()
+	return k0 * (k0 - 1.0) / maxf(k1, 1e-6)
+
+
+# A cone with round ends (radius ra at a, rb at b).
+static func _sd_round_cone(p: Vector3, a: Vector3, b: Vector3, ra: float, rb: float) -> float:
+	var ba := b - a
+	var l2 := ba.dot(ba)
+	var rr := ra - rb
+	var a2 := l2 - rr * rr
+	var il2 := 1.0 / l2
+	var pa := p - a
+	var y := pa.dot(ba)
+	var z := y - l2
+	var xv := pa * l2 - ba * y
+	var x2 := xv.dot(xv)
+	var y2 := y * y * l2
+	var z2 := z * z * l2
+	var k := signf(rr) * rr * rr * x2
+	if signf(z) * a2 * z2 > k:
+		return sqrt(x2 + z2) * il2 - rb
+	if signf(y) * a2 * y2 < k:
+		return sqrt(x2 + y2) * il2 - ra
+	return (sqrt(x2 * a2 * il2) + y * rr) * il2 - ra
+
+
+static func _smin(a: float, b: float, k: float) -> float:
+	var h := maxf(k - absf(a - b), 0.0) / k
+	return minf(a, b) - h * h * k * 0.25
+
+
+static func neck_zc(y: float) -> float:
+	return M.neck_zc(clampf(y, 1.84, 2.04)) - NECK_LEAN * smoothstep(1.95, 2.08, y)
+
+
+static func _sd_neck(p: Vector3) -> float:
+	var r := lerpf(HH.neck_r(minf(p.y, 1.97)), NECK_TOP_R, smoothstep(1.94, 2.04, p.y))
+	var zz := p.z - neck_zc(p.y)
+	var d := Vector2(p.x, zz / lerpf(1.05, NECK_DEEP if zz < 0.0 else 0.9, smoothstep(1.95, 2.06, p.y))).length() - r
+	return -_smin(-maxf(d, NECK_BOT - p.y), -(p.y - NECK_TOP), 0.05)
+
+
+# The head and neck as one signed distance (drawn space; negative inside).
+static func sdf(p: Vector3) -> float:
+	var q := p - BRAIN_C
+	var ct := cos(BRAIN_TILT)
+	var st := sin(BRAIN_TILT)
+	var d := _sd_ell(Vector3(q.x, q.y * ct - q.z * st, q.z * ct + q.y * st), Vector3.ZERO, BRAIN_R)
+	var ps := Vector3(p.x / SNOUT_X, p.y, p.z)
+	d = _smin(d, _sd_round_cone(ps, SNOUT_A, SNOUT_B, SNOUT_RA, SNOUT_RB) * SNOUT_X, K_SNOUT)
+	var pc := Vector3(absf(p.x), p.y, p.z)
+	d = _smin(d, _sd_ell(pc, CHEEK_C, CHEEK_R), K_CHEEK)
+	d = _smin(d, _sd_ell(p, JAW_C, JAW_R), K_JAW)
+	d = _smin(d, _sd_neck(p), lerpf(K_NECK, K_NAPE, smoothstep(0.02, -0.05, p.z - neck_zc(p.y))))
+	return d
+
+
+# How far from C (design space) along d the surface lies: the OUTERMOST crossing, found by marching in from outside
+# (sphere tracing on sdf, in drawn units, so a step of s drawn is s / GROW in design), then halving the last step.
+const T_MAX := 0.36
+
 static func _radius(d: Vector3) -> float:
-	var r := _ell(d, Vector3(0.0, 0.02, -0.012), Vector3(0.118, 0.114, 0.124))
-	r = HH.smax(r, _ell(d, Vector3(0.045, -0.042, 0.028), Vector3(0.085, 0.072, 0.08)), 0.03)
-	r = HH.smax(r, _ell(d, Vector3(-0.045, -0.042, 0.028), Vector3(0.085, 0.072, 0.08)), 0.03)
-	r = HH.smax(r, _ell(d, Vector3(0.0, -0.03, 0.058), Vector3(0.05, 0.05, 0.088)), 0.022)
-	r = HH.smax(r, _ell(d, Vector3(0.0, -0.055, -0.012), Vector3(0.08, 0.098, 0.085)), 0.03)
-	return r
+	var t := T_MAX
+	var prev := T_MAX
+	var guard := 0
+	while t > 0.0 and guard < 200:
+		guard += 1
+		var s := sdf(grow(C + d * t))
+		if s <= 0.0:
+			break
+		prev = t
+		t -= maxf(s * 0.85 / GROW, 0.0015)
+	if t <= 0.0:
+		return 0.01
+	var lo := t        # inside
+	var hi := prev     # outside
+	for i in 16:
+		var m := (lo + hi) * 0.5
+		if sdf(grow(C + d * m)) <= 0.0:
+			lo = m
+		else:
+			hi = m
+	return (lo + hi) * 0.5
 
 
 static func surf(d: Vector3) -> Vector3:
@@ -188,25 +322,23 @@ static func mouth_y() -> float:
 
 # ---------------- the mesh ----------------
 
-const ROWS := 56
-const COLS := 68
-
-# The neck's radius at height y: the figure's neck, thickened toward the head (the hound's), its top inside the throat.
-static func neck_point(y: float, a: float, d: float) -> Vector3:
-	var r := HH.neck_r(y) + d
-	return Vector3(cos(a) * r, y, sin(a) * r * 1.05 + M.neck_zc(clampf(y, 1.84, 2.04)))
+const ROWS := 66
+const COLS := 72
 
 
 static func head_mesh() -> ArrayMesh:
 	if _cache.has("head"):
 		return _cache["head"]
 	var b := K.Bag.new()
-	b.use(K.HEAD)
+	# the shell, head and neck in one: rows from straight down the neck (th 0) up over the crown (th PI), columns round
+	# from his front; denser over the face (the eyes' band, the snout and mouth) and round the front
+	b.use(_shell_w)
 	b.paint(Color(0, 0, 0, 1), P_FACE)
 	var ths := HH.spread(ROWS, 0.0, PI, func(th: float) -> float:
-		return 1.0 + 2.6 * exp(-pow((th - 1.78) / 0.2, 2.0)) + 2.2 * exp(-pow((th - 1.25) / 0.18, 2.0)))
+		return 0.75 + 0.5 * smoothstep(0.5, 0.9, th) + 2.4 * exp(-pow((th - 1.78) / 0.2, 2.0)) \
+				+ 2.0 * exp(-pow((th - 1.38) / 0.2, 2.0)))
 	var phs := HH.spread(COLS, -PI, PI, func(ph: float) -> float:
-		return 1.0 + 3.5 * exp(-pow(ph / 0.6, 2.0)))
+		return 1.0 + 3.0 * exp(-pow(ph / 0.55, 2.0)))
 	var rows := []
 	var pts := PackedVector3Array()
 	for th: float in ths:
@@ -219,24 +351,6 @@ static func head_mesh() -> ArrayMesh:
 		rows.append(row)
 	HH.grid_col(b, rows, [], func(p: Vector3) -> Vector3: return p - C, true)
 	_cache["head_pts"] = pts
-	# the neck: its foot in the body's, its top tucked inside the head's shell
-	b.group()
-	b.use(M.rule())
-	b.paint(Color(0, 0, 0, 1), P_FUR)
-	var nr := []
-	for i in 13:
-		var y := lerpf(1.84, 2.03, float(i) / 12.0)
-		var ring := []
-		for j in 28:
-			var a := TAU * j / 28.0
-			var q := neck_point(y, a, 0.0)
-			var rel := q - C
-			var lim := _radius(rel.normalized()) * 0.97
-			if rel.length() > lim:
-				q = C + rel.normalized() * lerpf(rel.length(), lim, smoothstep(1.94, 2.0, y))
-			ring.append(q)
-		nr.append(ring)
-	b.tube(nr, false)
 	b.use(K.HEAD)
 	for s: float in [-1.0, 1.0]:
 		_ear(b, s)
@@ -313,8 +427,8 @@ static func _cheek_locks(b, s: float) -> void:
 		var d := Vector3(0.95 * s, -0.36 + u * 0.22, 0.02 - u * 0.12).normalized()
 		var n := normal_at(d)
 		var r0 := surf(d) - n * 0.006
-		var dir := (n * 0.7 + Vector3(0.0, -0.35 - 0.2 * u, -0.6)).normalized()
-		var L := 0.038 - 0.008 * absf(u)
+		var dir := (n * 0.35 + Vector3(0.0, -0.4 - 0.2 * u, -0.75)).normalized()
+		var L := 0.034 - 0.008 * absf(u)
 		HH.lock(b, [r0, r0 + dir * L * 0.4, r0 + dir * L * 0.75 - n * 0.003, r0 + dir * L - n * 0.008], n, 0.017, 0.006, 1.0, P_LOCK, 6, 6)
 
 
@@ -374,7 +488,7 @@ static func _glasses(b) -> void:
 		# the arm: from the frame's outer side back along his head, just off the fur, sinking into it behind the eye
 		var arm := [c + across * LENS_R * 0.97 + up * 0.003]
 		for k in 4:
-			var ph := lerpf(0.95, 1.6, float(k) / 3.0)
+			var ph := lerpf(1.0, 1.85, float(k) / 3.0)
 			var dd := Vector3(sin(ph) * s, EYE_DIR.y * 0.9, cos(ph)).normalized()
 			arm.append(surf(dd) + normal_at(dd) * lerpf(0.007, -0.006, float(k) / 3.0))
 		b.group()
@@ -470,7 +584,7 @@ uniform vec3 cream_col; uniform vec3 cream_dark_col;
 uniform vec3 nose_col; uniform vec3 eye_col; uniform vec3 iris_col; uniform vec3 mouth_col; uniform vec3 tooth_col;
 uniform vec3 claw_col; uniform vec3 claw_tip_col; uniform vec3 pad_col; uniform vec3 ear_in_col;
 uniform vec3 gold_col; uniform vec3 gold_dark_col; uniform vec3 dark_col; uniform vec3 cup_col; uniform vec3 silver_col;
-uniform vec3 lame_col; uniform vec3 lame_dark_col; uniform vec3 lame_hi_col; uniform vec3 stripe_col; uniform vec3 zip_col;
+uniform vec3 shirt_col; uniform vec3 rec_col; uniform vec3 tee_col; uniform vec3 jog_col;
 varying vec3 rp;
 varying vec3 rn;
 varying float part;
@@ -553,8 +667,6 @@ void fragment() {
 	float spec = 0.3;
 	float metal = 0.0;
 	float fuzz = 0.0;
-	float foil = 0.0;
-	vec3 tiltv = vec3(0.0);
 	vec3 q = p - HC;
 	bool inner_ear = pk(10.0) && abs(uvv.x - 0.25) < 0.19 && uvv.y < 0.92;
 	if ((pk(0.0) || pk(1.0) || pk(10.0) || pk(11.0) || pk(15.0)) && !inner_ear) {
@@ -583,10 +695,15 @@ void fragment() {
 			// the head: back over the skull and down the cheeks; cream on the muzzle, the lower cheeks, the chin and
 			// throat, and a ring round each eye
 			flow = normalize(vec3(sign(q.x) * 0.45 * smoothstep(0.02, 0.08, abs(q.x)), -0.3 - 0.6 * smoothstep(0.0, -0.06, q.y), -1.0));
+			// (Dec 15: the neck is the head's own shell now) down the neck, from the jaw and the nape
+			flow = normalize(mix(flow, vec3(0.0, -1.0, -0.15), smoothstep(-0.075, -0.125, q.y)));
 			anchor = HC;
 			float ny = NOSE_P.y - HC.y;
-			float muzzle = smoothstep(0.085, 0.108, q.z) * smoothstep(ny + 0.008, ny - 0.006, q.y);
+			float muzzle = smoothstep(0.1, 0.13, q.z) * smoothstep(ny + 0.008, ny - 0.006, q.y);
 			float low = smoothstep(-0.028, -0.052, q.y) * smoothstep(-0.07, -0.01, q.z);
+			// the throat's cream runs down the front of the neck into his chest's (narrowing to the chest's band)
+			float neck_y = smoothstep(-0.07, -0.11, q.y);
+			low = max(low * (1.0 - neck_y), neck_y * smoothstep(0.0, 0.4, n0.z) * smoothstep(0.058, 0.038, abs(p.x)) * step(-0.03, q.z));
 			vec3 qe = vec3(abs(q.x), q.y, q.z) - (EYE_C - HC);
 			float de = length(qe);
 			float ring = smoothstep(EYE_R - 0.002, EYE_R + 0.003, de) * smoothstep(EYE_R + 0.016, EYE_R + 0.009, de);
@@ -662,76 +779,105 @@ void fragment() {
 		rough = 0.35;
 		spec = 0.5;
 	} else if (pk(16.0)) {
-		// gold lame: smooth, strongly metallic gold; its look is the specular running over a few broad soft crinkles,
-		// stretched along the cloth's folds (across the arm on a sleeve, across the leg on the trousers, round the body
-		// on the jacket), deeper where cloth bunches (the waist, the knees, over the cuffs). No small-scale noise and no
-		// colour mottling: the colour is one warm gold, only shaded a little in the folds' hollows.
+		// (Dec 15) his House DJ clothes. COLOR.a the piece: 1 the shirt's body, 0.8 its sleeves, 0.7 its collar, placket
+		// and hem; 0.6 the joggers; 0.4 ribbed knit (COLOR.g 0 the joggers' charcoal, 0.5 the tee's; COLOR.b its ribs /
+		// 400, UV.x round it); 0.2 the tee. On the joggers COLOR.r is metres from the outside seam x 8 (the piping).
 		float kind = vcol.a;
-		vec3 qa = p * vec3(14.0, 6.0, 14.0);
-		vec3 qb = p * vec3(30.0, 11.0, 30.0) + vec3(3.7, 1.3, 0.0);
-		float bunch = 0.55 + 0.45 * (g1(p.y - 1.2, 0.07));                          // the jacket at the waist
-		if (kind > 0.7 && kind < 0.9) {                                              // a sleeve: across the arm
-			qa = p * vec3(4.5, 15.0, 15.0);
-			qb = p * vec3(9.0, 32.0, 32.0) + vec3(3.7, 1.3, 0.0);
-			bunch = 0.75 + 0.25 * smoothstep(0.42, 0.6, abs(p.x)) + 0.35 * smoothstep(0.78, 0.88, abs(p.x));
-		}
-		if (kind > 0.5 && kind < 0.7) {                                              // the trousers: across the leg
-			qa = p * vec3(15.0, 5.0, 15.0);
-			qb = p * vec3(32.0, 10.0, 32.0) + vec3(3.7, 1.3, 0.0);
-			bunch = 0.6 + 0.4 * g1(p.y - 0.55, 0.08) + 0.5 * smoothstep(0.32, 0.22, p.y);
-		}
-		float fold = n3(qa);
-		float crinkle = 1.0 - abs(n3(qb) * 2.0 - 1.0);
-		h = (fold * 0.006 + crinkle * 0.004) * bunch;
-		tiltv = vec3(0.0);
-		c = lame_col * (0.9 + 0.14 * fold) * (0.94 + 0.06 * crinkle);
-		metal = 0.86;
-		rough = 0.3;
-		spec = 0.5;
-		foil = 1.0;
-		if (kind > 0.3 && kind < 0.5) {
-			// ribbed knit (the hem band, the cuffs): fine ribs round the band, matte-ish gold
+		float fold = n3(p * vec3(14.0, 6.0, 14.0));
+		float grain = aa3(n3(p * 900.0), p * 900.0);
+		h = fold * 0.004;
+		if (kind > 0.65) {
+			// the shirt: black rayon, soft sheen; a scatter of small Dutch-orange records (body and sleeves)
+			c = shirt_col * (0.92 + 0.12 * fold) * (0.97 + 0.05 * grain);
+			rough = 0.5;
+			spec = 0.42;
+			if (kind > 0.75) {
+				vec2 pc = kind > 0.9 ? vec2(atan(p.x, p.z) * 0.17, p.y) : vec2(abs(p.x), atan(p.y - 1.82, p.z) * 0.07);
+				vec2 gp = pc / 0.075;
+				gp.x += 0.5 * mod(floor(gp.y), 2.0);
+				vec2 cell = floor(gp);
+				vec2 f = fract(gp) - 0.5 + (vec2(h3(vec3(cell, 1.0)), h3(vec3(cell, 2.0))) - 0.5) * 0.18;
+				float r = length(f);
+				float wdt = max(fwidth(gp.x), fwidth(gp.y));
+				float disc = 1.0 - smoothstep(0.21 - wdt, 0.21 + wdt, r);
+				float label = 1.0 - smoothstep(0.075 - wdt, 0.075 + wdt, r);
+				float hole = 1.0 - smoothstep(0.017 - wdt, 0.017 + wdt, r);
+				float groove = 0.85 + 0.15 * sin(r * 230.0);
+				groove = mix(groove, 0.92, smoothstep(0.2, 0.6, wdt * 230.0 / 6.28));
+				vec3 rec = mix(rec_col * groove, shirt_col, label);
+				rec = mix(rec, rec_col, hole * 0.0);
+				rec = mix(rec, rec_col, (1.0 - smoothstep(0.034 - wdt, 0.034 + wdt, r)) * (1.0 - hole));
+				float far = smoothstep(0.25, 0.6, wdt);
+				c = mix(c, mix(rec, mix(shirt_col, rec_col, 0.2), far), disc);
+				// the chest pocket on his left, outlined in orange stitching
+				if (kind > 0.9) {
+					vec2 pk2 = vec2(p.x - 0.122, p.y - 1.6);
+					vec2 bx = abs(pk2) - vec2(0.038, 0.045);
+					float edge = abs(max(bx.x, bx.y));
+					float st = (1.0 - smoothstep(0.0012, 0.0024, edge)) * step(0.02, p.z) * step(pk2.y, 0.046);
+					float top = (1.0 - smoothstep(0.0012, 0.0024, abs(pk2.y - 0.036))) * step(abs(pk2.x), 0.038) * step(0.02, p.z);
+					c = mix(c, rec_col * 0.8, max(st, top) * 0.8);
+				}
+			}
+		} else if (kind > 0.5) {
+			// the joggers: charcoal brushed fleece, a fine Dutch-orange piping down each outside seam, a cargo pocket on
+			// each thigh (flap and gusset in darker stitching)
+			vec3 qa = p * vec3(15.0, 5.0, 15.0);
+			float lf = n3(qa);
+			h = lf * 0.005 * (0.6 + 0.4 * g1(p.y - 0.55, 0.08) + 0.5 * smoothstep(0.32, 0.22, p.y));
+			c = jog_col * (0.88 + 0.16 * lf) * (0.95 + 0.08 * grain);
+			rough = 0.88;
+			spec = 0.22;
+			float sd = vcol.r / 8.0;
+			float fw = max(fwidth(sd), 0.0004);
+			float pipe = (1.0 - smoothstep(0.0017 - fw, 0.0017 + fw, sd)) * step(vcol.r, 0.99);
+			c = mix(c, rec_col, pipe);
+			h *= 1.0 - pipe;
+			float outside = smoothstep(0.35, 0.7, n0.x * sign(p.x));
+			vec2 cp = vec2(p.z + 0.004, p.y - 0.69);
+			vec2 bx = abs(cp) - vec2(0.05, 0.075);
+			float box = max(bx.x, bx.y);
+			float pocket = step(box, 0.0) * outside;
+			float line = (1.0 - smoothstep(0.0012, 0.0026, abs(box))) + (1.0 - smoothstep(0.0012, 0.0026, abs(cp.y - 0.045))) * step(abs(cp.x), 0.05);
+			c = mix(c, c * 0.82, pocket * smoothstep(0.045, 0.04, cp.y) * 0.0 + step(0.045, cp.y) * pocket * 0.25);
+			c = mix(c, jog_col * 0.45, clamp(line, 0.0, 1.0) * outside * step(box, 0.003));
+		} else if (kind > 0.3) {
+			// ribbed knit (the joggers' cuffs, the tee's crew neck)
 			float rx = uvv.x * vcol.b * 400.0;
 			float rib = aa3(0.5 + 0.5 * cos(rx * 6.2832), vec3(rx, 0.0, 0.0) * 0.5);
-			c = mix(lame_dark_col, lame_col, 0.45 + 0.4 * rib) * 0.92;
+			vec3 base = vcol.g > 0.25 ? tee_col : jog_col;
+			c = base * (0.8 + 0.25 * rib);
 			h = rib * 0.0009;
-			tiltv = vec3(0.0);
-			metal = 0.45;
-			rough = 0.5;
-			foil = 0.4;
+			rough = 0.85;
+			spec = 0.25;
+		} else {
+			// the tee: soft white cotton; on its chest a print: a black record with a Dutch-orange label over a row of
+			// little equalizer bars in the halo's spectrum
+			c = tee_col * (0.93 + 0.08 * fold) * (0.96 + 0.06 * grain);
+			rough = 0.9;
+			spec = 0.25;
+			float front = step(0.02, p.z) * smoothstep(0.15, 0.4, n0.z);
+			vec2 rp2 = vec2(p.x, p.y - 1.615);
+			float r = length(rp2);
+			float wdt = max(fwidth(r), 0.0003);
+			float disc = (1.0 - smoothstep(0.052 - wdt, 0.052 + wdt, r)) * front;
+			float grooves = 0.9 + 0.1 * sin(r * 1400.0);
+			grooves = mix(grooves, 0.95, smoothstep(0.3, 0.8, wdt * 1400.0 / 6.28));
+			vec3 rec = vec3(0.07, 0.065, 0.075) * grooves;
+			rec += vec3(0.12) * smoothstep(0.8, 1.0, dot(normalize(rp2 + vec2(1e-5)), normalize(vec2(-1.0, 1.0)))) * step(0.02, r);
+			rec = mix(rec, rec_col, 1.0 - smoothstep(0.018 - wdt, 0.018 + wdt, r));
+			rec = mix(rec, tee_col, 1.0 - smoothstep(0.0025 - wdt, 0.0025 + wdt, r));
+			c = mix(c, rec, disc);
+			// the bars: seven, each its colour of the spectrum, standing on a line under the record
+			float bi = floor((p.x + 0.0525) / 0.015);
+			float bxc = (bi + 0.5) * 0.015 - 0.0525;
+			float bh = 0.012 + 0.026 * h3(vec3(bi, 7.0, 3.0));
+			float inbar = step(0.0, bi) * step(bi, 6.0) * (1.0 - smoothstep(0.0045 - wdt, 0.0045 + wdt, abs(p.x - bxc)))
+					* step(1.512, p.y) * step(p.y, 1.512 + bh) * front;
+			vec3 bc = clamp(abs(fract(bi / 6.0 * 0.8 + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
+			c = mix(c, bc * 0.9, inbar);
+			h *= 1.0 - max(disc, inbar);
 		}
-		if (kind > 0.9) {
-			// the jacket's slit pockets: a slanting zip either side of the front
-			vec2 pa = vec2(abs(p.x), p.y);
-			vec2 d0 = vec2(0.082, 1.318);
-			vec2 d1 = vec2(0.128, 1.222);
-			vec2 dd = d1 - d0;
-			float tt = clamp(dot(pa - d0, dd) / dot(dd, dd), 0.0, 1.0);
-			float dl = length(pa - (d0 + dd * tt)) * step(0.0, p.z);
-			float zl = 1.0 - smoothstep(0.0022, 0.0034, dl);
-			c = mix(c, zip_col * (0.75 + 0.25 * step(0.5, fract(tt * 26.0))), zl);
-			c = mix(c, lame_dark_col, (1.0 - smoothstep(0.0034, 0.006, dl)) * (1.0 - zl) * 0.6);
-			h *= 1.0 - zl;
-		}
-		// the cream stripes: two each side of the line (COLOR.r: metres from its middle x 8)
-		float sd = vcol.r / 8.0;
-		float fw = max(fwidth(sd), 0.0004);
-		float st = smoothstep(0.0022 - fw, 0.0022 + fw, sd) * (1.0 - smoothstep(0.0068 - fw, 0.0068 + fw, sd));
-		st *= step(vcol.r, 0.99);
-		c = mix(c, stripe_col * (0.94 + 0.06 * n3(p * 900.0)), st);
-		metal = mix(metal, 0.0, st);
-		rough = mix(rough, 0.55, st);
-		foil *= 1.0 - st;
-		h *= 1.0 - st * 0.8;
-		tiltv *= 1.0 - st;
-	} else if (pk(17.0)) {
-		// a zip: brass teeth across it (UV2.x along it, COLOR.b its length / 2), the tape gold
-		float tz = uv2v.x * vcol.b * 2.0 / 0.0045;
-		float tooth = aa3(step(0.45, fract(tz)), vec3(tz, 0.0, 0.0));
-		c = mix(zip_col * 0.55, zip_col * 1.15, tooth);
-		metal = 0.7;
-		rough = 0.3;
-		spec = 0.55;
 	} else if (pk(7.0)) {
 		c = gold_col * (0.9 + 0.12 * n3(p * 300.0));
 		if (vcol.g > 0.5) {
@@ -761,13 +907,6 @@ void fragment() {
 	NORMAL = bump(NORMAL, VERTEX, h * 1.6);
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.6);
 	c += sheen_col * rim * 0.25 * fuzz;
-	// (Dec 14) the foil turned away from you darker and deeper, so the folds and the body under it read (it was one even
-	// gold all over, a wetsuit at a distance)
-	c = mix(c, c * mix(vec3(0.55, 0.4, 0.22), vec3(1.0), pow(clamp(dot(NORMAL, VIEW), 0.0, 1.0), 0.8)), 0.6 * foil);
-	// (the foil's own warm sheen toward its edges, and a touch of its own light so it reads gold, not brown, under a
-	// plain sky: the previews' lesson with metallic gold)
-	c = mix(c, lame_hi_col, rim * 0.2 * foil);
-	emit += c * 0.3 * foil;     // (0.3 as seen: about 7% of its colour in light)
 	ALBEDO = pow(max(c, vec3(0.0)), vec3(2.2));
 	EMISSION = pow(max(emit, vec3(0.0)), vec3(2.2));
 	ROUGHNESS = rough;

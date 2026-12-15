@@ -147,6 +147,7 @@ static func _materials() -> Array:
 	for n in ["lm_suds", "lm_glow", "lm_decal", "lm_brick", "lm_brick_clean"]:   # (the laundromat, Dec 13; far brick Dec 14)
 		mats.append(load("res://scripts/laundromat.gd").material(n))
 	mats.append_array(load("res://scripts/lighthouse.gd").materials())   # (the lighthouse, Dec 13)
+	mats.append_array(load("res://scripts/darkhouse.gd").materials())   # (the darkhouse and its beams, Dec 15)
 	for n in ["hc_steam", "hc_glow", "hc_cloud"]:   # (the halo café, Dec 13)
 		mats.append(load("res://scripts/halo_cafe.gd").material(n))
 	mats.append_array(load("res://scripts/gallows_stocks.gd").materials())   # (gallows, stocks, gibbet cage, Dec 13)

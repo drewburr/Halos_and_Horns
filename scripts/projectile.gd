@@ -15,6 +15,7 @@ extends Node3D
 const Effects = preload("res://scripts/effects.gd")
 const BlessingSounds = preload("res://scripts/blessing_sounds.gd")
 const Sfx = preload("res://scripts/sfx.gd")
+const HeraldDagger = preload("res://scripts/herald_dagger.gd")   # (the Doom Herald's: its whole look lives there, Dec 15)
 
 const DAMAGE := 25
 const GameRules = preload("res://scripts/game_rules.gd")
@@ -238,6 +239,7 @@ const LOOKS := {
 	"warden_orb": {"w": 0.3, "len": 3.0, "style": 13, "tail": Color(0.1, 0.25, 0.85), "motes": 28.0},
 	"potion": {"w": 0.26, "len": 2.6, "style": 14, "tail": Color(0.93, 0.92, 1.0), "motes": 26.0},
 	"acorn": {"w": 0.2, "len": 1.8, "style": 15, "tail": Color(1.0, 0.78, 0.4), "motes": 12.0},
+	"herald_dagger": {"w": 0.28, "len": 2.8, "style": 16, "tail": Color(0.24, 0.1, 0.55), "motes": 20.0},
 	"": {"w": 0.14, "len": 2.5, "style": 0, "tail": Color(1.0, 1.0, 1.0), "motes": 0.0},
 }
 const TRAIL_SPACING := 0.12
@@ -280,6 +282,7 @@ func _build_look() -> void:
 		"warden_orb": _make_warden_orb()
 		"potion": _make_potion()
 		"acorn": _make_acorn()
+		"herald_dagger": HeraldDagger.make(self)
 		_: _make_plain()
 	_add_trail()
 	if Effects.quality >= 2:
@@ -783,6 +786,8 @@ func _process(delta: float) -> void:
 		"acorn":
 			# spinning end over end about its own tilted axis, wobbling a little
 			_body.basis = Basis(_acorn_axis, _t * 13.0) * Basis(Vector3.FORWARD, sin(_t * 5.0) * 0.25)
+		"herald_dagger":
+			HeraldDagger.spin(self, dir)
 		"storm_bolt":
 			_body.position = _rand_dir() * 0.008
 			_extras[0].set_instance_shader_parameter("spin", _t * 9.0)
@@ -1018,6 +1023,8 @@ func _trail_mote(p: Vector3) -> void:
 			else:
 				_fly(parent, q, _sprite_mat(0, Color(1.0, 0.62, 0.22, 1.0), 1.8), p + jit, {
 					"vel": _rand_dir() * 0.25, "drag": 1.5, "life": 0.4, "s0": 0.07, "s1": 0.02})
+		"herald_dagger":
+			HeraldDagger.mote(self, parent, p)
 		"storm_bolt":
 			# sparks spitting off it, a few dropping away
 			var fall := _rng.randf() < 0.3
@@ -1346,6 +1353,8 @@ func _impact_look(pos: Vector3, normal: Vector3, on_demon: bool) -> void:
 				_fly(parent, q, _sprite_mat(2, Color(1.0, 0.55, 0.14, 1.0), 1.5), at + n * 0.15 + _rand_dir() * 0.06, {
 					"vel": n * 0.5 + Vector3(0, 0.6, 0) + _rand_dir() * 0.25, "drag": 1.4, "life": 0.7, "s0": 0.11, "s1": 0.06,
 					"sway": 0.05})
+		"herald_dagger":
+			HeraldDagger.impact(self, parent, pos, n, on_demon, count)
 		"storm_bolt":
 			# a bright forked flash: lightning cracking out across the surface, a ring of light, sparks
 			_fly(parent, q, _sprite_mat(5, Color(0.75, 0.88, 1.0, 1.0), 2.6), at + n * 0.35, {"life": 0.22, "s0": 0.6, "s1": 2.2, "spin": _rng.randf() * TAU})
@@ -2476,6 +2485,25 @@ void fragment() {
 		c = mix(col.rgb, col2.rgb, smoothstep(0.0, 0.9, t));
 		c = mix(c, vec3(1.0, 0.93, 0.8), line * 0.55);
 		a = haze * 0.32 + line * (0.55 + 0.35 * beat);
+	} else if (style == 16) {
+		// Doom Herald (herald_dagger.gd): a smoky band of royal violet, a fine gold thread along each edge, his runes
+		// (a crescent round a dot: curves and dots only) glowing cold blue down its middle; all steady, nothing flickers.
+		// Seen too small to draw, the runes fade to a soft line.
+		float haze = exp(-v * v * 2.2);
+		c = mix(col.rgb, col2.rgb, smoothstep(0.0, 0.8, t));
+		float gold = exp(-pow((abs(v) - 0.72) * 13.0, 2.0)) * (1.0 - smoothstep(0.3, 0.9, t));
+		float g = t * 16.0;
+		float k = floor(g);
+		vec2 q = vec2((fract(g) - 0.5) * 2.5, v * 2.0);
+		float gap = h1(k * 3.7 + 1.3) * 6.2832;
+		float dd = abs(sin((atan(q.y, q.x) - gap) * 0.5)) * 2.0;
+		float ring = (1.0 - smoothstep(0.07, 0.13, abs(length(q) - 0.4))) * smoothstep(0.5, 0.75, dd);
+		float dt = 1.0 - smoothstep(0.08, 0.14, length(q - 0.4 * vec2(cos(gap), sin(gap))));
+		float rune = max(ring, dt) * (1.0 - mod(k, 2.0)) * smoothstep(0.03, 0.08, t) * (1.0 - smoothstep(0.55, 0.95, t));
+		rune = mix(rune, 0.3 * exp(-v * v * 10.0) * (1.0 - smoothstep(0.55, 0.95, t)), smoothstep(0.15, 0.4, fwidth(g)));
+		c = mix(c, vec3(1.0, 0.8, 0.42), clamp(gold, 0.0, 1.0));
+		c = mix(c, vec3(0.62, 0.82, 1.0), clamp(rune * 0.8, 0.0, 1.0));
+		a = haze * 0.42 + gold * 0.5 + rune * 0.6;
 	} else if (style == 8) {
 		// Storm Seraph: a thin line of lightning down its middle, jagging anew many times a second, in a faint glow
 		float seg = t * 13.0;

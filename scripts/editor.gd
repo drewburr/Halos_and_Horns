@@ -36,6 +36,7 @@ const GroundMix = preload("res://scripts/ground_mix.gd")
 const PaletteCats = preload("res://scripts/palette_cats.gd")
 const HollowBuildings = preload("res://scripts/hollow_buildings.gd")
 const PowerLinks = preload("res://scripts/power_links.gd")   # (powerables: Ctrl + L links triggers to what they switch)
+const EditorLocks = preload("res://scripts/editor_locks.gd")   # (padlocks over locked pieces, the Locked row: Ted, Dec 15)
 const Backdrop = preload("res://scripts/backdrop.gd")
 const PropLib = preload("res://scripts/prop_library.gd")
 const Bouncy = preload("res://scripts/bouncy.gd")
@@ -245,6 +246,8 @@ var _only_switchable := false
 var _no_possess_check: CheckBox
 var _no_copy_check: CheckBox
 var _locked_check: CheckBox
+var _lock_row: PanelContainer
+var _lock_marks                # EditorLocks: a faint padlock over every locked piece / group
 var _snap_check: CheckBox
 var _local_check: CheckBox
 
@@ -372,6 +375,9 @@ func _build_scene() -> void:
 	m.render_priority = 10
 	mi.material_override = m
 	root.add_child(mi)
+	_lock_marks = EditorLocks.new()
+	_lock_marks.ed = self
+	root.add_child(_lock_marks)
 
 
 # The ground and outer walls come from the game itself (same as in a real round).
@@ -382,6 +388,7 @@ func _rebuild_ground() -> void:
 
 
 func _rebuild_all() -> void:
+	_locks_changed()
 	members.clear()
 	for n in nodes:
 		if is_instance_valid(n):
@@ -482,6 +489,8 @@ func _make_node(p: Dictionary, i: int) -> Node3D:
 				HollowBuildings.Rides.set_still(hbn, true)   # (the "Turning" box off)
 			if p.get("dry", false) == true and p["kind"] in HollowBuildings.FOUNTAINS:
 				HollowBuildings.Playground.set_flowing(hbn, false)   # (the "Flowing" box off)
+			if p["kind"] == "darkhouse":
+				HollowBuildings.Darkhouse.set_beam(hbn, p.get("beam", "dark"))   # (the "Flames" box: Dec 15)
 			n.add_child(hbn)
 			if p["kind"] == "lava_moat":   # (pulled longer: sections end to end, as main.gd builds them: Dec 15)
 				for k in range(1, int(p.get("repeat", 1))):
@@ -521,6 +530,8 @@ func _make_node(p: Dictionary, i: int) -> Node3D:
 	if t in ROTATES:
 		n.rotation = MapData.rot_rad(p)
 	_boxes[i] = _local_box(n)
+	if p.get("locked", false) == true:
+		_locks_changed()
 	return n
 
 
@@ -920,6 +931,9 @@ func _cleaned_piece(p: Dictionary) -> Dictionary:
 func _set_moving(on: bool) -> void:
 	if selected < 0:
 		return
+	if str(piece(selected).get("kind", "")) == "darkhouse":   # (the darkhouse's box is "Flames": key "beam", Dec 15)
+		set_value(selected, "beam", "flame" if on else "dark")
+		return
 	var fk := str(piece(selected).get("kind", "")) in HollowBuildings.FOUNTAINS
 	set_value(selected, "dry" if fk else "still", not on)
 
@@ -969,7 +983,7 @@ func _locked_sel(quiet := false) -> bool:
 	for i in [selected] + members:
 		if is_locked(i):
 			if not quiet:
-				_say("Locked in place: untick Locked (on the right) to move, turn, resize or delete it.", 3.0)
+				_say("Locked in place: press K (or untick Locked, top right) to move, turn, resize or delete it.", 3.0)
 			return true
 	return false
 
@@ -978,7 +992,7 @@ func _locked_sel(quiet := false) -> bool:
 func set_locked(on: bool) -> void:
 	if selected < 0 or not _may_edit():
 		return
-	_begin_change("lock")
+	_begin_change()   # (each lock or unlock its own undo step: K twice in a second is two)
 	for i in [selected] + members:
 		var q := piece(i)
 		if q.is_empty():
@@ -988,8 +1002,35 @@ func set_locked(on: bool) -> void:
 		else:
 			q.erase("locked")
 		map["pieces"][i] = _cleaned_piece(q)
+	_locks_changed()
 	_sync_inspector()
 	_after_change()
+
+
+# K (Ted, Dec 15): lock the selection, or unlock it if any of it is locked.
+func toggle_locked() -> void:
+	if selected < 0 or not _may_edit():
+		return
+	var on := not _locked_sel(true)
+	set_locked(on)
+	var n := members.size() + 1
+	var what := "the group" if piece(selected).has("group") and n > 1 else ("%d pieces" % n if n > 1 else piece_name(piece(selected)))
+	_say(("Locked %s in place (K unlocks)." if on else "Unlocked %s: it can be moved again.") % what, 3.0)
+
+
+# The lock marks (EditorLocks) are made again on their next turn.
+func _locks_changed() -> void:
+	if _lock_marks != null:
+		_lock_marks.dirty = true
+
+
+# How many of the selected pieces are locked.
+func _locked_count() -> int:
+	var n := 0
+	for i in [selected] + members:
+		if is_locked(i):
+			n += 1
+	return n
 
 
 # Move every other selected piece by `delta` (they keep their places relative to the main one).
@@ -1875,6 +1916,7 @@ func _key(ev: InputEventKey) -> void:
 			KEY_T: begin("scale")
 			KEY_V: begin("extend")
 			KEY_L: _toggle_local()
+			KEY_K: toggle_locked()   # (lock / unlock the selection: Ted, Dec 15)
 			KEY_F: focus_selected()
 			KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_PAGEUP, KEY_PAGEDOWN:
 				if selected >= 0:
@@ -3173,6 +3215,7 @@ static func _op_key(op: Dictionary) -> String:
 
 # Something changed here: send it.
 func _after_change() -> void:
+	_locks_changed()
 	if not online or map.is_empty():
 		return
 	var ops := _diff_ops()
@@ -3222,6 +3265,7 @@ func load_shared(new_map: Dictionary) -> void:
 func apply_remote(ops: Array) -> void:
 	if map.is_empty():
 		return
+	_locks_changed()   # (someone else's lock or unlock shows here too)
 	var sel_id := piece_id(selected)
 	var rebuild := false
 	var ground := false
@@ -4117,6 +4161,8 @@ func _build_ui() -> void:
 			bcats = ["Plants/landscaping", "Heavenly garden"]
 		elif bk == "qliphoth":
 			bcats = ["Plants/landscaping", "Hell garden"]
+		elif bk == "darkhouse":   # (Dec 15)
+			bcats = ["Buildings", "Hell garden"]
 		elif bk == "lighthouse":
 			bcats = ["Buildings", "Heavenly garden"]
 		elif bk == "crooked_crypt":
@@ -4190,6 +4236,14 @@ func _build_ui() -> void:
 	_builders_box = VBoxContainer.new()
 	rcol.add_child(_builders_box)
 	_insp_title = _label(_inspector, "")
+	# Locked in place (the map builder, Dec 13: "after you place a structure it can be locked in place and not accidentally
+	# moved"): a locked piece can't be dragged, turned, resized, extended or deleted until unlocked. Right under the
+	# name, big, with a padlock for its tick, and K does it too (Ted, Dec 15: "The checkbox is small and hard to find").
+	var lk: Array = EditorLocks.make_row(func(on): set_locked(on))
+	_lock_row = lk[0]
+	_locked_check = lk[1]
+	_inspector.add_child(_lock_row)
+	_rows["locked"] = _lock_row
 	size_in_meters = bool(_pref("size_in_meters", true))
 	for row in [["pos", "Position (m)", -500, 500], ["rot", "Rotation (°)", -360, 360], ["size", "Size (m)", 0.05, 400]]:
 		var box := VBoxContainer.new()
@@ -4628,17 +4682,7 @@ func _build_ui() -> void:
 	fx_row.add_child(_no_copy_check)
 	_inspector.add_child(fx_row)
 	_rows["prop_flags"] = fx_row
-	# Locked in place (Sara, Dec 13: "after you place a structure it can be locked in place and not accidentally
-	# moved"): a locked piece can't be dragged, turned, resized, extended or deleted until this is unticked.
-	var lk_row := HBoxContainer.new()
-	_locked_check = CheckBox.new()
-	_locked_check.text = "Locked"
-	_locked_check.tooltip_text = "Locked pieces can't be moved, turned, resized or deleted (untick to change it again)"
-	_locked_check.focus_mode = Control.FOCUS_NONE
-	_locked_check.toggled.connect(func(on): set_locked(on))
-	lk_row.add_child(_locked_check)
-	_inspector.add_child(lk_row)
-	_rows["locked"] = lk_row
+	# (the Locked row is at the top now, under the piece's name: Ted, Dec 15)
 	var brow := HBoxContainer.new()
 	_small_button(brow, "Move (G)", func(): begin("move"))
 	_small_button(brow, "Turn (R)", func(): begin("rotate"))
@@ -5028,13 +5072,17 @@ func _sync_inspector() -> void:
 	var town: bool = t == "model" and Models.TownFronts.is_town(str(p.get("model", "")))
 	_windows_row.visible = town
 	var bkind: String = str(p.get("kind", "")) if t == "building" else ""
-	_motion_row.visible = bkind in HollowBuildings.FOUNTAINS or bkind in HollowBuildings.RIDES
+	_motion_row.visible = bkind in HollowBuildings.FOUNTAINS or bkind in HollowBuildings.RIDES or bkind == "darkhouse"
 	if _motion_row.visible:
 		var fk := bkind in HollowBuildings.FOUNTAINS
 		_motion_check.text = "Flowing" if fk else "Turning"
 		_motion_check.tooltip_text = "Water running, splashing and sound; untick to turn the fountain off" if fk \
 				else "The ride turns (the same on every screen); untick and it stands still"
 		_motion_check.set_pressed_no_signal(p.get("dry" if fk else "still", false) != true)
+		if bkind == "darkhouse":   # (Ted, Dec 15: its beam spits flames instead of darkness)
+			_motion_check.text = "Flames"
+			_motion_check.tooltip_text = "The beam spits flames instead of darkness (it blinds angels either way)"
+			_motion_check.set_pressed_no_signal(p.get("beam", "dark") == "flame")
 	if town:
 		_broken_check.set_pressed_no_signal(p.get("broken", false) == true)
 		_lit_check.set_pressed_no_signal(p.get("lit", false) == true)
@@ -5138,7 +5186,7 @@ func _sync_inspector() -> void:
 		_fixed_check.set_pressed_no_signal(typeof(p.get("fixed")) == TYPE_BOOL and p["fixed"])
 		_no_possess_check.set_pressed_no_signal(typeof(p.get("no_possess")) == TYPE_BOOL and p["no_possess"])
 		_no_copy_check.set_pressed_no_signal(typeof(p.get("no_copy")) == TYPE_BOOL and p["no_copy"])
-	_locked_check.set_pressed_no_signal(is_locked(selected))
+	EditorLocks.show_row(_lock_row, _locked_check, _locked_count(), members.size() + 1)
 	if _rows["state"].visible:
 		_state_button.text = PropLib.PropAnims.state_name(p["prop"], int(p.get("state", 0))).capitalize() + " (click to change)"
 
@@ -5403,27 +5451,33 @@ func shortcuts() -> Array:
 	var p := piece(selected)
 	var t: String = p["type"]
 	var out := view.duplicate()
-	if sculpt.is_empty() and _can_paint():
+	var locked := _locked_sel(true)   # (locked: nothing moves it, so the box says how to unlock it instead: Ted, Dec 15)
+	if locked:
+		out += sculpt + [["K", "unlock"]]
+	elif sculpt.is_empty() and _can_paint():
 		out += [["Drag on the ground", "paint squares" if _paint_mode == "paint" else "erase squares"], ["Alt-wheel", "brush size"], ["G", "move"]]
 	elif sculpt.is_empty():
 		out += [["Drag it", "move"], ["G", "move"]]
 	else:
 		out += sculpt + [["G", "move"]]
-	if t in ROTATES:
+	if t in ROTATES and not locked:
 		out.append(["R", "rotate"])
-	if _resizable(p) or t == "prop":
+	if (_resizable(p) or t == "prop") and not locked:
 		out.append(["T", "resize"])
-	if t == "model" or t in SLABS or _is_moat(p):
+	if (t == "model" or t in SLABS or _is_moat(p)) and not locked:
 		out.append(["V or drag a tab", "extend"])
-	if t in ROTATES:
+	if t in ROTATES and not locked:
 		out.append(["Shift-wheel", "turn"])
-	if sculpt.is_empty() and not _can_paint() and (t in ["model", "block", "cylinder", "ice", "sidewalk", "window", "ground", "portal", "effect", "prop"]
+	if sculpt.is_empty() and not _can_paint() and not locked and (t in ["model", "block", "cylinder", "ice", "sidewalk", "window", "ground", "portal", "effect", "prop"]
 			or (t == "building" and HollowBuildings.scalable(str(p.get("kind", ""))))):
 		out.append(["Alt-wheel", "size"])
 	if _rows.has("look") and (_rows["look"].visible or _rows["wear"].visible):
 		out.append(["Ctrl-wheel", "appearance"])
-	out += [["Arrows", "nudge (Alt: 1 cm)"], ["Shift-arrow", "slide up to the next piece"], ["Page Up / Down", "raise / lower"],
-			["F", "fly to it"], ["Ctrl-C", "copy"], ["Del", "remove"], ["Ctrl/Shift-click", "select multiple"]]
+	if locked:
+		out += [["F", "fly to it"], ["Ctrl-C", "copy"], ["Ctrl/Shift-click", "select multiple"]]
+	else:
+		out += [["Arrows", "nudge (Alt: 1 cm)"], ["Shift-arrow", "slide up to the next piece"], ["Page Up / Down", "raise / lower"],
+				["F", "fly to it"], ["Ctrl-C", "copy"], ["Del", "remove"], ["K", "lock in place"], ["Ctrl/Shift-click", "select multiple"]]
 	var grouped := false
 	for k in [selected] + members:
 		grouped = grouped or piece(k).has("group")
@@ -6333,7 +6387,7 @@ func _cells_resized(cells: String, ai: int, side: int, n: int) -> String:
 var _terrain_pick: OptionButton
 # Scenery and weather that suit each kind of land (set when that land is first picked; change them after if you like).
 const _TERRAIN_SCENERY := {"meadow": ["hills", ""], "highlands": ["mountains", ""], "snowfield": ["mountains", "snow"],
-		"dunes": ["none", "clear"], "hell": ["none", "fog"], "heaven": ["none", "sunny_cloudy"], "lake": ["hills", ""], "river": ["hills", ""]}
+		"dunes": ["none", "clear"], "hell": ["none", "fog"], "heaven": ["island", "sunny_cloudy"], "lake": ["hills", ""], "river": ["hills", ""]}
 
 
 func set_terrain(biome: String, reroll := false) -> void:

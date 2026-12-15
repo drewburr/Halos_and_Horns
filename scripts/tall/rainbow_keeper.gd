@@ -1,28 +1,37 @@
 # The Rainbow Keeper (angel; Dec 13: one of a family tester pair, a sweet and simple angel who loves rainbows more than
 # anything and loves animals). An ORIGINAL design (a nod through theme only, never anyone's likeness or name): heaven's
-# keeper of rainbows, a soft pastel spectrum on everything she wears, and two little friends riding along. On the tall
-# women's figure (tall_figure.gd, F), shared body only:
+# keeper of rainbows, a bright candy rainbow on everything she wears (Dec 15, Ted: "she needs bright, rich colors"; it
+# was all pastels), loose, flowing, playful clothes, and two little friends riding along. On the tall women's figure
+# (tall_figure.gd, F), shared body only:
 #   - her head (rainbow_keeper_head.gd, on woman_face.gd): big brown/hazel eyes, rosy cheeks, a wide happy smile, long
-#     wavy light brown hair melting into pastel rainbow tips (Dec 14; her first, honey-blonde head is archived);
-#   - a cream cotton sundress: a fitted bodice with a soft scoop neckline edged in a little pink frill (FRILL), a pastel
-#     rainbow stitched on the front above her waist (a cloud at each end); short puffed sleeves gathered into pink-piped
-#     bands; bare arms;
-#   - a lilac satin sash at her natural waist tied in a big bow at her left hip;
-#   - a knee-length skirt of six gathered tiers, one pastel each (pink, peach, butter, mint, sky, lilac: rainbow()), each
-#     a little ruffle over the next with a row of white pin dots along its hem; on Krampus's coat panels (krampus.gd
-#     CoatPanels) so it swings off her thighs and the knee never comes through;
-#   - white knee socks with three pastel stripes at the top, pink patent Mary-Jane shoes with a strap and a pearl button;
-#   - a little cream felt satchel at her right hip, hung from the sash on two short straps, a pastel rainbow and cloud
-#     sewn on its front; a baby hedgehog peeking out of it, and a fluffy yellow duckling sitting on her left shoulder
+#     wavy light brown hair melting into bright rainbow tips (Dec 14; her first, honey-blonde head is archived), and
+#     (Dec 15) a rainbow flower tucked in her hair above her right ear;
+#   - a sky-blue cotton sundress printed with little white clouds: a fitted bodice with a soft scoop neckline edged in a
+#     hot-pink frill (FRILL), a rainbow stitched on the front above her waist on a clear patch of sky (a cloud at each
+#     end); (Dec 15) loose flutter sleeves opening wide off her upper arms, hems bound in pink with white pin dots
+#     (they replaced short puffed sleeves); rainbow bangles stacked at her wrists;
+#   - a sunshine-yellow satin sash at her natural waist tied in a bow at her left hip;
+#   - a knee-length skirt of six gathered tiers, one rainbow colour each (hot pink, tangerine, sunshine, grass, azure,
+#     violet: rainbow()), each a full ruffle over the next with a row of white pin dots along its hem; on Krampus's coat
+#     panels (krampus.gd CoatPanels) so it swings off her thighs and the knee never comes through;
+#   - (Dec 15) the tiers and the sleeves ripple softly toward their hems in the vertex shader (a slow wave round them,
+#     only ever outward along the cloth's normal);
+#   - white knee socks with three rainbow stripes at the top, hot-pink patent Mary-Jane shoes with a strap and a pearl
+#     button;
+#   - a little cream felt satchel at her right hip, hung from the sash on two short straps, a rainbow and cloud sewn on
+#     its front; a baby hedgehog peeking out of it, and a fluffy yellow duckling sitting on her left shoulder
 #     (rainbow_keeper_pets.gd: rigid on the hips and chest bones, alive in their shader on their own clock);
-#   - her crown (crown(), "rainbow_halo", "Rainbow halo": rainbow_keeper_halo.gd): a ring of pastel rainbow bands with two
+#   - her crown (crown(), "rainbow_halo", "Rainbow halo": rainbow_keeper_halo.gd): a ring of rainbow bands with two
 #     puffy clouds on it and a little butterfly resting on its front, slowly opening and closing its wings;
-#   - soft white wings whose flight feathers blush into the pastel rainbow toward their tips, pink near her back to lilac
-#     at the wingtip (season_summer.gd's feather layout and joints, as Friskers' wings; her own paint, WING_SHADER);
-#   - (Dec 14, Ted) while she moves, a soft pastel rainbow streams out behind her and dissipates in about a second
-#     (rainbow_trail.gd, added with her lower).
-# Kept apart from the Prismatic Seraph (pure-hue spectrum, armour, orbits) by being pastel, soft cloth and round shapes,
-# and from Friskers (a kitten, a bunny, a bluebird; flannel and canvas) by her animals and her dress.
+#   - wings with soft white coverts like clouds over a bright rainbow ARC: every flight feather runs from violet under
+#     the coverts to hot pink at its tip, so the bands follow the wing's trailing edge (season_summer.gd's feather
+#     layout and joints, as Friskers' wings; her own paint, WING_SHADER);
+#   - (Dec 14, Ted) while she moves, a rainbow streams out behind her and dissipates in about a second
+#     (rainbow_trail.gd, added with her lower; its colours are this rainbow()).
+# Kept apart from the Prismatic Seraph (white pearlescent armour and surcoat, a pure-hue spectrum running along her
+# wings' span with a sheen, crossed orbits) by colourful soft cotton, clouds, round shapes, candy colours that start at a
+# hot pink, and wings banded across the feathers; and from Friskers (a kitten, a bunny, a bluebird; flannel and canvas)
+# by her animals and her dress.
 # Model space at rest (tall_kit.gd: KayKit units, +Z her front, +X her left, the T-pose), skinned by K's Bag; one
 # shader (SHADER) paints everything but her face, her friends, her crown and her wings, from the rest position, part id,
 # COLOR and UVs.
@@ -44,12 +53,15 @@ const ROLE := "angel"
 const CROWN := "rainbow_halo"
 const CROWN_LABEL := "Rainbow halo"
 
-# Colours as seen (the shaders turn them linear). Her skin is her head's (so nothing parts at the neck or wrists).
+# Colours as seen (the shaders turn them linear). Her skin is her head's (so nothing parts at the neck or wrists). Dec 15: the
+# dress colours go to the shader as Vector3 (a Color sent to a vec3 uniform arrives already linear, and was turned linear
+# again: darker and deeper than these); bright and rich (Ted): a sky-blue bodice and sleeves printed with little white
+# clouds, hot-pink trims, a sunshine-yellow satin sash.
 const PALETTE := {
 	"skin": "#f5d8c4",
-	"dress": "#fff9f1", "dress_shade": "#d8c6d2", "trim": "#f6a2c0", "trim_dark": "#c46a8c",
-	"sash": "#c4a8ef", "sash_dark": "#7e62b8",
-	"sock": "#fffaf6", "shoe": "#f390b4", "shoe_dark": "#9c3c66", "pearl": "#fff6ee",
+	"dress": "#4fb0ff", "dress_shade": "#2a6fcf", "trim": "#ff4f9a", "trim_dark": "#c22468",
+	"sash": "#ffd02e", "sash_dark": "#e3870a",
+	"sock": "#fffaf6", "shoe": "#ff4392", "shoe_dark": "#a3164f", "pearl": "#fff6ee",
 	"bag": "#fff1de", "bag_dark": "#d6b896",
 }
 
@@ -67,7 +79,8 @@ const P_PAINT := 9.0      # COLOR.rgb as seen (pearls, the satchel's piping)
 const P_FRILL := 10.0     # the neckline's frill and the sleeves' bands: pink cotton
 
 const PUFF_X0 := 0.18
-const PUFF_X1 := 0.4
+const PUFF_X1 := 0.4         # (the arm is cotton in to here, under the sleeve; bare beyond)
+const SLEEVE_X1 := 0.49
 const SOCK_Y := 0.5
 const SASH_LO := 1.382
 const SASH_HI := 1.44
@@ -77,7 +90,7 @@ const HEM_Y := 0.6
 # the tiers' tops (the last number is the hem), each a gathered ruffle over the top of the next
 const TIERS := [1.4, 1.245, 1.105, 0.98, 0.865, 0.735, 0.6]
 const OVERLAP := 0.026
-const FLARE := 0.82
+const FLARE := 0.95         # (Dec 15: fuller, flowier; was 0.82)
 const SK_EASE := [[1.12, 0.02], [1.25, 0.013], [1.35, 0.009], [1.42, 0.007]]
 const FRONT_FOLLOW := 0.8
 # the satchel: round from her front toward her right, its middle's height
@@ -146,7 +159,7 @@ static func hull() -> PackedVector3Array:
 # Where the duckling sits: on top of her left shoulder, on the puff of her sleeve (model space at rest; her shoulders are
 # drawn WOMAN_IN nearer her middle than they are built, so the seat comes in by its arm share, as Friskers' kitten's).
 static func perch() -> Vector3:
-	var p := F.arm_point(1.0, 0.215, -0.15, _puff_off(0.215, -0.15))
+	var p := _sleeve_pt(1.0, (0.215 - PUFF_X0) / (_sleeve_end(-0.15) - PUFF_X0), -0.15)
 	var w: Dictionary = F.body_weights(p)
 	return p - Vector3(TallRigS.WOMAN_IN * float(w.get("upperarm.l", 0.0)), 0.0, 0.0)
 
@@ -276,18 +289,26 @@ static func _split_bare(m: ArrayMesh) -> Array:
 
 # ================================================================ trims: the frill, the puffed sleeves, the sash and bow
 
-# How far the puff stands off the arm at x, phi (0 the arm's top, PI/2 its front, PI under it): a round puff, fullest
-# a third of the way along, less underneath (the cloth falls there), gathered into soft pleats at both ends.
-static func _puff_off(x: float, phi: float) -> float:
-	var t := clampf((x - PUFF_X0) / (PUFF_X1 - PUFF_X0), 0.0, 1.0)
+# The flutter sleeve (Dec 15; it replaced short puffed sleeves). Its hem's place along the arm by phi (0 the arm's top,
+# PI/2 its front, PI under it): longest over the top of her arm, shortest underneath, softly scalloped.
+const SLEEVE_FLUTES := 5.0
+static func _sleeve_end(phi: float) -> float:
+	return SLEEVE_X1 + 0.085 * (0.5 + 0.5 * cos(phi)) + 0.014 * sin(phi * SLEEVE_FLUTES + 0.6)
+
+
+# How far it stands off the arm at t (0 the shoulder .. 1 the hem), phi: hugging the shoulder with a little rounded cap,
+# then opening wide toward the hem in soft flutes; much less underneath (the cloth falls away there, clear of her side).
+static func _sleeve_off(t: float, phi: float) -> float:
 	var under := 0.5 - 0.5 * cos(phi)
-	var body := pow(sin(PI * pow(t, 0.8)), 0.75)
-	var pleat := 0.0045 * sin(phi * 6.0 + 0.4) * (1.0 - 0.6 * sin(PI * t))
-	return 0.0025 + (0.03 - 0.016 * under) * body + pleat * body + 0.0015 * smoothstep(0.85, 1.0, t)
+	var flare := 0.072 * pow(t, 1.6) * (1.0 - 0.75 * under)
+	var flute := 0.011 * sin(phi * SLEEVE_FLUTES + 0.6) * smoothstep(0.2, 1.0, t) * (1.0 - 0.6 * under)
+	var cap := 0.007 * sin(PI * clampf(t * 1.7, 0.0, 1.0)) * (1.0 - under)
+	return maxf(0.0028 + flare + flute + cap, 0.0028)
 
 
-static func _puff_pt(side: float, x: float, phi: float, extra := 0.0) -> Vector3:
-	return F.arm_point(side, x, phi, _puff_off(x, phi) + extra)
+static func _sleeve_pt(side: float, t: float, phi: float, extra := 0.0) -> Vector3:
+	var x := lerpf(PUFF_X0, _sleeve_end(phi), t)
+	return F.arm_point(side, x, phi, _sleeve_off(t, phi) + extra)
 
 
 static func _trims_mesh() -> ArrayMesh:
@@ -328,29 +349,54 @@ static func _trims_mesh() -> ArrayMesh:
 			6, func(_k: int, j: int) -> Vector2:
 				var a := TAU * j / 6.0
 				return Vector2(cos(a) * 0.0024, sin(a) * 0.0028))
-	# the puffed sleeves: one sheet each, a piped band where each gathers in round her arm
-	var segs := 20
+	# (Dec 15, Ted: "a bit more flair... loose, flowy clothes") loose flutter sleeves: one sheet each from the shoulder,
+	# hugging it at the top and opening into a wide, fluted bell that flows off her upper arm (it stands off least
+	# underneath, so it never presses into her side), a scalloped hem bound in pink, a turned-in edge for a thickness
+	var segs := 24
+	var nr := 11
 	for side: float in [-1.0, 1.0]:
 		b.group()
 		b.paint(Color(1, 1, 1, 1), P_PUFF)
-		var rings := []
-		for i in 10:
-			var x := lerpf(PUFF_X0, PUFF_X1, float(i) / 9.0)
-			var ring := []
-			for j in segs:
-				ring.append(_puff_pt(side, x, TAU * j / segs))
-			rings.append(ring)
-		b.tube(rings, false)
-		b.group()
-		b.paint(Color(1, 1, 1, 1), P_FRILL)
-		var band := []
-		for e in [[PUFF_X1 - 0.012, 0.0], [PUFF_X1 - 0.01, 0.0034], [PUFF_X1 + 0.004, 0.0038], [PUFF_X1 + 0.007, 0.0]]:
-			var ring := []
-			for j in segs:
+		var srows := []
+		var suvs := []
+		for i in nr + 1:
+			var t := float(i) / nr
+			var srow := []
+			var surow := []
+			for j in segs + 1:
 				var phi := TAU * j / segs
-				ring.append(F.arm_point(side, float(e[0]), phi, 0.0025 + float(e[1])))
-			band.append(ring)
-		b.tube(band, false)
+				srow.append(_sleeve_pt(side, t, phi))
+				surow.append(Vector2(float(j) / segs, t))
+			srows.append(srow)
+			suvs.append(surow)
+		var sinner := []
+		var siu := []
+		for j in segs + 1:
+			var phi := TAU * j / segs
+			sinner.append(_sleeve_pt(side, 0.96, phi, -0.0035))
+			siu.append(Vector2(float(j) / segs, 1.0))
+		srows.append(sinner)
+		suvs.append(siu)
+		b.grid(srows, func(p: Vector3) -> Vector3:
+			var c := F.arm_center(side, absf(p.x))
+			return Vector3(0.0, p.y - c.y, p.z - c.z), false, suvs)
+	# rainbow bangles stacked loose at her wrists (three on her right, two on her left), each a little tilted
+	var bangles := [[-1.0, 0.905, "#ff4f8a", 0.0], [-1.0, 0.925, "#ffd23a", 1.3], [-1.0, 0.944, "#33a8ff", 2.4],
+			[1.0, 0.915, "#4fd06a", 0.7], [1.0, 0.937, "#9a5cf5", 1.9]]
+	for bg: Array in bangles:
+		b.group()
+		b.paint(Color(str(bg[2])), P_PAINT)
+		var bs: float = bg[0]
+		var bpath := []
+		for k in 14:
+			var phi := TAU * k / 14.0
+			var x: float = float(bg[1]) + 0.006 * cos(phi + float(bg[3]))
+			bpath.append(F.arm_point(bs, x, phi, 0.0075))
+		_loop_sweep(b, bpath, func(p: Vector3) -> Vector3:
+			var c := F.arm_center(bs, absf(p.x))
+			return Vector3(0.0, p.y - c.y, p.z - c.z).normalized(), 5, func(_k: int, j: int) -> Vector2:
+				var a := TAU * j / 5.0
+				return Vector2(cos(a) * 0.0024, sin(a) * 0.0032))
 	# the sash: a satin band round her natural waist (over the skirt's top), its edges rolled
 	b.group()
 	b.paint(Color(1, 1, 1, 1), P_SASH)
@@ -500,12 +546,12 @@ static func _tier_pt(i: int, v: float, th: float) -> Vector3:
 	var y0: float = TIERS[i]
 	var y1: float = float(TIERS[i + 1]) - (OVERLAP if i < TIERS.size() - 2 else 0.0)
 	var y := lerpf(y0, y1, v)
-	var nf := 10.0 + 2.0 * i
+	var nf := 8.0 + 1.5 * i
 	var ph := 0.7 * i
-	var fold := (0.0045 + 0.001 * i) * sin(th * nf + ph + 0.35 * sin(th * 3.0 + i)) * pow(v, 0.8)
-	var off := 0.004 + 0.017 * pow(v, 1.5) + fold
+	var fold := (0.006 + 0.0012 * i) * sin(th * nf + ph + 0.45 * sin(th * 3.0 + i)) * pow(v, 0.8)
+	var off := 0.004 + 0.022 * pow(v, 1.5) + fold
 	if v >= 0.999:
-		y += 0.004 * sin(th * nf + ph + 1.2)
+		y += 0.007 * sin(th * nf + ph + 1.2)
 	var p := _skirt_base(y, th)
 	var o := Vector3(p.x, 0.0, p.z + 0.015).normalized()
 	return p + o * off
@@ -716,7 +762,7 @@ static func _skirt_back_grid() -> PackedFloat32Array:
 			var th := lerpf(PI * 0.5, PI * 1.5, k / 96.0)
 			var p := _skirt_base(y, th)
 			var o := Vector3(p.x, 0.0, p.z + 0.015).normalized()
-			pts.append(p + o * 0.03)
+			pts.append(p + o * 0.04)    # (the most a tier stands off: 0.004 + 0.022 + its fold, 0.012)
 		for i in 46:
 			var x := -0.45 + 0.02 * i
 			var z := 10.0
@@ -801,19 +847,26 @@ void fragment() {
 		col *= mix(0.9 + 0.12 * smoothstep(0.15, 0.5, sc), 0.97, scf);
 	} else {
 		float av = abs(v);
-		// the pastel rainbow: pink near her back to lilac at the wingtip, coming up through each flight feather from
-		// halfway along to its tip; the coverts only a faint blush of it at their ends
-		vec3 rc = rainbow(clamp(span * 1.1 - 0.05 + 0.04 * (h1(seed * 7.0) - 0.5), 0.0, 1.0));
-		float tint;
+		// (Dec 15, Ted: the wings "far too faded") a bright rainbow ARC across each open wing: every flight feather is
+		// banded by how far it is from its own tip, so the six bands run parallel to the wing's trailing edge and round
+		// its fanned tip like a rainbow drawn on it (hot pink outermost, violet inside), under white cloud-soft coverts.
+		// (Not the Prismatic Seraph's way: hers run along the span, red at the tips to violet at the root, with a sheen.)
+		float tint = 0.0;
+		vec3 rc = white_col;
 		if (kind < 1.5) {
-			tint = smoothstep(0.35, 0.85, u) * (kind < 0.5 ? 0.95 : 0.85);
+			// (smooth from band to band: hard bands stair-stepped from feather to feather)
+			float d = (1.0 - u) * len;
+			rc = rainbow(clamp(d / 0.28 - 0.04, 0.0, 1.0));
+			tint = 0.97 * smoothstep(0.08, 0.3, u);
 		} else {
-			tint = smoothstep(0.55, 1.0, u) * 0.35 * (1.0 - pale);
+			// the coverts: soft white, the lowest ones with the faintest violet blush at their ends
+			rc = rainbow(1.0);
+			tint = smoothstep(0.6, 1.0, u) * 0.12 * (1.0 - pale);
 		}
 		col = mix(white_col, rc, tint);
 		if (!top) {
-			// beneath: paler, the colour softer
-			col = mix(col, under_col, 0.45);
+			// beneath: a little paler, still bright
+			col = mix(col, under_col, 0.2);
 		}
 		// barbs sweeping out from the quill (faded where they would shimmer)
 		float bph = (u * len - av * 0.025) * 650.0;
@@ -845,7 +898,8 @@ static func material(skin: String, two_sided: bool, no_shadows := false) -> Shad
 	var params := {"skin_col": Color(skin)}
 	for k in PALETTE:
 		if k != "skin":
-			params[k + "_col"] = Color(PALETTE[k])
+			var c := Color(PALETTE[k])
+			params[k + "_col"] = Vector3(c.r, c.g, c.b)
 	return K.material("rainbow_keeper_w" + ("2" if two_sided else "") + ("n" if no_shadows else ""),
 			("shader_type spatial;\nrender_mode diffuse_burley%s%s;\n" % [", cull_disabled" if two_sided else "", ", shadows_disabled" if no_shadows else ""]) + _code(), params)
 
@@ -875,6 +929,16 @@ void vertex() {
 	rp = CUSTOM0.xyz;
 	part = CUSTOM0.w;
 	vcol = COLOR;
+	// (Dec 15: flow) the skirt's tiers and the flutter sleeves ripple softly toward their hems, a slow wave running
+	// round each (about a third of a beat a second); only ever outward along the cloth's own normal, never in onto her
+	if (part > 2.5 && part < 4.5) {
+		float v = UV.y;
+		bool sk = part > 3.5;
+		float ph = sk ? COLOR.r * 7.0 : 2.0;
+		float w = 0.5 + 0.5 * sin(UV.x * 6.2832 * (sk ? 4.0 : 2.0) - TIME * 1.9 + ph);
+		w = 0.7 * w + 0.3 * (0.5 + 0.5 * sin(UV.x * 6.2832 * 3.0 + TIME * 1.1 + ph * 1.7));
+		VERTEX += NORMAL * (sk ? 0.0065 : 0.0055) * pow(v, 1.6) * w;
+	}
 }
 
 float h3(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
@@ -937,6 +1001,26 @@ vec4 patch(vec2 q, float r0, float r1) {
 	return vec4(c, max(arc, cl));
 }
 
+// (Dec 15) a print of little white clouds scattered over sky-blue cotton: q in metres over the cloth, `cell` apart,
+// every other row shifted, each a little jittered and sized. Returns how much cloud is there.
+float clouds(vec2 q, float cell) {
+	vec2 g = q / cell;
+	float row = floor(g.y);
+	g.x += 0.5 * mod(row, 2.0);
+	vec2 id = vec2(floor(g.x), row);
+	vec2 f = fract(g) - 0.5;
+	f += (vec2(h3(vec3(id, 1.0)), h3(vec3(id, 2.0))) - 0.5) * 0.3;
+	float k = 0.13 + 0.05 * h3(vec3(id, 3.0));
+	f.x *= h3(vec3(id, 4.0)) > 0.5 ? 1.0 : -1.0;
+	float d = min(min(length(f - vec2(-k * 0.8, -k * 0.1)) - k * 0.62, length(f - vec2(k * 0.8, -k * 0.15)) - k * 0.55),
+			length(f - vec2(0.0, k * 0.35)) - k * 0.85);
+	d = min(d, max(abs(f.y + k * 0.3) - k * 0.38, abs(f.x) - k * 1.3));
+	float fw = max(fwidth(d), 1e-4);
+	float cl = 1.0 - smoothstep(-fw, fw, d);
+	// (faded to a soft lightening where it would shimmer far off)
+	return mix(cl, 0.12, smoothstep(0.08, 0.3, fwidth(g.x)));
+}
+
 void fragment() {
 	vec3 c = vec3(1.0);
 	float rough = 0.85;
@@ -954,9 +1038,12 @@ void fragment() {
 		spec = 0.4;
 		rim = 0.2;
 	} else if (part < 1.5) {
-		// the bodice: cream cotton, a soft dart under each breast, the stitched rainbow over her waist; the skin above
-		// the neckline
-		c = shade(cotton(rp, dress_col), dress_shade_col, nv, VIEW, INV_VIEW_MATRIX);
+		// the bodice: sky-blue cotton printed with little white clouds, a soft dart under each breast, the stitched
+		// rainbow over her waist (on a clear patch of sky); the skin above the neckline
+		vec3 dc = dress_col;
+		float clear = 1.0 - (1.0 - smoothstep(0.07, 0.085, length(vec2(rp.x, (rp.y - 1.475) * 1.3)))) * step(0.0, rp.z);
+		dc = mix(dc, vec3(1.0, 0.995, 0.985), clouds(vec2(atan(rp.x, rp.z + 0.01) * 0.13, rp.y), 0.042) * 0.92 * clear);
+		c = shade(cotton(rp, dc), dress_shade_col, nv, VIEW, INV_VIEW_MATRIX);
 		c *= 1.0 - 0.05 * band(abs(rp.x) - 0.078, 0.0012) * step(rp.y, 1.56) * step(1.43, rp.y) * step(0.0, rp.z);
 		if (rp.z > 0.02 && rp.y < 1.6 && rp.y > 1.44) {
 			vec4 pt = patch(vec2(rp.x, rp.y - 1.462), 0.026, 0.062);
@@ -982,11 +1069,20 @@ void fragment() {
 		spec = mix(0.4, 0.3, sl);
 		rim = mix(0.2, 0.12, sl);
 	} else if (part < 3.5) {
-		// a puffed sleeve: cream cotton, a soft shade down each pleat where it gathers in
-		c = shade(cotton(rp * 1.3, dress_col), dress_shade_col, nv, VIEW, INV_VIEW_MATRIX);
-		float pleat = 0.5 + 0.5 * sin(UV.x * 6.2832 * 6.0 + 0.4);
-		c *= 1.0 - 0.06 * pleat * (1.0 - smoothstep(0.15, 0.5, UV.y) * smoothstep(0.85, 0.5, UV.y) * 0.7);
-		back = dress_col * 0.15;
+		// a flutter sleeve: the bodice's cloud-printed sky cotton, a soft shade in each flute, its hem bound in hot pink
+		// with a row of white pin dots (as the skirt's tiers), the inside of it a shade deeper
+		vec3 dc = mix(dress_col, vec3(1.0, 0.995, 0.985), clouds(vec2(UV.x * 0.36, UV.y * 0.2), 0.042) * 0.92);
+		c = shade(cotton(rp * 1.3, dc), dress_shade_col, nv, VIEW, INV_VIEW_MATRIX);
+		float flute = 0.5 + 0.5 * sin(UV.x * 6.2832 * 5.0 + 0.6 - 1.5708);
+		c *= 1.0 - 0.08 * flute * smoothstep(0.2, 0.9, UV.y);
+		float hem = smoothstep(0.9, 0.915, UV.y);
+		vec3 bind = shade(cotton(rp * 1.4, trim_col), trim_dark_col, nv, VIEW, INV_VIEW_MATRIX);
+		float du = UV.x * 64.0;
+		float dt = inside(length(vec2(fract(du) - 0.5, (UV.y - 0.948) * 160.0)) - 0.24) * (1.0 - smoothstep(0.25, 0.6, fwidth(du)));
+		bind = mix(bind, vec3(1.0, 0.99, 0.97), dt * 0.9);
+		c = mix(c, bind, hem);
+		if (!FRONT_FACING) { c *= 0.8; }
+		back = mix(dress_col, trim_col, hem) * 0.2;
 	} else if (part < 4.5) {
 		// a tier of the skirt: its own pastel, cotton, a row of white pin dots along its hem, the inside of the turned
 		// hem a shade deeper

@@ -242,13 +242,20 @@ const SKINS := [
 	# Dec 11 (Ted): Jess's first skin, kept for demons as what a demon calls human flesh (for one passing as an angel),
 	# and a lighter purple for the demons, magenta
 	["meatsuit", "Meatsuit", "#e7a796", ""], ["magenta", "Magenta", "#d24fb4", ""],
+	# Dec 15 (Ted: a "cycling rainbow" skin, "the same color and shifts all at once ... one fading into the next", on any
+	# skin; a demon skin "that glows"): skins that move, built in SkinCycle.KEY and set moving by SkinCycle.dress
+	["rainbow", "Rainbow (cycling)", "#faf7fb", ""], ["ember", "Ember glow", "#faf7fb", ""],   # (#faf7fb: SkinCycle.KEY)
 ]
 # The KayKit textures are a palette of 8 x 4 swatches; on the adventurers' heads the hair is swatch (1, 0).
 const SWATCHES := Vector2(8, 4)
 const HAIR_SWATCH := Vector2(1, 0)
 const TEAM_SKINS := {
-	"angel": ["natural", "pale", "peach", "tan", "bronze", "brown", "dark", "ghost", "gold", "rose", "ocean", "sky", "lavender", "seafoam"],
-	"demon": ["natural", "hellred", "blood", "ash", "coal", "zombie", "violet", "magenta", "sulfur", "meatsuit"],
+	"angel": ["natural", "pale", "peach", "tan", "bronze", "brown", "dark", "ghost", "gold", "rose", "ocean", "sky", "lavender", "seafoam",
+			"rainbow"],
+	# (Dec 15, Ted's note 5: fewer reds, the angels' Fair -> Dark flesh tones, Ghostly white, one that glows; the outfit
+	# colours left after SKIN_TWINS are all CIEDE2000 >= SkinCycle.CARD_GAP apart from every card, tests/test_wardrobe.gd)
+	"demon": ["natural", "pale", "peach", "tan", "bronze", "brown", "dark", "meatsuit", "ghost", "hellred", "blood", "ember",
+			"ash", "coal", "zombie", "violet", "magenta", "sulfur", "rainbow"],
 }
 const TRAILS := {
 	# angels: which blessing they throw (blessings.gd: same damage, different look)
@@ -257,7 +264,7 @@ const TRAILS := {
 		["storm_bolt", "Storm Seraph", "#8cccff"], ["holy_fire", "Rising Phoenix", "#ffb840"],
 		["prismatic", "Prismatic Seraph", "#ff9be6"],
 		["unicorn_horn", "Pegasus Maiden", "#f7d6f0"], ["lantern", "Lantern Guide", "#ffcf7a"], ["warden_orb", "Veiled Warden", "#3f86ff"],
-		["potion", "Alchemist", "#a86bff"], ["acorn", "DJ Sqrltail_", "#ff8a1f"]],
+		["potion", "Alchemist", "#a86bff"], ["acorn", "DJ Sqrltail_", "#ff8a1f"], ["herald_dagger", "Doom Herald", "#8c7dff"]],
 	"demon": [["fire", "Hellfire", "#ff6a1a"], ["blue", "Blue flame", "#4aa8ff"], ["green", "Green flame", "#5aff5a"], ["purple", "Purple flame", "#c060ff"],
 		["crimson", "Crimson flame", "#e8203a"], ["gold", "Gold flame", "#ffc21a"], ["white_hot", "White-hot flame", "#fff3dc"], ["pink", "Pink flame", "#ff4fb8"],
 		["smoke", "Black smoke", "#3a3038"],
@@ -298,6 +305,9 @@ const BARE_CROWN := ["VeiledWarden"]
 # Outfits whose matching set wears another character's crown (Ted, Dec 11: the Angler's lure "I don't think anything
 # uses it by default, but Vesper should use it").
 const SET_CROWNS := {"DeepLureVesper": "anglers_lure"}
+# Outfits whose matching set wears a skin of its own (Ted, Dec 15: the Rainbow Keeper's "skin color be a cycling rainbow
+# pattern ... her whole body is the same color and shifts all at once").
+const SET_SKINS := {"RainbowKeeper": "rainbow"}
 
 
 # The crown a character's matching set wears: its own, "none" for the bare ones, else "" (keep the team's).
@@ -323,6 +333,8 @@ static func matching_sets(role: String) -> Array:
 			o["crown"] = set_crown(t)
 		if own_trail(t, role) != "":
 			o["trail"] = own_trail(t, role)
+		if SET_SKINS.has(t):
+			o["skin"] = SET_SKINS[t]
 		out.append([head_label(t, role), o])
 	for c in (TEAM_CHARS[role] if LIST_CLASSICS else []):
 		if c == "Rogue_Hooded":
@@ -556,6 +568,7 @@ static func _lock_trail(o: Dictionary, role: String) -> Dictionary:
 # outfit (head, upper and lower its own) put it on; a single piece doesn't. Anything can still be picked after.
 const OWN_TRAILS := {"GlassSaint": "stained_glass", "StormSeraph": "storm_bolt", "RisingPhoenix": "holy_fire",
 	"PegasusKnight": "unicorn_horn", "LanternGuide": "lantern", "VeiledWarden": "warden_orb", "Alchemist": "potion", "SquirrelAngel": "acorn",
+	"DoomHerald": "herald_dagger",
 	"PrismaticSeraph": "prismatic", "MagmaGolem": "magma", "DeepLure": "abyss_glow", "PrismaticFiend": "prismatic_flame",
 	"FoxfireSwindler": "coin_toss", "ElementalWater": "bubble_spray", "BogBrute": "swamp_gas", "SkunkDemon": "swamp_gas",
 	"FrostDemon": "frostfire", "VenomDemon": "venom_flame", "LanternGhost": "ghostfire"}
@@ -662,6 +675,13 @@ const SKIN_TWINS := {
 	"own:Boop": "peach",
 	"own:SysopSeraph": "peach",
 	"own:SugarwingSeraph": "peach",
+	# Dec 15 (Ted: "too many red-skin options for the demons ... trim those down to just a few that actually look
+	# different", and drop a dark one or two that are hard to tell apart): each to the nearest kept card by CIEDE2000
+	"own:ImpBandleader": "hellred", "own:InfernalDragon": "hellred", "own:FoxfireSwindler": "hellred",
+	"own:GloatImp": "hellred", "own:BrimstoneSaucier": "hellred", "own:PanTrickster": "hellred",
+	"own:DemonScamp": "hellred", "own:DemonBrawler": "hellred",
+	"own:SkunkDemon": "coal", "own:FerretWitch": "dark", "own:Hellhound": "dark", "own:PrismaticFiend": "own:ElementalAir",
+	"own:DeepLureVesper": "brown", "own:Jess": "peach",
 }
 
 
@@ -917,7 +937,8 @@ static func _build(role: String, outfit: Dictionary, height: float) -> Node3D:
 	base.rotation.y = PI   # (KayKit characters face +Z; ours face -Z)
 	rig.add_child(base)
 	if is_tall(outfit["head"]):
-		return _build_tall(rig, base, sk, role, outfit)
+		var sc: Script = load("res://scripts/skin_cycle.gd")   # (moving skins, Dec 15: a STILL head in its own colour, the rest set moving)
+		return sc.dress(_build_tall(rig, base, sk, role, sc.fit(outfit)), str(outfit["skin"]))
 	var head: String = outfit["head"]
 	var upper: String = outfit["upper"]
 	var lower: String = outfit["lower"]

@@ -273,6 +273,7 @@ func _named_parts() -> bool:
 			if plates.is_empty():
 				return false
 			_p["parts"] = plates
+			_p["stack"] = e.get("stack", false)
 		"disarray", "spill":
 			var items: Array = take.call("Item*")
 			if items.is_empty():
@@ -872,6 +873,17 @@ func _hop() -> void:
 			mi.set_meta("home", mi.transform)
 		var home: Transform3D = mi.get_meta("home")
 		var t := _tween("hop%d" % i)
+		if _p.get("stack", false):
+			# (Dec 15: plates nested in a stack fan up together, each higher one a little higher, so none passes
+			# through the one over it; only a slight tilt)
+			var rank := 0
+			for o: Node3D in parts:
+				if o != mi and (o.get_meta("box") as AABB).position.y < (mi.get_meta("box") as AABB).position.y:
+					rank += 1
+			t.tween_property(mi, "position:y", home.origin.y + 0.04 + 0.035 * rank, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			t.parallel().tween_property(mi, "rotation:z", mi.rotation.z + _rng.randf_range(-0.03, 0.03), 0.12)
+			t.tween_property(mi, "transform", home, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			continue
 		t.tween_interval(0.05 * i)
 		t.tween_property(mi, "position:y", home.origin.y + 0.07 + 0.02 * (i % 2), 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 		t.parallel().tween_property(mi, "rotation:z", mi.rotation.z + _rng.randf_range(-0.08, 0.08), 0.12)

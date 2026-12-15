@@ -23,6 +23,8 @@ const KINDS := {
 	"potion": {"label": "Alchemist", "color": Color(0.66, 0.42, 1.0)},
 	# (Ted, Dec 11: "Please add an acorn Blessing for squirrel": DJ Sqrltail_'s acorn, bonking and splitting where it lands)
 	"acorn": {"label": "DJ Sqrltail_", "color": Color(1.0, 0.54, 0.12)},
+	# (Ted, Dec 15: "a shuriken, or tiny spinning (end-over-end) dagger": the Doom Herald's throwing dagger, herald_dagger.gd)
+	"herald_dagger": {"label": "Doom Herald", "color": Color(0.55, 0.49, 1.0)},
 }
 
 

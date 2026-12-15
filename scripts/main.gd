@@ -1238,7 +1238,7 @@ func _build_map() -> void:
 		past.uv1_world_triplanar = true   # (the floor is centred on the origin, so its pattern carries on unbroken)
 		world_root.add_child(MapBarrier.ground_past(half, past))
 	# Scenery past the walls (hills, the sea, mountains, a city)
-	world_root.add_child(Backdrop.make(map_data["backdrop"], half, str(map_data.get("name", "")), 0.0 if _terrain_h.is_empty() else half + 1.5))
+	world_root.add_child(Backdrop.make(map_data["backdrop"], half, str(map_data.get("name", "")), 0.0 if _terrain_h.is_empty() else half + 1.5, ground))
 	# The map's own pieces
 	var permanent_bouncies := 0
 	for p in map_data["pieces"]:
@@ -1292,6 +1292,8 @@ func _build_map() -> void:
 					HollowBuildings.Rides.set_still(hb, true)   # (Ted, Dec 10: a ride that stands still)
 				if p.get("dry", false) == true and p["kind"] in HollowBuildings.FOUNTAINS:
 					HollowBuildings.Playground.set_flowing(hb, false)   # (Ted, Dec 10: a fountain turned off)
+				if p["kind"] == "darkhouse":
+					HollowBuildings.Darkhouse.set_beam(hb, p.get("beam", "dark"))   # (Ted, Dec 15: darkness or flames)
 				world_root.add_child(hb)
 				var hs := HollowBuildings.size(p["kind"]) * bscale
 				structures.append([Vector2(pos.x, pos.z), maxf(hs.x, hs.z) * 0.5])
@@ -3405,6 +3407,13 @@ var _portal_block := -1     # the portal we last came out of: it won't take us u
 var _portal_ready := 0.0
 
 
+# Darkhouse beams (darkhouse.gd, Ted, Dec 15): OUR OWN angel caught in one is blinded for a moment, on this screen
+# only (dark_blind.gd). Nothing is sent; demons never are.
+func _tick_darkhouses() -> void:
+	if role == "angel" and state == State.HUNTING and is_instance_valid(player) and player.linger_left <= 0.0:
+		HollowBuildings.Darkhouse.tick_blind(self, player)
+
+
 func _tick_portals() -> void:
 	if PORTALS.is_empty() or not is_instance_valid(player) or (state != State.HIDING and state != State.HUNTING) or player.frozen:
 		return
@@ -3466,14 +3475,26 @@ func _portal_fx(i: int) -> void:
 var rescue_off := false   # (the test bot playing a cheater: the host's own check is what's tested)
 
 
+# Lost: 2.5 m past a wall, or more than 2 m under the map's ground (the flat floor at 0, or the land). Nothing on any
+# map is down there to stand on but the slab that catches falls under the land (Dec 15, the floating island: nobody
+# may be left standing under the map, out of sight). The host uses it too (net_game.c_state).
+func lost_at(p: Vector3) -> bool:
+	return absf(p.x) >= MAP_HALF + 2.5 or absf(p.z) >= MAP_HALF + 2.5 or p.y < terrain_height(Vector2(p.x, p.z)) - 2.0
+
+
+func rescue_spot(for_role: String) -> Vector3:
+	var to := spawn_point(for_role, 0)
+	to.y = maxf(to.y, ground_height(Vector2(to.x, to.z)) + 0.1)
+	return to
+
+
 func _rescue_lost_player() -> void:
 	if rescue_off or not (state in [State.HIDING, State.HUNTING]) or player == null or player.linger_left > 0.0:
 		return
 	var p := player.global_position
-	if absf(p.x) < MAP_HALF + 2.5 and absf(p.z) < MAP_HALF + 2.5 and p.y > -6.0:
+	if not lost_at(p) and p.y > -6.0:
 		return
-	var to := spawn_point(player.role, 0)
-	to.y = maxf(to.y, ground_height(Vector2(to.x, to.z)) + 0.1)
+	var to := rescue_spot(player.role)
 	player.teleport_to(to)
 	_toast("You fell out of the map! Back to the start.", 2.0)
 	print("[bounds] put back at the start from (%.1f, %.1f, %.1f)" % [p.x, p.y, p.z])
@@ -3505,6 +3526,7 @@ func _process(delta: float) -> void:
 		_blind_after_linger = false
 		blind_rect.visible = role == "angel" and state == State.HIDING and player.frozen
 	_tick_portals()
+	_tick_darkhouses()
 	if not _dash_watch.is_empty():
 		_tick_dashes()
 	_sound_check -= delta

@@ -63,6 +63,8 @@ static func set_outfit(role: String, o: Dictionary) -> Dictionary:
 	out["lower"] = Characters._piece_on(str(o.get("lower", h)), h)
 	if Characters.is_tall(h) and Characters.set_crown(h) != "":
 		out["crown"] = Characters.set_crown(h)
+	if Characters.SET_SKINS.has(h):
+		out["skin"] = Characters.SET_SKINS[h]   # (the Rainbow Keeper's set wears its rainbow)
 	return out
 
 
@@ -73,7 +75,8 @@ static func set_id(role: String, o: Dictionary) -> String:
 
 # Is this outfit exactly a set picture (its own crown and colours, whatever blessing it throws)?
 static func is_set(role: String, o: Dictionary) -> bool:
-	if not Characters.is_tall(str(o.get("head", ""))) or str(o.get("skin", "")) != "natural":
+	var h := str(o.get("head", ""))
+	if not Characters.is_tall(h) or str(o.get("skin", "")) != str(Characters.SET_SKINS.get(h, "natural")):
 		return false
 	var s := set_outfit(role, o)
 	for k in ["crown", "head", "upper", "lower"]:

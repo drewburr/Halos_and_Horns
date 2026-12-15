@@ -10,7 +10,9 @@
 #           counter a brick firewall literally aflame (slow, gentle flames in an iron trough), horns on the server
 #           wall, the parapet and the pod dividers, flames along the name board;
 #   looks 2 and 3  plain: grey render and polished concrete ("Reboot & Respawn"), or warm brick and lino ("Sandbox
-#           Systems"); a status board behind the counter.
+#           Systems"); behind the counter a big screen playing a hide-and-seek cartoon (an angel hunts a demon who
+#           poofs into a copy of a crate, or of a sandcastle in the sandbox look: Dec 15, was a status board nobody
+#           could read). Heaven and the plain looks have two condensers over the server corner (the server's cooling).
 # Every look: a pair of glazed doors (DoorKit) propped open outward, a big fixed shop window, a casement thrown wide
 # on the left (an escape: open_windows), and inside (computer_shop_inside.gd draws the fine work): three gaming pods
 # along the left wall (wall-arm screens drawn by a shader, slow calm content), the server wall in the back-left
@@ -327,6 +329,8 @@ static func _roof_kit(k: Dictionary, look: int, c: Dictionary) -> void:
 	var metal := Color(0.7, 0.71, 0.73)
 	var zd := -hd + 0.9
 	SR.dish(k, Vector3(hw - 0.9, roof_y(zd) + 0.02, zd), Vector3(-0.35, 0.75, 0.6), 0.42, Color(0.9, 0.9, 0.88) if look != 1 else Color(0.22, 0.2, 0.2), metal)
+	if look != 1:
+		_condensers(k, look)
 	if look == 1:
 		var iron := K.s(k, "iron")
 		for x: float in [-2.6, -0.9]:
@@ -336,11 +340,9 @@ static func _roof_kit(k: Dictionary, look: int, c: Dictionary) -> void:
 			P.hbox(iron, Vector3(x, y + 0.55, z), Vector3(1.1, 0.8, 0.9), Color(0.2, 0.18, 0.18))
 			for j in 4:
 				P.hbox(iron, Vector3(x, y + 0.3 + j * 0.15, z + 0.452), Vector3(0.9, 0.025, 0.012), Color(0.1, 0.09, 0.09))
-			P.lathe(iron, [[0.36, 0.0, Color(0.12, 0.11, 0.11)], [0.36, 0.06], [0.33, 0.06], [0.33, 0.02], [0.0, 0.02]], Vector3(x, y + 0.95, z), 20)
-			P.lathe(K.s(k, "cs_led"), [[0.31, 0.0, Color(0.95, 0.3, 0.12, 1.0)], [0.0, 0.0]], Vector3(x, y + 0.955, z), 20)
-			for a in 3:
-				var bas := Basis(Vector3.UP, a * TAU / 3.0 + 0.3)
-				P.hbox(iron, Vector3(x, y + 0.99, z) + bas * Vector3(0.15, 0, 0), Vector3(0.28, 0.012, 0.07), Color(0.08, 0.08, 0.08), bas * Basis(Vector3.RIGHT, 0.4))
+			# the fan's shroud, and the fan turning over a red glow under its grille (fan_top: Dec 15, was still)
+			P.lathe(iron, [[0.36, 0.0, Color(0.12, 0.11, 0.11)], [0.36, 0.06], [0.33, 0.06], [0.33, 0.0]], Vector3(x, y + 0.945, z), 20)
+			fan_top(k, Vector3(x, y + 0.956, z), 0.33, Color(0.2, 0.18, 0.18), true)
 		return
 	var bas := Basis(Vector3.RIGHT, up, down)
 	var steel := K.s(k, "steel")
@@ -358,6 +360,100 @@ static func _roof_kit(k: Dictionary, look: int, c: Dictionary) -> void:
 			# two rails under it
 			for sx: float in [-0.3, 0.3]:
 				P.hbox(steel, at - up * 0.045 + Vector3.RIGHT * sx, Vector3(0.04, 0.06, 1.6), metal.darkened(0.2), bas)
+
+
+# The server wall's cooling (Dec 15, Ted: "with that big server - we need an A/C unit on the roof"): two condensers
+# over the server corner at the back left (heaven, plain; hell keeps its two cooling units at the front). Each stands
+# level on two steel rails across the slope: a casing, a coil behind a wire guard on three sides, a service panel to
+# the street, a fan turning under its grille on top (fan_top); an isolator box on a post between them, and each one's
+# line set (an insulated suction pipe and a copper liquid pipe) out of its back and down into a hooded roof curb.
+# Sizes are first guesses.
+const COND_X := [-3.95, -2.85]
+const COND_Z := -2.25
+const COND_W := 0.92
+const COND_H := 0.72
+
+
+static func _condensers(k: Dictionary, look: int) -> void:
+	var body: Color = [Color("#eeece6"), Color("#2a2625"), Color("#c3c7cb"), Color("#cdc6b4")][look]
+	var steel := K.s(k, "steel")
+	var rail := Color(0.55, 0.57, 0.6)
+	var coil := Color(0.17, 0.18, 0.19)
+	var wire := Color(0.6, 0.62, 0.64)
+	var w := COND_W
+	var h := COND_H
+	var zc := COND_Z
+	var yl := roof_y(zc - w * 0.5 - 0.04) + 0.12   # the casings' feet, level
+	var hw := w * 0.5
+	for x: float in COND_X:
+		for rz: float in [zc - hw + 0.1, zc + hw - 0.1]:
+			var yb := roof_y(rz) - 0.04
+			P.hbox(steel, Vector3(x, (yb + yl) * 0.5, rz), Vector3(w + 0.16, yl - yb, 0.08), rail)
+		var ym := yl + h * 0.5
+		P.hbox(steel, Vector3(x, ym, zc), Vector3(w, h, w), body)
+		# the coil and its guard on the two sides and the back: the coil 1-11 mm proud, wires over it
+		for n: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD]:
+			var along := Vector3(absf(n.z), 0.0, absf(n.x))
+			var fc := Vector3(x, ym, zc) + n * (hw + 0.006)
+			P.hbox(steel, fc, along * (w - 0.12) + Vector3.UP * (h - 0.16) + n.abs() * 0.01, coil)
+			var wc := Vector3(x, ym, zc) + n * (hw + 0.016)
+			for i in 13:
+				var off := lerpf(-hw + 0.07, hw - 0.07, i / 12.0)
+				P.hbox(steel, wc + along * off, along * 0.008 + Vector3.UP * (h - 0.14) + n.abs() * 0.008, wire)
+			for dy: float in [-(h * 0.5 - 0.075), h * 0.5 - 0.075]:
+				P.hbox(steel, wc + Vector3.UP * dy + n * 0.006, along * (w - 0.1) + Vector3.UP * 0.008 + n.abs() * 0.008, wire)
+		# the service panel to the street, its handle and rating plate
+		var front := zc + hw
+		P.hbox(steel, Vector3(x + 0.12, ym - 0.04, front + 0.006), Vector3(0.5, 0.44, 0.01), Color(body).lightened(0.06))
+		P.hbox(steel, Vector3(x + 0.3, ym - 0.04, front + 0.02), Vector3(0.03, 0.12, 0.022), Color(0.25, 0.26, 0.27))
+		P.hbox(K.s(k, "paint"), Vector3(x - 0.05, ym + 0.1, front + 0.0125), Vector3(0.12, 0.07, 0.004), Color(0.85, 0.85, 0.82))
+		if look == 0:   # a gilt band round the top
+			P.hbox(K.s(k, "gilt"), Vector3(x, yl + h - 0.04, zc), Vector3(w + 0.03, 0.03, w + 0.03), Color("#d8b65e"))
+		# the shroud and the fan on top
+		P.lathe(steel, [[0.4, 0.0, Color(body).darkened(0.12)], [0.4, 0.07], [0.37, 0.07], [0.37, 0.0], [0.4, 0.0]], Vector3(x, yl + h - 0.005, zc), 24)
+		fan_top(k, Vector3(x, yl + h + 0.006, zc), 0.37, Color(body).darkened(0.05), false, 0.012)
+		# the line set: out of the back, along, and down into a hooded curb on the roof
+		var zcurb := zc - hw - 0.32
+		var px := x + 0.22
+		var ry := roof_y(zcurb)
+		P.hbox(steel, Vector3(px + 0.04, ry + 0.03, zcurb), Vector3(0.26, 0.16, 0.24), Color(0.5, 0.52, 0.55))
+		P.hbox(steel, Vector3(px + 0.04, ry + 0.13, zcurb), Vector3(0.32, 0.05, 0.3), Color(0.58, 0.6, 0.63))
+		var ye := yl + 0.2
+		for pipe: Array in [[0.0, 0.028, Color(0.08, 0.08, 0.09), "iron"], [0.08, 0.009, Color(0.78, 0.48, 0.3), "brass"]]:
+			var ox: float = pipe[0]
+			DK.tube(K.s(k, pipe[3]), [Vector3(px + ox, ye, zc - hw + 0.02), Vector3(px + ox, ye, zcurb + 0.12), Vector3(px + ox, ye - 0.04, zcurb + 0.03),
+					Vector3(px + ox, ry + 0.14, zcurb)], pipe[1], pipe[2], 8)
+	# the isolator in front of the gap between them: a post, a grey box with its red handle, conduit into each unit's
+	# front beside its service panel
+	var ix: float = (COND_X[0] + COND_X[1]) * 0.5
+	var iz := zc + hw + 0.2
+	var iy := yl + 0.42
+	P.hbox(steel, Vector3(ix, (roof_y(iz - 0.09) - 0.04 + iy + 0.1) * 0.5, iz - 0.09), Vector3(0.05, iy + 0.1 - roof_y(iz - 0.09) + 0.04, 0.05), rail)
+	P.hbox(steel, Vector3(ix, iy, iz), Vector3(0.16, 0.24, 0.12), Color(0.62, 0.64, 0.66))
+	P.hbox(steel, Vector3(ix, iy + 0.02, iz + 0.07), Vector3(0.03, 0.1, 0.03), Color(0.85, 0.2, 0.12))
+	for sx: float in [-1.0, 1.0]:
+		var xe := ix + sx * 0.14
+		DK.tube(steel, [Vector3(ix + sx * 0.07, iy - 0.07, iz), Vector3(xe - sx * 0.03, iy - 0.07, iz), Vector3(xe, iy - 0.07, iz - 0.04),
+				Vector3(xe, iy - 0.07, zc + hw - 0.02)], 0.012, Color(0.5, 0.52, 0.55), 6)
+
+
+# A condenser's fan seen from above, turning in the roof shader (cs_solar, COLOR.a under 0.9): a quad over the casing's
+# top, the casing's own colour round an opening of radius r, the blades under a wire grille; `hot` glows red down in it.
+# `skirt` closes the slit between the quad and the top it stands on (test_faces saw the quad's back through it).
+static func fan_top(k: Dictionary, at: Vector3, r: float, col: Color, hot: bool, skirt := 0.0) -> void:
+	var h := r / 0.86   # (the opening is 0.86 of the quad's half-width)
+	var a := at + Vector3(-h, 0.0, h)
+	var b2 := at + Vector3(h, 0.0, h)
+	var c := at + Vector3(h, 0.0, -h)
+	var d := at + Vector3(-h, 0.0, -h)
+	var tone := Color(col, 0.3 if hot else 0.7)
+	var st := uv_st(k, "cs_solar")
+	uv_quad(st, a, b2, c, d, Vector3.UP, Vector2(0, 0), Vector2(1, 1), tone)
+	if skirt > 0.0:   # (UV 0,0 is outside the opening: the casing's colour)
+		var dn := Vector3.DOWN * skirt
+		for e: Array in [[a, b2, Vector3.BACK], [b2, c, Vector3.RIGHT], [c, d, Vector3.FORWARD], [d, a, Vector3.LEFT]]:
+			uv_quad(st, e[0], e[1], e[1] + dn, e[0] + dn, e[2], Vector2.ZERO, Vector2.ZERO, tone)
+		uv_quad(st, a + dn, b2 + dn, c + dn, d + dn, Vector3.DOWN, Vector2.ZERO, Vector2.ZERO, tone)   # (closed underneath)
 
 
 # ---------------------------------------------------------------- shared drawing
@@ -485,7 +581,7 @@ static func uv_quad(st: SurfaceTool, a: Vector3, b2: Vector3, c: Vector3, d: Vec
 # ---------------------------------------------------------------- materials
 
 # The screens' and LEDs' shader (unshaded, opaque). mode 0: a screen, its scene from COLOR.r * 8 (0 heaven sky,
-# 1 hell lava, 2 a desktop, 3 a side-scroller, 4 a space shooter, 5 a top-down arena, 6 a status board, 7 a loader),
+# 1 hell lava, 2 a desktop, 3 a side-scroller, 4 a space shooter, 5 a top-down arena, 6 the hide-and-seek cartoon (COLOR.b 1: in a sandbox), 7 a loader),
 # COLOR.g its own phase. mode 1: an LED or glow strip in COLOR.rgb; COLOR.a 1 steady, under 1 a slow breath (a
 # 3-7 s period). Colours written as seen, made linear once here; the brightest is 0.86 (0.72 linear), well under the
 # glow threshold (0.95), and nothing changes brightness faster than ~0.35 Hz (scenes only drift).
@@ -517,7 +613,259 @@ float boxm(vec2 p, vec2 lo, vec2 hi) {
 	return a.x * a.y;
 }
 
-vec3 scene(int s, vec2 uv, float seed, float t) {
+// ---- the cartoon behind the counter in the plain looks (scene 6; Ted, Dec 15: the status board's green squares went)
+float sd_box(vec2 p, vec2 b) {
+	vec2 q = abs(p) - b;
+	return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+}
+float sd_seg(vec2 p, vec2 a, vec2 b) {
+	vec2 pa = p - a;
+	vec2 ba = b - a;
+	return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
+}
+float sd_ell(vec2 p, vec2 r) {
+	float k0 = length(p / r);
+	float k1 = max(length(p / (r * r)), 1e-4);
+	return k0 * (k0 - 1.0) / k1;
+}
+float sd_tri(vec2 p, vec2 p0, vec2 p1, vec2 p2) {
+	vec2 e0 = p1 - p0;
+	vec2 e1 = p2 - p1;
+	vec2 e2 = p0 - p2;
+	vec2 v0 = p - p0;
+	vec2 v1 = p - p1;
+	vec2 v2 = p - p2;
+	vec2 q0 = v0 - e0 * clamp(dot(v0, e0) / dot(e0, e0), 0.0, 1.0);
+	vec2 q1 = v1 - e1 * clamp(dot(v1, e1) / dot(e1, e1), 0.0, 1.0);
+	vec2 q2 = v2 - e2 * clamp(dot(v2, e2) / dot(e2, e2), 0.0, 1.0);
+	float sg = sign(e0.x * e2.y - e0.y * e2.x);
+	vec2 d = min(min(vec2(dot(q0, q0), sg * (v0.x * e0.y - v0.y * e0.x)), vec2(dot(q1, q1), sg * (v1.x * e1.y - v1.y * e1.x))),
+			vec2(dot(q2, q2), sg * (v2.x * e2.y - v2.y * e2.x)));
+	return -sqrt(d.x) * sign(d.y);
+}
+float smin(float a, float b, float k) {
+	float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+	return mix(b, a, h) - k * h * (1.0 - h);
+}
+float cover(float d, float px) {
+	return 1.0 - smoothstep(-px, px, d);
+}
+// a shape d filled with col inside an outline w wide (cartoon style: the outline a darker shade, never black)
+void ink(inout vec3 c, float d, vec3 col, vec3 edge, float w, float px, float a) {
+	c = mix(c, edge, cover(d - w, px) * a);
+	c = mix(c, col, cover(d, px) * a);
+}
+
+// The hiding place: a crate (v 0) or a sandcastle (v 1), q from the middle of its foot.
+void hs_prop(inout vec3 c, vec2 q, float v, float px) {
+	if (v < 0.5) {
+		vec2 o = q - vec2(0.0, 0.088);
+		float d = sd_box(o, vec2(0.084));
+		float inner = sd_box(o, vec2(0.062));
+		ink(c, d, vec3(0.62, 0.42, 0.22), vec3(0.32, 0.2, 0.1), 0.007, px, 1.0);
+		c = mix(c, vec3(0.76, 0.55, 0.32), cover(inner, px));
+		float seam = min(abs(o.y - 0.021), abs(o.y + 0.021)) - 0.002;
+		c = mix(c, vec3(0.55, 0.36, 0.18), cover(max(seam, inner), px));
+		c = mix(c, vec3(0.4, 0.26, 0.13), cover(abs(inner) - 0.0025, px));
+		float brace = max(sd_seg(o, vec2(-0.062, -0.062), vec2(0.062, 0.062)) - 0.012, inner);
+		ink(c, brace, vec3(0.68, 0.47, 0.26), vec3(0.4, 0.26, 0.13), 0.003, px, 1.0);
+		for (int i = 0; i < 4; i++) {   // nail heads at the corners
+			vec2 nh = vec2(float(i % 2) * 2.0 - 1.0, float(i / 2) * 2.0 - 1.0) * 0.073;
+			c = mix(c, vec3(0.3, 0.27, 0.25), cover(length(o - nh) - 0.0045, px));
+		}
+	} else {
+		float base = sd_box(q - vec2(0.0, 0.045), vec2(0.092, 0.045));
+		float tower = sd_box(q - vec2(0.0, 0.122), vec2(0.04, 0.042));
+		float cren = min(sd_box(q - vec2(-0.072, 0.1), vec2(0.014, 0.012)), sd_box(q - vec2(0.072, 0.1), vec2(0.014, 0.012)));
+		cren = min(cren, min(sd_box(q - vec2(-0.026, 0.172), vec2(0.011, 0.011)), sd_box(q - vec2(0.026, 0.172), vec2(0.011, 0.011))));
+		float d = min(min(base, tower), cren);
+		ink(c, d, vec3(0.93, 0.8, 0.55), vec3(0.62, 0.47, 0.27), 0.006, px, 1.0);
+		c = mix(c, vec3(0.82, 0.67, 0.43), cover(abs(q.y - 0.06) - 0.002, px) * cover(base, px));   // a line round the mould
+		float door = min(sd_box(q - vec2(0.0, 0.017), vec2(0.018, 0.017)), length(q - vec2(0.0, 0.034)) - 0.018);
+		c = mix(c, vec3(0.4, 0.29, 0.17), cover(door, px));
+		c = mix(c, vec3(0.4, 0.29, 0.17), cover(length(q - vec2(0.0, 0.128)) - 0.012, px));
+		ink(c, sd_seg(q, vec2(0.0, 0.18), vec2(0.0, 0.245)) - 0.002, vec3(0.45, 0.3, 0.18), vec3(0.45, 0.3, 0.18), 0.0, px, 1.0);
+		ink(c, sd_tri(q, vec2(0.002, 0.245), vec2(0.002, 0.212), vec2(0.048, 0.23)), vec3(0.95, 0.45, 0.2), vec3(0.6, 0.22, 0.08), 0.003, px, 1.0);
+	}
+}
+
+// The demon, q from between its feet: tail, feet, horns, one round body-and-head, eyes looking `lk` (-1..1), a grin
+// with its tongue out by `tongue` (0..1).
+void hs_demon(inout vec3 c, vec2 q, float lk, float tongue, float px) {
+	vec3 red = vec3(0.84, 0.2, 0.15);
+	vec3 dk = vec3(0.4, 0.07, 0.05);
+	float tl = min(sd_seg(q, vec2(-0.05, 0.06), vec2(-0.12, 0.085)), sd_seg(q, vec2(-0.12, 0.085), vec2(-0.125, 0.15))) - 0.008;
+	float tip = sd_tri(q, vec2(-0.147, 0.142), vec2(-0.103, 0.142), vec2(-0.125, 0.188));
+	ink(c, min(tl, tip), red, dk, 0.006, px, 1.0);
+	float ft = min(sd_ell(q - vec2(-0.036, 0.013), vec2(0.03, 0.015)), sd_ell(q - vec2(0.036, 0.013), vec2(0.03, 0.015)));
+	ink(c, ft, vec3(0.55, 0.1, 0.08), dk, 0.006, px, 1.0);
+	float hn = min(sd_tri(q, vec2(-0.052, 0.222), vec2(-0.02, 0.246), vec2(-0.072, 0.302)), sd_tri(q, vec2(0.052, 0.222), vec2(0.02, 0.246), vec2(0.072, 0.302)));
+	ink(c, hn, vec3(0.96, 0.9, 0.76), vec3(0.45, 0.35, 0.25), 0.006, px, 1.0);
+	float bd = smin(sd_ell(q - vec2(0.0, 0.088), vec2(0.072, 0.07)), length(q - vec2(0.0, 0.19)) - 0.068, 0.04);
+	ink(c, bd, red, dk, 0.007, px, 1.0);
+	c = mix(c, vec3(0.93, 0.42, 0.32), cover(sd_ell(q - vec2(0.0, 0.075), vec2(0.045, 0.04)), px));
+	for (int i = 0; i < 2; i++) {
+		float sx = float(i) * 2.0 - 1.0;
+		ink(c, sd_ell(q - vec2(sx * 0.026, 0.2), vec2(0.018, 0.022)), vec3(0.98, 0.97, 0.93), dk, 0.004, px, 1.0);
+		c = mix(c, vec3(0.08, 0.06, 0.06), cover(length(q - vec2(sx * 0.026 + lk * 0.008, 0.197)) - 0.0095, px));
+	}
+	float mouth = max(sd_ell(q - vec2(0.0, 0.162), vec2(0.034, 0.022)), q.y - 0.162);
+	c = mix(c, vec3(0.3, 0.04, 0.04), cover(mouth, px));
+	c = mix(c, vec3(0.98, 0.97, 0.93), cover(max(mouth, 0.155 - q.y), px));   // teeth along the top
+	if (tongue > 0.01) {
+		ink(c, sd_ell(q - vec2(0.004, 0.145 - 0.012 * tongue), vec2(0.014, 0.02 * tongue)), vec3(0.96, 0.48, 0.55), vec3(0.6, 0.2, 0.25), 0.003, px, 1.0);
+	}
+}
+
+// The angel, q from the middle of its robe: wings beating by `flap`, a gold halo, eyes looking `lk` (-1..1).
+void hs_angel(inout vec3 c, vec2 q, float flap, float lk, float px) {
+	vec3 wedge = vec3(0.55, 0.62, 0.78);
+	for (int i = 0; i < 2; i++) {
+		float sx = float(i) * 2.0 - 1.0;
+		float an = 0.4 + flap;
+		vec2 dir = vec2(sx * cos(an), sin(an));
+		vec2 rel = q - vec2(sx * 0.03, 0.025);
+		vec2 w = vec2(dot(rel, dir), dot(rel, vec2(-dir.y, dir.x) * sx));
+		float wd = sd_ell(w - vec2(0.07, 0.0), vec2(0.075, 0.032));
+		wd = min(wd, sd_ell(w - vec2(0.05, -0.022), vec2(0.05, 0.022)));
+		ink(c, wd, vec3(0.98, 0.98, 1.0), wedge, 0.006, px, 1.0);
+		c = mix(c, wedge, cover(abs(w.y + 0.006) - 0.0018, px) * cover(wd + 0.012, px) * step(0.03, w.x));
+	}
+	float robe = max(sd_ell(q - vec2(0.0, -0.02), vec2(0.062, 0.085)), -(q.y + 0.09));
+	ink(c, robe, vec3(0.93, 0.95, 1.0), wedge, 0.006, px, 1.0);
+	c = mix(c, vec3(0.96, 0.8, 0.36), cover(max(robe, q.y + 0.074), px));   // a gold hem
+	ink(c, length(q - vec2(0.0, 0.075)) - 0.048, vec3(1.0, 0.86, 0.74), vec3(0.62, 0.44, 0.34), 0.005, px, 1.0);
+	ink(c, max(length(q - vec2(0.0, 0.08)) - 0.053, 0.09 - q.y - 0.006 * sin(q.x * 160.0)), vec3(0.98, 0.79, 0.33), vec3(0.62, 0.45, 0.15), 0.005, px, 1.0);
+	for (int i = 0; i < 2; i++) {
+		float sx = float(i) * 2.0 - 1.0;
+		c = mix(c, vec3(0.15, 0.2, 0.42), cover(length(q - vec2(sx * 0.018 + lk * 0.008, 0.072)) - 0.0075, px));
+		c = mix(c, vec3(1.0, 0.62, 0.62), cover(length(q - vec2(sx * 0.031, 0.058)) - 0.009, px) * 0.45);
+	}
+	c = mix(c, vec3(0.45, 0.22, 0.18), cover(max(abs(length(q - vec2(0.0, 0.072)) - 0.022) - 0.0028, q.y - 0.056), px));
+	float halo = abs(sd_ell(q - vec2(0.0, 0.152), vec2(0.05, 0.015))) - 0.0055;
+	ink(c, halo, vec3(1.0, 0.85, 0.34), vec3(0.72, 0.5, 0.12), 0.003, px, 1.0);
+}
+
+// The game on the big screen: a demon walks in, sees an angel coming, poofs into a copy of the crate (sandcastle)
+// beside it; the angel hovers, looks round, puzzled ("?"), while the demon's tail peeks out whenever it looks away;
+// the angel flies off, the demon pops back out, sticks its tongue out after it and wanders off. A 20 s loop; every
+// motion is smooth, the two poofs are soft puffs that swell and fade over 0.9 s (nothing flashes).
+vec3 hide_and_seek(vec2 uv, vec2 a, float t, float v) {
+	float px = max(fwidth(a.x), fwidth(a.y)) * 0.9 + 1e-5;
+	float G = 0.2;
+	float S = 1.25;
+	float pxl = px / S;
+	// the sky, a sun, drifting clouds, two rows of hills, the ground (grass, or a sandbox's sand and its board)
+	vec3 c = mix(vec3(0.86, 0.94, 1.0), vec3(0.5, 0.72, 0.94), smoothstep(0.25, 1.0, uv.y));
+	c = mix(c, vec3(1.0, 0.96, 0.72), cover(length(a - vec2(1.47, 0.83)) - 0.065, px));
+	c = mix(c, vec3(1.0, 0.98, 0.86), (1.0 - smoothstep(0.065, 0.13, length(a - vec2(1.47, 0.83)))) * 0.35);
+	float cl = fbm(vec2(a.x * 2.2 + t * 0.03, uv.y * 5.0));
+	c = mix(c, vec3(0.99, 0.99, 1.0), smoothstep(0.58, 0.61, cl) * smoothstep(0.5, 0.7, uv.y) * 0.92);
+	float h1 = 0.36 + 0.05 * sin(a.x * 3.1 + 1.0) + 0.02 * sin(a.x * 7.3);
+	c = mix(c, v < 0.5 ? vec3(0.62, 0.79, 0.66) : vec3(0.7, 0.8, 0.72), cover(uv.y - h1, px));
+	float h2 = 0.27 + 0.03 * sin(a.x * 5.0 + 2.0);
+	c = mix(c, v < 0.5 ? vec3(0.47, 0.7, 0.45) : vec3(0.55, 0.74, 0.5), cover(uv.y - h2, px));
+	if (v < 0.5) {
+		c = mix(c, mix(vec3(0.32, 0.55, 0.26), vec3(0.43, 0.69, 0.34), uv.y / G), cover(uv.y - G, px));
+		for (int i = 0; i < 9; i++) {   // daisies in the grass
+			vec2 fp = vec2(0.08 + float(i) * 0.19 + 0.05 * sin(float(i) * 3.7), 0.05 + 0.1 * fract(float(i) * 0.618));
+			c = mix(c, vec3(0.98, 0.98, 0.95), cover(length(a - fp) - 0.009, px));
+			c = mix(c, vec3(0.98, 0.8, 0.25), cover(length(a - fp) - 0.004, px));
+		}
+	} else {
+		vec3 sand = mix(vec3(0.84, 0.7, 0.47), vec3(0.95, 0.84, 0.6), uv.y / G);
+		sand *= 1.0 - 0.05 * smoothstep(0.3, 1.0, sin(a.x * 46.0 + sin(uv.y * 38.0) * 2.0));
+		c = mix(c, sand, cover(uv.y - G, px));
+		c = mix(c, vec3(0.62, 0.42, 0.24), cover(uv.y - 0.05, px));   // the sandbox's front board
+		float seams = min(abs(uv.y - 0.05) - 0.004, max((0.5 - abs(fract(a.x * 1.5) - 0.5)) / 1.5 - 0.003, uv.y - 0.05));
+		c = mix(c, vec3(0.5, 0.33, 0.18), cover(seams, px));
+		vec2 dq = a - vec2(1.5, G - 0.02);   // a rubber duck in the corner
+		ink(c, sd_ell(dq - vec2(0.0, 0.032), vec2(0.05, 0.03)), vec3(1.0, 0.83, 0.15), vec3(0.72, 0.5, 0.06), 0.005, px, 1.0);
+		ink(c, length(dq - vec2(0.03, 0.078)) - 0.025, vec3(1.0, 0.83, 0.15), vec3(0.72, 0.5, 0.06), 0.005, px, 1.0);
+		ink(c, sd_tri(dq, vec2(0.05, 0.082), vec2(0.05, 0.066), vec2(0.078, 0.072)), vec3(0.98, 0.5, 0.12), vec3(0.7, 0.3, 0.05), 0.003, px, 1.0);
+		c = mix(c, vec3(0.06), cover(length(dq - vec2(0.036, 0.085)) - 0.0045, px));
+	}
+	// the story's clock
+	float p = mod(t, 20.0);
+	float hx = 0.95;       // where the demon hides
+	float dx = hx;
+	float bob = 0.0;
+	if (p < 2.5) {
+		dx = mix(-0.3, hx, p / 2.5);
+		bob = abs(sin(p * 7.0)) * 0.016;
+	} else if (p > 17.5) {
+		dx = mix(hx, 2.0, (p - 17.5) / 2.5);
+		bob = abs(sin(p * 7.0)) * 0.016;
+	} else if (p > 14.0 && p < 17.1) {
+		bob = abs(sin((p - 14.0) * 4.0)) * 0.045;
+	}
+	float hidden = step(4.4, p) * (1.0 - step(13.6, p));
+	vec2 ap = vec2(2.3, 0.7);
+	if (p > 3.4 && p < 6.0) {
+		ap = mix(vec2(1.95, 0.82), vec2(1.3, 0.58), smoothstep(3.4, 6.0, p));
+	} else if (p >= 6.0 && p < 10.6) {
+		ap = vec2(1.3, 0.58 + 0.012 * sin((p - 6.0) * 2.0));
+	} else if (p >= 10.6 && p < 13.4) {
+		ap = mix(vec2(1.3, 0.58), vec2(-0.35, 0.98), smoothstep(10.6, 13.4, p));
+	}
+	float alk = p < 6.0 ? -0.7 : (p < 10.6 ? sin((p - 6.0) * 1.4) : -1.0);
+	float dlk = p < 2.6 ? 0.0 : (p < 4.4 ? 1.0 : (p < 17.5 ? -1.0 : 0.5));
+	// the decoy, then the demon's tail peeking from behind the copy, the copy, the demon
+	hs_prop(c, (a - vec2(0.6, G)) / S, v, pxl);
+	float peek = hidden * max(smoothstep(0.35, 0.75, alk) * step(p, 10.6), smoothstep(11.4, 11.9, p));
+	if (peek > 0.01) {
+		vec2 q = (a - vec2(hx, G)) / S;
+		float wag = 0.006 * sin(p * 3.0);
+		vec2 e1 = vec2(-0.08 - 0.06 * peek, 0.045);
+		vec2 e2 = e1 + vec2(wag, 0.04 * peek);
+		float tl = min(sd_seg(q, vec2(-0.06, 0.03), e1), sd_seg(q, e1, e2)) - 0.0075;
+		float tip = sd_tri(q, e2 + vec2(-0.02, -0.004), e2 + vec2(0.02, -0.004), e2 + vec2(0.0, 0.04 * peek));
+		ink(c, min(tl, tip), vec3(0.84, 0.2, 0.15), vec3(0.4, 0.07, 0.05), 0.006, pxl, 1.0);
+	}
+	if (hidden > 0.5) {
+		hs_prop(c, (a - vec2(hx, G)) / S, v, pxl);
+	} else {
+		hs_demon(c, (a - vec2(dx, G + bob)) / S, dlk, smoothstep(14.2, 14.6, p) * (1.0 - smoothstep(17.0, 17.4, p)), pxl);
+	}
+	// "!" over the demon as it sees the angel
+	float bang = smoothstep(3.4, 3.7, p) * (1.0 - smoothstep(4.1, 4.4, p));
+	if (bang > 0.01) {
+		vec2 q = (a - vec2(hx, G)) / S;
+		float d = min(sd_seg(q, vec2(0.0, 0.335), vec2(0.0, 0.385)) - 0.011, length(q - vec2(0.0, 0.31)) - 0.011);
+		ink(c, d, vec3(1.0, 0.78, 0.2), vec3(0.6, 0.35, 0.05), 0.005, pxl, bang);
+	}
+	// the poofs: soft puffs swelling and fading round the swap
+	for (int k = 0; k < 2; k++) {
+		float f = (p - (k == 0 ? 4.0 : 13.2)) / 0.9;
+		if (f > 0.0 && f < 1.0) {
+			vec2 q = (a - vec2(hx, G)) / S - vec2(0.0, 0.13);
+			float d = 1e3;
+			for (int i = 0; i < 6; i++) {
+				float an = float(i) * 1.047 + 0.4;
+				d = min(d, length(q - vec2(cos(an), sin(an) * 0.85) * 0.085 * (0.5 + f)) - (0.06 + 0.05 * f));
+			}
+			ink(c, d, vec3(0.97, 0.97, 0.98), vec3(0.74, 0.78, 0.84), 0.006, pxl, sin(3.1416 * f) * 0.92);
+		}
+	}
+	// the angel and its "?"
+	if (ap.x < 2.1) {
+		vec2 q = (a - ap) / S;
+		hs_angel(c, q, sin(p * 6.5) * 0.3, alk, pxl);
+		float qm = smoothstep(6.6, 7.0, p) * (1.0 - smoothstep(10.2, 10.6, p));
+		if (qm > 0.01) {
+			vec2 b = q - vec2(0.115, 0.17);
+			float bub = min(length(b) - 0.048, sd_tri(b, vec2(-0.034, -0.022), vec2(-0.014, -0.04), vec2(-0.06, -0.062)));
+			ink(c, bub, vec3(1.0), vec3(0.55, 0.62, 0.78), 0.005, pxl, qm);
+			float arc = abs(length(b - vec2(0.0, 0.012)) - 0.016) - 0.0055;
+			arc = (b.x < 0.0 && b.y < 0.012) ? 1.0 : arc;
+			float mark = min(min(arc, sd_seg(b, vec2(0.0, -0.004), vec2(0.0, -0.014)) - 0.0055), length(b - vec2(0.0, -0.029)) - 0.0065);
+			c = mix(c, vec3(0.2, 0.33, 0.66), cover(mark, pxl) * qm);
+		}
+	}
+	return c;
+}
+
+vec3 scene(int s, vec2 uv, float seed, float t, float v) {
 	vec2 a = vec2(uv.x * 1.7, uv.y);   // (screens are wide: round things in these units)
 	vec3 c = vec3(0.0);
 	if (s == 0) {
@@ -579,17 +927,7 @@ vec3 scene(int s, vec2 uv, float seed, float t) {
 		c = mix(c, vec3(0.3, 0.55, 0.95), boxm(uv, vec2(0.05, 0.93), vec2(0.43, 0.97)));
 		c = mix(c, vec3(0.92, 0.3, 0.25), boxm(uv, vec2(0.57, 0.93), vec2(0.66, 0.97)));
 	} else if (s == 6) {
-		c = vec3(0.06, 0.08, 0.1);
-		vec2 g = uv * vec2(6.0, 3.0);
-		vec2 f = fract(g);
-		float id = floor(g.x) + floor(g.y) * 6.0;
-		float tile = boxm(f, vec2(0.1, 0.14), vec2(0.9, 0.86)) * step(uv.y, 0.85);
-		vec3 tc = vec3(0.22, 0.66, 0.34);
-		if (abs(id - (7.0 + floor(seed))) < 0.5) {
-			tc = mix(tc, vec3(0.9, 0.68, 0.2), 0.5 + 0.5 * sin(t * 1.3));
-		}
-		c = mix(c, tc, tile);
-		c = mix(c, vec3(0.6, 0.65, 0.7), boxm(uv, vec2(0.04, 0.9), vec2(0.04 + 0.6 * fract(t * 0.01 + seed), 0.95)));
+		c = hide_and_seek(uv, a, t, v);
 	} else {
 		c = vec3(0.07, 0.08, 0.11);
 		vec2 p = a - vec2(0.85, 0.5);
@@ -603,7 +941,7 @@ vec3 scene(int s, vec2 uv, float seed, float t) {
 void fragment() {
 	vec3 c;
 	if (mode == 0) {
-		c = scene(int(floor(COLOR.r * 8.0 + 0.5)), UV, COLOR.g * 10.0, TIME);
+		c = scene(int(floor(COLOR.r * 8.0 + 0.5)), UV, COLOR.g * 10.0, TIME, COLOR.b);
 		vec2 e = min(UV, 1.0 - UV);
 		c *= mix(0.84, 1.0, smoothstep(0.0, 0.05, min(e.x, e.y)));
 	} else {
@@ -626,6 +964,31 @@ shader_type spatial;
 render_mode cull_back;
 float h21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 void fragment() {
+  if (COLOR.a < 0.9) {
+	// a condenser's top (fan_top, Dec 15): the casing (COLOR.rgb, as seen) round an opening 0.86 of the quad's half-width,
+	// four swept blades turning at ~0.2 turns a second (a blade passes a point under 1 Hz) under a ring-and-spoke grille
+	// that fades to its average where its wires would shimmer; COLOR.a under 0.5 lights the well a steady dull red.
+	vec2 p = UV * 2.0 - 1.0;
+	float r = length(p);
+	float pr = max(fwidth(r), 1e-4);
+	float hot = step(COLOR.a, 0.5);
+	float ang = atan(p.y, p.x) + TIME * 1.3;
+	float blade = smoothstep(0.1, 0.6, sin(ang * 4.0 - r * 1.8)) * smoothstep(0.17, 0.21, r);
+	vec3 well = mix(vec3(0.05, 0.05, 0.055), vec3(0.42, 0.1, 0.04), hot);
+	vec3 col = mix(well, mix(vec3(0.44, 0.46, 0.48), vec3(0.12, 0.1, 0.1), hot), blade);
+	col = mix(col, vec3(0.3, 0.31, 0.33), 1.0 - smoothstep(0.17, 0.17 + pr, r));
+	float sharp = 1.0 - smoothstep(0.02, 0.05, pr);
+	float rw = abs(fract(r * 7.0 + 0.5) - 0.5) / 7.0;
+	float sw = min(abs(p.x), abs(p.y));
+	float grille = max(1.0 - smoothstep(0.008, 0.008 + pr, rw), 1.0 - smoothstep(0.012, 0.012 + pr, sw));
+	col = mix(col, vec3(0.62, 0.64, 0.66), mix(0.25, grille, sharp));
+	float hole = 1.0 - smoothstep(0.86 - pr, 0.86 + pr, r);
+	col = mix(COLOR.rgb, col, hole);
+	ALBEDO = pow(col, vec3(2.2));
+	EMISSION = vec3(0.32, 0.05, 0.015) * hot * hole * (1.0 - blade) * (1.0 - grille * sharp) * step(0.21, r);
+	ROUGHNESS = 0.55;
+	METALLIC = 0.3;
+  } else {
 	vec2 c = floor(UV);
 	vec2 f = fract(UV);
 	float px = max(fwidth(UV.x), fwidth(UV.y));
@@ -639,6 +1002,7 @@ void fragment() {
 	ROUGHNESS = 0.12;
 	METALLIC = 0.2;
 	SPECULAR = 0.6;
+  }
 }
 """
 

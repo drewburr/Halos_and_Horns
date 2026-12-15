@@ -19,6 +19,7 @@ check "the host can't grab a piece Ava has selected" "grep -q 'tried to grab .*s
 check "Ava moved the host's block once it was free" "grep -q 'magenta block at \[8.0, 1.0, 8.0\]' '$OUT/host.log'"
 check "Ava's undo brought her wall back" "grep -q 'undid it: 1 walls' '$OUT/Ava.log' && grep -q 'model/dungeon/wall' '$OUT/host.log'"
 check "the cheater couldn't move Ava's claimed crate" "grep -q \"Ava's crate at \[-4\" '$OUT/host.log'"
+check "Ava's lock on her crate shows as a padlock on the host's screen" "grep -q 'lock marks: 1, crate locked=true' '$OUT/host.log'"
 check "junk was refused: no nukes, one shrine, starts kept" "! grep 'pieces:' '$OUT/host.log' | grep -q nuke && [ \$(grep 'pieces:' '$OUT/host.log' | grep -o 'shrine' | wc -l) -eq 1 ] && grep 'pieces:' '$OUT/host.log' | grep -q angel_spawn"
 check "a silly map size was clamped" "grep -q 'size 200' '$OUT/host.log'"
 check "flooding and view-only edits were refused" "grep -q 'too fast' '$OUT/host.log' && grep -q 'view-only)' '$OUT/host.log' && grep -q 'Cid is view-only' '$OUT/host.log'"

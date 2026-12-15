@@ -126,6 +126,19 @@ static func face_w(y: float) -> float:
 	return WF._curve(FACE_W, y)
 
 
+# The jaw's corners drawn in a little (Dec 15, Ted's wife: the men's faces are "SO MUCH better", but the jaw "a little
+# less wide and boxy when viewed from the front. Just make very subtle changes... I don't want them to look feminine").
+# A share off the lower face's width, most round the jaw's angle and the corners of the chin (y about -0.092, WF units),
+# nothing at the cheekbones; at most JAW_IN (about 3 mm a side at real size). The angle, the crisp jawline and the
+# broad flat chin are unchanged, so it stays a man's jaw: only less of a box from the front.
+const JAW_IN := 0.058
+const JAW_IN_Y := -0.093
+const JAW_IN_S := 0.022
+static func jaw_narrow(y: float) -> float:
+	var t := (y - JAW_IN_Y) / JAW_IN_S
+	return 1.0 - JAW_IN * exp(-t * t)
+
+
 static func face_z(y: float) -> float:
 	return WF._curve(FACE_Z, y)
 
@@ -165,7 +178,7 @@ static func _sdf_w(q: Vector3, o: Dictionary) -> float:
 	# (the broad flat front of the upper jaw under the eyes; no young apples of the cheeks)
 	f = _u(f, _el(p, Vector3(0.027, -0.01, 0.07), Vector3(0.031, 0.019, 0.038)), 0.02)
 	# (nothing of the skull or the cheekbones stands out past the lower face's outline below the cheekbones)
-	var jw := 1.0 + float(o["jaw"]) * smoothstep(-0.02, -0.08, p.y)
+	var jw := (1.0 + float(o["jaw"]) * smoothstep(-0.02, -0.08, p.y)) * jaw_narrow(p.y)
 	var wl := face_w(p.y) * jw
 	var clip := wl - 0.001 + 0.3 * smoothstep(-0.042, 0.0, p.y) + 0.6 * maxf(-0.032 - p.z, 0.0) - p.x
 	f = _i(f, clip, 0.022)

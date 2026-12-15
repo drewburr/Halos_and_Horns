@@ -26,6 +26,10 @@ const PAT_HAIR := 0.2      # carved strands along a tube or loft (a mane, a tail
 const PAT_FEATHER := 0.3   # feathers fanning from a card's (0, 0)
 const PAT_WRINKLE := 0.4   # an elephant's creased hide (rings along a tube or loft, a fine crease all over)
 const PAT_SCALES := 0.5    # scales in offset rows along a tube or loft
+const PAT_ZEBRA := 0.6     # a zebra's stripes (model space: down the body, round the legs)
+const PAT_FIN := 0.7       # a fin's ribs fanning from a card's (0, 0), pearly (its colour shifts as it turns)
+const PAT_PEARL := 0.8     # scales (as PAT_SCALES) with a pearly sheen that shifts as it turns
+const PAT_DAPPLE := 0.9    # a dapple grey's rings of lighter coat, darker toward the legs
 # BRASS mouldings (UV2.y): along a tube (UV.y metres along it, UV.x round it)
 const GILT_BEADS := 0.5
 const GILT_ROPE := 0.3
@@ -37,6 +41,7 @@ const ORN_BOARD_HELL := 0.2
 const ORN_COFFER := 0.3
 const ORN_COLUMN := 0.4
 const ORN_SKIRT := 0.5
+const ORN_SLEIGH := 0.6
 const STEEL := 0.4
 const MATTE := 0.3
 const TREAD := 0.2      # painted chequer plate
@@ -80,8 +85,8 @@ func commit() -> ArrayMesh:
 	return m
 
 
-func _v(st: SurfaceTool, p: Vector3, n: Vector3, uv: Vector2) -> void:
-	st.set_color(Color(col.r, col.g, col.b, finish))
+func _v(st: SurfaceTool, p: Vector3, n: Vector3, uv: Vector2, s := 1.0) -> void:
+	st.set_color(Color(minf(col.r * s, 1.0), minf(col.g * s, 1.0), minf(col.b * s, 1.0), finish))
 	st.set_normal(n)
 	st.set_uv(uv)
 	st.set_uv2(tag)
@@ -89,8 +94,9 @@ func _v(st: SurfaceTool, p: Vector3, n: Vector3, uv: Vector2) -> void:
 
 
 # One triangle, wound so its front faces the way its normals point. Points are in the part's own space (xf).
+# sa, sb, sc: a shade per corner (the colour times it: the carousel figures' glaze pooled in their hollows).
 func tri(a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vector3,
-		ua := Vector2.ZERO, ub := Vector2.ZERO, uc := Vector2.ZERO) -> void:
+		ua := Vector2.ZERO, ub := Vector2.ZERO, uc := Vector2.ZERO, sa := 1.0, sb := 1.0, sc := 1.0) -> void:
 	a = xf * a
 	b = xf * b
 	c = xf * c
@@ -105,10 +111,11 @@ func tri(a: Vector3, b: Vector3, c: Vector3, na: Vector3, nb: Vector3, nc: Vecto
 		var t := b; b = c; c = t
 		var tn := nb; nb = nc; nc = tn
 		var tu := ub; ub = uc; uc = tu
+		var ts := sb; sb = sc; sc = ts
 	var st := thin if two_sided else solid
-	_v(st, a, na, ua)
-	_v(st, b, nb, ub)
-	_v(st, c, nc, uc)
+	_v(st, a, na, ua, sa)
+	_v(st, b, nb, ub, sb)
+	_v(st, c, nc, uc, sc)
 	if two_sided:
 		n_thin += 1
 	else:
@@ -130,7 +137,11 @@ func quad_uv(a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3, ua: Vec
 # `closed`: the normals are turned to point away from each row's middle (a lathe, tube, ellipsoid or loft);
 # otherwise they are taken as built (an open strip; make it two_sided). A repeated row makes a hard crease.
 # `hint`: when given, the normals are turned to point its way on the whole (a flat disc, a sector of a roof).
-func grid(rows: Array, wrap: bool, closed := true, flip := false, hint := Vector3.ZERO) -> void:
+# `shades`: rows of a shade per point (PackedFloat32Array, as `rows`), or empty.
+# `nfix`: when given, called (point, its outward unit normal) for every point and returns the normal to use (the
+# carousel's figures blend a leg's normals into its body's where the one grows out of the other).
+func grid(rows: Array, wrap: bool, closed := true, flip := false, hint := Vector3.ZERO, shades: Array = [],
+		nfix := Callable()) -> void:
 	var nr := rows.size()
 	var m: int = (rows[0] as PackedVector3Array).size()
 	var normals := []
@@ -169,6 +180,15 @@ func grid(rows: Array, wrap: bool, closed := true, flip := false, hint := Vector
 		sgn = 1.0 if s >= 0.0 else -1.0
 	if flip:
 		sgn = -sgn
+	if nfix.is_valid():
+		for i in nr:
+			var r: PackedVector3Array = rows[i]
+			var pn: PackedVector3Array = normals[i]
+			for j in m:
+				if pn[j].length_squared() > 1e-20:
+					pn[j] = nfix.call(r[j], pn[j].normalized() * sgn)
+			normals[i] = pn
+		sgn = 1.0
 	# v: metres along the rows (on the first column)
 	var vs := PackedFloat32Array([0.0])
 	for i in range(1, nr):
@@ -196,8 +216,14 @@ func grid(rows: Array, wrap: bool, closed := true, flip := false, hint := Vector
 			var ub := Vector2(u1, vs[i])
 			var uc := Vector2(u1, vs[i + 1])
 			var ud := Vector2(u0, vs[i + 1])
-			tri(a, b, c, na, nb, nc, ua, ub, uc)
-			tri(a, c, d, na, nc, nd, ua, uc, ud)
+			if shades.is_empty():
+				tri(a, b, c, na, nb, nc, ua, ub, uc)
+				tri(a, c, d, na, nc, nd, ua, uc, ud)
+			else:
+				var s0: PackedFloat32Array = shades[i]
+				var s1: PackedFloat32Array = shades[i + 1]
+				tri(a, b, c, na, nb, nc, ua, ub, uc, s0[j], s0[j2], s1[j2])
+				tri(a, c, d, na, nc, nd, ua, uc, ud, s0[j], s1[j2], s1[j])
 
 
 func _nz(n: Vector3, _p: Vector3, _q: Vector3) -> Vector3:
@@ -617,10 +643,10 @@ void ornate(vec2 uv, float design, vec2 duv, inout vec3 col, out float gold, out
 		return;
 	}
 	if (design < 0.35) {
-		// a ceiling coffer (uv.x: metres across from its middle line, uv.y: metres out from its inner end, 0..2.55): a beaded gilt frame, a
+		// a ceiling coffer (uv.x: metres across from its middle line, uv.y: metres out from its inner end, 0..1.75): a beaded gilt frame, a
 		// gilt line inside it, a rosette of gilt petals round the lamp, and the lamp's own warm light on the paint
-		float L = 2.55;
-		float hw = mix(0.19, 0.64, uv.y / L);
+		float L = 1.75;
+		float hw = mix(0.34, 0.66, uv.y / L);
 		vec2 p = uv;
 		aa = max(duv.x, duv.y) + 0.0012;
 		float e = min(min(hw - abs(p.x), p.y), L - p.y);
@@ -630,7 +656,7 @@ void ornate(vec2 uv, float design, vec2 duv, inout vec3 col, out float gold, out
 		h = rnd(e, 0.0, 0.05) * (0.75 + 0.25 * cos(along * 6.2831853 / 0.03));
 		float il = abs(e - 0.085) - 0.004;
 		gild(il, 0.2, aa, gold, h);
-		vec2 q = p - vec2(0.0, 1.6);
+		vec2 q = p - vec2(0.0, 1.05);
 		float r = length(q);
 		float pet = 0.13 + 0.06 * abs(cos(atan(q.y, q.x) * 4.0));
 		float dp = max(r - pet, 0.075 - r);
@@ -639,37 +665,74 @@ void ornate(vec2 uv, float design, vec2 duv, inout vec3 col, out float gold, out
 		return;
 	}
 	if (design < 0.45) {
-		// a face of the centre column (uv.x: metres across from its middle, uv.y: metres up from the deck): fluted gilt
-		// pilasters at its edges, a beaded gilt frame round each arched panel with a keystone, a dado below
-		float w = 0.704;
+		// a face of the big centre drum (uv.x: metres across from its middle, uv.y: metres up from the deck; twelve
+		// faces 1.072 m wide, carousel.gd's COL_*): a gilt fillet inside the pilasters, a dado with a carved panel and
+		// a beaded rail, a beaded frame round the painted panel, a rope moulding, carved beading and a keystone round
+		// the arched mirror (whose gilt frame is geometry), acanthus in the spandrels either side of the arch
+		float w = 1.072;
 		vec2 p = uv;
-		float pil = abs(p.x) - (w * 0.5 - 0.07);
-		if (pil > 0.0) {
-			gold = 1.0;
-			h = rnd(fract(pil / 0.0233), 0.15, 0.85);
+		float fil = abs(abs(p.x) - (w * 0.5 - 0.1)) - 0.006;
+		gild(fil, 0.5, aa, gold, h);
+		if (p.y < 0.42) {
+			float dd = abs(sd_box(p - vec2(0.0, 0.21), vec2(0.3, 0.13), 0.04)) - 0.005;
+			gild(dd, 0.35, aa, gold, h);
+			float db = length(p - vec2(0.0, 0.21)) - 0.035;
+			gild(db, sqrt(max(0.0, 1.0 - pow(length(p - vec2(0.0, 0.21)) / 0.035, 2.0))), aa, gold, h);
+			acanthus(p - vec2(0.0, 0.21), 0.05, 0.24, 0.025, aa, gold, h);
+			col *= 0.8;
 		}
-		float pw = w - 0.16;
-		for (int k = 0; k < 2; k++) {
-			float y0 = (k == 0) ? 0.5 : 2.0;
-			float ph = (k == 0) ? 1.3 : 1.15;
-			float yc = y0 + ph - pw * 0.5;
-			float d = (p.y < yc) ? max(abs(p.x) - pw * 0.5, y0 - p.y) : length(p - vec2(0.0, yc)) - pw * 0.5;
-			float fr = d - 0.022;
-			if (d > -0.01 && d < 0.05) {
-				float bead = (p.y < yc) ? 0.75 + 0.25 * cos(p.y * 6.2831853 / 0.026) : 0.75 + 0.25 * cos(atan(p.y - yc, p.x) * 60.0);
-				gild(abs(fr) - 0.022, rnd(fr, -0.022, 0.022) * bead, aa, gold, h);
-			}
-			float dk = sd_box(p - vec2(0.0, yc + pw * 0.5 + 0.035), vec2(0.035, 0.045), 0.01);
-			gild(dk, 0.7 + 0.3 * smoothstep(0.03, -0.01, abs(p.x)), aa, gold, h);
-		}
-		float rail = abs(p.y - 0.42) - 0.022;
+		float rail = abs(p.y - 0.44) - 0.022;
 		gild(rail, rnd(-rail, 0.0, 0.044) * (0.8 + 0.2 * cos(p.x * 6.2831853 / 0.03)), aa, gold, h);
-		float rope = abs(p.y - 1.9) - 0.02;
+		float dp = sd_box(p - vec2(0.0, 0.775), vec2(0.31, 0.275), 0.02);
+		if (dp > -0.01 && dp < 0.05) {
+			float fr = dp - 0.02;
+			float bead = (abs(p.y - 0.775) > 0.27) ? 0.75 + 0.25 * cos(p.x * 6.2831853 / 0.026) : 0.75 + 0.25 * cos(p.y * 6.2831853 / 0.026);
+			gild(abs(fr) - 0.02, rnd(fr, -0.02, 0.02) * bead, aa, gold, h);
+		}
+		float rope = abs(p.y - 1.17) - 0.02;
 		gild(rope, rnd(fract(p.x / 0.035 + p.y / 0.035), 0.0, 1.0) * 0.9, aa, gold, h);
-		if (p.y < 0.4) {
-			float dd = abs(sd_box(p - vec2(0.0, 0.2), vec2(0.18, 0.12), 0.03)) - 0.004;
-			gild(dd, 0.25, aa, gold, h);
-			col *= 0.82;
+		float pw = w - 0.3;
+		float y0 = 1.25;
+		float yc = y0 + 1.6 - pw * 0.5;
+		float d = (p.y < yc) ? max(abs(p.x) - pw * 0.5, y0 - p.y) : length(p - vec2(0.0, yc)) - pw * 0.5;
+		if (d > 0.03 && d < 0.085) {
+			float fr = d - 0.0575;
+			float bead = (p.y < yc) ? 0.75 + 0.25 * cos(p.y * 6.2831853 / 0.024) : 0.75 + 0.25 * cos(atan(p.y - yc, p.x) * 70.0);
+			gild(abs(fr) - 0.0175, rnd(fr, -0.0175, 0.0175) * bead, aa, gold, h);
+		}
+		float dk = sd_box(p - vec2(0.0, yc + pw * 0.5 + 0.07), vec2(0.04, 0.05), 0.012);
+		gild(dk, 0.7 + 0.3 * smoothstep(0.03, -0.01, abs(p.x)), aa, gold, h);
+		if (p.y > yc) {
+			acanthus(vec2(p.x, p.y - yc - 0.1), pw * 0.5 + 0.02, w * 0.5 - 0.13, 0.03, aa, gold, h);
+		}
+		return;
+	}
+	if (design > 0.55) {
+		// a sleigh's carved side (uv: metres in the side's plane from its middle, x forward): a painted medallion in a
+		// beaded oval, acanthus scrolls sweeping out either side of it with C-scrolls at their ends, a shell below;
+		// nothing else (the painted side shows through: everything not carved is cut away)
+		vec2 p = uv;
+		float r = length(p / vec2(0.2, 0.15));
+		float dov = (r - 1.0) * 0.15;
+		if (dov < 0.0) {
+			col = picture(p / vec2(0.4, 0.3) + 0.5, step(dot(col, vec3(0.33)), 0.4));
+			return;
+		}
+		float fo = abs(dov - 0.018) - 0.018;
+		gild(fo, rnd(dov, 0.0, 0.036) * (0.75 + 0.25 * cos(atan(p.y, p.x) * 44.0)), aa, gold, h);
+		acanthus(p * vec2(1.0, 1.0) - vec2(0.0, -0.02), 0.2, 0.52, 0.06, aa, gold, h);
+		acanthus(vec2(p.x, -p.y) * 1.25 - vec2(0.0, 0.06), 0.24, 0.6, 0.045, aa, gold, h);
+		vec2 q = p - vec2(0.0, -0.17);
+		float dsh = max(length(q) - 0.075, q.y);
+		if (dsh < 0.0) {
+			float rib = 0.5 + 0.5 * cos(atan(-q.y, q.x) * 16.0);
+			gild(dsh, (0.4 + 0.6 * rib) * (0.4 + 0.6 * length(q) / 0.075), aa, gold, h);
+		}
+		vec2 tq = vec2(p.x, p.y - 0.17);
+		float dtop = length(tq) - 0.045;
+		gild(dtop, sqrt(max(0.0, 1.0 - pow(length(tq) / 0.045, 2.0))), aa, gold, h);
+		if (gold < 0.02) {
+			cut = 1.0;
 		}
 		return;
 	}
@@ -705,6 +768,7 @@ void fragment() {
 	// the chapel's gilt does, so they read as polished under a plain sky and in the canopy's shade)
 	float sheen = 0.0;        // 1 enamel, 2 gilt, 3 a stone
 	float gilt_k = 0.0;       // how much of an ORNATE panel is gilt
+	float pearl = 0.0;        // a pearly enamel (fins, a sea horse's scales): its colour shifts as it turns
 	float cc = 0.0;
 	float dist = length(VERTEX);
 	if (f > 0.955) {           // enamel paint (LIT: a little light of its own)
@@ -713,10 +777,10 @@ void fragment() {
 		}
 		rough = 0.32 + n3(lp * 37.0) * 0.08;
 		painted = true;
-	} else if (f > 0.92) {     // a carousel figure's enamel: glossy paint under a clear coat, carved by a pattern
+	} else if (f > 0.92) {     // a carousel figure's enamel: glossy paint under a thick clear lacquer, carved by a pattern
 		sheen = 1.0;
-		rough = 0.2;
-		spec = 0.6;
+		rough = 0.1;
+		spec = 0.72;
 		cc = 1.0;
 		float pat = UV2.x > 0.5 ? 1.0 : UV2.y;
 		if (pat < 0.15) {          // quilted diamonds, two shades, a gilt stud where four meet
@@ -762,6 +826,36 @@ void fragment() {
 			float bump = smoothstep(0.55, 0.15, d);
 			height = bump * 0.5;
 			c *= 0.84 + 0.2 * bump - 0.08 * smoothstep(0.1, 0.4, s.y) * bump;
+		} else if (pat < 0.65) {   // a zebra: stripes down the body and neck (bending over the haunch), round the legs
+			float leg = smoothstep(-0.2, -0.3, lp.y) * (1.0 - smoothstep(0.35, 0.5, lp.x));
+			float sb = lp.x * 10.5 + lp.y * (2.5 + 3.0 * smoothstep(-0.2, -0.5, lp.x)) + 0.35 * sin(lp.y * 11.0 + lp.x * 4.0);
+			float sl = lp.y * 16.0 + 0.2 * sin(lp.x * 9.0);
+			float s = mix(sb, sl, leg);
+			float wd = 0.2 + 0.07 * sin(lp.y * 13.0 + lp.x * 7.0) + 0.06 * leg;
+			float aw = fwidth(s) + 0.01;
+			float st = smoothstep(wd + aw, wd - aw, abs(fract(s) - 0.5));
+			c = mix(c, vec3(0.05, 0.045, 0.05), st);
+		} else if (pat < 0.75) {   // a fin: ribs fanning from the card's root, the webbing thinner between them, pearly
+			float a = atan(UV.y, UV.x) * 14.0 / 1.5708;
+			float k = fract(a);
+			float rib = smoothstep(0.32, 0.0, abs(k - 0.5) - 0.18);
+			height = rib * 0.9;
+			c *= 0.78 + 0.3 * rib;
+			pearl = 1.0;
+		} else if (pat < 0.85) {   // pearly scales (as above, a soft dome each)
+			vec2 q = vec2(UV.x * 34.0, UV.y / 0.024);
+			q.x += mod(floor(q.y), 2.0) * 0.5;
+			vec2 s = fract(q) - 0.5;
+			float d = length(s);
+			float bump = smoothstep(0.55, 0.15, d);
+			height = bump * 0.25;
+			c *= 0.9 + 0.14 * bump - 0.06 * smoothstep(0.1, 0.4, s.y) * bump;
+			pearl = 1.0;
+		} else if (pat < 0.95) {   // a dapple grey: rings of lighter coat on the body, darker toward the legs and muzzle
+			float n = n3(lp * 15.0) * 0.7 + n3(lp * 31.0) * 0.3;
+			float ring = smoothstep(0.42, 0.5, n) - smoothstep(0.58, 0.7, n);
+			c *= 0.92 + 0.12 * smoothstep(0.5, 0.75, n) - 0.06 * ring;
+			c *= mix(0.62, 1.0, smoothstep(-0.55, -0.2, lp.y));
 		}
 	} else if (f > 0.875) {    // burnished gilt, with a moulding along a tube (UV2.y)
 		sheen = 2.0;
@@ -899,11 +993,19 @@ void fragment() {
 			rough = mix(rough, 0.12, g);
 			spec = mix(spec, 0.8, g);
 			if (sheen > 0.5 && sheen < 1.5) {
-				float fres = 0.04 + 0.96 * pow(1.0 - nv, 5.0);
-				float streak = smoothstep(0.25, 0.0, abs(rw.y - 0.2)) * (0.55 + 0.45 * sin(ring * 3.0));
-				float dots = pow(max(0.0, sin(ring * 12.0)), 40.0) * smoothstep(0.1, 0.02, abs(rw.y - 0.5)) * near;
-				emit += vec3(0.85, 0.9, 1.0) * (0.03 + 0.2 * above) * fres + vec3(1.0, 0.93, 0.8) * (streak * 0.05 + dots * 0.4);
-				rough = mix(rough, 0.4, smoothstep(25.0, 70.0, dist));
+				// (Dec 15, the map builder: "still isn't glossy/glazed enough": a thick lacquer mirrors a crisp window of
+				// bright sky between the deck and the canopy (hard-edged, as a glaze shows it), the canopy's warm bulbs
+				// above it, the dark deck below; strongest at grazing angles but there head-on too)
+				if (pearl > 0.5) {
+					vec3 irid = 0.5 + 0.5 * cos(6.2831853 * (nv * 1.3 + vec3(0.0, 0.33, 0.67)));
+					c = mix(c, c * (0.55 + 0.9 * irid), 0.45);
+				}
+				float fres = 0.06 + 0.94 * pow(1.0 - nv, 4.0);
+				float win = smoothstep(-0.04, 0.04, rw.y) * (1.0 - 0.55 * smoothstep(0.42, 0.5, rw.y));
+				float bar = smoothstep(0.06, 0.0, abs(rw.y - 0.22) - 0.07) * (0.6 + 0.4 * sin(ring * 2.0 + 1.0));
+				float dots = pow(max(0.0, sin(ring * 12.0)), 40.0) * smoothstep(0.1, 0.02, abs(rw.y - 0.62)) * near;
+				emit += vec3(0.85, 0.9, 1.0) * (win * 0.32 * fres + bar * 0.09 * near) + vec3(1.0, 0.9, 0.7) * dots * 0.4;
+				rough = mix(rough, 0.35, smoothstep(25.0, 70.0, dist));
 			}
 		}
 	}
@@ -913,7 +1015,7 @@ void fragment() {
 	SPECULAR = spec;
 	EMISSION = emit;
 	CLEARCOAT = cc;
-	CLEARCOAT_ROUGHNESS = mix(0.06, 0.3, smoothstep(25.0, 70.0, dist));
+	CLEARCOAT_ROUGHNESS = mix(0.03, 0.3, smoothstep(25.0, 70.0, dist));
 }
 """
 

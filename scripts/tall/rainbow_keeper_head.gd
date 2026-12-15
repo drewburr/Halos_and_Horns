@@ -10,8 +10,9 @@
 # future angel in scripts/tall/archive/rainbow_keeper_head_original.gd), from a side parting on her left, lifting off
 # her forehead in a soft sweep (Dec 14: it lay flat to the skull there). Over her head it is ONE smooth shell (the
 # strands drawn by the shader, as vesper_head.gd's that passed review); the long waves fall from under it past her
-# shoulders. Toward the ends it melts into pastel rainbow tips, the colour going round her (RAINBOW_CODE: pink at her
-# left, through peach, butter, mint and sky, to lilac at her right), so from behind the ends read as a little rainbow.
+# shoulders. Toward the ends it melts into bright rainbow tips, the colour going round her (RAINBOW_CODE: pink at her
+# left, through tangerine, sunshine, grass and azure, to violet at her right), so from behind the ends read as a little
+# rainbow. A rainbow flower sits in her hair above her right ear (Dec 15, _flower_mesh).
 # What moves: nothing in the shader; the long hair follows the bones (the head at its root, the chest and spine down
 # her back), so it stays on her.
 #
@@ -90,6 +91,42 @@ static func add(sk: Skeleton3D, role: String, palette := {}) -> void:
 	K.put(sk, "RainbowHead_Neck", _neck_mesh(), material(false, palette, true))
 	K.put(sk, "RainbowHead_Hair", _hair_mesh(), one)
 	K.put(sk, "RainbowHead_Fall", _fall_mesh(), two)
+	K.put(sk, "RainbowHead_Flower", _flower_mesh(), one)
+
+
+# ---------------- a rainbow flower tucked in her hair (Dec 15, Ted: "a bit more flair"; playful) ----------------
+# Above her right ear (the long side of her hair): six round petals, one of each of her rainbow's colours, round a
+# sunny button middle, the flower lying on the hair and tipped a little toward her front. Part P_FLOWER, COLOR as seen.
+const P_FLOWER := 3.0
+const FLOWER_DIR := Vector3(-0.82, 0.42, 0.12)
+const FLOWER_PETALS := ["#ff4180", "#ff8a21", "#ffd429", "#52cc5c", "#2b99ff", "#9957f5"]
+
+static func _flower_mesh() -> ArrayMesh:
+	if _cache.has("flower"):
+		return _cache["flower"]
+	var b := K.Bag.new()
+	b.use(K.HEAD)
+	var d := FLOWER_DIR.normalized()
+	var at := DC + _cap_r(d) + d * 0.003
+	var nrm := (d + Vector3(0.0, 0.0, 0.35)).normalized()
+	var u := nrm.cross(Vector3.UP).normalized()
+	var w := nrm.cross(u).normalized()
+	for i in 6:
+		b.group()
+		b.paint(Color(str(FLOWER_PETALS[i]), 1.0), P_FLOWER)
+		var a := TAU * i / 6.0 + 0.3
+		var rd := u * cos(a) + w * sin(a)
+		var sd := nrm.cross(rd).normalized()
+		var pc := at + rd * 0.016 + nrm * 0.004
+		b.blob(pc, 3, 8, func(q: Vector3) -> Vector3:
+			# (a round, cupped petal: long out from the middle, wide across, thin, its tip curling up a little)
+			return rd * q.z * 0.015 + sd * q.x * 0.0125 + nrm * (q.y * 0.0025 + 0.0024 * q.z * q.z))
+	b.group()
+	b.paint(Color(1.0, 0.86, 0.3, 0.5), P_FLOWER)
+	b.blob(at + nrm * 0.0062, 4, 10, func(q: Vector3) -> Vector3: return (u * q.x + w * q.z) * 0.008 + nrm * q.y * 0.0045)
+	_grow(b, 0)
+	_cache["flower"] = b.commit()
+	return _cache["flower"]
 
 
 static func hull() -> PackedVector3Array:
@@ -746,17 +783,19 @@ static func _code() -> String:
 	return code
 
 
-# Her pastel rainbow (colours as seen), shared by her hair's tips, her dress, wings and halo: rainbow(t), t 0 pink ..
-# 1 lilac, smooth between six soft stops (sweeter and paler than the Prismatic pair's spectrum, which is pure hue).
+# Her rainbow (colours as seen), shared by her hair's tips, her dress, wings, halo and trail: rainbow(t), t 0 pink ..
+# 1 violet, smooth between six stops. Dec 15 (Ted: "She's the rainbow keeper after all, she needs bright, rich colors"):
+# bright, rich candy-crayon colours (was six pastels). Still her own, not the Prismatic pair's pure-hue spectrum: it
+# starts at a hot pink, not red, and every stop is a warm, sweet shade (tangerine, sunshine, grass, azure, violet).
 const RAINBOW_CODE := """
 vec3 rainbow(float t) {
 	t = clamp(t, 0.0, 1.0) * 5.0;
-	vec3 s0 = vec3(0.969, 0.639, 0.757);
-	vec3 s1 = vec3(0.984, 0.765, 0.588);
-	vec3 s2 = vec3(0.973, 0.890, 0.545);
-	vec3 s3 = vec3(0.643, 0.878, 0.737);
-	vec3 s4 = vec3(0.624, 0.800, 0.945);
-	vec3 s5 = vec3(0.776, 0.675, 0.933);
+	vec3 s0 = vec3(1.0, 0.255, 0.5);
+	vec3 s1 = vec3(1.0, 0.54, 0.13);
+	vec3 s2 = vec3(1.0, 0.83, 0.16);
+	vec3 s3 = vec3(0.32, 0.8, 0.36);
+	vec3 s4 = vec3(0.17, 0.6, 1.0);
+	vec3 s5 = vec3(0.6, 0.34, 0.96);
 	float f = smoothstep(0.0, 1.0, fract(t));
 	if (t < 1.0) { return mix(s0, s1, f); }
 	if (t < 2.0) { return mix(s1, s2, f); }
@@ -1117,6 +1156,19 @@ void fragment() {
 		rough = mix(rough, 0.55, nk);
 		spec = mix(spec, 0.4, nk);
 		rim = 0.15 * (1.0 - nk);
+	} else if (part > 2.5) {
+		// the flower in her hair: soft satin petals (COLOR as seen), paler toward the middle, a dotted sunny button
+		c = vcol.rgb;
+		if (vcol.a < 0.75) {
+			c *= 0.85 + 0.2 * n3(rp * 2200.0);
+		} else {
+			c = mix(c, c * 0.8 + 0.2, 0.25 * smoothstep(0.6, 1.0, ndv));
+		}
+		c *= 0.8 + 0.25 * ndv;
+		rough = 0.5;
+		spec = 0.35;
+		back = vcol.rgb * 0.3;
+		rim = 0.25;
 	} else {
 		// glossy auburn hair: fine strands along each lock, each lock its own tone, a warm sheen across it; lighter
 		// strawberry-gold coming up through the lengths toward the ends

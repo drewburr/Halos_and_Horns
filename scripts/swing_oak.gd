@@ -1,7 +1,9 @@
 # The swing oak (a map builder's note, Dec 13: "Add a big oak type tree with at least one branch that would be ideal
-# to tie a rope swing from."). A broad, old, spreading oak: a short massive trunk on buttress roots, three great limbs
-# climbing out and up into a wide crown, and one long, thick, nearly level limb reaching out along +x, its middle at
-# SWING_Y (3.5 m) at SWING_X (2.8 m) from the trunk, clear of leaves underneath: a rope swing's branch.
+# to tie a rope swing from."). A broad, old, spreading oak, shaped (Dec 15) after a real one in Ted's wife's photos: a short, very
+# thick trunk on buttress roots, great limbs leaving it at about 4 m and spreading out long and wide (one sweeping out
+# low and drooping) under one broad dome wider than it is tall, and one long, thick, nearly level limb reaching out
+# along +x, its middle at SWING_Y (3.5 m) at SWING_X (2.8 m) from the trunk, clear of leaves underneath: a rope
+# swing's branch. The bare winter look is a fine brush of twigs at every bough's end.
 #   swing_oak        the tree (Playground's "Rope swing", look "Branch at 3.5 m", fits under it at SWING_X)
 #   swing_oak_rope   the same tree with a rope swing already tied on: two ropes round the limb, a plank seat
 #                    swaying gently from the clock (Playground.Sway), looks only (nothing to sit on: Ted's rule that
@@ -12,7 +14,7 @@
 # north... well, the +z side of the foot (BARK_SHADER). Collision: the trunk, the swing limb (capsules all along it,
 # so you can stand on it), the first stretch of each great limb, and the leafy crown (ClassicProps.crown_collider)
 # over the trunk side only, so nothing invisible hangs over the swing.
-# About 25,000 triangles (STRUCTURE_TRIANGLES is 40,000). Origin: the foot of the trunk, the swing limb toward +x.
+# 12,000 (bare) to about 38,000 triangles (in blossom, with the rope swing; STRUCTURE_TRIANGLES is 40,000). Origin: the foot of the trunk, the swing limb toward +x.
 extends RefCounted
 
 const MossGL = preload("res://scripts/moss_glsl.gd")   # (Dec 14: fuzzy moss)
@@ -20,7 +22,7 @@ const Flora = preload("res://scripts/flora.gd")
 const ClassicProps = preload("res://scripts/classic_props.gd")
 
 const KINDS := {"swing_oak": "Big oak (a branch for a rope swing)", "swing_oak_rope": "Big oak with a rope swing"}
-const SIZE := Vector3(11.6, 9.2, 10.4)
+const SIZE := Vector3(13.6, 10.2, 12.4)   # (Dec 15: about what the leafy tree spans; was 11.6 x 9.2 x 10.4)
 const SWING_X := 2.8
 const SWING_Y := 3.5
 const SEAT_Y := 0.55
@@ -126,7 +128,7 @@ static func make(kind: String, look := 0) -> Node3D:
 	if look != 7:
 		var spots_main := main
 		var spots_reach := reach
-		var per := 82
+		var per := 72
 		if look == 3:   # (late autumn: what is left hangs in bunches at the branch ends)
 			spots_main = (g["tips"] as Array).map(func(s: Array) -> Array: return [s[0], float(s[1]) * 0.4])
 			spots_reach = []
@@ -141,7 +143,7 @@ static func make(kind: String, look := 0) -> Node3D:
 			root.add_child(outer)
 			ClassicProps._foliage(outer, "swing_oak_reach_%d" % look, spots_reach, spots_reach.size() * per, 0.5, leaves, 733 + look * 7, "spray")
 	if look == 1:
-		ClassicProps._foliage(root, "swing_oak_bloom", main + reach, (main.size() + reach.size()) * 40, 0.22, [Color(1.0, 0.86, 0.9), Color(1.0, 0.97, 0.97)], 919, "petal")
+		ClassicProps._foliage(root, "swing_oak_bloom", main + reach, (main.size() + reach.size()) * 24, 0.24, [Color(1.0, 0.86, 0.9), Color(1.0, 0.97, 0.97)], 919, "petal")
 	if look in T.AUTUMN:
 		T._fallen(root, "swing_oak_%d" % look, 5.0, int(25.0 * (22.0 if look == 3 else 14.0)), 0.17, leaves, "leaf")
 	if kind == "swing_oak_rope":
@@ -151,6 +153,33 @@ static func make(kind: String, look := 0) -> Node3D:
 
 
 # ---------------------------------------------------------------- growing
+
+# (Dec 15, Ted's wife's two photos of a real old oak, bare and in leaf: the first tree was a vase of steep limbs.)
+# The shape now: a short, very thick trunk leaning a little away from the swing limb; the swing limb low and long on
+# one side (as the photo's own low limb); the rest of the great limbs leaving the trunk at about 4 m and spreading
+# out wide, long and sinuous, levelling off (one sweeps out low and droops), a leader up the middle; boughs off them
+# end on one broad, lumpy dome (CROWN_C, _env: wider than it is tall), each end a leafy clump and a spray of twigs
+# (the bare winter look shows the fine twiggy outline of the photo).
+const CROWN_C := Vector3(-0.5, 5.5, 0.0)
+# The great limbs: control points (a smooth path through them), girth at the foot, how many boughs come off it.
+const SCAFFOLD := [
+	# up and out over the swing side (high: nothing comes down near the rope)
+	[[Vector3(-0.15, 3.9, 0.1), Vector3(0.45, 5.2, 0.3), Vector3(1.15, 6.6, 0.55), Vector3(2.0, 7.7, 0.8), Vector3(3.0, 8.4, 1.0)], 0.36, 4],
+	# the leader, up the middle
+	[[Vector3(-0.35, 4.1, 0.0), Vector3(-0.5, 5.6, -0.2), Vector3(-0.4, 7.0, -0.3), Vector3(-0.7, 8.4, -0.2), Vector3(-0.9, 9.3, 0.0)], 0.38, 4],
+	# the long one the other way: rising, then running out level
+	[[Vector3(-0.5, 4.2, 0.1), Vector3(-1.6, 5.0, 0.25), Vector3(-3.0, 5.75, 0.5), Vector3(-4.4, 6.2, 0.6), Vector3(-5.8, 6.3, 0.9)], 0.35, 4],
+	# the low sweeping one: out and down, its end turning up again
+	[[Vector3(-0.55, 3.7, 0.25), Vector3(-1.8, 4.05, 0.95), Vector3(-3.2, 3.95, 1.75), Vector3(-4.5, 3.6, 2.45), Vector3(-5.5, 3.45, 3.0), Vector3(-6.1, 3.75, 3.3)], 0.31, 4],
+	# toward +z and -z, levelling off and drooping a little at the ends
+	[[Vector3(-0.2, 4.0, 0.4), Vector3(-0.1, 5.0, 1.6), Vector3(0.25, 5.85, 3.0), Vector3(0.55, 6.25, 4.3), Vector3(0.8, 6.2, 5.2)], 0.3, 4],
+	[[Vector3(-0.3, 3.9, -0.4), Vector3(-0.6, 4.75, -1.6), Vector3(-0.9, 5.3, -3.0), Vector3(-1.2, 5.5, -4.25), Vector3(-1.0, 5.3, -5.2)], 0.3, 4],
+	# two climbing ones filling the crown's back corners
+	[[Vector3(-0.5, 4.3, -0.2), Vector3(-1.3, 5.6, -1.0), Vector3(-2.4, 6.9, -1.9), Vector3(-3.5, 7.7, -2.6)], 0.26, 3],
+	[[Vector3(-0.5, 4.3, 0.35), Vector3(-1.4, 5.7, 1.2), Vector3(-2.6, 6.9, 2.0), Vector3(-3.6, 7.5, 2.9)], 0.25, 3],
+	[[Vector3(0.0, 4.2, -0.3), Vector3(0.8, 5.4, -1.3), Vector3(1.55, 6.4, -2.6), Vector3(2.1, 6.9, -3.7)], 0.24, 3],
+]
+
 
 # The bark (one mesh) and the leafy clumps: {bark, crown: [[centre, radius]...], reach: [...], tips: [...], bones}.
 static func _grow() -> Dictionary:
@@ -163,22 +192,24 @@ static func _grow() -> Dictionary:
 	var reach := []
 	var tips := []
 	var bones := []   # [from, to, radius]: what you bump into
-	# the trunk: short and massive, flaring at the foot, leaning a touch away from the swing limb
+	# the trunk: short and massive (about 1.4 m across at chest height), flaring at the foot, leaning a touch away
+	# from the swing limb, up to where the great limbs leave it
 	var tp := []
 	var tr := []
-	for k in 13:
-		var t := float(k) / 12.0
-		tp.append(Vector3(-0.14 * t * t + 0.03 * sin(t * 4.0), t * 3.5 - 0.2, 0.05 * sin(t * 3.0)))
-		tr.append(lerpf(0.6, 0.45, t) + 0.3 * pow(1.0 - t, 5.0))
-	_tube(st, tp, tr, 22)
-	bones.append([Vector3(0, 0, 0), Vector3(-0.12, 3.2, 0.04), 0.55])
-	# root flares: short and fat, running out and down into the ground
-	for k in 7:
-		var a := TAU * k / 7.0 + rng.randf_range(-0.2, 0.2)
+	for k in 15:
+		var t := float(k) / 14.0
+		tp.append(Vector3(-0.32 * pow(t, 1.6) + 0.04 * sin(t * 4.0), t * 4.5 - 0.2, 0.06 * sin(t * 3.0)))
+		tr.append(lerpf(0.72, 0.5, t) + 0.38 * pow(1.0 - t, 6.0))
+	_tube(st, tp, tr, 26)
+	bones.append([Vector3(0, 0, 0), Vector3(-0.08, 2.2, 0.05), 0.66])
+	bones.append([Vector3(-0.08, 2.2, 0.05), Vector3(-0.3, 4.1, 0.03), 0.52])
+	# root flares: fat, running out and down into the ground
+	for k in 8:
+		var a := TAU * k / 8.0 + rng.randf_range(-0.2, 0.2)
 		var d := Vector3(cos(a), 0, sin(a))
-		var l := rng.randf_range(0.5, 0.85)
-		_tube(st, [d * 0.25 + Vector3.UP * 0.7, d * 0.6 + Vector3.UP * 0.28, d * (0.6 + l * 0.6) + Vector3.UP * 0.04, d * (0.65 + l) + Vector3.DOWN * 0.12],
-				[0.3, 0.24, 0.14, 0.08], 10)
+		var l := rng.randf_range(0.55, 1.0)
+		_tube(st, [d * 0.3 + Vector3.UP * 0.85, d * 0.72 + Vector3.UP * 0.32, d * (0.75 + l * 0.6) + Vector3.UP * 0.05, d * (0.8 + l) + Vector3.DOWN * 0.12],
+				[0.34, 0.27, 0.15, 0.08], 10)
 	# THE swing limb: out along +x, nearly level, its middle at SWING_Y over SWING_X, rising gently to its end
 	var sp := []
 	var sr := []
@@ -191,31 +222,49 @@ static func _grow() -> Dictionary:
 	for k in 10:
 		if (sp[k] as Vector3).x > 0.35:
 			bones.append([sp[k], sp[k + 1], maxf(float(sr[k + 1]), 0.09)])
-	# off the swing limb, past the swing: boughs climbing up into the canopy, and its own end turning up
-	for at: float in [3.8, 4.8]:
+	# off the swing limb, past the swing: boughs climbing up and out into the crown, and its own end turning up
+	for e: Array in [[3.7, 1.0], [4.6, -1.0], [5.4, 1.0]]:
+		var at: float = e[0]
 		var base := Vector3(at, _limb_y(at), 0.06 * sin(at * 0.9) + 0.012 * at * at)
-		var side := 1.0 if at < 4.5 else -1.0
-		_limb(st, rng, base, Vector3(0.25, 0.9, side * 0.4).normalized(), 2.3, _limb_r(at) * 0.6, 1, reach, tips, [])
+		var d0 := Vector3(0.35, 0.85, float(e[1]) * 0.55).normalized()
+		_bough(st, rng, base, d0, _surface(base + d0 * 2.5, rng), _limb_r(at) * 0.62, 1, crown, tips)
 	var end: Vector3 = sp[10]
-	_limb(st, rng, end - Vector3(0.1, 0, 0), Vector3(0.6, 0.8, 0.1).normalized(), 1.8, float(sr[10]), 1, reach, tips, [])
-	# great limbs climbing out and up into a broad crown (one steep one over the swing side), forking twice
-	var top: Vector3 = tp[12]
-	var limbs := [[PI * 0.6, 0.85, 4.4, 0.3], [PI * 1.0, 0.75, 4.8, 0.32], [PI * 1.4, 0.85, 4.5, 0.3], [PI * 0.15, 1.9, 3.6, 0.24]]
-	for e: Array in limbs:
-		var a: float = e[0]
-		var d := Vector3(cos(a), 0, sin(a))
-		var start: Vector3 = top.lerp(tp[10], rng.randf()) - d * 0.15
-		_limb(st, rng, start, (d + Vector3.UP * float(e[1])).normalized(), e[2], e[3], 2, crown, tips, bones)
-	# fill out one broad dome, so it reads as one crown, not a bunch of balls; over the swing side only high up
-	# (nothing comes down near the rope: under the canopy it is clear to about 5 m there)
-	for k in 30:
-		var y := 1.0 - 2.0 * (k + 0.5) / 30.0
+	var up0 := Vector3(0.55, 0.8, 0.15).normalized()
+	_bough(st, rng, end - Vector3(0.1, 0, 0), up0, _surface(end + up0 * 2.0, rng), float(sr[10]), 1, crown, tips)
+	# the great limbs, each with its boughs reaching out to the crown's surface
+	for e: Array in SCAFFOLD:
+		var lp := _path(e[0], 12)
+		var r0: float = e[1]
+		var lr := []
+		for i in lp.size():
+			lr.append(r0 * lerpf(1.0, 0.2, pow(float(i) / (lp.size() - 1), 0.8)))
+		_tube(st, lp, lr, clampi(int(r0 * 48.0), 10, 18))
+		bones.append([lp[1], lp[5], r0 * 0.8])   # (the first stretch of a great limb is solid)
+		var tip_dir: Vector3 = ((lp[11] as Vector3) - (lp[9] as Vector3)).normalized()
+		_end(st, rng, lp[11], tip_dir, crown, tips, 1.25)
+		var n: int = e[2]
+		for j in n:
+			var f := clampf(0.32 + 0.6 * (j + 0.5) / n + rng.randf_range(-0.05, 0.05), 0.25, 0.92)
+			var i := int(f * (lp.size() - 1))
+			var at: Vector3 = lp[i]
+			var t := ((lp[mini(i + 1, lp.size() - 1)] as Vector3) - (lp[maxi(i - 1, 0)] as Vector3)).normalized()
+			var side := t.cross(Vector3.UP)
+			side = (side.normalized() if side.length() > 0.1 else Vector3.BACK) * (1.0 if j % 2 == 0 else -1.0)
+			var d0 := (t * 0.55 + side + Vector3.UP * rng.randf_range(0.2, 0.55)).normalized()
+			_bough(st, rng, at, d0, _surface(at + d0 * 3.0, rng), float(lr[i]) * 0.5, 1 if j % 2 == 0 else 0, crown, tips)
+	# fill the gaps between the boughs' clumps a little inside the surface, so it reads as one crown, not a bunch of balls
+	for k in 90:
+		var y := 1.0 - 1.45 * (k + 0.5) / 90.0
 		var ring := sqrt(maxf(0.0, 1.0 - y * y))
 		var a := k * 2.39996
-		var c := Vector3(0.6, 7.2, 0.0) + Vector3(cos(a) * ring * 5.0, y * 1.5, sin(a) * ring * 4.4) * rng.randf_range(0.62, 0.9)
-		if c.x > 1.2 and c.y < 6.4:
-			c.y = 6.4 + (6.4 - c.y) * 0.3
-		crown.append([c, rng.randf_range(1.1, 1.45)])
+		var d := Vector3(cos(a) * ring, y, sin(a) * ring)
+		var c := _surface(CROWN_C + d, rng) * 1.0
+		c = CROWN_C + (c - CROWN_C) * 0.84
+		var near := 99.0
+		for cs: Array in crown:
+			near = minf(near, (cs[0] as Vector3).distance_to(c))
+		if near > 1.75:
+			crown.append([c, rng.randf_range(1.15, 1.35)])
 	# (a clump far out on the +x side belongs to the swing limb's reach: the crown collider leaves those out)
 	var keep := []
 	for s: Array in crown:
@@ -245,30 +294,94 @@ static func _limb_r(x: float) -> float:
 	return lerpf(0.33, 0.085, clampf(x / 6.1, 0.0, 1.0)) + 0.08 * exp(-x * 2.5)
 
 
-# A limb: a gently bending tube from `base`, forking `forks` times; its ends get leafy clumps (into `into`).
-static func _limb(st: Dictionary, rng: RandomNumberGenerator, base: Vector3, dir: Vector3, len: float, r: float, forks: int,
-		into: Array, tips: Array, bones: Array) -> void:
-	var pts := []
+# A smooth path through the points `cps` (Catmull-Rom), `n` points along it.
+static func _path(cps: Array, n: int) -> Array:
+	var out := []
+	var m := cps.size() - 1
+	for i in n:
+		var u := float(i) / (n - 1) * m
+		var s := mini(int(u), m - 1)
+		var f := u - s
+		var p0: Vector3 = cps[maxi(s - 1, 0)]
+		var p1: Vector3 = cps[s]
+		var p2: Vector3 = cps[s + 1]
+		var p3: Vector3 = cps[mini(s + 2, m)]
+		out.append(0.5 * ((2.0 * p1) + (p2 - p0) * f + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * f * f + (3.0 * p1 - p0 - 3.0 * p2 + p3) * f * f * f))
+	return out
+
+
+# How far the crown's leafy surface is from CROWN_C in direction d: a broad dome, wider than tall, in soft lobes.
+static func _env(d: Vector3) -> float:
+	d = d.normalized()
+	var ay := 4.1 if d.y > 0.0 else 2.7
+	var e := sqrt(pow(d.x / 6.3, 2.0) + pow(d.y / ay, 2.0) + pow(d.z / 5.8, 2.0))
+	var ph := atan2(d.z, d.x)
+	return (1.0 + 0.07 * sin(ph * 3.0 + 0.7) + 0.05 * sin(ph * 5.0 + 2.1) + 0.06 * d.y * sin(ph * 2.0 - 0.4)) / e
+
+
+# The point on the crown's surface toward `q` (seen from CROWN_C), a little inside it; kept high over the swing.
+static func _surface(q: Vector3, rng: RandomNumberGenerator) -> Vector3:
+	var d := (q - CROWN_C).normalized()
+	var p := CROWN_C + d * _env(d) * rng.randf_range(0.86, 0.97)
+	if p.x > 0.9 and p.x < 4.8 and absf(p.z) < 2.6 and p.y < 5.6:   # (clear under the canopy by the rope)
+		p.y = 5.6 + (5.6 - p.y) * 0.25
+	return p
+
+
+# A bough from `p`, leaving along `d0` and bending round to `to` (on the crown's surface), `r` thick at its foot;
+# `kids` boughs of its own off it; every end gets a leafy clump and a spray of twigs.
+static func _bough(st: Dictionary, rng: RandomNumberGenerator, p: Vector3, d0: Vector3, to: Vector3, r: float, kids: int, into: Array, tips: Array) -> void:
+	var L := p.distance_to(to)
+	if L < 0.8:
+		_end(st, rng, to, (to - CROWN_C).normalized(), into, tips, 1.0)
+		return
+	# (wandering: real boughs kink where an old shoot took over)
+	var j1 := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.6, 1), rng.randf_range(-1, 1)) * L * 0.08
+	var j2 := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.8, 0.6), rng.randf_range(-1, 1)) * L * 0.06
+	var cps := [p, p + d0 * L * 0.28, p.lerp(to, 0.45) + d0 * L * 0.12 + j1, p.lerp(to, 0.75) + j2, to]
+	var pts := _path(cps, clampi(int(L / 0.45) + 3, 5, 10))
 	var rad := []
-	var p := base
-	var d := dir
-	for k in 7:
-		pts.append(p)
-		rad.append(r * lerpf(1.0, 0.6, k / 6.0))
-		d = (d + Vector3(rng.randf_range(-0.14, 0.14), rng.randf_range(-0.04, 0.1), rng.randf_range(-0.14, 0.14))).normalized()
-		p += d * len / 6.0
-	_tube(st, pts, rad, maxi(6, int(r * 50.0)))
-	if not bones.is_empty() or forks == 2:
-		if r > 0.15:   # (the first stretch of a great limb is solid)
-			bones.append([pts[1], pts[4], r * 0.8])
-	var tip: Vector3 = pts[6]
-	if forks > 0:
-		for s in [-1.0, 1.0]:
-			var side: Vector3 = d.cross(Vector3.UP).normalized() * s
-			_limb(st, rng, tip - d * 0.05, (d + side * rng.randf_range(0.45, 0.75) + Vector3.UP * 0.2).normalized(), len * rng.randf_range(0.55, 0.68), r * 0.55, forks - 1, into, tips, bones)
-	else:
-		into.append([tip + Vector3.UP * 0.3, rng.randf_range(1.0, 1.3)])
-		tips.append([tip, 1.0])
+	for i in pts.size():
+		rad.append(maxf(r * lerpf(1.0, 0.22, float(i) / (pts.size() - 1)), 0.02))
+	_tube(st, pts, rad, clampi(int(r * 55.0), 5, 12))
+	# thin shoots off its sides (the bare tree's fine tracery)
+	for k in 2:
+		var i := clampi(int(rng.randf_range(0.35, 0.85) * (pts.size() - 1)), 1, pts.size() - 2)
+		var t := ((pts[i + 1] as Vector3) - (pts[i - 1] as Vector3)).normalized()
+		var sd := t.cross(Vector3.UP)
+		sd = (sd.normalized() if sd.length() > 0.1 else Vector3.RIGHT) * (1.0 if k == 0 else -1.0)
+		var d := (t + sd * rng.randf_range(0.5, 0.9) + Vector3.UP * rng.randf_range(-0.1, 0.35)).normalized()
+		var l := rng.randf_range(0.7, 1.4)
+		var b: Vector3 = pts[i]
+		_tube(st, [b, b + d * l * 0.5 + sd * l * 0.06, b + d * l + Vector3.DOWN * l * l * 0.1], [maxf(float(rad[i]) * 0.5, 0.02), 0.012, 0.005], 3)
+	var tip_dir := ((pts[pts.size() - 1] as Vector3) - (pts[pts.size() - 2] as Vector3)).normalized()
+	_end(st, rng, to, tip_dir, into, tips, 1.0)
+	for k in kids:
+		var f := rng.randf_range(0.4, 0.7) if kids == 1 else lerpf(0.35, 0.7, float(k) / (kids - 1))
+		var i := clampi(int(f * (pts.size() - 1)), 1, pts.size() - 2)
+		var at: Vector3 = pts[i]
+		var t := ((pts[i + 1] as Vector3) - (pts[i - 1] as Vector3)).normalized()
+		var side := t.cross(Vector3.UP)
+		side = (side.normalized() if side.length() > 0.1 else Vector3.RIGHT) * (1.0 if (k + i) % 2 == 0 else -1.0)
+		var d1 := (t * 0.5 + side + Vector3.UP * rng.randf_range(0.1, 0.5)).normalized()
+		_bough(st, rng, at, d1, _surface(at + d1 * 2.2, rng), float(rad[i]) * 0.7, 0, into, tips)
+
+
+# A branch end: a leafy clump round it (into `into`) and a spray of fine twigs (what the bare tree shows).
+static func _end(st: Dictionary, rng: RandomNumberGenerator, at: Vector3, out: Vector3, into: Array, tips: Array, k: float) -> void:
+	into.append([at - out * 0.25 + Vector3.UP * 0.15, rng.randf_range(1.0, 1.25) * k])
+	tips.append([at, 1.0])
+	# twigs: a brush of thin, wandering shoots carrying on from the end, the longer ones bending down at the tips
+	var side := out.cross(Vector3.UP)
+	side = side.normalized() if side.length() > 0.1 else Vector3.RIGHT
+	var up := out.cross(side).normalized()
+	for j in 5:
+		var a := TAU * j / 5.0 + rng.randf_range(-0.6, 0.6)
+		var d := (out + (side * cos(a) + up * sin(a)) * rng.randf_range(0.3, 0.75) + Vector3.UP * rng.randf_range(-0.1, 0.25)).normalized()
+		var l := rng.randf_range(0.5, 1.15)
+		var b := at - out * rng.randf_range(0.1, 0.7)
+		var kink := (side * rng.randf_range(-1, 1) + up * rng.randf_range(-1, 1)) * l * 0.12
+		_tube(st, [b, b + d * l * 0.45 + kink, b + d * l + Vector3.DOWN * l * l * 0.12], [0.026, 0.014, 0.005], 3)
 
 
 # A tube of bark round `pts` (ring radii `radii`), `sides` round: UV.x = round in plate widths, UV.y = metres along,

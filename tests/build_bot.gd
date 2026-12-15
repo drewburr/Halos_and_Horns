@@ -113,6 +113,7 @@ func _host(ed) -> void:
 		log_line("magenta block at %s" % [ed.map["pieces"][b]["pos"] if b >= 0 else "nowhere"])
 		var c := find(ed, func(p): return p.get("prop", "") == "crate" and p["pos"][0] < -3.0)
 		log_line("Ava's crate at %s" % [ed.map["pieces"][c]["pos"] if c >= 0 else "nowhere"])
+		log_line("lock marks: %d, crate locked=%s" % [ed._lock_marks.marks.size(), ed.is_locked(c)])
 	if at(12.0, "end"):
 		main.net.build_end()
 	if at(13.0, "lobby"):
@@ -127,6 +128,7 @@ func _ava(ed) -> void:
 		ed.select(-1)
 	if at(3.0, "claim"):
 		ed.select(find(ed, func(p): return p.get("prop", "") == "crate" and p["pos"][0] < -3.0))
+		ed.set_locked(true)   # (everyone's Creative shows a padlock over it: Ted, Dec 15)
 		log_line("ava holds the crate: %s" % ed.piece_id(ed.selected))
 	if at(5.2, "move"):
 		var b := find(ed, func(p): return p.get("color", "") == "#ff00ff")

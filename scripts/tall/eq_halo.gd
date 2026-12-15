@@ -2,7 +2,8 @@
 # picture: "change his halo to be a music equalizer. The bars should fluctuate as if music were playing and it should
 # slowly spin around his head"). Any angel may wear it: it is fitted over whatever head the hull describes (scaled to its
 # width), as the acorn halo is.
-#   - a thin gold ring, BARS thin bars standing on it (amber at the foot to a softly glowing pale top) and a faint
+#   - a thin gold ring, BARS thin bars standing on it (since Dec 15 each bar its own colour of a spectrum, red on the
+#     bass to violet on the treble, deep at the foot to a softly glowing pale top) and a faint
 #     reflection of them hanging under it (MIRROR), like a music visualiser's spectrum turned into a circle; bars and
 #     ring widen in the vertex shader so they never draw thinner than ~1.5 pixels (no shimmer at a distance);
 #   - every bar's height comes from the shader: smooth value noise per bar (an integer hash on a lattice, quintic eased,
@@ -43,7 +44,8 @@ static func crown(hull_pts: PackedVector3Array) -> Node3D:
 	var hs := _hull_size(hull_pts)
 	if hull_pts.is_empty() or hs[1] <= 0.0:
 		hs = own
-	var k := clampf(hs[1] / maxf(own[1], 0.001), 0.6, 2.5)
+	# (sized against the head it was made for, SH.OWN_HULL_W: his head was reshaped on Dec 15)
+	var k := clampf(hs[1] / SH.OWN_HULL_W, 0.6, 2.5)
 	var holder := Node3D.new()
 	holder.name = "Halo"
 	holder.position = Vector3(0, hs[0] + CLEAR * k, hs[2])
@@ -182,9 +184,13 @@ const float R = $R;
 const float BAR_W = $BW;
 varying float bar;
 varying float along;
+varying float band;
 
 uint ih(uint x) { x ^= x >> 16u; x *= 2146121005u; x ^= x >> 15u; x *= 2221713035u; x ^= x >> 16u; return x; }
 float h1(float i, float k) { return float(ih(uint(int(i) + 4096) ^ ih(uint(int(k) + 977))) & 16777215u) / 16777215.0; }
+// The Prismatic pair's rainbow (CLAUDE.md): spectrum(t) runs red (0) to violet (1).
+vec3 hue(float h) { return clamp(abs(fract(h + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }
+vec3 spectrum(float t) { return hue(t * 0.8); }
 // Smooth 1D value noise (lattice from the integer hash, quintic easing: no jumps, no kinks).
 float vn(float t, float k) {
 	float i = floor(t);
@@ -210,6 +216,7 @@ void vertex() {
 	float t = (preview >= 0.0 ? preview : TIME) + seed;
 	bar = UV2.y;
 	along = UV.y;
+	band = abs(fract((UV2.x + 0.5) / BARS + 0.25) * 2.0 - 1.0);    // 0 the bass .. 1 the treble, as in bar_h
 	if (UV2.y > 0.5) {
 		float h = bar_h(UV2.x, t);
 		if (UV2.y < 1.5) {
@@ -245,16 +252,20 @@ void fragment() {
 	vec3 e = gold_col * 0.45;
 	float metal = 0.55;
 	if (bar > 0.5) {
-		// along each bar from its foot: deep amber, gold, then a pale glowing top (by the place along the bar, so a bar
-		// glows the same whatever its height: nothing pulses)
+		// (Dec 15, Ted: "it would be more identifiable if the spiking sound bars were colors, not just golden") each bar
+		// its own colour, as on a spectrum analyser: red on the bass through orange, yellow, green and blue to violet on
+		// the treble (twice round the ring, mirrored, as the heights are). Along each bar from its foot: the colour deep,
+		// then full, then a paler glowing top (by the place along the bar, so a bar glows the same whatever its height:
+		// nothing pulses)
 		float u = clamp(along, 0.0, 1.0);
-		c = mix(deep_col, gold_col, smoothstep(0.0, 0.55, u));
-		c = mix(c, hi_col, smoothstep(0.7, 1.0, u));
+		vec3 hue_c = spectrum(band);
+		c = mix(hue_c * 0.45, hue_c, smoothstep(0.0, 0.55, u));
+		c = mix(c, mix(hue_c, vec3(1.0), 0.4), smoothstep(0.75, 1.0, u));
 		e = c * mix(0.35, 0.8, smoothstep(0.6, 1.0, u));
-		metal = 0.35;
+		metal = 0.1;
 		if (bar > 1.5) {
 			// the reflection: dimmer, fading away from the ring
-			c = mix(deep_col, gold_col, 0.4) * mix(0.8, 0.45, u);
+			c = hue_c * mix(0.55, 0.3, u);
 			e = c * 0.3 * (1.0 - u);    // (u clamped: a hair past 1 made e negative and pow() NaN, which glowed white)
 		}
 	}
