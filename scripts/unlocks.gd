@@ -270,8 +270,8 @@ static func card_locked(role: String, slot: String, value, wear: Dictionary) -> 
 static func how_to_get(role: String, slot: String, value) -> String:
 	var id := item_for(role, slot, value)
 	var whole := id.contains(":body:")
-	return ("Locked. %sPlay online rounds with 3 or more players to earn XP: every level gives a voucher, and a voucher "
-			+ "lets you pick one of three things you don't own yet (Rewards).") % ["It comes as a whole body (head, upper and lower together). " if whole else ""]
+	return ("Locked. %sPlay online rounds and finish quests to earn XP: every level gives a voucher, and a voucher lets you "
+			+ "pick one of three things you don't own yet (Quests, on the main menu and in the lobby).") % ["It comes as a whole body (head, upper and lower together). " if whole else ""]
 
 
 # ---------------- vouchers ----------------
@@ -326,6 +326,11 @@ static func pick(id: String) -> bool:
 # What the host sent, applied (the only way XP comes in): see Progress.apply_award.
 static func take_award(a) -> Dictionary:
 	return Progress.apply_award(a, owned_extra())
+
+
+# A finished quest's claim button (quest_panel.gd): its XP, once. See Progress.claim.
+static func claim_quest(key: String) -> int:
+	return Progress.claim(key, owned_extra())
 
 
 # ---------------- tester codes ----------------

@@ -236,9 +236,12 @@ static func _hearth(kv: Dictionary) -> void:
 	var pl := RV._s(kv, "planks")
 	for e: Array in [[-0.08, 0.17, -0.3, 0.3], [0.08, 0.17, -0.28, 0.25], [0.0, 0.27, -0.2, 0.26]]:
 		RV._rod(pl, fc + Vector3(e[0], e[1], e[2]), fc + Vector3(float(e[0]) + 0.02, e[1], e[3]), 0.065, Color(0.22, 0.15, 0.1, 0.2), 7)
+	# (embers glowing between the logs; the flames over them are the shared flame, flame_fx.gd: Dec 14, they were
+	# glowing blobs, "a flat yellow shape" in the grate)
 	var gl := RV._s(kv, "glow")
-	for e: Array in [[0.0, 0.12, -0.12, 0.09], [0.04, 0.13, 0.1, 0.08], [-0.02, 0.33, 0.0, 0.1]]:
-		P.blob(gl, fc + Vector3(e[0], e[1], e[2]), Vector3(float(e[3]) * 1.2, float(e[3]) * 1.8, float(e[3])), Color(1.0, 0.55, 0.2), 0.3, float(e[1]) * 9.0)
+	for e: Array in [[0.0, 0.12, -0.12, 0.09], [0.04, 0.13, 0.1, 0.08]]:
+		P.blob(gl, fc + Vector3(e[0], e[1], e[2]), Vector3(float(e[3]) * 1.2, float(e[3]) * 0.7, float(e[3])), Color(1.0, 0.45, 0.15), 0.3, float(e[1]) * 9.0)
+	load("res://scripts/flame_fx.gd").bed(RV._s(kv, "flame"), fc + Vector3(0, 0.15, 0), 0.13, 0.27, 0.58, 0.4, {"embers": 0.6})
 	# a crane on the jamb with a pot hanging over the fire
 	var pv := Vector3(bx0 + 0.06, FY + 0.15, ozo + 0.05)
 	RV._rod(ir, pv, pv + Vector3(0, 0.8, 0), 0.018, RV.IRON, 6)

@@ -35,6 +35,7 @@
 extends RefCounted
 
 const RV = preload("res://scripts/refined_village_a.gd")
+const FlameFX = preload("res://scripts/flame_fx.gd")
 const K = preload("res://scripts/house_kit.gd")
 const P = preload("res://scripts/kitchen_parts.gd")
 const CP = preload("res://scripts/classic_props.gd")
@@ -597,9 +598,7 @@ static func dress(root: Node3D, look: int) -> void:
 	fm.name = "CryptFlames"
 	fm.mesh = made[1]
 	fm.material_override = material("cc_flame")
-	fm.set_meta("no_collide", true)
-	fm.set_meta("no_grime", true)
-	fm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	FlameFX.dress(fm)
 	root.add_child(fm)
 	# steady lights (never a flicker): the vault (wheel and ember), the landing (it lights the stairwell up), outside
 	# the front slit, and a dim one in the mausoleum
@@ -892,19 +891,10 @@ static func _vault(kv: Dictionary, ku: Dictionary, pl: Dictionary, rng: RandomNu
 	_skull(RV._s(kv, "paint"), Vector3((NICHE[0] + NICHE[1]) * 0.5, NICHE[3] + 0.08, RZ0), Vector3.BACK, 1.1, sc.lightened(0.12))
 
 
-# A flame: two crossed cards, the shader shapes and sways them. COLOR.r its own phase.
+# A candle flame: the shared one (flame_fx.gd, Dec 14), a card the shader turns to the camera. `w` and `h` are the
+# old crossed cards' half width and height.
 static func _flame(st: SurfaceTool, at: Vector3, w: float, h: float, phase: float) -> void:
-	for k in 2:
-		var a := PI * 0.25 + k * PI * 0.5
-		var u := Vector3(cos(a), 0, sin(a)) * w
-		var n := Vector3(-sin(a), 0, cos(a))
-		var cs := [[at - u, Vector2(0, 0)], [at + u, Vector2(1, 0)], [at + u + Vector3.UP * h, Vector2(1, 1)], [at - u + Vector3.UP * h, Vector2(0, 1)]]
-		for tri: Array in [[0, 1, 2], [0, 2, 3]]:
-			for j: int in tri:
-				st.set_color(Color(phase, 0, 0, 1))
-				st.set_normal(n)
-				st.set_uv(cs[j][1])
-				st.add_vertex(cs[j][0])
+	FlameFX.add(st, at - Vector3(0, 0.006, 0), h * 0.8, w * 0.34, {"seed": phase})
 
 
 # A chain of closed oval links from a to b.
@@ -1243,9 +1233,7 @@ static func material(m: String) -> Material:
 	var out: Material
 	match m:
 		"cc_flame":
-			var sm := ShaderMaterial.new()
-			sm.shader = _shader("flame", FLAME_SHADER)
-			out = sm
+			out = FlameFX.material("candle")
 		"dark":
 			out = RV._mat("paint")
 		_:

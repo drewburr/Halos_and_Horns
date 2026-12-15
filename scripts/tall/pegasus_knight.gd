@@ -16,7 +16,9 @@
 #   - pale stockings with gold-banded tops, pearl knee cops (a gold horseshoe on each, for luck) and greaves, furry white
 #     fetlocks, gold hooves;
 #   - a long flowing lilac horse's tail from the small of her back, swaying on helper bones (H.ManeSway);
-#   - her spear across her back (a pearl shaft wound with gold, a crystal blade on a gold winged guard with a teal gem);
+#   - her spear across her back (a pearl shaft wound with gold, a crystal blade on a gold winged guard with a teal gem),
+#     slung from a sling of lavender leather stitched with gold: over her left shoulder, down across her chest under a
+#     gold buckle and into her belt at her right hip; behind her it runs to a band round the shaft, buckled (Dec 14);
 #   - crown (crown()): a gold star-and-thorn halo, a ring of fine thorny twigs set with twinkling stars;
 #   - wings (wings()): big white wings with a pearly rainbow sheen, in span sections (Arm, Forearm, Hand) for the
 #     articulated wing system (built as rising_phoenix.gd's; the innermost feathers shorter, so they end above her tail).
@@ -57,6 +59,7 @@ const PALETTE := {
 	"stockings": "#faf6f8",
 	"tail": "#ebe4f4", "tail_dark": "#9f94c2", "tail_tip": "#f4d6ee",
 	"fur": "#fdfbff", "crystal": "#d2f2ff",
+	"strap": "#cbbbe9", "strap_dark": "#8d7cbc",
 }
 
 # Part ids (CUSTOM0.w)
@@ -72,6 +75,7 @@ const P_FUR := 8.0        # the fetlocks (UV: round, down)
 const P_TAIL := 9.0       # the tail's hair (UV: round, along 0 root .. 1 end; COLOR.r a lock's seed)
 const P_SPEAR := 10.0     # COLOR.a 1 the shaft (UV: round, along), 0.5 the crystal blade (UV: across -1..1, along)
 const P_FEATHER := 11.0   # the pauldrons' little wings (UV: across -1..1, along 0..1)
+const P_STRAP := 12.0     # the spear's sling, leather (UV: across -1..1, along it in metres)
 
 const A_RIM := 0.1        # gold rims, rolls, settings, the choker, the chain
 const A_BELT := 0.4
@@ -1177,8 +1181,10 @@ static func _tail_mesh() -> ArrayMesh:
 
 # ================================================================ her spear, across her back (rides her chest)
 
-const SPEAR_BUTT := Vector3(-0.2, 1.2, -0.27)
-const SPEAR_TIP := Vector3(0.33, 2.52, -0.27)
+# (Dec 14, Ted: "Can the Pegasus Maiden have her spear look attached to her back, rather than free floating?": it hung
+# 14 cm behind her, held by nothing. It lies nearer now (2.3 cm off the back of her hair) and hangs from a sling: _sling.)
+const SPEAR_BUTT := Vector3(-0.2, 1.2, -0.24)
+const SPEAR_TIP := Vector3(0.33, 2.52, -0.24)
 const BLADE := 0.2         # the blade's length
 const GUARD := 0.05        # the guard's place below the blade
 
@@ -1197,7 +1203,7 @@ static func _spear_mesh() -> ArrayMesh:
 	# the shaft: pearl (the shader winds a gold ribbon round it)
 	var rings := []
 	var n := 10
-	var nr := 12
+	var nr := 1   # (straight: one length of tube; the shader winds the ribbon by UV. Dec 14, paying for the sling)
 	for i in nr + 1:
 		var t := float(i) / nr * shaft_end
 		var ring := []
@@ -1217,8 +1223,8 @@ static func _spear_mesh() -> ArrayMesh:
 		var rr := []
 		for e: Array in prof:
 			var ring := []
-			for j in 12:
-				var a := TAU * j / 12.0
+			for j in 10:
+				var a := TAU * j / 10.0
 				ring.append(SPEAR_BUTT + ax * (t0 + float(e[0])) + (s1 * cos(a) + s2 * sin(a)) * float(e[1]))
 			rr.append(ring)
 		b.group()
@@ -1271,8 +1277,174 @@ static func _spear_mesh() -> ArrayMesh:
 			b.group()
 			b.tri(ids[i][j], ids[i][j2], ids[i + 1][j2], o)
 			b.tri(ids[i][j], ids[i + 1][j2], ids[i + 1][j], o)
+	_sling(b)
 	_cache["spear"] = b.commit()
 	return _cache["spear"]
+
+
+# Her spear's sling: a strap of leather from a band round the shaft just below its upper gold ring, forward through her
+# hair (under it) to the top of her left shoulder, over it, and down across her chest (over the left of her bust, between
+# it and the right, under the right) to her right hip, where it goes in under her belt. A gold buckle on it high on her
+# chest, another on the band at the back of the shaft, facing whoever is behind her. On her the strap is skinned as the
+# bodice under it (F.rule), so it moves with her; off her, from her shoulder to the spear, it eases onto her chest bone,
+# as the spear. It reaches the band over the shaft's upper side and wraps round it.
+# (Her wings are clear of it: their roots are 19 cm below where it leaves her shoulder, and it stays inside the gap between
+# her neck and the wings' leading edges. Every figure below is a first guess, set by eye from renders.)
+const SLING_AT := 0.74         # the band's place along the spear (metres from the butt): behind the top of her back
+const SLING_X := 0.13          # where it goes over her left shoulder
+const SLING_END := Vector2(-0.14, -0.006)   # its end on her right hip: x, and y from BELT_Y (under the belt)
+const SLING_W := 0.028         # its width
+const SLING_T := 0.0032        # its thickness
+const SLING_OFF := 0.0045      # its middle, off her bodice
+
+
+static func _sling(b) -> void:
+	# on her: from her belt up across her chest to the top of her left shoulder, then over to its back
+	var pts := []
+	var nrm := []
+	var y0 := BELT_Y + SLING_END.y
+	var y1 := 1.875
+	var n := 20
+	for i in n + 1:
+		var f := float(i) / n
+		var y := lerpf(y0, y1, f)
+		var x := lerpf(SLING_END.x, SLING_X, f)
+		pts.append(F.torso_front(y, x, SLING_OFF, 1.0))
+		nrm.append(F.torso_normal(y, F.front_a(y, x), 1.0))
+	# over the top: the front and back of her shoulder at SLING_X meet a little below the torso's top there
+	var top := _shoulder_top(SLING_X)
+	var front_hi: Vector3 = pts[pts.size() - 1]
+	var tp := Vector3(SLING_X, top.y + SLING_OFF, top.z)
+	for k in [0.35, 0.7]:
+		var q := front_hi.lerp(tp, k)
+		var yq := lerpf(y1, top.y, k)
+		var a := F.front_a(minf(yq, top.y - 0.002), SLING_X)
+		var on := F.torso_out(minf(yq, top.y - 0.002), a, SLING_OFF, 1.0)
+		pts.append(Vector3(SLING_X, maxf(on.y, q.y), on.z))
+		nrm.append(F.torso_normal(minf(yq, top.y - 0.002), a, 1.0).lerp(Vector3.UP, k).normalized())
+	pts.append(tp)
+	nrm.append(Vector3.UP)
+	# off her: straight back from the top of her shoulder to the band on the shaft, the strap's face turning to the band
+	var ax := (SPEAR_TIP - SPEAR_BUTT).normalized()
+	var band_c := SPEAR_BUTT + ax * SLING_AT
+	var band_r := 0.0095 + SLING_T * 0.5 + 0.0004
+	var pu := (Vector3.UP - ax * ax.y).normalized()          # the shaft's upper side
+	var into := band_c + pu * band_r                          # where it reaches the band
+	var off := []
+	var off_n := []
+	var m := 8
+	for i in range(1, m + 1):
+		var f := float(i) / m
+		var p := tp.lerp(into, f)
+		p.y += 0.012 * sin(PI * f) * (1.0 - f)                # (a little lift where it leaves her shoulder)
+		off.append(p)
+		off_n.append(Vector3.UP.lerp(pu, smoothstep(0.3, 1.0, f)).normalized())
+	b.group()
+	b.use(F.rule())
+	b.paint(Color(1, 1, 1, 1), P_STRAP)
+	_strap(b, pts, nrm, 0.0)
+	var len_on := 0.0
+	for i in pts.size() - 1:
+		len_on += (pts[i + 1] as Vector3).distance_to(pts[i])
+	b.group()
+	var w0: Dictionary = F.body_weights(tp)
+	b.use(func(p: Vector3) -> Dictionary:
+		var t := clampf(p.distance_to(tp) / 0.05, 0.0, 1.0)
+		var w := {"chest": t}
+		for k in w0:
+			w[k] = w.get(k, 0.0) + float(w0[k]) * (1.0 - t)
+		return w)
+	_strap(b, [tp] + off, [Vector3.UP] + off_n, len_on)
+	# the band round the shaft
+	b.use(["chest"])
+	var s1 := Vector3(0, 0, 1)
+	var s2 := ax.cross(s1).normalized()
+	s1 = s2.cross(ax).normalized()
+	var rings := []
+	for e in [[-0.5, 0.0095], [-0.42, band_r + SLING_T * 0.5], [0.42, band_r + SLING_T * 0.5], [0.5, 0.0095]]:
+		var ring := []
+		for j in 10:
+			var a := TAU * j / 10.0
+			ring.append(band_c + ax * float(e[0]) * SLING_W * 1.1 + (s1 * cos(a) + s2 * sin(a)) * float(e[1]))
+		rings.append(ring)
+	b.group()
+	b.paint(Color(1, 1, 1, 1), P_STRAP)
+	var b0: int = b.v.size()
+	b.tube(rings, false)
+	for i in 4:
+		for j in 10:
+			b.uv[b0 + i * 10 + j] = Vector2([-1.0, -0.8, 0.8, 1.0][i], float(j) / 10.0 * 0.07)
+	# the buckles: one high on her chest, one on the band at the back of the shaft
+	b.use(F.rule())
+	var kf := 0.82
+	var bi := int(kf * n)
+	_buckle(b, pts[bi], nrm[bi], (pts[bi + 1] as Vector3) - (pts[bi - 1] as Vector3))
+	b.use(["chest"])
+	_buckle(b, band_c + Vector3(0, 0, -1) * (band_r + SLING_T * 0.5), Vector3(0, 0, -1), pu, 0.0075)
+
+
+# The top of her shoulder at x: where the torso's front and back at x meet (the highest y the figure reaches there, and
+# its z there).
+static func _shoulder_top(x: float) -> Vector3:
+	var lo := 1.8
+	var hi := F.TOP_Y
+	for k in 24:
+		var mid := (lo + hi) * 0.5
+		if K.curve(F._col(F.TORSO, 1), mid) >= x:
+			lo = mid
+		else:
+			hi = mid
+	var pf := F.torso_front(lo, x)
+	var pb := F.torso_out(lo, F.back_a(lo, x), 0.0, 1.0)
+	return Vector3(x, lo, (pf.z + pb.z) * 0.5)
+
+
+# A flat strap along pts, its face out along nrm (rounded edges: six points round), UV.x across -1..1, UV.y along in metres
+# from u0.
+static func _strap(b, pts: Array, nrm: Array, u0: float) -> void:
+	var sec := [Vector2(1.0, 0.0), Vector2(0.82, 1.0), Vector2(-0.82, 1.0), Vector2(-1.0, 0.0), Vector2(-0.82, -1.0), Vector2(0.82, -1.0)]
+	var rings := []
+	var us := []
+	var u := u0
+	for i in pts.size():
+		var p: Vector3 = pts[i]
+		var t: Vector3 = ((pts[mini(i + 1, pts.size() - 1)] as Vector3) - (pts[maxi(i - 1, 0)] as Vector3)).normalized()
+		var nn: Vector3 = nrm[i]
+		nn = (nn - t * nn.dot(t)).normalized()
+		var sd := t.cross(nn).normalized()
+		if i > 0:
+			u += p.distance_to(pts[i - 1])
+		var ring := []
+		for q: Vector2 in sec:
+			ring.append(p + sd * q.x * SLING_W * 0.5 + nn * q.y * SLING_T * 0.5)
+		rings.append(ring)
+		us.append(u)
+	var b0: int = b.v.size()
+	b.tube(rings, true)
+	for i in rings.size():
+		for j in sec.size():
+			b.uv[b0 + i * sec.size() + j] = Vector2((sec[j] as Vector2).x, us[i])
+
+
+# A gold buckle lying on the strap at c (its face out along n, the strap running along t): a rounded frame wider than the
+# strap, and its tongue across it.
+static func _buckle(b, c: Vector3, n: Vector3, t: Vector3, hl := 0.011) -> void:
+	t = t.normalized()
+	n = (n - t * n.dot(t)).normalized()
+	var sd := t.cross(n).normalized()
+	var o := c + n * (SLING_T * 0.5 + 0.0016)
+	var path := []
+	var hw := SLING_W * 0.5 + 0.0035
+	for k in 12:
+		var a := TAU * k / 12.0 + PI / 12.0
+		var q := Vector2(cos(a), sin(a))
+		q = q.sign() * Vector2(pow(absf(q.x), 0.45), pow(absf(q.y), 0.45))
+		path.append(o + sd * q.x * hw + t * q.y * hl)
+	b.group()
+	b.paint(Color(1, 1, 1, A_RIM), P_GOLD)
+	_loop_tube(b, path, func(_p: Vector3) -> Vector3: return n, 4, 0.0016)
+	b.group()
+	b.round_tube([o - t * hl * 0.9, o + t * hl * 0.25], n, 4, func(_t: float) -> float: return 0.0012, true)
 
 
 # ================================================================ her crown: a gold star-and-thorn halo
@@ -1821,6 +1993,7 @@ uniform vec3 skirt_col; uniform vec3 skirt_low_col; uniform vec3 skirt_blush_col
 uniform vec3 stockings_col;
 uniform vec3 tail_col; uniform vec3 tail_dark_col; uniform vec3 tail_tip_col;
 uniform vec3 fur_col; uniform vec3 crystal_col;
+uniform vec3 strap_col; uniform vec3 strap_dark_col;
 varying vec3 rp;
 varying float part;
 varying vec4 vcol;
@@ -2168,7 +2341,7 @@ void fragment() {
 			rough = 0.08;
 			spec = 0.85;
 		}
-	} else {
+	} else if (part < 11.5) {
 		// the pauldrons' little wings: white feathers, a pearly sheen toward the tips
 		float av = abs(UV.x);
 		float ph = UV.y * 90.0 - av * 6.0;
@@ -2181,6 +2354,17 @@ void fragment() {
 		rough = 0.6;
 		spec = 0.3;
 		back = vec3(0.4);
+	} else {
+		// the spear's sling: soft lilac-white leather, darker toward its edges, a row of gold stitches along each
+		float av = abs(UV.x);
+		c = mix(strap_col, strap_dark_col, 0.45 * smoothstep(0.55, 1.0, av)) * (0.95 + 0.05 * n3(rp * 300.0));
+		float sp = fract(UV.y / 0.008);
+		float stitch = band(av - 0.7, 0.07) * smoothstep(0.15, 0.3, sp) * smoothstep(0.85, 0.7, sp);
+		stitch *= 1.0 - smoothstep(0.3, 0.6, fwidth(UV.y / 0.008));
+		c = mix(c, gold, stitch * 0.9);
+		rough = 0.55;
+		spec = 0.3;
+		back = strap_col * 0.15;
 	}
 	if (is_gold) {
 		c *= 1.1;

@@ -19,6 +19,7 @@
 extends RefCounted
 
 const CP = preload("res://scripts/classic_props.gd")
+const FlameFX = preload("res://scripts/flame_fx.gd")
 const RM = preload("res://scripts/refined_models.gd")
 const P = preload("res://scripts/kitchen_parts.gd")
 const K = preload("res://scripts/kitchen_food.gd")
@@ -104,7 +105,7 @@ static func _mat(m: String) -> Material:
 		"wet": return RM._paint(Color.WHITE, 0.25, 0.0)
 		"paper": return CP._vmat("", 0.9)
 		"food": return CP._vmat("", 0.72)
-		"flame": return RM._glow(Color(1.0, 0.62, 0.2), 2.5)
+		"flame": return FlameFX.material("fire")
 		"gem": return RM._paint(Color.WHITE, 0.12, 0.25)
 	return CP._vmat("", 0.7)
 
@@ -134,6 +135,8 @@ static func _make(root: Node3D, id: String, build: Callable) -> void:
 			continue
 		var mi := RM._put(root, e[1], _mat(e[0]))
 		mi.name = e[2] if e[2] != "" else "m_" + str(e[0])
+		if str(e[0]) == "flame":
+			FlameFX.dress(mi)
 		mi.position = e[3]
 		if str(e[2]).begins_with("Loose"):
 			mi.set_meta("no_collide", true)   # (a treasure heap's hundreds of coins: you stand on the mound under them)
@@ -673,10 +676,12 @@ static func g_torch(k: Dictionary, xf: Transform3D) -> Vector3:
 	return xf * Vector3(0.0, 0.72, 0.0)
 
 
-# A flame that is always there (wall torches and candles on shelves: scenery nobody can light or snuff).
+# A flame that is always there (wall torches and candles on shelves: scenery nobody can light or snuff). The
+# shared flame (flame_fx.gd, Dec 14: the torch's was a solid yellow cone), written straight into the bucket: its
+# cards turn to the camera in the shader, so never through `_in` / P.into.
 static func g_flame(k: Dictionary, at: Vector3, s := 1.0) -> void:
-	_in(k, "flame", Transform3D(Basis.from_scale(Vector3.ONE * s), at), func(t: SurfaceTool):
-		P.lathe(t, [[0.0, -0.01, Color(1.0, 0.85, 0.4)], [0.022, 0.0], [0.03, 0.025], [0.022, 0.06, Color(1.0, 0.6, 0.15)], [0.008, 0.095], [0.0, 0.115]], Vector3.ZERO, 10))
+	FlameFX.add(_s(k, "flame"), at + Vector3(0, -0.008 * s, 0), 0.12 * s, 0.024 * s,
+			{"seed": fposmod(at.x * 3.1 + at.z * 1.7 + at.y, 1.0), "embers": 0.5 if s > 2.0 else 0.0})
 
 
 # A sword hanging point down from xf (the cross-guard at xf, the blade below it, the grip above): len overall.

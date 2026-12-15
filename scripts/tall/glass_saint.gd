@@ -1161,11 +1161,8 @@ void fragment() {
 		vec3 h = hi3(seed, int(pi), int(kind + 0.5) + 7);
 		float tp = (pi + 0.5) / cuts;
 		vec3 g;
-		// (Ted, Dec 13: the Dec 10 emerald panes are gone, "return her to the previous pattern, and instead, pepper some
-		// green into the blue parts of the feathers, so it's more subtle") about one flight-feather pane in five has its
-		// blue lean blue-green, halfway to the gown's emerald. Its own hash (fixed seeds, the same on both sides, so the
-		// wings still mirror and every other pane keeps its colour); only the blue share of a pane changes.
-		bool teal = hi3(seed, int(pi), int(kind + 0.5) + 61).x < 0.2;
+		// (Ted, Dec 14: back to the panes as they were before any green went in, Dec 10 and Dec 13 both: "I think I liked
+		// those best". No emerald and no teal in the wings; the gown keeps its green.)
 		if (kind > 1.5) {
 			// coverts: gold glass toward the leading edge, amber and ivory deeper in
 			g = h.x < 0.55 ? goldglass_col : (h.x < 0.82 ? amber_col : ivory_col);
@@ -1173,12 +1170,10 @@ void fragment() {
 		} else if (kind > 0.5) {
 			// secondaries: ivory glass at the root, deepening to sapphire, azure and emerald at the tips
 			vec3 tipc = h.y < 0.6 ? azure_col : sapphire_col;
-			tipc = teal ? mix(tipc, emerald_col, 0.5) : tipc;
 			g = mix(h.x < 0.7 ? ivory_col : goldglass_col, tipc, smoothstep(0.45, 0.85, tp) * 0.8);
 		} else {
 			// primaries: ivory at the root, rose and ruby to amethyst toward the wingtip
 			vec3 tipc = mix(azure_col, sapphire_col, smoothstep(0.2, 0.9, pos));
-			tipc = teal ? mix(tipc, emerald_col, 0.5) : tipc;
 			tipc = h.y < 0.2 ? amethyst_col : tipc;
 			g = mix(h.x < 0.75 ? ivory_col : goldglass_col, tipc, smoothstep(0.4, 0.95, tp) * 0.85);
 		}
@@ -1205,7 +1200,11 @@ void fragment() {
 		emit = pow(g, vec3(2.2)) * mix(0.45, 0.95, centre) * shim * (1.0 - lead);
 		back = g * 0.5 * (1.0 - lead);
 		rough = mix(0.1, 0.45, lead);
-		spec = mix(0.7, 0.3, lead);
+		// (Dec 14, Ted: "The Stained-glass Saint's wings look dull now". Since Dec 13 every angel's wings are drawn under
+		// WingMotion.glow_guard, which keeps their gloss broad (roughness at least 0.62) so no highlight can flare: glass
+		// that broad and this shiny caught the whole sky as a milky wash over its colours. So the panes keep little
+		// specular now: under the guard their colours come through as deep as they were before it.)
+		spec = mix(0.08, 0.1, lead);
 		metal = lead * 0.4;
 		if (!FRONT_FACING) { emit *= 0.8; }
 	}

@@ -866,6 +866,37 @@ func _run() -> void:
 			and is_equal_approx(Skills.teleport_range(), Skills.TELEPORT_RANGE * 1.5), "custom rules change skill cooldowns, costs and reach")
 	GR.current = keep_rules
 	main.rules_use_custom = false
+	# Dec 14 (Ted 12): game rules are set in the lobby only; (Ted 10) the quests stand left of the main menu and the lobby
+	check(not main.menu_panel.find_children("*", "Button", true, false).any(func(b): return str(b.text).begins_with("Game rules"))
+			and main.lobby_panel.find_children("*", "Button", true, false).any(func(b): return str(b.text).begins_with("Edit custom")),
+			"the main menu has no Game rules button; the lobby keeps it")
+	if main.rules_panel.visible:   # (still open from the rules checks above)
+		main._close_rules()
+	var menu_was: bool = main.menu_panel.visible
+	var lobby_was: bool = main.lobby_panel.visible
+	main.menu_panel.visible = true
+	main.lobby_panel.visible = false
+	for i in 3:
+		await process_frame
+	var qp: Control = main.quest_panel
+	var vs: Vector2 = qp.get_viewport_rect().size
+	var on_menu: bool = qp.visible and qp.position.x <= maxf(16.0, vs.x * 0.03) + 0.5 and absf(qp.position.y + qp.size.y - (vs.y - 16.0)) < 1.0
+	main._open_rules()
+	for i in 3:   # (idle frames: the panel shows and hides in _process, and a busy PC can run two physics frames in one)
+		await process_frame
+	var under_rules: bool = qp.visible
+	main._close_rules()
+	main.menu_panel.visible = false
+	main.lobby_panel.visible = true
+	for i in 3:
+		await process_frame
+	check(on_menu and not under_rules and qp.visible and qp.position == Vector2(16, 16),
+			"the quests show at the left of the main menu (bottom left: the logo is top left) and top left in the lobby, not over the game rules window")
+	main.lobby_panel.visible = false
+	await frames(2)
+	check(not qp.visible, "...and go with them")
+	main.menu_panel.visible = menu_was
+	main.lobby_panel.visible = lobby_was
 
 	print("\n%s: %d failure(s)" % ["ALL PASSED" if failures == 0 else "FAILED", failures])
 	quit(1 if failures else 0)

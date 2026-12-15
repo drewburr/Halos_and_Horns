@@ -76,6 +76,7 @@ const BlessingSounds = preload("res://scripts/blessing_sounds.gd")
 const Updater = preload("res://scripts/updater.gd")
 const GameRules = preload("res://scripts/game_rules.gd")
 const TeamLean = preload("res://scripts/team_lean.gd")   # (team ahead: Dec 13)
+const LookBackups = preload("res://scripts/look_backups.gd")   # (saved looks kept safe: Dec 14)
 
 const GAME_CODENAME := "Power-ups"
 const HIDE_TIME := 30.0
@@ -237,6 +238,7 @@ var lobby_players: Label
 var lobby_info: Label
 var lobby_start: Button
 var lobby_build: Button
+var quest_panel: PanelContainer   # quest_panel.gd: today's and this week's quests, left of the main menu and the lobby
 var _public_ip := ""
 var _room_code := ""          # the relay room code (the host's, or the one we joined with)
 var _room_watermark: Label     # the code, big and faint, behind the lobby
@@ -299,7 +301,13 @@ func _ready() -> void:
 		SETTINGS_PATH = "user://settings_headless.cfg"
 		if FileAccess.file_exists(SETTINGS_PATH):
 			DirAccess.remove_absolute(SETTINGS_PATH)
-	else:
+	elif ("-s" in OS.get_cmdline_args() or "--script" in OS.get_cmdline_args()) and not OS.has_feature("template"):
+		# A windowed tool run that loads the game (the render tools): it reads a copy of your settings and saves only to
+		# that copy (Dec 14). It used to save into the real file: a hidden 64 px render window could make perf.gd step
+		# the graphics down, and quitting wrote whatever the tool had changed, saved looks included.
+		SETTINGS_PATH = "user://settings_tool.cfg"
+		DirAccess.copy_absolute("user://settings.cfg", SETTINGS_PATH)
+	if DisplayServer.get_name() != "headless":
 		# (Dec 10: startup takes ~15 s on Ted's PC. The loading screen takes over from the boot splash on the first
 		# frame and gets frames between the steps below; nothing of the game runs until they're all done.
 		# Headless (the tests) never awaits: _boot_step returns at once and all of this runs in one go, as before.)
@@ -626,7 +634,7 @@ func _fill_shrine_looks() -> void:
 	var entries := [[null, outfits[role], "Keep this"]]
 	for p in wardrobe_presets:
 		if p.get("team") == role:
-			entries.append([Characters.clean_outfit(p.get("outfit", {}), role), null, ""])
+			entries.append([Characters.own_outfit(p.get("outfit", {}), role), null, ""])   # (saved looks are stored as saved: Dec 14)
 	for m in Characters.matching_sets(role):
 		var dressed: Dictionary = Characters.clean_outfit(m[1], role)
 		if Characters.own_trail(str(dressed["head"]), role) == "":   # (a set with its own blessing brings it: Ted, Dec 9)
@@ -1263,6 +1271,7 @@ func _build_map() -> void:
 				gb.rotation = MapData.rot_rad(p)
 				Drape.ground(gb, gb.transform, map_data.get("terrain", {}))   # (lies on the hills: Dec 2)
 				world_root.add_child(gb)
+				structures.append_array(GroundBlock.border_keep_clear(p))   # (no random props in a tall hedge or wall: Dec 14)
 			"building":
 				var hb := HollowBuildings.make(p["kind"], int(p.get("look", 0)), p.get("sign"))   # (the shop's own name)
 				hb.position = pos
@@ -1838,7 +1847,7 @@ func _build_menu() -> void:
 	name_edit.text_changed.connect(func(_t): if _settings_loaded: _save_settings())   # (kept between games and updates)
 	_build_loadout(box)
 	_button(box, "Practice (single player)", start_practice)
-	_button(box, "Game rules (gravity, damage, power-ups...)", _open_rules)
+	# (no Game rules here: Ted, Dec 14, "Those should only be set from the lobby". Practice still plays the ones last set there.)
 	_button(box, "Creative (build maps)", open_editor)
 	_button(box, "Wardrobe (your angel and demon)", _open_wardrobe)
 	box.add_child(HSeparator.new())
@@ -2394,6 +2403,10 @@ func _build_lobby() -> void:
 	_button(box, "Settings & controls", _open_controls)
 	_button(box, "Leave", func(): _show_menu(""))
 	lobby_panel.visible = false
+	# Quests, left of the main menu and the lobby (Ted, Dec 14): shows and places itself (quest_panel.gd).
+	quest_panel = load("res://scripts/quest_panel.gd").new()
+	quest_panel.main = self
+	hud_layer.add_child(quest_panel)
 
 
 # ---------------- playing alone online ----------------
@@ -2734,12 +2747,11 @@ func _load_settings() -> void:
 	_set_shared_dir(str(_settings.get_value("options", "shared_maps", "")))
 	if waiting_game != null:
 		waiting_game.best = int(_settings.get_value("options", "imp_best", 0))
-	var presets = _settings.get_value("wardrobe", "presets", [])
-	wardrobe_presets = []
-	if typeof(presets) == TYPE_ARRAY:
-		for p in presets.slice(0, 60):
-			if typeof(p) == TYPE_DICTIONARY and p.get("team") in ["angel", "demon"] and typeof(p.get("name")) == TYPE_STRING:
-				wardrobe_presets.append({"name": str(p["name"]).substr(0, 30), "team": p["team"], "outfit": Characters.own_outfit(p.get("outfit"), p["team"])})
+	# Saved looks are kept exactly as saved (Ted, Dec 14, lost his: v0.13.0 swapped every look's unowned pieces for the
+	# starter set right here and the next save wrote that over them). Pieces are swapped only where a look is shown or
+	# worn (own_outfit there), and today's backup is made before anything else touches them (look_backups.gd).
+	wardrobe_presets = LookBackups.clean(_settings.get_value("wardrobe", "presets", [])).slice(0, LookBackups.MAX_LOOKS)
+	LookBackups.keep(wardrobe_presets)
 	set_outfits(_settings.get_value("wardrobe", "outfits", {}) if typeof(_settings.get_value("wardrobe", "outfits", {})) == TYPE_DICTIONARY else {})
 	_settings_loaded = true
 	_warm_looks.call_deferred()
@@ -2759,7 +2771,7 @@ func _warm_looks() -> void:
 	for team in ["angel", "demon"]:
 		list.append([team, outfits[team]])
 	for p in wardrobe_presets:
-		list.append([p["team"], p["outfit"]])
+		list.append([p["team"], Characters.own_outfit(p["outfit"], p["team"])])   # (stored as saved: worn as owned)
 	for team in ["angel", "demon"]:
 		for m in Characters.matching_sets(team):
 			list.append([team, m[1]])
@@ -2815,6 +2827,7 @@ func _save_settings() -> void:
 	_settings.set_value("wardrobe", "outfits", outfits)
 	_settings.set_value("wardrobe", "presets", wardrobe_presets)
 	_settings.save(SETTINGS_PATH)
+	LookBackups.keep(wardrobe_presets)   # (a look saved today goes into today's backup too; a delete never shrinks it)
 
 
 func _show_menu(message: String) -> void:

@@ -851,8 +851,6 @@ static func _face(st: SurfaceTool, o: Vector3, u: Vector3, v: Vector3, outer: Ar
 		for i in m:
 			var a: Vector2 = ol[i]
 			var b: Vector2 = ol[(i + 1) % m]
-			if i == 0 and float(h[2]) <= 0.0005:
-				pass
 			var e := b - a
 			var n2 := Vector2(-e.y, e.x).normalized()
 			if n2.dot(cen - (a + b) * 0.5) < 0.0:
@@ -861,6 +859,9 @@ static func _face(st: SurfaceTool, o: Vector3, u: Vector3, v: Vector3, outer: Ar
 				P.grp(st)
 			var A: Vector3 = at.call(a)
 			var B: Vector3 = at.call(b)
+			if i == 0 and float(h[2]) <= 0.0005:   # (a door's threshold 2 mm up: level with the wall's foot it fought the plinth or floor it stands on, Dec 14)
+				A += v * 0.002
+				B += v * 0.002
 			CP._quad(st, A, B, B - out * depth, A - out * depth, reveal_col, u * n2.x + v * n2.y)
 		x = x1
 	if xmax > x + 0.0005:
@@ -949,7 +950,8 @@ static func _stud(st: SurfaceTool, at: Vector3, out: Vector3) -> void:
 # A sill (or a hood): a dressed stone under an opening, standing out of the wall.
 static func _sill(st: SurfaceTool, o: Vector3, u: Vector3, v: Vector3, h: Array, col: Color, proud := 0.06, th := 0.07) -> void:
 	var out := u.cross(v).normalized()
-	var c := o + u * (float(h[0]) + float(h[1])) * 0.5 + v * (float(h[2]) - th * 0.5) + out * (proud * 0.5 - 0.02)
+	# (its top 3 mm over the opening's floor: level with it, the two fought where the sill runs into the reveal, Dec 14)
+	var c := o + u * (float(h[0]) + float(h[1])) * 0.5 + v * (float(h[2]) - th * 0.5 + 0.003) + out * (proud * 0.5 - 0.02)
 	P.hbox(st, c, Vector3(float(h[1]) - float(h[0]) + 0.12, th, proud + 0.04), col, Basis(u, v, out))
 
 
@@ -986,8 +988,9 @@ static func _framed(k: Dictionary, sd: Array, w: float, hgt: float, holes: Array
 	_beam(k, at.call(0.0, hgt - T * 0.5), at.call(w, hgt - T * 0.5), T, D, out, OAK_D, seed + 2.0)
 	var posts := [T * 0.5, w - T * 0.5]
 	for h: Array in holes:
-		posts.append(float(h[0]) - T * 0.5)
-		posts.append(float(h[1]) + T * 0.5)
+		# (4 mm into the opening: flush with its reveal, the two fought: Dec 14)
+		posts.append(float(h[0]) - T * 0.5 + 0.004)
+		posts.append(float(h[1]) + T * 0.5 - 0.004)
 	posts.sort()
 	# studs in long bare stretches
 	var more := []
@@ -1018,9 +1021,9 @@ static func _framed(k: Dictionary, sd: Array, w: float, hgt: float, holes: Array
 			if float(h[0]) < xb and float(h[1]) > xa:
 				blocked = true
 				if float(h[2]) > T * 1.5:
-					_beam(k, at.call(xa, float(h[2]) - T * 0.4), at.call(xb, float(h[2]) - T * 0.4), T * 0.8, D * 0.94, out, OAK, seed + 30.0 + i)
+					_beam(k, at.call(xa, float(h[2]) - T * 0.4 + 0.004), at.call(xb, float(h[2]) - T * 0.4 + 0.004), T * 0.8, D * 0.94, out, OAK, seed + 30.0 + i)
 				if float(h[3]) < hgt - T * 1.5:
-					_beam(k, at.call(xa, float(h[3]) + T * 0.4), at.call(xb, float(h[3]) + T * 0.4), T * 0.8, D * 0.94, out, OAK, seed + 40.0 + i)
+					_beam(k, at.call(xa, float(h[3]) + T * 0.4 - 0.004), at.call(xb, float(h[3]) + T * 0.4 - 0.004), T * 0.8, D * 0.94, out, OAK, seed + 40.0 + i)
 		if not blocked:
 			_beam(k, at.call(xa, ry), at.call(xb, ry), T * 0.85, D * 0.94, out, OAK, seed + 50.0 + i)
 			if braces and (i == 0 or i == kept.size() - 2) and xb - xa > 0.5:
@@ -1046,7 +1049,7 @@ static func _gable(k: Dictionary, sd: Array, w: float, rise: float, plaster := L
 	_face(_s(k, "plaster"), o, u, v, [Vector2(0, 0), Vector2(w, 0), Vector2(w * 0.5, rise)], holes, 0.13, pc)
 	for h: Array in holes:
 		_fill(k, o, u, v, h, 0.13, "glass", seed)
-		_beam(k, o + u * (float(h[0]) - 0.05) + v * (float(h[2]) - 0.06) + out * 0.03, o + u * (float(h[1]) + 0.05) + v * (float(h[2]) - 0.06) + out * 0.03, 0.12, 0.12, out, OAK_D, seed + 9.0)
+		_beam(k, o + u * (float(h[0]) - 0.05) + v * (float(h[2]) - 0.056) + out * 0.03, o + u * (float(h[1]) + 0.05) + v * (float(h[2]) - 0.056) + out * 0.03, 0.12, 0.12, out, OAK_D, seed + 9.0)
 	var T := 0.16
 	var D := 0.09
 	var at := func(x: float, y: float) -> Vector3: return o + u * x + v * y - out * D * 0.5 + out * 0.06
@@ -1184,7 +1187,8 @@ static func _spire(k: Dictionary, m: String, c: Vector2, r: float, n: int, y0: f
 	for i in n:
 		var e0 := Vector3(eave[i].x, y0 + 0.02, eave[i].y)
 		var k0 := Vector3(kick[i].x, yk + 0.02, kick[i].y)
-		P.tube(ld, [e0, k0, apex.lerp(k0, 0.04)], 0.028, Color(0.36, 0.37, 0.38), 5)
+		var dk := (k0 - e0).normalized()   # (both ends closed: they were open tubes, Dec 14)
+		CP._tube(ld, [e0 - dk * 0.03, e0, k0, apex.lerp(k0, 0.04), apex], [0.0, 0.028, 0.028, 0.028, 0.0], Color(0.36, 0.37, 0.38), 5)
 
 
 # A finial: a turned oak post on the apex with an iron rod, an orb and a little pennant or a cross.
@@ -2603,7 +2607,10 @@ static func _bow(k: Dictionary, a: Vector3, b: Vector3, belly: Vector3, depth: f
 	for i in 9:
 		var t := i / 8.0
 		pts.append(a.lerp(b, t) + belly * sin(t * PI) * depth)
-	P.tube(_s(k, "planks"), pts, 0.016, Color(0.55, 0.4, 0.25, 0.8), 6)
+	var radii := []   # (tapering shut at both nocks: open ends showed the inside, Dec 14)
+	for i in 9:
+		radii.append(0.016 * minf(1.0, minf(i, 8 - i) * 0.6))
+	CP._tube(_s(k, "planks"), pts, radii, Color(0.55, 0.4, 0.25, 0.8), 6)
 	_rod(_s(k, "rope"), a, b, 0.003, Color(0.85, 0.82, 0.72), 3, false)
 
 
@@ -2681,6 +2688,8 @@ static func _archery(root: Node3D, id: String) -> void:
 		_beam(k, Vector3(X0 - 0.06, Y2 + 0.06, Z1 + 0.06), Vector3(X1, Y2 + 0.06, Z1 + 0.06), 0.18, 0.12, Vector3.BACK, OAK_D, 154.0)
 		_beam(k, Vector3(X0 - 0.06, Y2 + 0.06, Z0 - 0.06), Vector3(X1, Y2 + 0.06, Z0 - 0.06), 0.18, 0.12, Vector3.FORWARD, OAK_D, 155.0)
 		_beam(k, Vector3(X0 - 0.06, Y2 + 0.06, Z0 - 0.06), Vector3(X0 - 0.06, Y2 + 0.06, Z1 + 0.06), 0.18, 0.12, Vector3.LEFT, OAK_D, 156.0)
+		# (and on the tower's side: Ted, Dec 14: beside the tower, between the floors, you looked in through a 15 cm slot)
+		_beam(k, Vector3(X1 + 0.06, Y2 + 0.06, Z0 - 0.12), Vector3(X1 + 0.06, Y2 + 0.06, Z1 + 0.12), 0.18, 0.12, Vector3.RIGHT, OAK_D, 147.0)
 		_framed(k, _side(Vector3(X0, Y2 + 0.15, Z1), Vector3.RIGHT), W, G2, [[W * 0.5 - 0.35, W * 0.5 + 0.35, 0.55, 1.35, 0, "glass"]], Color(0.9, 0.88, 0.8), 0.2, 0.5, 157)
 		_framed(k, _side(Vector3(X1, Y2 + 0.15, Z0), Vector3.LEFT), W, G2, [], Color(0.9, 0.88, 0.8), 0.3, 0.5, 158)
 		_framed(k, _side(Vector3(X0, Y2 + 0.15, Z0), Vector3.BACK), D, G2, [[D * 0.5 - 0.35, D * 0.5 + 0.35, 0.55, 1.35, 0, "glass"]], Color(0.9, 0.88, 0.8), 0.25, 0.5, 159)
@@ -2692,7 +2701,7 @@ static func _archery(root: Node3D, id: String) -> void:
 		var YE := YR - (YR - YW) / (D * 0.5) * HALF
 		_gable(k, _side(Vector3(X0, YW, Z0), Vector3.BACK), D, YR - YW - 0.12, LIME, 0.3, 160, Vector2(0.5, 0.55))
 		_gable(k, _side(Vector3(X1, YW, Z1), Vector3.FORWARD), D, YR - YW - 0.12, LIME, 0.3, 148)
-		_gable_roof(k, "slate", true, X0 - 0.06, X1 - 0.1, ZC, HALF, YE, YR, 0.1, Color(0.3, 0.35, 0.45), true, 161)
+		_gable_roof(k, "slate", true, X0 - 0.07, X1 - 0.1, ZC, HALF, YE, YR, 0.1, Color(0.3, 0.35, 0.45), true, 161)   # (at X0 - 0.06 its end was in the top plate's face)
 		# ---- the yard: boulders, targets on easels, a bow rack and a basket of arrows
 		for e: Array in [[-4.35, 1.95, 0.58], [-4.3, 3.45, 0.62], [-3.45, 2.8, 0.42]]:
 			P.blob(st, Vector3(e[0], 0.0, e[1]), Vector3(e[2] * 1.1, e[2] * 0.85, e[2]), Color(0.55, 0.54, 0.5, 0.0).darkened(rng.randf_range(0.0, 0.1)), 0.18, rng.randf() * 6.0, Color(-1, 0, 0), 7)
@@ -2712,7 +2721,7 @@ static func _archery(root: Node3D, id: String) -> void:
 		var RZ := 1.6
 		for x: float in [RX0, RX0 + 1.0]:
 			_beam(k, Vector3(x, 0, RZ), Vector3(x, 1.5, RZ), 0.08, 0.08, Vector3.BACK, OAK, x)
-			_beam(k, Vector3(x, 0.02, RZ - 0.2), Vector3(x, 0.02, RZ + 0.2), 0.08, 0.06, Vector3.UP, OAK_D, x + 1.0)
+			_beam(k, Vector3(x, 0.02, RZ - 0.2), Vector3(x, 0.02, RZ + 0.2), 0.1, 0.06, Vector3.UP, OAK_D, x + 1.0)   # (wider than the post: their sides were one plane)
 		_beam(k, Vector3(RX0 - 0.06, 1.42, RZ), Vector3(RX0 + 1.06, 1.42, RZ), 0.07, 0.06, Vector3.BACK, OAK_D, 171.0)
 		for i in 3:
 			var x := RX0 + 0.22 + i * 0.28

@@ -169,6 +169,36 @@ static func _arm_ring(b, side: float, rows: Array, n := 22, bump := Callable()) 
 	b.tube(rings, false)
 
 
+# His forearms, a little slimmer than the men's figure's (Dec 14, Ted, looking at him in the Wardrobe: "The forearms on
+# this male model need to be slightly shrunk. Right now, they're about the same, or thicker than the biceps, and they
+# stick out a little weird"): M's forearm swell (FOREARM on top, FLEXORS underneath) stands out further than the upper
+# arm on its outside, and his wraps sat on top of that. Most of the swell and a few millimetres all round come off between
+# the elbow and the wrist (none at either joint, so the upper arm, the elbow and the hand are M's exactly); the wraps
+# follow the slimmer arm. How much less at x, phi (M's arm coordinates, phi 0 the top of the arm in the T-pose).
+const SLIM_SWELL := 0.85       # of M's FOREARM and FLEXORS (first guesses, set by eye against Ted's picture)
+const SLIM_ALL := 0.0045       # all round
+static func slim(x: float, phi: float) -> float:
+	var fore := smoothstep(0.62, 0.69, x) * smoothstep(0.95, 0.7, x)
+	var swell := M.FOREARM * M.g(M._ang(phi, 0.45), 0.95) * fore
+	swell += M.FLEXORS * M.g(M._ang(phi, -2.4), 0.9) * smoothstep(0.63, 0.69, x) * smoothstep(0.88, 0.7, x)
+	var all := SLIM_ALL * smoothstep(0.64, 0.72, x) * smoothstep(0.97, 0.86, x)
+	return SLIM_SWELL * swell + all
+
+
+# A point of M's arm moved in by slim() (points outside the forearm are left exactly where they are).
+static func _slimmed(side: float, p: Vector3) -> Vector3:
+	var x := absf(p.x)
+	if x < 0.6 or x > 0.97:
+		return p
+	var c := M.arm_center(side, x)
+	var o := p - c
+	var phi := atan2(o.z / K.curve(M._col(M.ARM, 3), x), o.y / K.curve(M._col(M.ARM, 2), x))
+	var dn := slim(x, phi)
+	if dn <= 0.0:
+		return p
+	return p - Vector3(0.0, cos(phi), sin(phi)) * dn
+
+
 # His neck's skin round at y, `d` out, `th` round from the front toward his left.
 static func neck_at(y: float, d: float, th: float) -> Vector3:
 	var r := H.neck_skin(y) + d
@@ -187,7 +217,10 @@ static func _body_mesh() -> ArrayMesh:
 	for side: float in [-1.0, 1.0]:
 		b.group()
 		b.paint(Color(1, 1, 1, 0.6), P_GI)
+		var a0: int = b.v.size()
 		M.arm(b, side)
+		for i in range(a0, b.v.size()):
+			b.v[i] = _slimmed(side, b.v[i])
 		b.group()
 		b.paint(Color(1, 1, 1, 0.3), P_GI)
 		M.hand(b, side)
@@ -242,7 +275,7 @@ static func _gear_mesh() -> ArrayMesh:
 		wrows.append([0.978, 0.0024])
 		_arm_ring(b, side, wrows, 16, func(xx: float, phi: float) -> float:
 			var sp := fposmod(xx / 0.019 + phi / TAU, 1.0)
-			return 0.0007 * smoothstep(0.7, 0.97, sp))
+			return 0.0007 * smoothstep(0.7, 0.97, sp) - slim(xx, phi))
 	_pipes(b)
 	_pouch(b)
 	_cache["gear"] = b.commit()

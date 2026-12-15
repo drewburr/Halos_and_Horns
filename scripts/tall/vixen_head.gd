@@ -827,6 +827,9 @@ static func bulk(p: Vector3) -> Vector3:
 # Two small horns rising from the top of his head just inside the ears, sweeping back and hooking up at the tips, glossy
 # ebony with fine spiral ridges, each ringed twice in gold; a little gold bell hangs from the left one's upper ring (the
 # trickster's jingle). In head-bone space (rigid), fitted to any head the hull describes in vixen.gd's crown().
+const HORN_BACK := Vector3(0.002, 0.0, -0.025)
+const HORN_TAPER := 0.8
+
 static func horn_r(t: float) -> float:
 	return lerpf(0.0115, 0.0012, pow(t, 0.85)) * GROW
 
@@ -843,12 +846,17 @@ static func horn_mesh() -> ArrayMesh:
 		# inner edges all the way up, curling back and hooking up at the tip (they ran back through the ears' roots)
 		var rel := [Vector3(0.026, 0.108, 0.046), Vector3(0.031, 0.134, 0.05), Vector3(0.036, 0.157, 0.044),
 				Vector3(0.039, 0.174, 0.03), Vector3(0.037, 0.186, 0.016), Vector3(0.032, 0.2, 0.016)]
+		# Dec 14 (Ted: "his horns are popping out way too close to his eyes, can we separate just a tiny bit from each
+		# other, and then push them back a bit towards the ears, without clipping them"): every point moved by HORN_BACK,
+		# the root all of it and less toward the tip (HORN_TAPER), so the curl over the top stays clear of the ears. Back
+		# on the skull the roots also come apart (the skull widens behind the brow): 5.1 -> 6.4 cm between them (grown model units),
+		# 3.6 -> 4.4 cm from the eye, the ears still 2.7 cm clear of the rings (3.0 before; tools: a scratch clearance check)
 		# (rooted on his brow, whatever the skull's shape)
-		var d0 := Vector3(0.026, 0.11, 0.046).normalized()
-		var shift: Vector3 = d0 * _radius(d0) * 0.95 - (rel[0] as Vector3)
+		var d0 := (Vector3(0.026, 0.11, 0.046) + HORN_BACK).normalized()
+		var shift: Vector3 = d0 * _radius(d0) * 0.95 - ((rel[0] as Vector3) + HORN_BACK)
 		var pts := []
 		for q: Vector3 in rel:
-			var qq: Vector3 = q + shift * (1.0 - 0.5 * float(pts.size()) / 5.0)
+			var qq: Vector3 = q + HORN_BACK * (1.0 - HORN_TAPER * float(pts.size()) / 5.0) + shift * (1.0 - 0.5 * float(pts.size()) / 5.0)
 			pts.append(to_bone * grow(C + Vector3(qq.x * side, qq.y, qq.z)))
 		var path := K.spline(pts, 22)
 		var cnt := path.size()

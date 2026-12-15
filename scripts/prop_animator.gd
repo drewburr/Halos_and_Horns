@@ -110,8 +110,6 @@ func _process(delta: float) -> void:
 		_step_mixer()
 	if _p.has("shreds") and (_p["shreds"] as Node3D).visible:
 		_step_shreds(delta)
-	if _p.has("oven_flames"):
-		_step_flames()
 	if _p.has("queen_t"):
 		_step_queen(delta)
 	if _p.has("dc_spin"):
@@ -1613,13 +1611,8 @@ func _build_bakery() -> void:
 		var nd: Node3D = holder.find_child(n, true, false)
 		if nd != null:
 			_p[n] = [nd, nd.transform]
-	var flames := []
-	for c in 3:
-		var f: Node3D = holder.find_child("Flame%d" % c, true, false)
-		if f != null:
-			flames.append([f, f.transform, _rng.randf() * TAU])
-	if not flames.is_empty():
-		_p["oven_flames"] = flames   # (not "flames": that key is every lit prop's flame nodes)
+	# (the cakie's candle flames used to be stretched and leant here every frame; they are the shared flame now,
+	# flame_fx.gd, which moves in its own shader, so they only squash with the cake)
 	var parts := []   # (everything the cake is drawn with, for the squash)
 	for c in holder.find_children("*", "MeshInstance3D", true, false):
 		if not is_ancestor_of(c):
@@ -1742,18 +1735,6 @@ func _squash(s: Vector3) -> void:
 		var nd: Node3D = c[0]
 		if is_instance_valid(nd):
 			nd.transform = Transform3D(Basis.from_scale(s), Vector3.ZERO) * (c[1] as Transform3D)
-
-
-func _step_flames() -> void:
-	for f: Array in _p["oven_flames"]:
-		var nd: Node3D = f[0]
-		if not is_instance_valid(nd):
-			continue
-		var ph: float = f[2]
-		var tall := 1.0 + 0.16 * sin(_clock * 11.0 + ph) + 0.08 * sin(_clock * 27.0 + ph * 2.0)
-		var lean := 0.12 * sin(_clock * 5.0 + ph)
-		var b: Transform3D = f[1]
-		nd.transform = Transform3D(Basis.from_scale(_p.get("squash", Vector3.ONE)), Vector3.ZERO) * Transform3D(b.basis * Basis(Vector3.BACK, lean) * Basis.from_scale(Vector3(1.0 / sqrt(tall), tall, 1.0 / sqrt(tall))), b.origin)
 
 
 # ---------- the keepsakes (keepsake_props.gd, pteranodons.gd: moving parts are named nodes) ----------

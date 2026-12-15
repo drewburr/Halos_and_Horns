@@ -131,13 +131,7 @@ void fragment() {
 
 
 static func flame_mat() -> ShaderMaterial:
-	if not V.RM._cache.has("sb_flame"):
-		var sh := Shader.new()
-		sh.code = FLAME_SHADER
-		var m := ShaderMaterial.new()
-		m.shader = sh
-		V.RM._cache["sb_flame"] = m
-	return V.RM._cache["sb_flame"]
+	return load("res://scripts/flame_fx.gd").material("hell")   # (the shared flame: Dec 14)
 
 
 # ---------------------------------------------------------------- shapes
@@ -367,7 +361,7 @@ static func _bat_wing(b: Dictionary, o: Vector3, u: Vector3, v: Vector3, k: floa
 	_fang(b["matte"], P.call(W), (v * 0.6 - u * 0.8).normalized(), -v, 0.035 * k, 0.2 * k, BONE, 6, 4)
 	# the shoulder: a knuckle of bone in an iron saddle bolted to the roof
 	V._spin(b["matte"], o - Vector3(0, 0.04, 0), Vector3.UP, [Vector2(0.0, 0.0), Vector2(0.07, 0.01) * k, Vector2(0.075, 0.06) * k, Vector2(0.05, 0.1) * k, Vector2(0.0, 0.115) * k], 10, bone, true)
-	V._sb(b["matte"], o + Vector3(0, 0.0, 0), Vector3(0.26, 0.07, 0.34) * k * 0.8, 0.02, IRON, Basis(), 1)
+	V._sb(b["matte"], o + Vector3(0, 0.02, 0), Vector3(0.26, 0.07, 0.34) * k * 0.8, 0.02, IRON, Basis(), 1)   # (2 cm up: the small wing's was 2 mm over the roof)
 
 
 # ---------------------------------------------------------------- the shared school-bus details
@@ -434,7 +428,7 @@ static func _stop_arm(b: Dictionary, c: Dictionary, th: Dictionary, theme: Strin
 	var edge := Color.WHITE if theme == "" else (GOLD if theme == "angel" else Color(0.85, 0.12, 0.06))
 	var edge_b := "marks" if theme == "" else ("gilt" if theme == "angel" else "ember")
 	_relief(b[edge_b], lf, oct.call(0.21), 0.03, 0.012, edge)
-	_relief(b["marks"], lf, oct.call(0.188), 0.03, 0.016, face)
+	_relief(b["marks"], lf, oct.call(0.188), 0.034, 0.012, face)   # (its back inside the rim's: the two backs shared a plane)
 	var words: Dictionary = {"": ["marks", Color.WHITE], "angel": ["marks", Color.WHITE], "demon": ["ember", Color(1.0, 0.4, 0.08)]}
 	V._text(b[words[theme][0]], V._side(c["low"], 1.0, true), Vector2(-at.x, at.y), th["stop"], 0.082 if th["stop"].length() > 2 else 0.13, 0.0475, words[theme][1])
 	# the hinge and its housing, toward the front
@@ -473,7 +467,7 @@ static func _angel(b: Dictionary, c: Dictionary) -> void:
 	# a painted sky round the skirt, clouds billowing up out of it
 	for s: float in [-1.0, 1.0]:
 		var lf := V._side(low, s)
-		V._clipped(b["marks"], lf, low, [V._box2(zr - 1.0, 0.4, zf + 1.0, 0.8)], 0.0012, SKY)
+		V._clipped(b["marks"], lf, low, [V._box2(zr - 1.0, 0.4, zf + 1.0, 0.8)], 0.001, SKY)   # (under the door window's gold rim, which is at 0.0012)
 		V._clipped(b["marks"], lf, low, [V._box2(zr - 1.0, 0.4, zf + 1.0, 0.62)], 0.0014, SKY.darkened(0.08))
 		rng.seed = 4410 + int(s)
 		var z := zr - 0.2
@@ -719,8 +713,8 @@ static func _demon(b: Dictionary, c: Dictionary) -> void:
 		V._sb(b["trim"], Vector3(x + s * 0.07, 2.35, z), Vector3(0.02, 0.55, 0.14), 0.008, Color(0.42, 0.4, 0.38))   # a heat shield, outboard
 		var fc := Vector3(x, mouth - 0.05, z)
 		# (the outer cone's foot stays 9 mm inside the stack's glowing lining: at 0.075 it lay on it and fought it)
-		V._spin(b["flame"], fc, Vector3.UP, [Vector2(0.0, 0.0), Vector2(0.066, 0.04), Vector2(0.08, 0.12), Vector2(0.06, 0.24), Vector2(0.03, 0.36), Vector2(0.0, 0.5)], 10, Color(0, 0, 0), true)
-		V._spin(b["flame"], fc, Vector3.UP, [Vector2(0.0, 0.0), Vector2(0.045, 0.04), Vector2(0.045, 0.1), Vector2(0.025, 0.2), Vector2(0.0, 0.3)], 8, Color(1, 0, 0), true)
+		# (the shared flame, flame_fx.gd, Dec 14: two solid cones before)
+		load("res://scripts/flame_fx.gd").add(b["flame"], fc - Vector3(0, 0.02, 0), 0.5, 0.055, {"seed": 0.3 + s * 0.2, "embers": 0.4})
 	# spiked hubs: an iron collar over the hub, a fluted spike out of it, hooked claws round it (Ted, Dec 10: the
 	# spikes floated off the hubcaps and looked weak)
 	for s: float in [-1.0, 1.0]:
@@ -861,7 +855,8 @@ static func _tail(b: Dictionary, c: Dictionary) -> void:
 		rads.append(lerpf(0.14, 0.03, pow(t, 0.8)) * (1.05 if i % 2 == 1 else 1.0))
 	var skin := Color(0.36, 0.06, 0.06)
 	_sweep(b["marks"], pts, rads, func(i: int, j: int) -> Color: return skin.darkened(0.12 if (i + j) % 2 == 0 else 0.0), 8)
-	V._sb(b["matte"], p0 + Vector3(0, 0.02, 0), Vector3(0.36, 0.08, 0.4), 0.02, IRON, Basis(), 1)
+	# (its top 7 cm above the roof: at H it lay in the roof's own plane and the two flashed, Ted, Dec 14)
+	V._sb(b["matte"], p0 + Vector3(0, 0.09, 0), Vector3(0.36, 0.08, 0.4), 0.02, IRON, Basis(), 1)
 	for i in range(3, n - 3, 3):
 		var tn := ((pts[i + 1] as Vector3) - (pts[i - 1] as Vector3)).normalized()
 		var out := tn.cross(Vector3.RIGHT).normalized()

@@ -346,16 +346,10 @@ static func shader_mat(code_name: String) -> ShaderMaterial:
 	return _mats[code_name]
 
 
+# A lit candle's (or torch's) flame, base at its origin: the shared flame (flame_fx.gd, Dec 14; the old FLAME card
+# above is no longer used by it). No instance uniforms: its seed picks one of eight cached meshes.
 static func flame(size: float, seed_v: float) -> MeshInstance3D:
-	var q := QuadMesh.new()
-	q.size = Vector2(0.1, 0.21) * size
-	q.center_offset = Vector3(0.0, 0.1 * size, 0.0)
-	var mi := MeshInstance3D.new()
-	mi.mesh = q
-	mi.material_override = shader_mat("flame")
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.set_instance_shader_parameter("seed", seed_v)
-	return mi
+	return load("res://scripts/flame_fx.gd").flame_node(0.16 * size, 0.026 * size, fposmod(seed_v * 0.618, 1.0), "candle")
 
 
 static func quad(size: Vector2, mat_name: String) -> MeshInstance3D:

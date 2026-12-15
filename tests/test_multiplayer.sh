@@ -28,7 +28,7 @@ fi
 PIDS=($!)
 sleep 3
 if [ -n "$RELAY_PID" ]; then
-	for i in $(seq 20); do
+	for i in $(seq 90); do   # (up to 45 s: a cold start takes 15-20 s before the room opens)
 		JOIN=$(grep -m1 -oE '\[room\] code [A-Z0-9]{5}' "$OUT/host.log" | awk '{print $3}')
 		[ -n "$JOIN" ] && break
 		sleep 0.5

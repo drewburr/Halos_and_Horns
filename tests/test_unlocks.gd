@@ -2,7 +2,9 @@
 # one starts fresh), the XP maths (pro-rating, bonuses, the 3-player rule), the level curve, vouchers that never
 # offer what you own, linked bodies that grant their three pieces and nothing else, tester codes (signed with a
 # throwaway key made here: it verifies with its own public half, a tampered one or another key fails), fallbacks to
-# owned pieces, quests from the date, and headless runs seeing everything unlocked.
+# owned pieces, quests from the date, and headless runs seeing everything unlocked. Dec 14: finished quests wait for a
+# claim (paid once, kept past midnight), the quest panel's claim button, the round-end "No XP" line, an "all" code's flag
+# surviving a reload, and the saved looks' daily backups (look_backups.gd).
 #   godot --headless -s res://tests/test_unlocks.gd
 extends SceneTree
 
@@ -10,6 +12,8 @@ const Characters = preload("res://scripts/characters.gd")
 const SaraSet = preload("res://scripts/sara/sara_set.gd")
 const Progress = preload("res://scripts/progress.gd")
 const Unlocks = preload("res://scripts/unlocks.gd")
+const LookBackups = preload("res://scripts/look_backups.gd")
+const QuestPanel = preload("res://scripts/quest_panel.gd")
 
 var failures := 0
 
@@ -35,6 +39,10 @@ func _run() -> void:
 	_linked()
 	_codes()
 	_quests()
+	_claims()
+	_no_xp()
+	await _panel()
+	_backups()
 	Unlocks.force_all = null
 	print("test_unlocks: %d failure(s)" % failures)
 	quit(1 if failures > 0 else 0)
@@ -71,6 +79,14 @@ func _sealing() -> void:
 	Progress.save()
 	Progress._loaded = false
 	check(int(Progress.data()["xp"]) == 77, "saved and read back from a file")
+	Progress.data()["all_items"] = true
+	Progress.save()
+	Progress._loaded = false
+	check(bool(Progress.data().get("all_items", false)), "an 'all' code's flag survives a reload (it was dropped before Dec 14)")
+	Progress.save()
+	Progress._loaded = false
+	check(bool(Progress.data().get("all_items", false)), "...and the save after that")
+	Progress.data()["all_items"] = false
 	var raw := FileAccess.get_file_as_bytes(Progress.path_override)
 	raw[raw.size() - 40] = raw[raw.size() - 40] ^ 0x20
 	var f := FileAccess.open(Progress.path_override, FileAccess.WRITE)
@@ -227,6 +243,121 @@ func _codes() -> void:
 	check(Unlocks.voucher_offer().is_empty(), "owning everything: a voucher has nothing to offer (and isn't spent)")
 
 
+# Dec 14 (Ted: "the player can just click a verification button... and then they'll get whatever the reward is").
+func _claims() -> void:
+	Progress.reset_memory()
+	var ev := {"round": 1, "angel": 1, "demon": 1, "catches": 6, "survived": 1, "won": 1}
+	for n in 20:
+		Progress.apply_award({"v": 1, "xp": 0, "why": [], "ev": ev}, 0)
+	check(Progress.claimable() == Progress.DAILY_QUESTS + Progress.WEEKLY_QUESTS, "every finished quest waits for its claim (%d)" % Progress.claimable())
+	var q: Array = Progress.quest_status(false)[0]
+	check(Progress.claim(q[5], 0) == Progress.DAILY_QUEST_XP and int(Progress.data()["total_xp"]) == Progress.DAILY_QUEST_XP, "claiming a daily pays %d XP" % Progress.DAILY_QUEST_XP)
+	check(Progress.claim(q[5], 0) == 0 and int(Progress.data()["total_xp"]) == Progress.DAILY_QUEST_XP, "...once")
+	check(Progress.quest_status(false)[0][4], "...and it shows as claimed")
+	var w: Array = Progress.quest_status(true)[0]
+	check(Progress.claim(w[5], 0) == Progress.WEEKLY_QUEST_XP, "claiming a weekly pays %d XP" % Progress.WEEKLY_QUEST_XP)
+	check(Progress.claim("d:not_a_quest", 0) == 0 and Progress.claim("late:nothing", 0) == 0 and Progress.claim("junk", 0) == 0, "nothing else can be claimed")
+	Progress.reset_memory()
+	check(Progress.claim("d:" + str(Progress.quests(false)[0][0]), 0) == 0, "an unfinished quest can't be claimed")
+	# midnight comes before the claim: it's kept, not lost
+	for n in 20:
+		Progress.apply_award({"v": 1, "xp": 0, "why": [], "ev": ev}, 0)
+	Progress.data()["qday"] = Progress.today() - 1
+	Progress.data()["qd_done"] = Progress.quests(false, Progress.today() - 1).map(func(x): return x[0])
+	Progress.data()["qd_claimed"] = []
+	var late := Progress.late_quests()
+	check(late.size() == Progress.DAILY_QUESTS and Progress.quest_status(false).all(func(x): return not x[3]), "yesterday's unclaimed quests wait under 'Finished earlier'; today's start over")
+	check(Progress.claim(late[0][2], 0) == Progress.DAILY_QUEST_XP and Progress.late_quests().size() == Progress.DAILY_QUESTS - 1, "a late one claims once")
+	# a file saved before claiming existed: its finished quests were already paid
+	var secret := Crypto.new().generate_random_bytes(32)
+	var old := Progress.fresh()
+	for k in ["qd_claimed", "qw_claimed", "late", "all_items"]:
+		old.erase(k)
+	old["qday"] = Progress.today()
+	old["qd_done"] = [Progress.quests(false)[0][0]]
+	var back := Progress.unseal(Progress.seal(old, secret), secret)
+	check(back["qd_claimed"] == back["qd_done"] and not back["qd_done"].is_empty(), "an older save's finished quests count as claimed (no double pay)")
+
+
+func _no_xp() -> void:
+	check(Progress.no_xp_note(2, false, false).contains("1 more person"), "2 players: the round-end line asks for 1 more person (%s)" % Progress.no_xp_note(2, false, false))
+	check(Progress.no_xp_note(1, false, true).contains("2 more people"), "alone: 2 more people")
+	check(Progress.no_xp_note(3, false, false) == "" and Progress.no_xp_note(5, true, false) == "", "a paying round or a Creative test round: no line")
+
+
+# The quest panel (main menu and lobby): a finished quest's Claim button pays it.
+func _panel() -> void:
+	Unlocks.force_all = false
+	Progress.reset_memory()
+	Unlocks.ensure_started()
+	var p := QuestPanel.new()
+	root.add_child(p)
+	await process_frame
+	await process_frame
+	check(p.visible and _find(p, "Claim").is_empty(), "the panel shows with nothing to claim yet")
+	for n in 20:
+		Progress.apply_award({"v": 1, "xp": 0, "why": [], "ev": {"round": 1, "angel": 1, "demon": 1, "catches": 6, "survived": 1, "won": 1}}, 0)
+	p.refresh()
+	await process_frame
+	var buttons := _find(p, "Claim")
+	check(buttons.size() == Progress.DAILY_QUESTS + Progress.WEEKLY_QUESTS, "a Claim button for each finished quest (%d)" % buttons.size())
+	(buttons[0] as Button).pressed.emit()
+	await process_frame
+	await process_frame
+	check(int(Progress.data()["total_xp"]) == Progress.DAILY_QUEST_XP and _find(p, "Claim").size() == buttons.size() - 1, "pressing Claim pays it and the button goes")
+	Progress.data()["vouchers"] = 1
+	p.refresh()
+	await process_frame
+	check(not _find(p, "Voucher").is_empty(), "a voucher shows as 'Voucher ready'")
+	p.queue_free()
+
+
+func _find(n: Node, what: String) -> Array:
+	var out := []
+	for c in n.get_children():
+		if c is Button and c.name.begins_with(what) and c.is_inside_tree() and not c.is_queued_for_deletion():
+			out.append(c)
+		out += _find(c, what)
+	return out
+
+
+# Saved looks (Ted, Dec 14: "I lost my Saved looks"): daily backups, kept as saved, restored beside yours.
+func _backups() -> void:
+	LookBackups.dir_override = "user://test_unlocks_backups"
+	for n in LookBackups._files():
+		DirAccess.remove_absolute(LookBackups.dir().path_join(n))
+	var a := {"name": "Look 1", "team": "angel", "outfit": {"head": "NotASkinAnyMore", "upper": "AngelNovice", "lower": "AngelNovice", "crown": "halo", "trail": "holy_light", "skin": "natural"}}
+	var b := {"name": "Look 2", "team": "demon", "outfit": Characters.default_outfit("demon")}
+	var day := 86400.0
+	var t0 := Time.get_unix_time_from_system() - 20 * day
+	LookBackups.keep([a, b], t0)
+	var l := LookBackups.list()
+	check(l.size() == 1 and int(l[0]["count"]) == 2, "a day's backup is made (%s)" % str(l))
+	LookBackups.keep([a], t0 + 60)
+	check(int(LookBackups.list()[0]["count"]) == 2, "a delete never shrinks that day's backup")
+	var c := {"name": "Look 3", "team": "angel", "outfit": Characters.default_outfit("angel")}
+	LookBackups.keep([a, c], t0 + 120)
+	check(int(LookBackups.list()[0]["count"]) == 3, "a look added that day goes in too")
+	for i in range(1, 14):
+		LookBackups.keep([a, b, c], t0 + i * day)
+	check(LookBackups.list().size() == LookBackups.KEEP, "only the newest %d days are kept" % LookBackups.KEEP)
+	LookBackups.keep([], t0 + 15 * day)
+	check(LookBackups.list().size() == LookBackups.KEEP and LookBackups.list()[0]["day"] != "", "no looks: nothing written")
+	var r := LookBackups.restore(LookBackups.list()[0]["path"], [b])
+	check(int(r[1]) == 2 and r[0].size() == 3 and r[0][0] == b, "restoring adds the missing looks beside yours (%d)" % int(r[1]))
+	check(r[0].any(func(x): return x["outfit"].get("head") == "NotASkinAnyMore"), "a look with a piece the game doesn't know is kept as saved")
+	check(int(LookBackups.restore(LookBackups.list()[0]["path"], r[0])[1]) == 0, "restoring again adds nothing")
+	var names := {}
+	for x in r[0]:
+		names[x["name"]] = true
+	check(names.size() == r[0].size(), "restored looks get names of their own")
+	check(Characters.own_outfit(a["outfit"], "angel")["head"] != "NotASkinAnyMore", "...and it's worn with a stand-in for the unknown piece")
+	for n in LookBackups._files():
+		DirAccess.remove_absolute(LookBackups.dir().path_join(n))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(LookBackups.dir()))
+	LookBackups.dir_override = ""
+
+
 func _quests() -> void:
 	var a := Progress.quests(false, 20000)
 	check(a == Progress.quests(false, 20000) and a.size() == Progress.DAILY_QUESTS, "a day's quests are the same for everyone")
@@ -235,7 +366,11 @@ func _quests() -> void:
 	Progress.reset_memory()
 	var ev := {"round": 1, "angel": 1, "demon": 1, "catches": 6, "survived": 1, "won": 1}
 	var got := []
+	var paid := 0
 	for n in 20:
-		got += Progress.apply_award({"v": 1, "xp": 0, "why": [], "ev": ev}, 0)["lines"]
+		var r := Progress.apply_award({"v": 1, "xp": 0, "why": [], "ev": ev}, 0)
+		got += r["quests"]
+		paid += int(r["xp"])
 	check(got.size() == Progress.DAILY_QUESTS + Progress.WEEKLY_QUESTS, "every quest finishes once (%d), from host events only" % got.size())
 	check(Progress.quest_status(false).all(func(q): return q[3]), "today's quests show as done")
+	check(paid == 0 and int(Progress.data()["total_xp"]) == 0, "a finished quest pays nothing until it's claimed")

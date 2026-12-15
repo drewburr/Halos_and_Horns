@@ -410,9 +410,21 @@ static func grow_pivot() -> Vector3:
 	return _cache["grow_pv"]
 
 
+# (Dec 14, Ted: "Please shorten the Hellhound's neck a little (bringing the head closer to the torso)".) The head comes
+# down by DROP, the neck between the collar's top and the head taking it up (easing in from NECK_LO, so the collar,
+# which sits on the neck as built, and everything under it stay put; from NECK_HI up, the whole head moves). Everything
+# drawn through grow() follows: the head, its neck, ears, horns, the ruff and the flames on the back of his head, the hull.
+const DROP := 0.03
+const NECK_LO := 1.95
+const NECK_HI := 2.0
+
+static func drop_k(y: float) -> float:
+	return smoothstep(NECK_LO, NECK_HI, y)
+
+
 static func grow(p: Vector3) -> Vector3:
 	var pv := grow_pivot()
-	return pv + (p - pv) * grow_k(p.y)
+	return pv + (p - pv) * grow_k(p.y) + Vector3(0.0, -DROP * drop_k(p.y), 0.0)
 
 
 static func head_mesh() -> ArrayMesh:

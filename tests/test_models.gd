@@ -1198,6 +1198,8 @@ func _run() -> void:
 			continue
 		for n29_i in n29_dn.mesh.get_surface_count():
 			var n29_md = (n29_dn.mesh.surface_get_material(n29_i) as ShaderMaterial).get_shader_parameter("mode")
+			if (n29_dn.mesh.surface_get_material(n29_i) as ShaderMaterial).shader == load("res://scripts/flame_fx.gd").shader():
+				n29_md = "flame"   # (the candles: the shared flame since Dec 14, flame_fx.gd, not PARTS mode 14)
 			if not (n29_md in n29_modes):
 				n29_modes.append(n29_md)
 	# (fourth look: one pillar is broken off half way up: a stump, no hanging top, no rubble)
@@ -1208,7 +1210,7 @@ func _run() -> void:
 	for d1_i in (s28_den.get_node("Decals") as MeshInstance3D).mesh.get_surface_count():
 		if (s28_den.get_node("Decals") as MeshInstance3D).mesh.surface_get_material(d1_i) == load("res://scripts/den_graffiti.gd").material():
 			d1_paint = true
-	check(d1_paint and 14 in n29_modes, "...graffiti on its outer walls, and the altar's candles burn (flames that move)")
+	check(d1_paint and "flame" in n29_modes, "...graffiti on its outer walls, and the altar's candles burn (flames that move)")
 	s28_den.free()
 	# (Ted, Dec 4: "maybe make only 2, 1 per structure, that are big enough for both angels & demons, and
 	# otherwise, they just fit the demons"; and no two broken windows alike). A capsule the size of each, crouched
@@ -1380,9 +1382,10 @@ func _run() -> void:
 	ed.select(-1)
 	# the fresh grave: the last ground kind (a map stores a kind as its place in the list), heaped, facing up
 	check(PvGround.KINDS.keys().find("parking_double") + 1 == PvGround.KINDS.keys().find("grave_mound") and PvGround.KINDS.keys().find("grave_mound") + 1 == PvGround.KINDS.keys().find("hell_cinders") and PvGround.KINDS.keys().find("hell_bed") + 1 == PvGround.KINDS.keys().find("earth")
-			and PvGround.KINDS.keys().find("red_earth") + 1 == PvGround.KINDS.keys().find("grass_messy") and PvGround.KINDS.keys()[PvGround.KINDS.size() - 1] == "grass_meadow"
-			and PvGround.KINDS.keys().all(func(k: String) -> bool: return k.begins_with("edge_") or PvGround._KIND_ID.has(k)),
-			"new ground kinds are added at the end of the list (the fresh grave, hell's, then the natural floors)")
+			and PvGround.KINDS.keys().find("red_earth") + 1 == PvGround.KINDS.keys().find("grass_messy") and PvGround.KINDS.keys().find("grass_meadow") + 1 == PvGround.KINDS.keys().find("hedge_tall")
+			and PvGround.KINDS.keys()[PvGround.KINDS.size() - 1] == "border_cliff"
+			and PvGround.KINDS.keys().all(func(k: String) -> bool: return k.begins_with("edge_") or k in PvGround.BORDERS or PvGround._KIND_ID.has(k)),
+			"new ground kinds are added at the end of the list (the fresh grave, hell's, the natural floors, then the world border's)")
 	var n42_grave: Node3D = PvGround.make("grave_mound", Vector3(1.0, 0.3, 2.1))
 	var n42_gm: ArrayMesh = (n42_grave.find_child("Block", true, false) as MeshInstance3D).mesh
 	var n42_ga: Array = n42_gm.surface_get_arrays(0)
@@ -1611,9 +1614,10 @@ func _run() -> void:
 			"cells": "1110111101/".repeat(160).trim_suffix("/").replace("1110111101", "1110111101".repeat(16)), "cell": 0.25})])
 	pieces.append(["smoothed, ragged brimstone", GroundBlock.from_piece({"look": GroundBlock.KINDS.keys().find("hell_brimstone"), "size": [12, 0.3, 12],
 			"cells": "101010101010/010101010101/".repeat(6).trim_suffix("/"), "cell": 1.0, "edge": 0.5, "smooth": 1.0})])
-	for kind in GroundBlock.EDGINGS:   # (an edging is long and thin: 40 m of each)
+	for kind in GroundBlock.EDGINGS:   # (an edging is long and thin: 40 m of each; a tall border piece's budget is per 12 m: Dec 14)
 		var es: Vector3 = GroundBlock.DEFAULT_SIZES[kind]
-		pieces.append(["40 m of " + kind, GroundBlock.make(kind, Vector3(40, es.y, es.z))])
+		var run := 12.0 if kind in GroundBlock.BORDERS else 40.0
+		pieces.append(["%d m of %s" % [int(run), kind], GroundBlock.make(kind, Vector3(run, es.y, es.z))])
 	# (bent over hills, Dec 2: cut along the land's lines, so it costs more again)
 	var Drape = load("res://scripts/drape.gd")
 	var hills: Dictionary = Terrain.generate("highlands", 28.0, 5)

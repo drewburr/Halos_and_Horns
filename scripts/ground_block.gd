@@ -62,6 +62,11 @@ const KINDS := {
 	"stepping_stones": "Path: mossy stepping stones",
 	"red_earth": "Red earth",
 	"grass_messy": "Grass, messy (unkempt)", "grass_meadow": "Grass, wild meadow",
+	# (Ted, Dec 14: tall hedges that stretch like the low one, for mazes and the world border, and border pieces that
+	# read as "the world ends here": world_border.gd)
+	"hedge_tall": "Tall hedge, trimmed", "hedge_tall_wild": "Tall hedge, overgrown", "hedge_tall_autumn": "Tall hedge, autumn",
+	"hedge_tall_snow": "Tall hedge, snowy", "border_wall": "Border: tall stone wall", "border_palisade": "Border: stockade (log palisade)",
+	"border_trees": "Border: dense tree line", "border_houses": "Border: row of house backs", "border_cliff": "Border: cliff face",
 }
 # The dirt and path models each of those stands in for ("Turn into paintable ground"). Left out: the corner piece
 # (half stone tiles) and the grave with its hole.
@@ -91,10 +96,15 @@ static func takes_wear(kind: String) -> bool:
 # longer of x and z is the run, the shorter how thick it is, y how tall. No slab under them. Their colour is
 # REPLACED by the block's colour when it has one (white: as they come), so a rock edging can be white marble
 # and the ceramic one any glaze.
-const EDGINGS := ["edge_rocks", "edge_fence", "edge_logs", "edge_ceramic", "edge_brick", "edge_stone", "edge_hedge"]
+const EDGINGS := ["edge_rocks", "edge_fence", "edge_logs", "edge_ceramic", "edge_brick", "edge_stone", "edge_hedge",
+		"hedge_tall", "hedge_tall_wild", "hedge_tall_autumn", "hedge_tall_snow", "border_wall", "border_palisade", "border_trees",
+		"border_houses", "border_cliff"]   # (the tall ones are BORDERS too: built by world_border.gd)
 const EDGE_COLORS := {"edge_rocks": Color(0.56, 0.54, 0.5), "edge_fence": Color(0.66, 0.5, 0.33), "edge_logs": Color(0.74, 0.58, 0.39),
 		"edge_ceramic": Color(0.74, 0.33, 0.2), "edge_brick": Color(0.62, 0.3, 0.22), "edge_stone": Color(0.6, 0.6, 0.58),
-		"edge_hedge": Color(0.2, 0.42, 0.16)}
+		"edge_hedge": Color(0.2, 0.42, 0.16),
+		"hedge_tall": Color(0.2, 0.38, 0.15), "hedge_tall_wild": Color(0.22, 0.4, 0.15), "hedge_tall_autumn": Color(0.5, 0.3, 0.13),
+		"hedge_tall_snow": Color(0.18, 0.33, 0.15), "border_wall": Color(0.62, 0.6, 0.55), "border_palisade": Color(0.5, 0.4, 0.3),
+		"border_trees": Color(0.24, 0.4, 0.16), "border_houses": Color(0.86, 0.8, 0.66), "border_cliff": Color(0.56, 0.53, 0.48)}
 const _KIND_ID := {"grass": 0, "dirt": 1, "gravel": 2, "landscaping": 3, "flowerbed": 4, "sand": 5, "parking": 6,
 		"parking_spot": 7, "parking_accessible": 8, "asphalt": 9, "concrete": 10, "paving": 11, "crazy": 12, "cobbles": 13,
 		"pavers": 14, "sidewalk": 15, "parking_double": 16, "grave_mound": 17,
@@ -110,7 +120,22 @@ const DEFAULT_SIZES := {"parking": Vector3(STALL_W * 5 + END_MARGIN * 2, 0.1, 5.
 		"edge_rocks": Vector3(2, 0.14, 0.2), "edge_fence": Vector3(2, 0.3, 0.1), "edge_logs": Vector3(2, 0.22, 0.1),
 		"edge_ceramic": Vector3(2, 0.2, 0.1), "edge_brick": Vector3(2, 0.12, 0.12), "edge_stone": Vector3(2, 0.14, 0.15),
 		"edge_hedge": Vector3(2, 0.38, 0.32), "parking_double": Vector3(10.4, 0.1, STALL_W * 5 + END_MARGIN * 2),
-		"grave_mound": Vector3(1.0, 0.3, 2.1), "hell_bed": Vector3(3, 0.3, 2)}
+		"grave_mound": Vector3(1.0, 0.3, 2.1), "hell_bed": Vector3(3, 0.3, 2),
+		# (world_border.gd; first guesses)
+		"hedge_tall": Vector3(6, 2.4, 0.9), "hedge_tall_wild": Vector3(6, 2.4, 1.0), "hedge_tall_autumn": Vector3(6, 2.4, 0.9),
+		"hedge_tall_snow": Vector3(6, 2.4, 0.9), "border_wall": Vector3(6, 3.4, 0.7), "border_palisade": Vector3(6, 3.6, 0.45),
+		"border_trees": Vector3(12, 9, 5), "border_houses": Vector3(12, 7.5, 6), "border_cliff": Vector3(12, 9, 4)}
+# The world-border kinds (Ted, Dec 14): tall, stretchable edgings built by world_border.gd, and Creative's "World border"
+# palette section (with the other sections each is listed in).
+const BORDERS := ["hedge_tall", "hedge_tall_wild", "hedge_tall_autumn", "hedge_tall_snow", "border_wall", "border_palisade",
+		"border_trees", "border_houses", "border_cliff"]
+const BORDER_CATS := {"hedge_tall": ["World border", "Plants/landscaping", "Fences/pillars/walls"],
+		"hedge_tall_wild": ["World border", "Plants/landscaping", "Fences/pillars/walls"],
+		"hedge_tall_autumn": ["World border", "Plants/landscaping", "Fences/pillars/walls"],
+		"hedge_tall_snow": ["World border", "Plants/landscaping", "Fences/pillars/walls"],
+		"border_wall": ["World border", "Fences/pillars/walls", "Castle"], "border_palisade": ["World border", "Fences/pillars/walls", "Castle"],
+		"border_trees": ["World border", "Plants/landscaping"], "border_houses": ["World border", "Buildings"],
+		"border_cliff": ["World border", "Plants/landscaping"]}
 
 
 # What Creative calls it: "Grass block", but "Sidewalk (concrete slabs)" and "Edging: rocks" as they are.
@@ -1948,6 +1973,10 @@ static func _add_parts(root: Node3D, parts: Array) -> void:
 			mmi.multimesh = item[0]
 			mmi.material_override = item[1]
 			mmi.cast_shadow = item[2]
+			if item.size() > 3 and float(item[3]) > 0.0:   # (small leaf cards in chunks that fade out far off: world_border.gd)
+				mmi.visibility_range_end = float(item[3])
+				mmi.visibility_range_end_margin = 10.0
+				mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 			root.add_child(mmi)
 		else:
 			var m := MeshInstance3D.new()
@@ -2688,6 +2717,8 @@ static func _build_edging(kind: String, size: Vector3, color: Color, q: int) -> 
 	if color.is_equal_approx(Color.WHITE):
 		base = EDGE_COLORS[kind]
 	var shadow := GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	if kind in BORDERS:   # (tall hedges and world-border pieces: world_border.gd)
+		return load("res://scripts/world_border.gd").parts(kind, len, tall, thick, base, color.is_equal_approx(Color.WHITE), rng, q, turn, shadow)
 	var xf := []
 	var cols := []
 	match kind:
@@ -3088,3 +3119,17 @@ static func _timber_mat() -> StandardMaterial3D:
 		_wood_mat.albedo_color = Color(0.5, 0.33, 0.2)
 		Surfaces.apply(_wood_mat, "wood")
 	return _wood_mat
+
+
+# Where random props keep off a world-border piece (main._random_spot), [[Vector2 centre, radius], ...]; [] for
+# anything else. (A tall hedge or wall is one box: a prop dropped at its foot would stand inside it.)
+static func border_keep_clear(p: Dictionary) -> Array:
+	var keys := KINDS.keys()
+	var kind: String = keys[clampi(int(p.get("look", 0)), 0, keys.size() - 1)]
+	if not kind in BORDERS:
+		return []
+	var a: Array = p.get("size", [4.0, 0.3, 4.0])
+	var r: Array = p.get("rot", [0, 0, 0])
+	var pos: Array = p.get("pos", [0, 0, 0])
+	return load("res://scripts/world_border.gd").keep_clear(Vector3(float(a[0]), float(a[1]), float(a[2])), Vector3(float(pos[0]), float(pos[1]), float(pos[2])),
+			Vector3(deg_to_rad(float(r[0])), deg_to_rad(float(r[1])), deg_to_rad(float(r[2]))))

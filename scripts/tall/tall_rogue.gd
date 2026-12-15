@@ -475,8 +475,12 @@ static func _skirt_w(p: Vector3, side := 0.0) -> Dictionary:
 	leg *= lerpf(1.0, 0.8, smoothstep(-0.3, -0.8, c))
 	var sl := smoothstep(-0.3, 0.3, sin(th))
 	if side != 0.0:
-		var yb := _belt_y(th)
-		sl = lerpf(sl, 1.0 if side > 0.0 else 0.0, smoothstep(yb - 0.02, yb - 0.12, y))
+		# (Dec 14, Ted: "a small amount of the green skirt clipping above the vest": under the jerkin's hem a panel rode its
+		# own thigh while the jerkin over it rode both, so in the idle pose the panel by the front slit came out through
+		# the jerkin. Under the jerkin a panel now moves exactly as the jerkin does; it goes over to its own thigh only
+		# below the jerkin's hem.)
+		var top := minf(_belt_y(th) - 0.02, _jerk_hem(PI * 0.5 - th) - 0.005)
+		sl = lerpf(sl, 1.0 if side > 0.0 else 0.0, smoothstep(top, top - 0.1, y))
 	var out := {}
 	if hips > 0.0:
 		out["hips"] = hips * (1.0 - leg)

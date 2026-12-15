@@ -365,6 +365,8 @@ const PICTURES := {"board_down": "board_down", "board_up": "board_up", "atlas": 
 static func part(name: String, low: bool) -> Material:
 	if name.begins_with("xs_"):
 		return EXTRAS.material(name, low)   # the flying aeroplanes, their smoke, the chalk outline (demon_school_extras.gd)
+	if name == "flame":   # (the shared flame, flame_fx.gd: Dec 14; PARTS mode 10's cards were hard-edged and fast)
+		return load("res://scripts/flame_fx.gd").material("hell")
 	var key := "p%s_%d" % [name, int(low)]
 	if _mats.has(key):
 		return _mats[key]

@@ -26,6 +26,7 @@
 extends RefCounted
 
 const RV = preload("res://scripts/refined_village_a.gd")
+const FlameFX = preload("res://scripts/flame_fx.gd")
 const Smithy = preload("res://scripts/village_smithy.gd")
 const K = preload("res://scripts/house_kit.gd")
 const P = preload("res://scripts/kitchen_parts.gd")
@@ -285,10 +286,8 @@ static func dress(root: Node3D, look: int) -> void:
 	var fm := MeshInstance3D.new()
 	fm.name = "ForgeFire"
 	fm.mesh = made[1]
-	fm.material_override = material("fb_fire")
-	fm.set_meta("no_collide", true)
-	fm.set_meta("no_grime", true)
-	fm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fm.material_override = FlameFX.material("gold" if pl["holy"] else "hell")
+	FlameFX.dress(fm)
 	root.add_child(fm)
 	# steady lights (never a flicker): the fire, a fill over the floor, the trough
 	K.light(root, Vector3(HCX, 1.5, -2.0), pl["fire"], 1.2, 7.0)
@@ -492,32 +491,14 @@ static func _sun(kv: Dictionary, c: Vector3, n: Vector3, pl: Dictionary) -> void
 		RV._sheet(gd, [base + d * 0.4 + sd * 0.07, base + d * r1, base + d * 0.4 - sd * 0.07], 0.035, gc.darkened(0.05 * (i % 2)), n)
 
 
-# Flame cards (FIRE_SHADER) standing from a to b2, `tall` high, `layers` deep 8 cm apart. UV.x along (noise units),
-# UV.y 0 at the foot to 1 at the top; COLOR.r 0 hell's fire, 1 the sun-fire; COLOR.g a phase per card.
-static func _flames(ku: Dictionary, a: Vector3, b2: Vector3, tall: float, layers: int, hot: float, phase: float) -> void:
+# The fire standing from a to b2 over the coals, `tall` at its tallest, `layers` deep 8 cm apart: the shared flame
+# (flame_fx.gd, Dec 14: flat cards before). `hot` (the sun-fire) is the material's now (FlameFX "gold").
+static func _flames(ku: Dictionary, a: Vector3, b2: Vector3, tall: float, layers: int, _hot: float, phase: float) -> void:
 	if not ku.has("fb_fire"):
-		var s0 := SurfaceTool.new()
-		s0.begin(Mesh.PRIMITIVE_TRIANGLES)
-		ku["fb_fire"] = s0
+		ku["fb_fire"] = FlameFX.begin()
 	var st: SurfaceTool = ku["fb_fire"]
-	var along := b2 - a
-	var out := along.cross(Vector3.UP).normalized()
-	for i in layers:
-		var o := out * (float(i) - (layers - 1) * 0.5) * 0.08
-		var seg := maxi(1, ceili(along.length() / 0.45))
-		for s in seg:
-			var p0 := a + along * (float(s) / seg) + o
-			var p1 := a + along * (float(s + 1) / seg) + o
-			var u0 := along.length() * float(s) / seg * 2.6 + i * 1.7 + phase * 3.0
-			var u1 := along.length() * float(s + 1) / seg * 2.6 + i * 1.7 + phase * 3.0
-			var col := Color(hot, fposmod(float(i) * 0.37 + 0.1 + phase, 1.0), 0, 1)
-			var corners := [[p0, Vector2(u0, 0)], [p1, Vector2(u1, 0)], [p1 + Vector3.UP * tall, Vector2(u1, 1)], [p0 + Vector3.UP * tall, Vector2(u0, 1)]]
-			for tri: Array in [[0, 1, 2], [0, 2, 3]]:
-				for j: int in tri:
-					st.set_color(Color(col.r, col.g, float(s + (1 if j == 1 or j == 2 else 0)) / seg, 1.0))   # (b: how far along the card, for its fading ends)
-					st.set_normal(out)
-					st.set_uv(corners[j][1])
-					st.add_vertex(corners[j][0])
+	var mid := (a + b2) * 0.5 - Vector3(0, 0.06, 0)
+	FlameFX.bed(st, mid, a.distance_to(b2) * 0.5, 0.08 * layers * 0.5 + 0.06, tall, phase, {"embers": 0.7, "n": 9})
 
 
 # The smithy's great bellows, hung: Smithy.bellows without its wooden stand and rocker post (its "oak" bucket), its
@@ -893,9 +874,7 @@ static func material(m: String) -> Material:
 	var out: Material
 	match m:
 		"fb_fire":
-			var sm := ShaderMaterial.new()
-			sm.shader = _shader("fire", FIRE_SHADER)
-			out = sm
+			out = FlameFX.material("hell")   # (the gold looks burn FlameFX "gold": see where ForgeFire is made)
 		"fb_lava", "fb_holy":
 			var sm2 := ShaderMaterial.new()
 			sm2.shader = _shader("lava", LAVA_SHADER)

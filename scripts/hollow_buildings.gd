@@ -276,6 +276,12 @@ const GallowsStocks = preload("res://scripts/gallows_stocks.gd")
 const BoneBridge = preload("res://scripts/bone_bridge.gd")
 const TreeOfLife = preload("res://scripts/tree_of_life.gd")
 const CLOUD_HOUSES := ["cloud_cottage", "cloud_villa", "cloud_tower"]
+# Creative's Appearance names and Color row label for a kind (Ted, Dec 14): the table is building_looks.gd.
+const BuildingLooks = preload("res://scripts/building_looks.gd")
+static func look_names(kind: String) -> Array:
+	return BuildingLooks.names(kind)
+static func color_label(kind: String) -> String:
+	return BuildingLooks.color_label(kind)
 
 const T := 0.25 # wall thickness
 const FLOOR := 0.15 # ground floor top

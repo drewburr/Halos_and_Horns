@@ -24,6 +24,7 @@
 extends RefCounted
 
 const K = preload("res://scripts/demon_den.gd")
+const FlameFX = preload("res://scripts/flame_fx.gd")
 const P = preload("res://scripts/kitchen_parts.gd")
 const Flora = preload("res://scripts/flora.gd")
 const FG = preload("res://scripts/flora_graves.gd")
@@ -123,8 +124,8 @@ static func _make(root: Node3D, id: String, make: Callable) -> void:
 				mi.set_meta("extra", true)
 				mi.set_meta("no_grime", true)
 			"flame":
-				mi.material_override = L.solid_mat("flame")
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				mi.material_override = FlameFX.material("candle")
+				FlameFX.dress(mi)
 				mi.set_meta("own_flame", true)
 				mi.set_meta("no_collide", true)
 				mi.set_meta("extra", true)
@@ -549,11 +550,8 @@ static func _candle(k: Dictionary, foot: Vector3, h: float, r: float, seed: floa
 	K._sweep(K._st(k, "soot"), [wick + Vector3(0, -0.012, 0), wick + Vector3(0, 0.016 * ws, 0), wick + Vector3(0.002 * ws, 0.026 * ws, 0), tip], [0.0034 * ws, 0.003 * ws, 0.0026 * ws, 0.0018 * ws], 6, W)
 	# the flame (its own mesh: shown when lit)
 	var fs := 0.75 + 0.35 * ws
-	var shape := func(dd: Vector3) -> float:
-		return 1.0 - 0.86 * smoothstep(-0.35, 1.0, dd.y) - 0.2 * smoothstep(-0.5, -1.0, dd.y)
-	var fcol := func(dd: Vector3) -> Color:
-		return Color(FLAME.r, FLAME.g, FLAME.b, smoothstep(-0.6, 1.0, dd.y))
-	K._blob(K._st(k, "flame"), wick + Vector3(0, 0.046 * fs, 0), Vector3(0.0125, 0.044, 0.0125) * fs, Color(1, 1, 1, 0.5), {"lat": 8, "lon": 10, "def": shape, "col": fcol})
+	# the shared flame (flame_fx.gd, Dec 14): a card that turns to the camera, drawn by its shader
+	FlameFX.add(K._st(k, "flame"), wick + Vector3(0, 0.004 * fs, 0), 0.085 * fs, 0.012 * fs, {"seed": fposmod(centre.x * 7.3 + centre.z * 3.1, 1.0)})
 	return tip
 
 

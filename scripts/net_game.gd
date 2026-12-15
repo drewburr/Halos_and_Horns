@@ -950,9 +950,10 @@ func _end_round(message: String) -> void:
 	phase_time = END_SCREEN_TIME
 	for owner in minions.keys():   # the round's over: no minions wandering about
 		_minion_gone(owner, true)
-	main.online_round_end(message)
+	var shown := message + ("\n" + _xp_note if _xp_note != "" else "")   # (unlocks: no XP this round, and why: Ted, Dec 14)
+	main.online_round_end(shown)
 	for id in _client_ids():
-		s_round_end.rpc_id(id, message)
+		s_round_end.rpc_id(id, shown)
 	_xp_awards()   # (unlocks: each player's own award, after the round-end message)
 
 
@@ -3124,11 +3125,13 @@ func s_builders(list: Array) -> void:
 
 var _xp_t0 := 0.0
 var _xp_ok := false
+var _xp_note := ""   # the round-end screen's "No XP this round..." line ("" when the round pays)
 
 
 func _xp_begin(ids: Array) -> void:
 	_xp_t0 = now()
 	_xp_ok = Progress.round_counts(ids.size(), test_round, solo_round)
+	_xp_note = "" if _xp_ok else Progress.no_xp_note(ids.size(), test_round, solo_round)
 	for id in ids:
 		_xp_join(peers[id])
 

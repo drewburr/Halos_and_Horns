@@ -197,6 +197,15 @@ static func shaders(camera: Camera3D) -> void:
 		camera.add_child(mi)
 		mi.position = Vector3(0, 0, -0.3)
 		dots.append(mi)
+	# The shared flame (flame_fx.gd, Dec 14: every prop's and building's fire): its own vertex layout (UV2, COLOR),
+	# so drawn on a real flame mesh, once per palette, not on the quad.
+	var flame_fx: GDScript = load("res://scripts/flame_fx.gd")
+	for m in flame_fx.materials():
+		var fl: MeshInstance3D = flame_fx.flame_node(0.002, 0.0005, 0.1, "fire")
+		fl.material_override = m
+		camera.add_child(fl)
+		fl.position = Vector3(0, 0, -0.3)
+		dots.append(fl)
 	# One of every thing that gets thrown, really built and held still, tiny, in front of the camera. (Ted,
 	# Nov 28: the first Vacuum Orb of a game still froze it. The orb's own shader, the Blessed Water's and the
 	# plain glowing materials were never in the list above: only the sprite and the ribbon were.) And the

@@ -43,6 +43,7 @@ extends RefCounted
 const PG = preload("res://scripts/playground.gd")
 const FT = preload("res://scripts/fountains.gd")
 const Lamp = preload("res://scripts/lamp.gd")
+const FlameFX = preload("res://scripts/flame_fx.gd")
 
 const KINDS := {
 	"holy_street_lamp": "Heavenly street lamp (marble, haloed globe)",
@@ -108,6 +109,8 @@ static func make(kind: String, _look := 0) -> Node3D:
 		if GLOW_MODES.has(e[0]) or e[0] == "coals":
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mi.set_meta("no_grime", true)
+		if str(e[0]).begins_with("flame_"):
+			FlameFX.dress(mi)
 		root.add_child(mi)
 	var body := StaticBody3D.new()
 	body.name = "Body"
@@ -161,6 +164,8 @@ static func materials() -> Array:
 static func material(bucket: String) -> Material:
 	if FT_MODES.has(bucket):
 		return FT.mat(FT_MODES[bucket])
+	if bucket == "flame_holy" or bucket == "flame_hell":   # (Dec 14: the shared flame, flame_fx.gd)
+		return FlameFX.material("holy" if bucket == "flame_holy" else "hell")
 	if not _mats.has(bucket):
 		var m := ShaderMaterial.new()
 		if SOLID_MODES.has(bucket):
@@ -228,38 +233,16 @@ static func _light(lt: Dictionary, at: Vector3, col: Color, energy: float, rng: 
 
 # ---------------------------------------------------------------- pieces
 
-# A flame (a teardrop of `sides`, base at `base`, h tall, r at its widest). Its vertex colour carries what the glow
-# shader needs: r = how far up the flame (0 base, 1 tip), g = its own phase, b = its height in metres. `lean` bends
-# it: its middle moves by lean * h * t^1.6 on the way up (a tongue licking out to one side).
-static func _flame(k, bucket: String, base: Vector3, h: float, r: float, phase: float, sides := 10, lean := Vector3.ZERO) -> void:
-	var st: SurfaceTool = k.st(bucket)
-	k.grp(st)
-	var prof := [[0.0, 0.0], [0.04, 0.55], [0.14, 0.92], [0.28, 1.0], [0.45, 0.88], [0.62, 0.62], [0.78, 0.36], [0.9, 0.16], [1.0, 0.0]]
-	for i in prof.size() - 1:
-		var t0: float = prof[i][0]
-		var t1: float = prof[i + 1][0]
-		var r0: float = float(prof[i][1]) * r
-		var r1: float = float(prof[i + 1][1]) * r
-		var c0 := Color(t0, phase, h, 1.0)
-		var c1 := Color(t1, phase, h, 1.0)
-		for j in sides:
-			var a0 := TAU * j / sides
-			var a1 := TAU * (j + 1) / sides
-			var am := (a0 + a1) * 0.5
-			var b0 := base + lean * h * pow(t0, 1.6)
-			var b1 := base + lean * h * pow(t1, 1.6)
-			var p00 := b0 + Vector3(cos(a0) * r0, t0 * h, sin(a0) * r0)
-			var p01 := b0 + Vector3(cos(a1) * r0, t0 * h, sin(a1) * r0)
-			var p10 := b1 + Vector3(cos(a0) * r1, t1 * h, sin(a0) * r1)
-			var p11 := b1 + Vector3(cos(a1) * r1, t1 * h, sin(a1) * r1)
-			var out := Vector3(cos(am), 0.0, sin(am)) * (t1 - t0) * h - Vector3.UP * (r1 - r0)
-			if r0 < 0.000001:
-				_vtri(st, [p00, p10, p11], [c0, c1, c1], out)
-			elif r1 < 0.000001:
-				_vtri(st, [p00, p10, p01], [c0, c1, c0], out)
-			else:
-				_vtri(st, [p00, p10, p11], [c0, c1, c1], out)
-				_vtri(st, [p00, p11, p01], [c0, c1, c0], out)
+# A flame standing at `base`, h tall, r at its widest: the shared flame (flame_fx.gd; Ted, Dec 14: the brazier's
+# solid teardrop tongues read as "a flat cartoon tulip"). `phase` is its own clock. (`sides` and `lean` were the old
+# mesh tongue's: the shared flame leans and licks by itself.)
+static func _flame(k, bucket: String, base: Vector3, h: float, r: float, phase: float, _sides := 10, _lean := Vector3.ZERO) -> void:
+	FlameFX.add(k.st(bucket), base, h, r, {"seed": phase})
+
+
+# A fire over a bed of coals (the brazier, the sconce's cup): the shared flame's bed of tongues.
+static func _fire(k, bucket: String, centre: Vector3, rad: float, h: float, phase: float, embers := 0.6) -> void:
+	FlameFX.bed(k.st(bucket), centre, rad, rad, h, phase, {"embers": embers})
 
 
 # One triangle with a colour per corner, wound to face `out` (as Kit.tri does).
@@ -521,9 +504,7 @@ static func _hell_sconce(k, lt: Dictionary) -> void:
 		var d := Vector3(cos(a), 0.0, sin(a))
 		_spike(k, i, c + d * 0.078 + Vector3(0, 0.09, 0), c + d * 0.11 + Vector3(0, 0.15, 0), 0.01, IRON, 6)
 	_coals(k, c + Vector3(0, 0.07, 0), 0.06, 7, 0.022, 11)
-	_flame(k, "flame_hell", c + Vector3(0, 0.085, 0), 0.15, 0.028, 0.1, 10, Vector3(0.04, 0.0, 0.03))
-	_flame(k, "flame_hell", c + Vector3(0.03, 0.08, 0.01), 0.09, 0.02, 0.45, 10, Vector3(0.3, 0.0, 0.1))
-	_flame(k, "flame_hell", c + Vector3(-0.028, 0.08, -0.012), 0.1, 0.022, 0.8, 10, Vector3(-0.3, 0.0, 0.05))
+	_fire(k, "flame_hell", c + Vector3(0, 0.08, 0), 0.045, 0.17, 0.1, 0.3)
 	k.box_shape(Vector3(0, 0.45, 0.07), Vector3(0.3, 0.6, 0.14))
 	k.box_shape(Vector3(0, 0.2, 0.23), Vector3(0.18, 0.2, 0.16))
 	_light(lt, c + Vector3(0, 0.17, 0), HELL_LIGHT, 0.8, 4.5, false, 0.75)
@@ -647,18 +628,8 @@ static func _hell_brazier(k, lt: Dictionary) -> void:
 					[0.016, 0.011, 0.0], HORN, 7)
 	k.torus(i, Vector3(0, 0.3, 0), Vector3.UP, 0.345, 0.012, IRON, 48, 6)
 	_coals(k, Vector3(0, 0.9, 0), 0.28, 16, 0.055, 7)
-	# the fire: a tall middle tongue and two rings of smaller ones licking outward and round, each its own height
-	_flame(k, "flame_hell", Vector3(0, 0.93, 0), 0.44, 0.07, 0.2, 14, Vector3(0.05, 0.0, -0.03))
-	for j in 7:
-		var a := TAU * j / 7.0 + 0.3
-		var d := Vector3(cos(a), 0.0, sin(a))
-		var tan := Vector3(-d.z, 0.0, d.x)
-		var hj := 0.2 + 0.11 * fposmod(j * 0.618, 1.0)
-		_flame(k, "flame_hell", d * 0.13 + Vector3(0, 0.92, 0), hj, 0.045, 0.37 * j + 0.5, 12, d * 0.32 + tan * 0.18)
-	for j in 5:
-		var a := TAU * j / 5.0 + 1.1
-		var d := Vector3(cos(a), 0.0, sin(a))
-		_flame(k, "flame_hell", d * 0.22 + Vector3(0, 0.915, 0), 0.12 + 0.05 * (j % 2), 0.035, 0.23 * j + 0.1, 10, d * 0.4)
+	# the fire: a bed of tongues over the coals, tallest in the middle, a few embers rising off it
+	_fire(k, "flame_hell", Vector3(0, 0.91, 0), 0.23, 0.58, 0.2, 0.8)
 	for sx: float in [-1.0, 1.0]:
 		FT._taper(k, b, [Vector3(0.36 * sx, 0.9, 0), Vector3(0.45 * sx, 0.98, 0), Vector3(0.51 * sx, 1.1, -0.02), Vector3(0.5 * sx, 1.24, -0.04),
 				Vector3(0.44 * sx, 1.35, -0.03), Vector3(0.36 * sx, 1.41, 0.0)], [0.055, 0.05, 0.042, 0.032, 0.018, 0.0], HORN, 12)

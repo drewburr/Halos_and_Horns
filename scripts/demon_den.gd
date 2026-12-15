@@ -22,6 +22,7 @@ const DenSkull = preload("res://scripts/den_skull.gd")
 const DenGraffiti = preload("res://scripts/den_graffiti.gd")
 const DenSkeleton = preload("res://scripts/den_skeleton.gd")
 const DenCrest = preload("res://scripts/den_crest.gd")
+const FlameFX = preload("res://scripts/flame_fx.gd")
 const BrokenGlass = preload("res://scripts/broken_glass.gd")
 
 const T := 0.25       # wall thickness (as HollowBuildings.T)
@@ -1101,6 +1102,8 @@ static func part_material(bucket: String, low: bool) -> ShaderMaterial:
 		return DenCrest.material(bucket, low)
 	if bucket == "decal_paint":
 		return DenGraffiti.material()
+	if bucket == "flame":   # (the shared flame, flame_fx.gd: Dec 14)
+		return FlameFX.material("hell")
 	var key := "part_%s_%d" % [bucket, int(low)]
 	if not _mats.has(key):
 		var sm := ShaderMaterial.new()
@@ -2077,11 +2080,7 @@ static func _altar(k: Dictionary) -> void:
 		_lathe(wax, [[0.05, 0.0], [0.04, 0.012], [0.035, ch], [0.02, ch + 0.004], [0.0, ch - 0.004]], cp, 8, Color(0.07, 0.06, 0.065))
 		_sweep(_st(k, "soot"), [cp + Vector3(0, ch - 0.006, 0), cp + Vector3(0, ch + 0.014, 0)], [0.003, 0.0025], 4, IRON)
 		var ph := fposmod(float(cd[0]) * 1.37 + 0.5, 1.0)
-		var fl := []
-		for fy: float in [0.0, 0.012, 0.026, 0.044, 0.062, 0.084]:
-			fl.append(cp + Vector3(0, ch + 0.003 + fy, 0))
-		_sweep(_st(k, "flame"), fl, [0.003, 0.01, 0.0125, 0.0105, 0.006, 0.0005], 8, IRON, {"open": true,
-				"col": func(u: float) -> Color: return Color(ph, 0, 0, u)})
+		FlameFX.add(_st(k, "flame"), cp + Vector3(0, ch + 0.001, 0), 0.088, 0.012, {"seed": ph})   # (the shared flame: Dec 14)
 
 
 # The throne: black glass and iron and bone. A crown of obsidian blades up its back, six great bone claws

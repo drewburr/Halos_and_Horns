@@ -1576,9 +1576,8 @@ static func _aeroplane(k: Dictionary, at: Vector3, yaw: float, roll: float, rng:
 			K.quad(K.s(k, "paint"), p0 + wn * 0.0008, p1 + wn * 0.0008, p1 - wn * 0.0008, p0 - wn * 0.0008, (p0 + p1) * 0.5 - mid, char_c)
 	K.tube(K.s(k, "glow"), [xf * Vector3(-0.088, 0.014, 0.118), xf * Vector3(0, 0.002, 0.112), xf * Vector3(0.088, 0.014, 0.118)], 0.0025, Color(1.0, 0.45, 0.1, 0.8), 4)
 	var fc := xf * Vector3(0, 0.05, 0.12)
-	for r: float in [0.0, PI * 0.5]:
-		var fx := Transform3D(Basis(Vector3.UP, yaw + r), fc)
-		K.card(K.s(k, "flame"), fx, 0.1, 0.13, Color.WHITE, Vector2(0, 0), Vector2(1, 1), true)
+	# (the shared flame, flame_fx.gd: Dec 14; it turns to the camera in its shader, so it is written in place)
+	load("res://scripts/flame_fx.gd").add(K.s(k, "flame"), fc - Vector3(0, 0.055, 0), 0.12, 0.022, {"seed": fposmod(yaw * 0.37, 1.0), "embers": 0.3})
 
 
 # ---- the stair's handrail, its balusters, and the balustrade round the stairwell upstairs

@@ -313,9 +313,15 @@ const WALL_PROF := [[0.16, 0.0, true], [0.16, 0.135, true], [0.145, 0.15, true],
 		[0.15, 0.296, true], [0.15, 0.33, true], [0.138, 0.336, true], [0.06, 0.366, true], [0.03, 0.375, true]]
 
 
+const IN := 0.076   # (deeper than a ragged wall end is ever pushed in: 0.035 + 0.04)
+
+
 static func _wall(b: Flora.Bag, x0: float, x1: float, rng: RandomNumberGenerator, broken0 := false, broken1 := false) -> void:
-	var c := Vector3((x0 + x1) * 0.5, 0, 0)
-	_moulded(b, c, (x1 - x0) * 0.5, 0.0, WALL_PROF, STONE_DARK.lightened(0.05), true, false, Basis(), broken0 or broken1)
+	# (a broken end's flat-ended sides stop at the ragged face's deepest point, IN: the face only ever stands out from them)
+	var xa := x0 + (IN if broken0 else 0.0)
+	var xb := x1 - (IN if broken1 else 0.0)
+	var c := Vector3((xa + xb) * 0.5, 0, 0)
+	_moulded(b, c, (xb - xa) * 0.5, 0.0, WALL_PROF, STONE_DARK.lightened(0.05), true, false, Basis(), broken0 or broken1)
 	for e in 2:
 		if not (broken0 if e == 0 else broken1):
 			continue
@@ -332,13 +338,33 @@ static func _wall(b: Flora.Bag, x0: float, x1: float, rng: RandomNumberGenerator
 			poly.append(Vector2(-(sec[i] as Vector2).x, (sec[i] as Vector2).y))
 		var tris := Geometry2D.triangulate_polygon(PackedVector2Array(poly))
 		var ids := []
+		var jags := []
 		var dark := STONE_DARK.darkened(0.03)
 		dark.a = 0.9
 		for p: Vector2 in poly:
 			var jag := rng.randf_range(-0.035, 0.035) + (0.04 if p.y > 0.3 else 0.0) * -1.0
+			jags.append(jag)
 			ids.append(b.put(Vector3(x + sg * jag, p.y, p.x), Vector3(sg, 0, 0), dark, Vector2.ZERO))
 		for t in range(0, tris.size(), 3):
 			b.tri(ids[tris[t]], ids[tris[t + 1]], ids[tris[t + 2]])
+		# the ragged face joined to the wall's flat-ended sides all round (Dec 14: pushed in and out from where the sides
+		# stopped, it left slits you saw the wall's inside through)
+		var xi := x - sg * IN
+		for i in poly.size():
+			var j := (i + 1) % poly.size()
+			var pa: Vector2 = poly[i]
+			var pb: Vector2 = poly[j]
+			var ed: Vector2 = pb - pa
+			if ed.length() < 0.0001:
+				continue
+			var n2 := Vector2(ed.y, -ed.x).normalized()   # (the section runs anticlockwise: this is outward)
+			var n3 := Vector3(0, n2.y, n2.x)
+			var qa := b.put(Vector3(xi, pa.y, pa.x), n3, dark, Vector2.ZERO)
+			var qb := b.put(Vector3(xi, pb.y, pb.x), n3, dark, Vector2.ZERO)
+			var qc := b.put(Vector3(x + sg * float(jags[j]), pb.y, pb.x), n3, dark, Vector2.ZERO)
+			var qd := b.put(Vector3(x + sg * float(jags[i]), pa.y, pa.x), n3, dark, Vector2.ZERO)
+			b.tri(qa, qb, qc)
+			b.tri(qa, qc, qd)
 
 
 # ---------------------------------------------------------------- iron
@@ -878,9 +904,11 @@ static func _crypt_walls(b: Flora.Bag, rng: RandomNumberGenerator) -> void:
 	_moulded(b, Vector3(0, 0, 0), 1.18, 1.78, [[0.0, 0.28, true], [0.0, 3.32, true]], STONE_DARK.darkened(0.3), true)
 
 
-# The entablature over the walls: architrave, frieze, a cornice with a drip.
+# The entablature over the walls: architrave, frieze, a cornice with a drip. Its underside is closed back over the
+# walls (Ted, Dec 14: from below, between the piers, you looked up into the hollow entablature and out through the
+# roof, whose deck has no underside).
 static func _crypt_entablature(b: Flora.Bag) -> void:
-	_moulded(b, Vector3(0, 0, 0), 1.6, 2.35, [[0.43, 3.3, true], [0.43, 3.42, true], [0.45, 3.43, true], [0.45, 3.55, true], [0.47, 3.57, false],
+	_moulded(b, Vector3(0, 0, 0), 1.6, 2.35, [[-0.45, 3.3, true], [0.43, 3.3, true], [0.43, 3.42, true], [0.45, 3.43, true], [0.45, 3.55, true], [0.47, 3.57, false],
 			[0.52, 3.62, false], [0.58, 3.66, false], [0.62, 3.69, true], [0.65, 3.7, true], [0.65, 3.8, true], [0.635, 3.825, true]], STONE.lightened(0.02), true)
 
 
@@ -895,14 +923,15 @@ static func _pediment(b: Flora.Bag, rng: RandomNumberGenerator, sz: float) -> vo
 	var hw := 2.25
 	var tri := [Vector2(-hw + 0.05, PED_Y), Vector2(hw - 0.05, PED_Y), Vector2(0, PED_APEX - 0.05)]
 	FG._slab(b, tri, 2.45, 2.86, 0.02, STONE, xf)
-	# raking cornices: a band down each slope, standing 0.14 proud of the tympanum
+	# raking cornices: a band down each slope, standing 0.14 proud of the tympanum (their backs 1 cm in front of the
+	# tympanum's: in one plane the two fought where the pediment's back shows over the roof)
 	var slope := (PED_APEX - PED_Y) / hw
 	var bw := 0.26
 	for s: float in [-1.0, 1.0]:
 		var pts := [Vector2(s * hw, PED_Y), Vector2(0, PED_APEX), Vector2(0, PED_APEX - bw * 1.25), Vector2(s * (hw - bw * 1.25 / slope), PED_Y)]
 		if _area(pts) < 0.0:
 			pts.reverse()
-		FG._slab(b, FG._chip(pts, rng, 2, 0.015), 2.45, 3.0, 0.022, STONE.lightened(0.03), xf)
+		FG._slab(b, FG._chip(pts, rng, 2, 0.015), 2.46, 3.0, 0.022, STONE.lightened(0.03), xf)
 	# the roundel and its skull
 	var ring := []
 	for i in 28:
@@ -912,7 +941,8 @@ static func _pediment(b: Flora.Bag, rng: RandomNumberGenerator, sz: float) -> vo
 	FG._skull_relief(b, 0.0, 4.43, 2.86 + 0.04, 1.6, 0.06, 0, STONE.lightened(0.05), xf)
 	# the acroterion: a pedestal block on the apex (KayKit's: up to 6 m), with a little ball on it
 	var ac := xf * Vector3(0, 0, 2.63)
-	_moulded(b, Vector3(ac.x, 0, ac.z), 0.0, 0.0, [[0.29, PED_APEX - 0.25, true], [0.29, 5.78, true], [0.27, 5.8, true], [0.22, 5.81, true],
+	# (its foot closed: it overhangs the pediment's back over the roof, and from the roof you looked up into it)
+	_moulded(b, Vector3(ac.x, 0, ac.z), 0.0, 0.0, [[0.0, PED_APEX - 0.25, true], [0.29, PED_APEX - 0.25, true], [0.29, 5.78, true], [0.27, 5.8, true], [0.22, 5.81, true],
 			[0.22, 5.84, true], [0.28, 5.86, true], [0.29, 5.87, true], [0.29, 5.91, true], [0.27, 5.925, true]], STONE.lightened(0.02), true)
 	b.ball(Vector3(ac.x, 5.958, ac.z), Vector3(0.09, 0.042, 0.09), STONE.lightened(0.03), 14, 5, 0)
 	b.sway0 = FG.M_STONE
@@ -962,8 +992,8 @@ static func _crypt_roof(b: Flora.Bag, rng: RandomNumberGenerator) -> void:
 				var lift := 0.03 * (tb - ta)
 				var pts := []
 				var radii := []
-				for q in 3:
-					var t: float = lerpf(ta - 0.02, tb, q / 2.0)
+				for q in 3:   # (its closed end 8 mm past the course's foot: in the foot's plane the two fought)
+					var t: float = lerpf(ta - 0.02, tb + 0.003, q / 2.0)
 					pts.append(at.call(t, z, 0.012 + lift * q / 2.0))
 					radii.append(lerpf(0.052, 0.064, q / 2.0))
 				_half_roll(b, pts, radii, nrm, col)

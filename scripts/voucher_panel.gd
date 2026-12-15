@@ -1,8 +1,11 @@
 # What the player sees of earned looks (v0.13.0; the numbers are progress.gd's, what there is unlocks.gd's):
 #   - after an online round, a small quiet strip at the bottom: "+N XP" and why, a level bar, and "Voucher ready"
 #     when a level was filled (show_award);
-#   - the Rewards panel (the Wardrobe's Rewards button, or the strip's): your level, a voucher's three choices with
-#     their baked Wardrobe pictures (pick one to keep), today's and this week's quests, and a box for a tester's code;
+#   - the voucher panel (the Quests panel's "Voucher ready", or the strip's): your level and a voucher's three choices
+#     with their baked Wardrobe pictures (pick one to keep);
+#   - the code panel (the Wardrobe's "Redeem code" button: Ted, Dec 14, "change the Rewards tab of the Wardrobe to just
+#     Redeem Code"): a box for a tester's code, nothing else;
+#   - today's and this week's quests are quest_panel.gd's (left of the main menu and the lobby, with claim buttons);
 #   - locked Wardrobe cards stay in the list, dimmed, with a small drawn padlock; clicking one says how to get it
 #     (lock_card).
 extends PanelContainer
@@ -17,13 +20,15 @@ const GOLD := Color(1.0, 0.82, 0.38)
 const STRIP_SECONDS := 25.0
 
 var on_change: Callable          # something was unlocked (the Wardrobe refills its tab)
+var what := "voucher"            # "voucher" (level, a voucher's choices) or "code" (the Redeem code box only)
 var _box: VBoxContainer
+var _scroll: ScrollContainer
 var _chosen := ""
 
 
 # ---------------- the Rewards panel ----------------
 
-static func open_panel(anchor: Node, changed := Callable()) -> PanelContainer:
+static func open_panel(anchor: Node, changed := Callable(), kind := "voucher") -> PanelContainer:
 	var vp := anchor.get_viewport()
 	var p: PanelContainer = vp.get_meta("rewards_panel") if vp.has_meta("rewards_panel") else null
 	if p == null or not is_instance_valid(p):
@@ -34,6 +39,7 @@ static func open_panel(anchor: Node, changed := Callable()) -> PanelContainer:
 		layer.add_child(p)
 		vp.set_meta("rewards_panel", p)
 	p.on_change = changed
+	p.what = kind
 	p.refresh()
 	p.visible = true
 	return p
@@ -50,14 +56,13 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_CENTER)
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
 	grow_vertical = Control.GROW_DIRECTION_BOTH
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size = Vector2(720, clampf(get_viewport_rect().size.y * 0.8, 420.0, 820.0))
-	add_child(scroll)
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	add_child(_scroll)
 	_box = VBoxContainer.new()
 	_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_box.add_theme_constant_override("separation", 10)
-	scroll.add_child(_box)
+	_scroll.add_child(_box)
 
 
 func _center() -> void:
@@ -73,9 +78,10 @@ func refresh() -> void:
 		c.queue_free()
 	var d := Progress.data()
 	Unlocks.ensure_started()
+	_scroll.custom_minimum_size = Vector2(560, 150) if what == "code" else Vector2(720, clampf(get_viewport_rect().size.y * 0.7, 420.0, 640.0))
 	var top := HBoxContainer.new()
 	_box.add_child(top)
-	var title := _label("Rewards", 28)
+	var title := _label("Redeem code" if what == "code" else "Rewards", 28)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(title)
 	var close := Button.new()
@@ -83,6 +89,10 @@ func refresh() -> void:
 	close.custom_minimum_size = Vector2(100, 36)
 	close.pressed.connect(func(): visible = false)
 	top.add_child(close)
+	if what == "code":
+		_code_box()
+		_center.call_deferred()
+		return
 	_box.add_child(level_bar(true))
 	_box.add_child(HSeparator.new())
 	var offer := Unlocks.voucher_offer()
@@ -118,17 +128,14 @@ func refresh() -> void:
 		_box.add_child(_label("You own everything there is! Your voucher keeps for whatever comes next.", 16, Color(1, 1, 1), true))
 	else:
 		_box.add_child(_label("No voucher right now: the next one comes with level %d." % (int(d["level"]) + 1), 16, Color(1, 1, 1, 0.7), true))
-	_box.add_child(HSeparator.new())
-	for pair in [[false, "Today's quests (+%d XP each)" % Progress.DAILY_QUEST_XP], [true, "This week's quests (+%d XP each)" % Progress.WEEKLY_QUEST_XP]]:
-		_box.add_child(_label(pair[1], 18))
-		for q in Progress.quest_status(pair[0]):
-			var l := _label(("   done   " if q[3] else "   %d / %d   " % [q[1], q[2]]) + str(q[0]), 15, Color(0.6, 1.0, 0.6) if q[3] else Color(1, 1, 1, 0.85), true)
-			_box.add_child(l)
-	_box.add_child(_label("XP comes from online rounds with %d or more players: the round (by how much of it you were in), a win, each demon you redeem, and quests." % Progress.MIN_PLAYERS, 13, Color(1, 1, 1, 0.55), true))
-	_box.add_child(HSeparator.new())
+	_center.call_deferred()
+
+
+# The Redeem code box (a tester's code: unlocks.gd redeem_code).
+func _code_box() -> void:
+	_box.add_child(_label("Got a code? Paste it here to unlock what it holds.", 15, Color(1, 1, 1, 0.75), true))
 	var crow := HBoxContainer.new()
 	_box.add_child(crow)
-	crow.add_child(_label("Have a code?", 15))
 	var edit := LineEdit.new()
 	edit.placeholder_text = "Paste it here"
 	edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -146,7 +153,6 @@ func refresh() -> void:
 			edit.text = ""
 			if on_change.is_valid():
 				on_change.call())
-	_center.call_deferred()
 
 
 static func _label(t: String, size: int, col := Color(1, 1, 1), wrap := false) -> Label:
@@ -291,6 +297,14 @@ static func show_award(main, shown: Dictionary) -> void:
 	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bottom.add_theme_constant_override("separation", 12)
 	col.add_child(bottom)
+	var finished: Array = shown.get("quests", [])
+	if not finished.is_empty():
+		var qrow := HBoxContainer.new()
+		qrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		col.add_child(qrow)
+		qrow.add_child(_label("Quest%s done: %s  ·  claim %s in the lobby" % ["" if finished.size() == 1 else "s",
+				", ".join(finished.map(func(q): return str(q[0]))),
+				"the XP" if finished.size() > 1 else "+%d XP" % int(finished[0][1])], 14, Color(0.6, 1.0, 0.6)))
 	bottom.add_child(level_bar())
 	if int(Progress.data()["vouchers"]) > 0:
 		var b := Button.new()
@@ -313,24 +327,17 @@ static func show_award(main, shown: Dictionary) -> void:
 
 # ---------------- the Wardrobe's side ----------------
 
-# The Wardrobe's Rewards button (its level and vouchers on it), put in `row`; opening the panel refills the tab.
+# The Wardrobe's Redeem code button (Ted, Dec 14: the Rewards tab is "just Redeem Code" now; level, vouchers and quests
+# are on the Quests panel by the main menu and the lobby), put in `row`; a code that unlocks something refills the tab.
 static func add_button(row: Control, wardrobe: Control, changed: Callable) -> Button:
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(110, 38)
-	b.tooltip_text = "Your level, vouchers, quests, and a box for codes"
-	var label := func():
-		var d := Progress.data()
-		b.text = "Rewards" + (" (%d)" % int(d["vouchers"]) if int(d["vouchers"]) > 0 else "")
-		b.add_theme_color_override("font_color", GOLD if int(d["vouchers"]) > 0 else Color(1, 1, 1))
-	label.call()
-	wardrobe.visibility_changed.connect(func():
-		if wardrobe.visible:
-			label.call())
+	b.custom_minimum_size = Vector2(140, 38)
+	b.text = "Redeem code"
+	b.tooltip_text = "Got a code? Paste it in to unlock what it holds"
 	b.pressed.connect(func():
 		open_panel(wardrobe, func():
-			label.call()
 			if changed.is_valid():
-				changed.call()))
+				changed.call(), "code"))
 	row.add_child(b)
 	return b
 

@@ -22,6 +22,7 @@
 extends RefCounted
 
 const DD = preload("res://scripts/demon_den.gd")
+const FlameFX = preload("res://scripts/flame_fx.gd")
 const MS = preload("res://scripts/music_store.gd")
 const RM = preload("res://scripts/refined_models.gd")
 const DenSkull = preload("res://scripts/den_skull.gd")
@@ -1093,11 +1094,7 @@ static func _candle(k: Dictionary, at: Vector3, h: float, r := 0.022, wax := Col
 	DD._lathe(_st(k, "leather"), [[r * 1.1, 0.0], [r, 0.01], [r * 0.95, h], [r * 0.5, h + 0.004], [0.0, h - 0.003]], at, 7, wax)
 	DD._sweep(_st(k, "soot"), [at + Vector3(0, h - 0.006, 0), at + Vector3(0, h + 0.012, 0)], [0.0025, 0.002], 4, IRON)
 	var ph := fposmod(at.x * 1.37 + at.z * 2.1, 1.0)
-	var fl := []
-	for fy: float in [0.0, 0.01, 0.022, 0.037, 0.052, 0.07]:
-		fl.append(at + Vector3(0, h + 0.003 + fy, 0))
-	DD._sweep(_st(k, "flame"), fl, [0.0025, 0.008, 0.01, 0.0085, 0.005, 0.0005], 6, IRON, {"open": true,
-			"col": func(u: float) -> Color: return Color(ph, 0, 0, u)})
+	FlameFX.add(_st(k, "flame"), at + Vector3(0, h + 0.001, 0), 0.074, 0.01, {"seed": ph})   # (the shared flame: Dec 14)
 
 
 # ---------------------------------------------------------------- outside

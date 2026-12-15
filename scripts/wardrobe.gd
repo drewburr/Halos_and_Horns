@@ -30,6 +30,7 @@ const Builder = preload("res://scripts/body_builder.gd")
 const BlessingPreview = preload("res://scripts/blessing_preview.gd")
 const Unlocks = preload("res://scripts/unlocks.gd")   # (unlocks, v0.13.0)
 const VoucherPanel = preload("res://scripts/voucher_panel.gd")   # (unlocks)
+const LookBackups = preload("res://scripts/look_backups.gd")   # (saved looks kept safe: Dec 14)
 const SLOTS := [["crown", "Halo / Horns"], ["head", "Head"], ["upper", "Upper body"],
 		["lower", "Lower body"], ["skin", "Skin"], ["trail", "Blessing / Flame"]]
 const MAX_LOOKS := 60
@@ -101,7 +102,7 @@ func _ready() -> void:
 		b.pressed.connect(func(): _set_team(tt))
 		top.add_child(b)
 		_team_buttons[t[0]] = b
-	VoucherPanel.add_button(top, self, func(): _fill_tab())   # (unlocks: level, vouchers, quests, codes)
+	VoucherPanel.add_button(top, self, func(): _fill_tab())   # (unlocks: the Redeem code box; quests are by the menu and lobby)
 	_preview = Preview.new()
 	_preview.spares = false   # (the builder free for the next look clicked; the one you close on is built then: main.gd)
 	_preview.custom_minimum_size = Vector2(440, 600)
@@ -139,7 +140,15 @@ func _ready() -> void:
 			var help := Label.new()
 			help.text = "  Click a look to wear it. Right-click one of yours to delete it."
 			help.modulate = Color(1, 1, 1, 0.6)
+			help.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			row.add_child(help)
+			var back := MenuButton.new()   # (Dec 14: saved looks are backed up every day; this brings a day's back)
+			back.text = "Restore..."
+			back.flat = false
+			back.tooltip_text = "Bring back saved looks from a daily backup (they're added beside yours; nothing is replaced)"
+			back.about_to_popup.connect(func(): _list_backups(back.get_popup()))
+			back.get_popup().id_pressed.connect(func(i): restore_backup(str(back.get_popup().get_item_metadata(back.get_popup().get_item_index(i)))))
+			row.add_child(back)
 		var grid := GridContainer.new()
 		grid.columns = 4 if s[0] != "skin" and s[0] != "trail" else 5
 		grid.add_theme_constant_override("h_separation", 8)
@@ -611,7 +620,7 @@ func _apply() -> void:
 # A look has a name inside (the settings keep one), never shown: "Look 7".
 func _save_preset() -> void:
 	for p in presets:
-		if p["team"] == team and Characters.clean_outfit(p["outfit"], team) == outfits[team]:
+		if p["team"] == team and Characters.own_outfit(p["outfit"], team) == outfits[team]:
 			_note.text = "You've already got this look saved."
 			return
 	if presets.size() >= MAX_LOOKS:
@@ -625,6 +634,34 @@ func _save_preset() -> void:
 	_note.text = "Saved. It's in Saved looks, and at the shrine."
 	_apply()
 	_fill_tab()
+
+
+# The daily backups of the saved looks (look_backups.gd), newest first, in the Restore... menu.
+func _list_backups(menu: PopupMenu) -> void:
+	menu.clear()
+	var all := LookBackups.list()
+	if all.is_empty():
+		menu.add_item("No backups yet")
+		menu.set_item_disabled(0, true)
+		return
+	for i in all.size():
+		var b: Dictionary = all[i]
+		var have: int = LookBackups.restore(b["path"], presets)[1]
+		menu.add_item("%s  (%d look%s%s)" % [b["day"], b["count"], "" if b["count"] == 1 else "s",
+				", all here now" if have == 0 else ", %d not here" % have], i)
+		menu.set_item_metadata(i, b["path"])
+
+
+# A backup's looks back beside yours (nothing of yours is replaced or removed).
+func restore_backup(path: String) -> int:
+	var r := LookBackups.restore(path, presets)
+	presets = r[0]
+	var n: int = r[1]
+	_note.text = ("Brought back %d look%s from that backup." % [n, "" if n == 1 else "s"]) if n > 0 else "Every look in that backup is already here."
+	if n > 0:
+		_apply()
+		_fill_tab()
+	return n
 
 
 func _delete_preset(n: String) -> void:

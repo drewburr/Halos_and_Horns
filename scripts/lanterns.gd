@@ -31,6 +31,7 @@
 extends RefCounted
 
 const K = preload("res://scripts/demon_den.gd")
+const FlameFX = preload("res://scripts/flame_fx.gd")
 
 const FRAMES := ["Iron", "Victorian", "Gothic", "Carriage"]
 # name, metal colour (as seen), finish (0 black iron, 1 brass, 2 verdigris copper), glass colour (as seen), light
@@ -95,8 +96,8 @@ static func put(root: Node3D, style: int, at: Vector3, height: float, max_w: flo
 	var glass := _add(node, "LanternGlass", made["glass"], glass_mat(c, live), false)
 	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var wax := _add(node, "LanternCandle", made["wax"], solid_mat("wax_lit" if live else "wax"), false)
-	var flame := _add(node, "LanternFlame", made["flame"], solid_mat("flame"), false)
-	flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var flame := _add(node, "LanternFlame", made["flame"], FlameFX.material("candle"), false)
+	FlameFX.dress(flame)
 	flame.set_meta("own_flame", true)
 	flame.visible = live
 	for mi: MeshInstance3D in [glass, wax, flame]:
@@ -612,12 +613,9 @@ static func _candle(k: Dictionary, foot: Vector3, h := 0.11, r := 0.019) -> Vect
 	var wick := top + Vector3(0, -0.006, 0)
 	K._sweep(K._st(k, "soot"), [wick, wick + Vector3(0.001, 0.012, 0.0)], [0.0014, 0.0011], 5, W)
 	var s := 0.8
-	var shape := func(dd: Vector3) -> float:
-		return 1.0 - 0.86 * smoothstep(-0.35, 1.0, dd.y) - 0.2 * smoothstep(-0.5, -1.0, dd.y)
-	var colf := func(dd: Vector3) -> Color:
-		return Color(1.0, 0.8, 0.4, smoothstep(-0.6, 1.0, dd.y))
 	var fc := wick + Vector3(0, 0.046 * s, 0)
-	K._blob(K._st(k, "flame"), fc, Vector3(0.0125, 0.044, 0.0125) * s, Color(1, 0.8, 0.4, 0.5), {"lat": 8, "lon": 10, "def": shape, "col": colf})
+	# the shared flame (flame_fx.gd, Dec 14): a card that turns to the camera, drawn by its shader
+	FlameFX.add(K._st(k, "flame"), wick + Vector3(0, 0.004, 0), 0.075 * s, 0.0115 * s, {"seed": 0.3})
 	return fc
 
 

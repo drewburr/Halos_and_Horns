@@ -238,6 +238,8 @@ static func _place(root: Node3D, parts: Array, second := Color(0.12, 0.3, 1.0)) 
 			continue
 		var mi := RM._put(root, mesh, mats[i], i == 0 or i == 3)
 		mi.name = names[i]
+		if names[i] == "Flame":   # (the shared flame's cards: no grime square over them, no shadow: flame_fx.gd)
+			load("res://scripts/flame_fx.gd").dress(mi)
 		if i == 4 or i == 5:   # (Models.car_lights finds every lamp from these)
 			mi.set_meta("lamps", true)
 

@@ -584,10 +584,28 @@ static func jaw_mesh() -> ArrayMesh:
 # the skull (an S), a little slimmer through the middle; belly plates down its front (the shader's), a ridge of small
 # spines down its back. Skinned like the old one at its foot (the figure's rule), easing wholly onto the head where it
 # meets the skull, so it follows the head bone smoothly.)
+# (Dec 14, Ted: "It's nice that the Infernal Dragon now has a neck, but it almost looks broken to me because it bends so
+# weirdly. Can you smooth it out a bit and make it look better?") The lift was crammed into 7.5 cm of the old neck with a
+# bow BACK through its middle (the S) and a pinched waist: from the side it rose straight, kinked back into a hump under
+# the skull and snapped forward into the head. Now the lift and the reach forward are one easing (smootherstep) over the
+# whole free length (LIFT_LO..LIFT_HI; the reach forward from Z_LO, above where the torso's sheath ends inside the neck,
+# so the sheath never shows behind it), so the neck rises from the shoulders, leans forward through its middle and comes
+# up into the skull in one smooth curve; no back bow, only a hint of a waist, and its skin eases onto the head over a
+# longer stretch (HEAD_EASE) so it bends evenly when the head turns.
+const LIFT_LO := 1.875
+const LIFT_HI := 2.012
+const Z_LO := 1.915
+const WAIST := 0.07
+const HEAD_EASE := Vector2(1.94, 2.025)
+
+
+static func _ease(x: float) -> float:
+	var t := clampf(x, 0.0, 1.0)
+	return t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
 
 # How far the head's lift has carried the old neck's ring at height y0 (0 at its foot .. 1 where it meets the skull).
 static func _lift(y0: float) -> float:
-	return smoothstep(1.93, 2.005, y0)
+	return _ease((y0 - LIFT_LO) / (LIFT_HI - LIFT_LO))
 
 
 # The old neck's point at height y0, angle a round it (rest, on the figure, before bulk()).
@@ -604,10 +622,10 @@ static func _neck_zc0(y0: float) -> float:
 	return M.neck_zc(y0) + 0.02 * smoothstep(1.92, 2.04, y0) - 0.03 * smoothstep(1.94, 2.0, y0)
 
 
-# Where the ring at y0 moves: up and forward with the head, bowed back through its lower middle (the S).
+# Where the ring at y0 moves: up and forward with the head, together (one curve: no back bow).
 static func _neck_shift(y0: float) -> Vector3:
 	var w := _lift(y0)
-	return Vector3(0.0, HEAD_OFF.y * w, HEAD_OFF.z * smoothstep(0.3, 1.0, w) - 0.022 * sin(PI * w))
+	return Vector3(0.0, HEAD_OFF.y * w, HEAD_OFF.z * _ease((y0 - Z_LO) / (LIFT_HI - Z_LO)))
 
 
 # A point of the neck at y0, angle a: [where it is on him, where it was on the old neck (for its skin weights)].
@@ -621,7 +639,7 @@ static func _neck_point(y0: float, a: float) -> Array:
 	var d1 := _neck_shift(y0 + e) - _neck_shift(y0 - e)
 	var slope := (dz0 * 2.0 * e + d1.z) / (2.0 * e + d1.y)
 	var zk := sqrt(1.0 + slope * slope) / sqrt(1.0 + dz0 * dz0)
-	var kr := 1.0 - 0.17 * sin(PI * w)
+	var kr := 1.0 - WAIST * sin(PI * w)
 	var rel := p0 - c0
 	return [c0 + _neck_shift(y0) + Vector3(rel.x * kr, rel.y, rel.z * kr * zk), p0]
 
@@ -633,7 +651,7 @@ static func neck_mesh() -> ArrayMesh:
 	var wmap := {}
 	b.use(func(p: Vector3) -> Dictionary: return wmap.get(p, {"head": 1.0}))
 	b.paint(Color(0, 0, 0, 1), P_HIDE)
-	var ys := spread(26, 1.84, 2.045, func(y: float) -> float: return 1.0 + 3.5 * g(y - 1.965, 0.035))
+	var ys := spread(26, 1.84, 2.045, func(y: float) -> float: return 1.0 + 2.6 * g(y - 1.95, 0.06))
 	var rings := []
 	var olds := []
 	for y0: float in ys:
@@ -671,7 +689,7 @@ static func neck_mesh() -> ArrayMesh:
 # The old neck's skin weights at its point p0 (the figure's rule), eased wholly onto the head toward the skull.
 static func _neck_weights(p0: Vector3, y0: float) -> Dictionary:
 	var w: Dictionary = M.body_weights(p0)
-	var t := smoothstep(1.97, 2.02, y0)
+	var t := smoothstep(HEAD_EASE.x, HEAD_EASE.y, y0)
 	var out := {}
 	for k in w:
 		out[k] = float(w[k]) * (1.0 - t)

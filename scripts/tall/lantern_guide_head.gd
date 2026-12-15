@@ -15,7 +15,10 @@
 #   - a big bushy white beard grown OUT OF the face: the skin itself pushed out (beard_off; a shell reads as a mask),
 #     stubble-thin at the cheek line and the sideburns, full and clumped along the jaw, and the lower face's skin drawn
 #     on down past the chin into a broad spade with a rounded end (a soft U) lying over his upper chest; the moustache
-#     droops over his upper lip into it.
+#     droops over his upper lip into it;
+#   - (Dec 14, Ted: "keep the Lantern Guide's hair exactly as it is, but just add a short, well manicured ponytail to the
+#     back") a short, neat ponytail gathered low at the back of his head in a leather tie, combed smooth and trimmed to a
+#     soft point above his fur collar (_tail_mesh; the hair itself is unchanged).
 # Model space at rest, KayKit units, +Z his front, +X his left; skinned by tall_kit.gd's Bag.
 #
 #   add(sk, role, palette)   the head, ears, neck, hair and beard on the skeleton (palette overrides PALETTE keys)
@@ -42,11 +45,14 @@ const PALETTE := {
 	"brows": "#f0ede7", "lashes": "#6b5f55", "lids": "#c08a74",
 	"lips": "#b98276", "lips_low": "#c58f83", "blush": "#d77a66", "mouth": "#5e3029",
 	"frost": "#fff4dc",
+	"tie": "#6a4426", "tie_dark": "#2e1b0e",
 }
 
 const P_SKIN := 0.0
 const P_HAIR := 1.0
 const P_BEARD := 2.0
+const P_TAIL := 3.0       # the ponytail (strands down it, painted from the rest position)
+const P_TIE := 4.0        # its leather tie (UV: round, along)
 
 # Where the face's features are (from HEAD_C).
 const EYE := MF.EYE
@@ -83,6 +89,7 @@ static func add(sk: Skeleton3D, _role: String, palette := {}) -> void:
 	var one := material(palette)
 	K.put(sk, "Lantern_Skin", _skin_mesh(), one)
 	K.put(sk, "Lantern_Hair", _hair_mesh(), one)
+	K.put(sk, "Lantern_Ponytail", _tail_mesh(), one)
 
 
 static func hull() -> PackedVector3Array:
@@ -387,6 +394,74 @@ static func _hair_mesh() -> ArrayMesh:
 	return _cache["hair"]
 
 
+# ---------------- the ponytail (Dec 14) ----------------
+# Gathered low at the back of his head (where the hair, swept back, lies over the occiput) in a leather tie, then hanging
+# down behind his nape a hand's width, a little fuller just past the tie and combed in to a neat, trimmed point that ends
+# above the fur roll round his collar. On the head bone, like the hair. Its path (model space, his middle): from inside
+# the hair's shell out through the tie and down; the radii are a little wider than deep (a gathered tail is flattish).
+const TAIL_PATH := [Vector3(0.0, 2.064, -0.140), Vector3(0.0, 2.048, -0.153), Vector3(0.0, 2.032, -0.160),
+		Vector3(0.0, 2.012, -0.161), Vector3(0.0, 1.992, -0.156), Vector3(0.0, 1.972, -0.152), Vector3(0.0, 1.955, -0.150)]
+# [t along the path, radius]: buried at its root, held in by the tie, full just below it, tapering to the trimmed tip
+const TAIL_R := [[0.0, 0.0085], [0.12, 0.0112], [0.24, 0.0112], [0.36, 0.0158], [0.52, 0.0162], [0.72, 0.0128],
+		[0.9, 0.0068], [1.0, 0.0016]]
+const TIE_T := [0.1, 0.26]       # the tie's span along the path
+const TAIL_WIDE := 1.14          # across (x) / the radius
+const TAIL_DEEP := 0.86          # front to back / the radius
+
+
+static func _tail_line() -> Array:
+	return K.spline(TAIL_PATH, 20)
+
+
+static func _tail_mesh() -> ArrayMesh:
+	if _cache.has("tail"):
+		return _cache["tail"]
+	var b := K.Bag.new()
+	b.use(K.HEAD)
+	var line := _tail_line()
+	var m := line.size()
+	var sides := 12
+	# the tail: strands combed straight down it, a few locks standing a hair proud so its outline isn't a tube
+	b.paint(Color(1, 1, 1, 1), P_TAIL)
+	b.group()
+	b.sweep(line, Vector3.BACK, sides, func(i: int, j: int) -> Vector2:
+		var t := float(i) / (m - 1)
+		var a := TAU * j / sides
+		var r := K.curve(TAIL_R, t)
+		var lock := 1.0 + 0.06 * sin(a * 4.0 + 1.3) * smoothstep(0.3, 0.45, t) * smoothstep(1.0, 0.8, t)
+		return Vector2(cos(a) * TAIL_WIDE, sin(a) * TAIL_DEEP) * r * lock, true)
+	# the tie: a band of soft leather wound round it, its edges rolled, a little proud of the hair it holds
+	b.paint(Color(1, 1, 1, 1), P_TIE)
+	var t0: float = TIE_T[0]
+	var t1: float = TIE_T[1]
+	var tie := []
+	var k := 5
+	for q in k + 1:
+		var f := float(q) / k
+		tie.append(_on_line(line, lerpf(t0, t1, f)))
+	b.group()
+	b.sweep(tie, Vector3.BACK, 12, func(i: int, j: int) -> Vector2:
+		var f := float(i) / k
+		var a := TAU * j / 12.0
+		var r := K.curve(TAIL_R, lerpf(t0, t1, f)) + 0.0022 + 0.0012 * sin(PI * f) - 0.0009 * absf(sin(PI * f * 3.0))
+		return Vector2(cos(a) * TAIL_WIDE, sin(a) * TAIL_DEEP) * r, true)
+	_cache["tail"] = b.commit()
+	return _cache["tail"]
+
+
+# The point t (0..1) of the way along a polyline (by its length).
+static func _on_line(line: Array, t: float) -> Vector3:
+	var total := 0.0
+	for i in range(1, line.size()):
+		total += (line[i] as Vector3).distance_to(line[i - 1])
+	var want := total * clampf(t, 0.0, 1.0)
+	for i in range(1, line.size()):
+		var seg := (line[i] as Vector3).distance_to(line[i - 1])
+		if want <= seg or i == line.size() - 1:
+			return (line[i - 1] as Vector3).lerp(line[i], clampf(want / maxf(seg, 1e-6), 0.0, 1.0))
+		want -= seg
+	return line[-1]
+
 
 # A point on the beard's outer surface in front of (x, y) (from DC): the skin's direction found by turns (the height
 # by the elevation, then the side by the azimuth).
@@ -553,6 +628,7 @@ uniform vec3 hair_col; uniform vec3 hair_dark_col; uniform vec3 hair_light_col;
 uniform vec3 beard_col; uniform vec3 beard_dark_col;
 uniform vec3 eyes_col; uniform vec3 eyes_ring_col; uniform vec3 brows_col; uniform vec3 lashes_col; uniform vec3 lids_col;
 uniform vec3 lips_col; uniform vec3 lips_low_col; uniform vec3 blush_col; uniform vec3 mouth_col; uniform vec3 frost_col;
+uniform vec3 tie_col; uniform vec3 tie_dark_col;
 varying vec3 rp;
 varying float part;
 varying vec4 vcol;
@@ -927,6 +1003,31 @@ void fragment() {
 		shine = (kk(tn, nv, vv, lv, -0.05, 90.0) * 0.7 + kk(tn, nv, vv, lv, 0.08, 16.0) * 0.3) * (0.7 + 0.5 * fine);
 		// the hollows between the tufts
 		hair_c *= 0.88 + 0.14 * smoothstep(0.25, 0.75, fine);
+	} else if (part < 3.5) {
+		// the ponytail: combed smooth, strands running straight down it (lines of the same x, fanning in a touch toward
+		// its point), the same silver as his hair; a little darker toward its middle and right under the tie
+		float al = q.y;
+		float x = q.x / (0.4 + 0.6 * smoothstep(-0.14, -0.06, q.y)) + 0.003 * (n3(vec3(q.y * 40.0, q.z * 60.0, 5.0)) - 0.5);
+		float lockn = n3(vec3(x * 90.0, q.z * 90.0, al * 4.0));
+		float st = n3(vec3(x * 900.0, q.z * 500.0, al * 12.0));
+		float fi = n3(vec3(x * 2200.0, q.z * 1200.0, al * 25.0));
+		float fw = fwidth(x * 900.0);
+		st = mix(st, 0.5, smoothstep(0.3, 1.0, fw));
+		fi = mix(fi, 0.5, smoothstep(0.12, 0.45, fw));
+		float fine = 0.5 * st + 0.3 * fi + 0.2 * lockn;
+		hair_c = mix(hair_dark_col, hair_col, 0.5 + 0.5 * smoothstep(0.15, 0.85, 0.6 * st + 0.4 * fi)) * (0.88 + 0.14 * lockn);
+		hair_c *= 0.86 + 0.14 * smoothstep(-0.05, -0.075, q.y);
+		hair_a = 1.0;
+		vec3 tn = strand_dir(VERTEX, nv, al);
+		shine = (kk(tn, nv, vv, lv, -0.05, 90.0) * 0.7 + kk(tn, nv, vv, lv, 0.08, 16.0) * 0.3) * (0.7 + 0.5 * fine);
+	} else {
+		// the leather tie: soft, a little worn, a darker groove where each turn of the thong lies over the last
+		float turns = fract(UV.y * 3.0 + UV.x * 0.5);
+		c = mix(tie_col, tie_dark_col, smoothstep(0.75, 0.98, turns) * 0.7) * (0.9 + 0.15 * n3(rp * 900.0));
+		rough = 0.62;
+		spec = 0.3;
+		back = vec3(0.0);
+		rim = 0.1;
 	}
 	if (hair_a > 0.0) {
 		vec3 hc = hair_c + hair_light_col * (shine * 0.22 + fuzz * 0.1 * edge_k);

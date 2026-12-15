@@ -15,6 +15,7 @@ extends RefCounted
 
 const Graphics = preload("res://scripts/graphics.gd")
 const K = preload("res://scripts/demon_den.gd")
+const FlameFX = preload("res://scripts/flame_fx.gd")
 const DK = preload("res://scripts/door_kit.gd")
 const P = preload("res://scripts/kitchen_parts.gd")
 const CP = preload("res://scripts/classic_props.gd")
@@ -227,6 +228,8 @@ static var _cache := {}
 
 
 static func material(bucket: String, low: bool) -> ShaderMaterial:
+	if bucket == "flame":   # (the shared flame, flame_fx.gd: Dec 14)
+		return FlameFX.material("candle")
 	var key := "%s_%d" % [bucket, int(low)]
 	if not _mats.has(key):
 		if _shader == null:
@@ -791,11 +794,8 @@ static func _candle(k: Dictionary, foot: Vector3, h: float, r: float, seed: floa
 # A candle flame on a wick: a teardrop, black wick in its foot.
 static func _flame(k: Dictionary, at: Vector3, s: float) -> void:
 	K._sweep(K._st(k, "iron"), [at + Vector3(0, -0.008, 0), at + Vector3(0, 0.012 * s, 0)], [0.0018, 0.0015], 4, Color(0.03, 0.03, 0.03))
-	var shape := func(d: Vector3) -> float:
-		return 1.0 - 0.86 * smoothstep(-0.35, 1.0, d.y) - 0.2 * smoothstep(-0.5, -1.0, d.y)   # (full low down, drawn to a point)
-	var colf := func(d: Vector3) -> Color:
-		return Color(1.0, 0.8, 0.4, smoothstep(-0.6, 1.0, d.y))
-	K._blob(K._st(k, "flame"), at + Vector3(0, 0.046 * s, 0), Vector3(0.0125, 0.044, 0.0125) * s, Color(1, 0.8, 0.4, 0.5), {"lat": 8, "lon": 10, "def": shape, "col": colf})
+	# the flame: the shared one (flame_fx.gd, Dec 14), a card turned to the camera in its shader
+	FlameFX.add(K._st(k, "flame"), at + Vector3(0, 0.004 * s, 0), 0.085 * s, 0.012 * s, {"seed": fposmod(at.x * 5.3 + at.z * 2.9, 1.0)})
 
 
 # ---------------------------------------------------------------- relics

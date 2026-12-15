@@ -236,6 +236,7 @@ var _insp_title: Label
 var _spins := {}               # "pos0".."size2" -> SpinBox
 var _rows := {}                # "pos" / "rot" / "size" -> row container
 var _color_pick: ColorPickerButton
+var _color_label: Label        # (a building's says what it tints: HollowBuildings.color_label)
 var _state_button: Button
 var _fixed_check: CheckBox
 var _search_box: LineEdit
@@ -523,34 +524,8 @@ var _looks_for := ""
 
 func _fill_looks(t: String) -> void:
 	var kind := t if t in ["window", "bouncy", "bouncy_once", "bouncy_super", "ground", "building"] else "model"
-	if kind == "building" and str(piece(selected).get("kind", "")) in HollowBuildings.TREES:
-		kind = "hell" if HollowBuildings.Trees.EvilFlora.TREES.has(str(piece(selected).get("kind", ""))) else "tree"   # (seasons, or which fire it burns with; not colour schemes)
-	if kind == "building" and str(piece(selected).get("kind", "")) in HollowBuildings.WATERFALLS:
-		kind = "waterfall"   # (clear, glacier, heavenly, lava)
-	if kind == "building" and str(piece(selected).get("kind", "")) in HollowBuildings.CURBS:
-		kind = "model"   # (a curb's condition: the same wear looks as the street pieces)
-	if kind == "building" and str(piece(selected).get("kind", "")) in HollowBuildings.SIGNS:
-		kind = "sign:" + str(piece(selected).get("kind", ""))   # (wear, or a speed limit's speed)
-	if kind == "building" and str(piece(selected).get("kind", "")) in HollowBuildings.PLAYGROUND:
-		kind = "play:" + str(piece(selected).get("kind", ""))   # (Sara, Dec 10: wear looks; the rope swing's branch height)
-	if kind == "building" and str(piece(selected).get("kind", "")) in HollowBuildings.RIDES:
-		kind = "ride:" + str(piece(selected).get("kind", ""))   # (colour schemes)
-	if kind == "building" and str(piece(selected).get("kind", "")) in HollowBuildings.PARTY:
-		kind = "party:" + str(piece(selected).get("kind", ""))   # (a disco ball's drop or stand; the dance floor's colours)
-	if kind == "building" and str(piece(selected).get("kind", "")) in HollowBuildings.LOGS:
-		kind = "logs:" + str(piece(selected).get("kind", ""))   # (the wood: 8 of them)
-	if kind == "building" and str(piece(selected).get("kind", "")) in HollowBuildings.WaysideShrine.KINDS:
-		kind = "shrine:" + str(piece(selected).get("kind", ""))   # (holy stone / timber, unholy iron / bone)
-	if kind == "building" and str(piece(selected).get("kind", "")) in HollowBuildings.CLOUD_HOUSES:
-		kind = "cloudhouse:" + str(piece(selected).get("kind", ""))   # (Morning, Gilded, Twilight, Dawn)
-	if kind == "building" and str(piece(selected).get("kind", "")) in HollowBuildings.PearlyCheckpoint.KINDS:
-		kind = "pearly:" + str(piece(selected).get("kind", ""))   # (Classic, Modern customs, Cloud-wreathed, Night shift)
-	if kind == "building" and str(piece(selected).get("kind", "")) in HollowBuildings.GallowsStocks.KINDS:
-		kind = "gallows:" + str(piece(selected).get("kind", ""))   # (Weathered, Hellish, Repentance)
-	if kind == "building" and str(piece(selected).get("kind", "")) in HollowBuildings.BoneBridge.KINDS:
-		kind = "bonebridge:" + str(piece(selected).get("kind", ""))   # (bridge and moat looks)
-	if kind == "building" and str(piece(selected).get("kind", "")) in HollowBuildings.TreeOfLife.KINDS:
-		kind = "lifetree:" + str(piece(selected).get("kind", ""))   # (Tree of Life / Qliphoth looks)
+	if kind == "building":
+		kind = "building:" + str(piece(selected).get("kind", ""))   # (each kind's own names: HollowBuildings.look_names)
 	if kind == "model" and load("res://scripts/refined_trees.gd").BUILDERS.has(str(piece(selected).get("model", ""))):
 		kind = "model_tree"   # (cut and dead trees: tree looks, not wear)
 	if kind == _looks_for:
@@ -564,34 +539,12 @@ func _fill_looks(t: String) -> void:
 		"bouncy_once": names = Bouncy.skin_names("wood")
 		"bouncy_super": names = Bouncy.skin_names("super")
 		"ground": names = GroundBlock.KINDS.values()
-		"building": names = ["Colors 1", "Colors 2", "Colors 3", "Colors 4"]
-		"tree": names = HollowBuildings.Trees.LOOKS
-		"waterfall": names = HollowBuildings.Waterfall.LOOKS
-		"hell": names = HollowBuildings.Trees.EvilFlora.LOOKS
 		"model_tree": names = load("res://scripts/refined_trees.gd").LOOK_NAMES
 		_:
-			if kind.begins_with("sign:"):
-				names = HollowBuildings.RoadSigns.looks(kind.substr(5))
-			elif kind.begins_with("play:"):
-				names = HollowBuildings.Playground.looks(kind.substr(5))
-			elif kind.begins_with("ride:"):
-				names = HollowBuildings.Rides.looks(kind.substr(5))
-			elif kind.begins_with("party:"):
-				names = HollowBuildings.DanceFloor.LOOKS if kind == "party:dance_floor" else HollowBuildings.Disco.looks(kind.substr(6))
-			elif kind.begins_with("logs:"):
-				names = HollowBuildings.LogCabin.looks(kind.substr(5))
-			elif kind.begins_with("shrine:"):
-				names = HollowBuildings.WaysideShrine.looks(kind.substr(7))
-			elif kind.begins_with("cloudhouse:"):
-				names = HollowBuildings.CloudHouses.looks(kind.substr(11))
-			elif kind.begins_with("pearly:"):
-				names = HollowBuildings.PearlyCheckpoint.looks(kind.substr(7))
-			elif kind.begins_with("gallows:"):
-				names = HollowBuildings.GallowsStocks.looks(kind.substr(8))
-			elif kind.begins_with("bonebridge:"):
-				names = HollowBuildings.BoneBridge.looks(kind.substr(11))
-			elif kind.begins_with("lifetree:"):
-				names = HollowBuildings.TreeOfLife.looks(kind.substr(9))
+			if kind.begins_with("building:"):
+				# (Ted, Dec 14: what each look IS, "Cream, green shutters", "Hellish: Soul Exchange"..., not "Colors 1..4";
+				# the table is building_looks.gd, and a kind it doesn't know still says "Colors 1..4")
+				names = HollowBuildings.look_names(kind.substr(9))
 	for ln in names:
 		_look_pick.add_item(ln)
 
@@ -2203,6 +2156,134 @@ func to_paving(every: bool) -> void:
 	_say("%d floor tile%s became %d %s%s. Paint or erase squares, or pick another kind or Appearance, in the panel (Ctrl+Z to undo)." % [tiles, "" if tiles == 1 else "s", which.size(), what, "" if which.size() == 1 else "s"], 6.0)
 
 
+# "Trim to walls" (Ted, Dec 14: floors on his Battleground castle stuck out past its walls and the map's edge, "I
+# don't really have a way to do it myself"). Each side of the selected floors (a tile, a row or grid of them, or an
+# unpainted ground block) is cut back to just inside the outer face of the outermost wall standing on it, or running
+# through it, within TRIM_REACH of that side; where there is none and the floor runs past the map's edge, to the
+# edge. It only cuts, never grows. A row keeps its count and every tile shrinks evenly (no odd narrow tile at the end).
+const TRIM_REACH := 3.0     # how far in from a floor's edge a wall still counts as that side's wall (first guess)
+const TRIM_INSET := 0.015   # a cut floor stops this far inside the wall's face (two faces in one plane flicker)
+
+
+func trim_to_walls() -> void:
+	if selected < 0 or not _may_edit() or _locked_sel():
+		return
+	var which := [selected]
+	for m in members:
+		if not m in which:
+			which.append(m)
+	_begin_change()
+	var cut := 0
+	var half: float = map["size"]
+	for i in which:
+		var q := piece(i)
+		if not ((q["type"] == "model" and Models.is_flat(str(q.get("model", "")))) or (q["type"] == "ground" and str(q.get("cells", "")) == "")):
+			continue
+		var box := _trim_box(q)
+		if box.is_empty():
+			continue
+		var want := box.duplicate()
+		for side in 4:   # -x, +x, -z, +z
+			var ax := 0 if side < 2 else 2   # (box: x at 0/1, z at 2/3)
+			var oa := 2 - ax                 # (a wall on that side runs along the other axis)
+			var lo := side % 2 == 0
+			var edge: float = box[ax] if lo else box[ax + 1]
+			var line := INF if lo else -INF
+			var covered := false
+			for j in map["pieces"].size():
+				var w := piece(j)
+				if j == i or w["type"] != "model" or Models.is_flat(str(w.get("model", ""))):
+					continue
+				var wb := _trim_box(w)
+				# (a wall: 1.5 m tall or more, long along that side, standing on the floor or reaching up to about its
+				# top, alongside it for 0.5 m or more, and in that side's half of the floor: a railing or a partition
+				# down the middle is never a side's wall)
+				if wb.is_empty() or wb[oa + 1] - wb[oa] < 2.0 * (wb[ax + 1] - wb[ax]) or wb[4] - wb[5] < 1.5 \
+						or wb[5] > box[4] + 0.3 or wb[4] < box[4] - 0.3 or minf(wb[oa + 1], box[oa + 1]) - maxf(wb[oa], box[oa]) < 0.5 \
+						or ((wb[ax] + wb[ax + 1] < box[ax] + box[ax + 1]) != lo):
+					continue
+				var face: float = wb[ax] if lo else wb[ax + 1]
+				var reach: float = face - edge if lo else edge - face
+				if reach > 0.0 and reach <= TRIM_REACH:
+					line = minf(line, face) if lo else maxf(line, face)
+				elif reach <= 0.0 and edge >= wb[ax] and edge <= wb[ax + 1]:
+					covered = true   # (the floor already ends inside this wall)
+			if is_finite(line) and not covered:
+				want[ax if lo else ax + 1] = line + (TRIM_INSET if lo else -TRIM_INSET)
+			elif not covered and not is_finite(line) and (edge < -half if lo else edge > half):
+				want[ax if lo else ax + 1] = -half if lo else half
+		if want == box or want[1] - want[0] < 0.2 or want[3] - want[2] < 0.2:
+			continue
+		map["pieces"][i] = _cleaned_piece(_trimmed(q, want))
+		_refresh_piece(i)
+		cut += 1
+	select(selected, true)
+	_sync_inspector()
+	_after_change()
+	_say(("Trimmed %d floor%s back to the walls (Ctrl+Z to undo)." % [cut, "" if cut == 1 else "s"]) if cut > 0
+			else "Nothing to trim: select floors that run past a wall or the map's edge (square turns, unpainted ground).", 4.0)
+
+
+# Where a squarely turned piece lies: [x0, x1, z0, z1, top, bottom] (whole row or grid), or [] for any other turn.
+func _trim_box(p: Dictionary) -> Array:
+	var r := MapData.rot_rad(p)
+	var quarter := fposmod(r.y, PI * 0.5)
+	if absf(r.x) > 0.02 or absf(r.z) > 0.02 or (quarter > 0.02 and quarter < PI * 0.5 - 0.02):
+		return []
+	var ends := _trim_local(p)
+	if ends.is_empty():
+		return []
+	var b := Basis.from_euler(r)
+	var a: Vector3 = b * ends[0]
+	var c: Vector3 = b * ends[1]
+	var pos := MapData.vec(p["pos"])
+	return [pos.x + minf(a.x, c.x), pos.x + maxf(a.x, c.x), pos.z + minf(a.z, c.z), pos.z + maxf(a.z, c.z), pos.y + ends[1].y, pos.y]
+
+
+# A piece's own corners (lowest, highest) around its position, in its own turn.
+func _trim_local(p: Dictionary) -> Array:
+	if p["type"] == "ground":
+		var g := MapData.vec(p["size"])
+		return [Vector3(-g.x * 0.5, 0, -g.z * 0.5), Vector3(g.x * 0.5, g.y, g.z * 0.5)]
+	if p["type"] != "model":
+		return []
+	var sc := MapData.vec(p["size"]) if p.has("size") else Vector3.ONE
+	var s := Models.size(p["model"]) * sc
+	var far := Models.row_step(p["model"], sc) * (int(p.get("repeat", 1)) - 1) + Models.row_step2(p["model"], sc) * (int(p.get("repeat2", 1)) - 1)
+	return [Vector3(-s.x * 0.5, 0, -s.z * 0.5), Vector3(s.x * 0.5, s.y, s.z * 0.5) + far]
+
+
+# The floor cut to the world box `want` (inside its own): same turn, count and height; tiles shrink evenly.
+func _trimmed(p: Dictionary, want: Array) -> Dictionary:
+	var q := p.duplicate(true)
+	var b := Basis.from_euler(MapData.rot_rad(p))
+	var pos := MapData.vec(p["pos"])
+	var a: Vector3 = b.inverse() * (Vector3(want[0], 0, want[2]) - pos)
+	var c: Vector3 = b.inverse() * (Vector3(want[1], 0, want[3]) - pos)
+	var lo := Vector3(minf(a.x, c.x), 0, minf(a.z, c.z))
+	var hi := Vector3(maxf(a.x, c.x), 0, maxf(a.z, c.z))
+	if p["type"] == "ground":
+		var g := MapData.vec(p["size"])
+		var mid := pos + b * ((lo + hi) * 0.5)
+		q["pos"] = [snappedf(mid.x, 0.001), pos.y, snappedf(mid.z, 0.001)]
+		q["size"] = [snappedf(hi.x - lo.x, 0.001), g.y, snappedf(hi.z - lo.z, 0.001)]
+		return q
+	var sc := MapData.vec(p["size"]) if p.has("size") else Vector3.ONE
+	var base := Models.size(p["model"])
+	var along_x: bool = Models.row_step(p["model"], sc).x != 0.0
+	var nx := int(p.get("repeat", 1)) if along_x else int(p.get("repeat2", 1))
+	var nz := int(p.get("repeat2", 1)) if along_x else int(p.get("repeat", 1))
+	var tile := Vector3((hi.x - lo.x) / nx, 0, (hi.z - lo.z) / nz)
+	var nsc := Vector3(MapData.r5(tile.x / base.x), sc.y, MapData.r5(tile.z / base.z))
+	var first := pos + b * Vector3(lo.x + tile.x * 0.5, 0, lo.z + tile.z * 0.5)
+	q["pos"] = [snappedf(first.x, 0.001), pos.y, snappedf(first.z, 0.001)]
+	q["size"] = [nsc.x, nsc.y, nsc.z]
+	var x_first: bool = Models.row_step(p["model"], nsc).x != 0.0   # (the repeat runs along the longer side)
+	q["repeat"] = nx if x_first else nz
+	q["repeat2"] = nz if x_first else nx
+	return q
+
+
 func _toggle_local() -> void:
 	local_axes = not local_axes
 	if _local_check:
@@ -3362,6 +3443,9 @@ func cycle_look(dir: int) -> void:
 		_say("Appearance: %s  (Ctrl + wheel for the next)" % Models.LOOK_NAMES[wear], 2.5)
 		return
 	_fill_looks(t)
+	if _look_pick.item_count == 0:   # (hooks, lights, plants: built the same whatever the look)
+		_say("This one has no other appearances.", 2.5)
+		return
 	var look := posmod(int(piece(selected).get("look", 0)) + dir, _look_pick.item_count)
 	set_value(selected, "look", look, "look")
 	_say("%s: %s  (Ctrl + wheel for the next)" % ["Kind" if t == "ground" else "Appearance", _look_pick.get_item_text(look)], 2.5)
@@ -3952,6 +4036,8 @@ func _build_ui() -> void:
 			gcats = ["Ground", "Graveyard"]
 		elif gk in GroundBlock.STREET_KINDS:
 			gcats = ["Ground", "Street/Road"]
+		elif gk in GroundBlock.BORDERS:   # (tall hedges and world-border pieces, Dec 14)
+			gcats = GroundBlock.BORDER_CATS[gk]
 		elif gk in GroundBlock.EDGINGS:
 			gcats = ["Ground", "Plants/landscaping", "Fences/pillars/walls"]
 		elif gk in GroundBlock.HELL:
@@ -4078,7 +4164,7 @@ func _build_ui() -> void:
 		var le: LineEdit = (sp as SpinBox).get_line_edit()
 		le.text_submitted.connect(func(_t): le.release_focus.call_deferred())
 	var crow := HBoxContainer.new()
-	_label(crow, "Color")
+	_color_label = _label(crow, "Color")
 	_color_pick = ColorPickerButton.new()
 	_color_pick.custom_minimum_size = Vector2(60, 28)
 	_color_pick.edit_alpha = false
@@ -4473,6 +4559,9 @@ func _build_ui() -> void:
 	var brow2 := HBoxContainer.new()
 	_small_button(brow2, "Copy (Ctrl-C)", func(): copy_selected()).tooltip_text = "A see-through copy follows the mouse: click where it goes (Esc: never mind)"
 	_small_button(brow2, "Delete", delete_selected)
+	var tw := _small_button(brow2, "Trim to walls", trim_to_walls)   # (floors only: shown by _sync_inspector)
+	tw.name = "TrimWalls"
+	tw.tooltip_text = "Cut this floor back to the outside of the walls standing on it, or to the map's edge where there is no wall (Ted, Dec 14). Only cuts; tiles in a row shrink evenly. Ctrl+Z undoes it"
 	_inspector.add_child(brow2)
 	_rows["buttons2"] = brow2
 
@@ -4801,6 +4890,7 @@ func _sync_inspector() -> void:
 	_rows["rot"].visible = t in ROTATES
 	_rows["size"].visible = _resizable(p)
 	_extend_button.visible = t == "model" or t in SLABS
+	_rows["buttons2"].get_node("TrimWalls").visible = t == "ground" or (t == "model" and Models.is_flat(str(p.get("model", ""))))
 	var into := _ground_for(str(p.get("model", ""))) if t == "model" else ""
 	_paving_row.visible = into != ""
 	if into != "":
@@ -4808,7 +4898,10 @@ func _sync_inspector() -> void:
 	_size_title.text = ("Size (m)" if meters else "Size (% of normal)") if scaled else "Size (m)"
 	if scaled and int(p.get("repeat", 1)) * int(p.get("repeat2", 1)) > 1:
 		_size_title.text = "Size of each (m)" if meters else "Size of each (% of normal)"
-	_rows["color"].visible = t in ["block", "cylinder", "light", "model", "ground", "portal", "effect"] or (t == "building" and (str(p.get("kind", "")) in HollowBuildings.CURBS or str(p.get("kind", "")) in HollowBuildings.PLAYGROUND or str(p.get("kind", "")) in HollowBuildings.RIDES or str(p.get("kind", "")) in ["disco_ball", "disco_ball_stand"])) or (t == "prop" and PropLib.colourable(str(p.get("prop", ""))))
+	# (a building kind's Color row says what it tints, and only kinds that take a colour have one: building_looks.gd)
+	var color_words := HollowBuildings.color_label(str(p.get("kind", ""))) if t == "building" else "Color"
+	_color_label.text = color_words
+	_rows["color"].visible = t in ["block", "cylinder", "light", "model", "ground", "portal", "effect"] or (t == "building" and color_words != "") or (t == "prop" and PropLib.colourable(str(p.get("prop", ""))))
 	var styles: Array = Models.styles(p["model"]) if t == "model" else []
 	_style_row.visible = not styles.is_empty()
 	# (Ted, Dec 6: a vehicle's list is only paints, so it says Color)
@@ -4875,14 +4968,15 @@ func _sync_inspector() -> void:
 				(_street_edits[k] as LineEdit).text = parts[k] if parts.size() > k else ""
 	if t == "ice":
 		_size_title.text = "Size (m; ice is always thin)"
-	_rows["look"].visible = t in ["model", "window", "bouncy", "bouncy_once", "bouncy_super", "ground", "building"] and not (t == "building" and str(piece(selected).get("kind", "")) in HollowBuildings.PLANTS)
 	_look_label.text = "Kind" if t == "ground" else "Appearance"
 	_rows["wear"].visible = _wears(p)
 	if _wears(p):
 		_wear_pick.select(clampi(int(p.get("wear", 0)), 0, _wear_pick.item_count - 1))
 	_fill_looks(t)
-	if t in ["model", "window", "bouncy", "bouncy_once", "bouncy_super", "ground", "building"]:
-		_look_pick.select(int(p.get("look", 0)))
+	# (no Appearance row where the look changes nothing: plants, hooks, the holy and hellish lights)
+	_rows["look"].visible = t in ["model", "window", "bouncy", "bouncy_once", "bouncy_super", "ground", "building"] and _look_pick.item_count > 0
+	if t in ["model", "window", "bouncy", "bouncy_once", "bouncy_super", "ground", "building"] and _look_pick.item_count > 0:
+		_look_pick.select(clampi(int(p.get("look", 0)), 0, _look_pick.item_count - 1))
 		_car_lights.visible = t == "model" and Models.is_car(p["model"])   # (windows and pads have no car lights)
 		_car_lights.set_pressed_no_signal(p.get("lights", false))
 	_sync_shape_row(p)

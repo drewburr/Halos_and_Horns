@@ -431,6 +431,13 @@ static func _base_r(d: Vector3) -> Vector3:
 
 # ---------------- the hair ----------------
 
+# (Dec 14, Ted: "Trash-Talk Imp's hair should be shorter, but still well-kept") The "smug" variant's (gloat_imp.gd's) crop:
+# the taper at the sides and nape and the top each kept to this share of the angel's depth off the scalp, and his
+# swept-back locks lie lower (SMUG_LOCKS). The same shell, hairline and waves, so it is as tidy as the angel's, only
+# closer cut. The angel ("kind") is unchanged. (His colour is gloat_imp.gd's IMP_HAIR.)
+const SMUG_HAIR := Vector2(0.8, 0.5)
+const SMUG_LOCKS := 0.55
+
 # How much of the long top a direction is (1 the top and the front's long hair, 0 the taper at the sides and nape).
 # The same weight is in SHADER (top_w).
 static func _top_w(d: Vector3, y: float, line: float) -> float:
@@ -455,6 +462,8 @@ static func _cap_r(d: Vector3) -> Vector3:
 	var tw := _top_w(d, p.y, line)
 	top_v += 0.0026 * sin(d.z * 15.0 + d.x * 2.5 + 0.6) * smoothstep(0.35, 0.75, d.y)
 	var vol := lerpf(side_v, top_v, tw)
+	if _v == "smug":
+		vol *= lerpf(SMUG_HAIR.x, SMUG_HAIR.y, tw)
 	vol *= 0.9 + 0.2 * K.noise2(az * 4.2 + (3.1 if d.x < 0.0 else 0.0), d.y * 5.5)
 	return p + d * lerpf(-0.005, vol, mm)
 
@@ -549,7 +558,7 @@ static func _lock(b, L: Array, pts: PackedVector3Array) -> void:
 		var rise := 0.0012 * exp(-pow((t - 0.16) / 0.16, 2.0)) + 0.0012 * (0.5 + 0.5 * sin(t * 9.0 + float(L[4]) * 6.0 + 1.2))
 		path.append(_over_shell(a, s0, t, back_len, rise))
 		ws.append(1.15 * w0 * (0.55 + 0.45 * smoothstep(0.0, 0.2, t)) * (1.0 - 0.9 * smoothstep(0.45, 1.0, t)))
-		hs.append(2.6 * h0 * pow(sin(PI * clampf(t * 0.92 + 0.06, 0.0, 1.0)), 0.7) * (1.0 - 0.6 * smoothstep(0.5, 1.0, t)))
+		hs.append((SMUG_LOCKS if _v == "smug" else 1.0) * 2.6 * h0 * pow(sin(PI * clampf(t * 0.92 + 0.06, 0.0, 1.0)), 0.7) * (1.0 - 0.6 * smoothstep(0.5, 1.0, t)))
 	var sides := 8
 	var up0: Vector3 = ((path[0] as Vector3) - DC).normalized()
 	b.sweep(path, up0, sides, func(i: int, j: int) -> Vector2:

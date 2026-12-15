@@ -365,7 +365,7 @@ static func _body_mesh() -> ArrayMesh:
 		b.group()
 		b.paint(Color(1, 1, 1, 1), P_SKIN)
 		F.hand(b, side)
-	var both := _split_bare(F.true_normals(b, b.commit(), true))
+	var both := _split_bare(_fold_normals(F.true_normals(b, b.commit(), true)))
 	var body: ArrayMesh = both[0]
 	_cache["bare"] = both[1]
 	# the rolled sleeves, the collar's band and the buttons (their own bag: true_normals is for the figure's surface)
@@ -414,6 +414,46 @@ static func _body_mesh() -> ArrayMesh:
 static func _bare_mesh() -> ArrayMesh:
 	_body_mesh()
 	return _cache["bare"]
+
+
+# (Dec 14, Ted's note 17: "Something is clipping through Friskers' butt creases. 2 light colored little patches.") Nothing
+# poked through: a few corners of the figure's seat, where each cheek's fold tucks in over the back of the thigh, came
+# out of tall_figure.gd with shading normals pointing up and FORWARD (one pair a side, at about (0.08, 0.98, -0.09)),
+# while their faces look back and down. Lit as if they faced the sky, they showed as two pale specks in the crease
+# under each cheek. Behind her, low on the seat, a corner whose normal turns away from its own faces (welded by
+# position, area-weighted) takes the faces' normal instead: everywhere else the figure's shading is untouched.
+static func _fold_normals(m: ArrayMesh) -> ArrayMesh:
+	var arr := m.surface_get_arrays(0)
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	var key := func(p: Vector3) -> Vector3i: return Vector3i(roundi(p.x * 20000.0), roundi(p.y * 20000.0), roundi(p.z * 20000.0))
+	var geo := {}
+	for t in idx.size() / 3:
+		var a := v[idx[t * 3]]
+		# (Godot's front faces wind clockwise: the right-handed cross points in, hence the minus)
+		var fn := -(v[idx[t * 3 + 1]] - a).cross(v[idx[t * 3 + 2]] - a)
+		for k in 3:
+			var q: Vector3i = key.call(v[idx[t * 3 + k]])
+			geo[q] = geo.get(q, Vector3.ZERO) + fn
+	var fixed := 0
+	for i in v.size():
+		var p := v[i]
+		if p.y > 1.06 or p.z > -0.03 or absf(p.x) > 0.25:
+			continue
+		var gn: Vector3 = geo.get(key.call(p), Vector3.ZERO)
+		if gn.length() < 1e-9:
+			continue
+		gn = gn.normalized()
+		if n[i].dot(gn) < 0.0:
+			n[i] = gn
+			fixed += 1
+	if fixed == 0:
+		return m
+	arr[Mesh.ARRAY_NORMAL] = n
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	return out
 
 
 # The shirt's skin above its neckline (and the torso's top up the neck) as its own mesh (F.split_bare's way, on the

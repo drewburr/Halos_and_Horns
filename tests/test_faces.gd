@@ -25,10 +25,15 @@
 extends SceneTree
 
 const HB = preload("res://scripts/hollow_buildings.gd")
+const Models = preload("res://scripts/models.gd")
 const KNOWN = preload("res://tests/faces_known.gd")
 
 const KINDS := ["chapel", "den", "classroom", "bakery", "music", "demon_store", "demon_school", "ruin",
 		"cottage", "townhouse", "shop", "barn", "tavern", "computer_shop", "pawn_shop", "forge", "laundromat", "crooked_crypt", "cloister", "lighthouse", "halo_cafe"]
+# Structures that are not walk-in but have a hollow you can look into (Dec 14: the crypt's entablature was open
+# underneath; the archery hall's spire hips and bows were open tubes. Its slot between the floors, Ted's note, was
+# too narrow for this check's 20 cm air: seen on renders). Built by Models.make_structure.
+const MODELS := ["halloween/crypt", "medieval/building_archeryrange_blue"]
 const WELD := 2000.0          # corners closer than 0.5 mm are one corner
 const MIN_AREA := 0.0002      # a hole smaller than ~1.4 x 1.4 cm is not worth a look
 const DIST := [0.35, 1.2]     # how far the test cameras stand from what they look at
@@ -82,7 +87,7 @@ func check(cond: bool, what: String) -> void:
 
 
 func _run() -> void:
-	var kinds: Array = KINDS
+	var kinds: Array = KINDS + MODELS
 	var looks := [0, 1, 2, 3]
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--kinds="):
@@ -108,7 +113,7 @@ func _run() -> void:
 		var seen_geo := {}
 		for look in looks:
 			var t0 := Time.get_ticks_msec()
-			var b: Node3D = HB.make(kind, look)
+			var b: Node3D = Models.make_structure(kind, Vector3.ONE, look) if "/" in kind else HB.make(kind, look)
 			if swap != "":   # (an older copy of the kind's script draws the dressing: does the check find what Ted saw?)
 				for c in b.get_children():
 					if c.name != "Mesh" and c.name != "Body":

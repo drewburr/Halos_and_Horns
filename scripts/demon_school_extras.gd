@@ -479,8 +479,8 @@ static func _bust(k: Dictionary, _rng: RandomNumberGenerator) -> void:
 		K.tube(K.s(k, "paper"), run, [0.006, 0.0052, 0.0048, 0.0065], wax, 4)
 	var cx := xf * Vector3(0, 0, HEAD_C.z)
 	K.tube(K.s(k, "iron"), [cx + Vector3(0, top + 0.096, 0), cx + Vector3(0.001, top + 0.112, 0)], 0.0016, MARKER, 4)
-	for r: float in [0.0, PI * 0.5]:
-		K.card(K.s(k, "flame"), Transform3D(Basis(Vector3.UP, BUST_YAW + r), cx + Vector3(0, top + 0.138, 0)), 0.04, 0.06, Color.WHITE, Vector2(0, 0), Vector2(1, 1), true)
+	# (the shared flame, flame_fx.gd: Dec 14)
+	load("res://scripts/flame_fx.gd").add(K.s(k, "flame"), cx + Vector3(0, top + 0.11, 0), 0.058, 0.009, {"seed": 0.45})
 	K.ball(K.s(k, "glow"), Transform3D(Basis(), cx + Vector3(0, top + 0.113, 0)), Vector3.ONE * 0.004, Color(1.0, 0.5, 0.15, 0.9), 2, 4)
 
 

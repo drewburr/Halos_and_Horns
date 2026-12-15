@@ -114,6 +114,20 @@ static func make_tree(kind: String, look: int) -> Node3D:
 		build.call(Flora.Bag.new())
 	mi.material_override = material(look)
 	root.add_child(mi)
+	if kind == "evil_tree_small":   # (the fire held in its claw: the shared flame in this look's colours)
+		var FlameFX: GDScript = load("res://scripts/flame_fx.gd")
+		var fire: Array = FIRES[posmod(look, FIRES.size())]
+		if _flame_mesh == null:
+			var st: SurfaceTool = FlameFX.begin()
+			FlameFX.bed(st, Vector3.ZERO, 0.1, 0.1, 0.5, 0.4, {"embers": 0.5, "n": 4})
+			_flame_mesh = st.commit()
+		var fl := MeshInstance3D.new()
+		fl.name = "Flame"
+		fl.mesh = _flame_mesh
+		fl.material_override = FlameFX.material_rgb((fire[1] as Color).lerp(Color.WHITE, 0.3), fire[1], fire[0])
+		FlameFX.dress(fl)
+		fl.position = Vector3(0.02, 2.38, 0.0)
+		root.add_child(fl)
 	# Solid along its trunk and every limb thick enough to stand in the way (Ted, Dec 2: "I can clip into the big
 	# devil tree as a demon": it was one short cylinder up the middle, and the trunk, its brow and its great
 	# arms went on far past it). A capsule per stretch of trunk or limb, a little inside the bark.
@@ -137,7 +151,8 @@ static func make_tree(kind: String, look: int) -> Node3D:
 	return root
 
 
-static var _BONES := {}   # tree kind -> its Bag's bones (see make_tree)
+static var _BONES := {}
+static var _flame_mesh: Mesh   # (the claw sapling's fire: flame_fx.gd, made once)   # tree kind -> its Bag's bones (see make_tree)
 
 
 # Note what a trunk or limb is solid along, if it's thick enough (b.solid): stretches of it as straight as a
@@ -1004,9 +1019,8 @@ static func _tree_small(b: Flora.Bag, rng: RandomNumberGenerator) -> void:
 		b.spike(end + Vector3(0, -0.01, 0), (Vector3.UP * 0.12 - d * 0.14) * l, 0.026, BONE.darkened(0.3), -d * 0.03, 6, 14, 4)
 	b.glow = 1.3
 	b.ball(palm + Vector3(0, 0.3, 0), Vector3(0.13, 0.145, 0.13), EMBER, 14, 9, 15, Color(1.0, 0.62, 0.16))
-	for k in 6:   # flames off it
-		var a := k * 1.05
-		b.leaf(palm + Vector3(cos(a) * 0.07, 0.36, sin(a) * 0.07), (Vector3.UP * 2.0 + Vector3(cos(a), 0, sin(a)) * 0.35).normalized(), Vector3(cos(a), 0, sin(a)), 0.2 + 0.06 * (k % 3), 0.11, 18, EMBER, Color(1.0, 0.8, 0.3), 3, -0.4)
+	# (the flames off it are the shared flame, flame_fx.gd, added in make_tree in the look's own colours: Dec 14,
+	# they were six flat leaf cards)
 	for i in 5:   # side shoots
 		var t := 0.35 + 0.28 * i
 		var a := i * 2.4

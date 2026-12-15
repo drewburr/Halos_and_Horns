@@ -14,6 +14,7 @@ extends RefCounted
 
 const P = preload("res://scripts/kitchen_parts.gd")
 const CP = preload("res://scripts/classic_props.gd")
+const FlameFX = preload("res://scripts/flame_fx.gd")
 const BG = preload("res://scripts/bakery_goods.gd")
 
 # Same fields as PropLib.CLASSIC, plus "cat" (the Creative palette section). First guesses for health and speed.
@@ -211,6 +212,8 @@ static func fill(root: Node3D, type_name: String) -> void:
 		mi.mesh = e[1]
 		mi.material_override = material(n.get_slice(":", 1) if ":" in n else n)
 		mi.transform = e[2]
+		if n.ends_with(":flame"):
+			FlameFX.dress(mi)
 		root.add_child(mi)
 
 
@@ -261,12 +264,7 @@ static func material(n: String) -> Material:
 		"cloth": m = CP._vmat("cloth", 0.95)
 		"rubber": m = CP._vmat("leather", 0.7)
 		"flame":
-			var f := StandardMaterial3D.new()
-			f.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			f.vertex_color_use_as_albedo = true
-			f.vertex_color_is_srgb = true
-			f.cull_mode = BaseMaterial3D.CULL_DISABLED
-			m = f
+			m = FlameFX.material("candle")
 		_: m = CP._vmat("plaster", 0.8)
 	_mats[n] = m
 	return m
@@ -750,7 +748,7 @@ static func _cakie(k: Dictionary) -> void:
 			P.tube(t, [at + Vector3(0, 0.12, 0), at + Vector3(0, 0.135, 0)], 0.002, _c(0.1, 0.08, 0.06, MATT), 4))
 		var fl := _s(k, "Flame%d:flame" % c)
 		k["@Flame%d:flame" % c] = {"at": Transform3D(Basis(), at + Vector3(0, 0.135, 0))}
-		P.lathe(fl, [[0.0, 0.0, Color(1.0, 0.75, 0.3)], [0.012, 0.012], [0.014, 0.025, Color(1.0, 0.9, 0.55)], [0.009, 0.042], [0.0, 0.06]], Vector3.ZERO, 8)
+		FlameFX.add(fl, Vector3(0, -0.004, 0), 0.062, 0.011, {"seed": 0.21 + c * 0.33})   # (the shared flame: flame_fx.gd)
 
 
 # A baguette in a paper bag: kraft paper printed with the shop's name (sleeve.png), crumpled a little, open at one

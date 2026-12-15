@@ -24,6 +24,7 @@
 extends RefCounted
 
 const K = preload("res://scripts/house_kit.gd")
+const FlameFX = preload("res://scripts/flame_fx.gd")
 const MS = preload("res://scripts/music_store.gd")
 const P = preload("res://scripts/kitchen_parts.gd")
 const CP = preload("res://scripts/classic_props.gd")
@@ -427,20 +428,15 @@ static func horn(st: SurfaceTool, base: Vector3, dir: Vector3, curl: Vector3, ln
 	P.grp0(st)
 
 
-# Flames (cs_flame) standing from a to b, `tall` high, `layers` deep a few cm apart; `u_per_m` noise scale along.
-static func flames(k: Dictionary, a: Vector3, b2: Vector3, tall: float, layers: int, u_per_m := 3.0) -> void:
+# Flames (cs_flame) burning along a to b, `tall` at their tallest, `layers` deep a few cm apart: the shared flame
+# (flame_fx.gd, Dec 14: flat cards before), a row of tongues with a lower row in front. (`u_per_m` was the old
+# cards' noise scale.)
+static func flames(k: Dictionary, a: Vector3, b2: Vector3, tall: float, layers: int, _u_per_m := 3.0) -> void:
 	var st := uv_st(k, "cs_flame")
-	var along := b2 - a
-	var out := along.cross(Vector3.UP).normalized()
-	for i in layers:
-		var o := out * (float(i) - (layers - 1) * 0.5) * 0.035
-		var seg := maxi(1, ceili(along.length() / 0.5))
-		for s in seg:
-			var p0 := a + along * (float(s) / seg) + o
-			var p1 := a + along * (float(s + 1) / seg) + o
-			var u0 := along.length() * float(s) / seg * u_per_m + i * 1.7
-			var u1 := along.length() * float(s + 1) / seg * u_per_m + i * 1.7
-			uv_quad(st, p0, p1, p1 + Vector3.UP * tall, p0 + Vector3.UP * tall, out, Vector2(u0, 0), Vector2(u1, 1), Color(0, float(i) * 0.37 + 0.1, 0, 1))
+	var out := (b2 - a).cross(Vector3.UP).normalized()
+	var depth := 0.035 * layers
+	FlameFX.row(st, a - out * depth * 0.3, b2 - out * depth * 0.3, tall, 0.1, {"depth": depth, "embers": 0.6})
+	FlameFX.row(st, a + out * depth * 0.4, b2 + out * depth * 0.4, tall * 0.6, 0.55, {"depth": depth * 0.5, "embers": 0.0, "bright": 0.85})
 
 
 # A power symbol (a broken ring and a bar) on a face: xf's z is out of it.
@@ -698,9 +694,7 @@ static func material(m: String) -> Material:
 			sm3.shader = _shader("solar", SOLAR_SHADER)
 			out = sm3
 		"cs_flame":
-			var sm2 := ShaderMaterial.new()
-			sm2.shader = _shader("flame", FLAME_SHADER)
-			out = sm2
+			out = FlameFX.material("hell")   # (the shared flame: Dec 14)
 		"sand":
 			out = load("res://scripts/sandbox_props.gd").material("sand")
 		_:

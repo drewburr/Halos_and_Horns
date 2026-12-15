@@ -8,7 +8,10 @@
 #     only way in is apply_award(), called with what the host sent (or, on the host, what it worked out for itself).
 #   - XP only counts in an online round with at least MIN_PLAYERS real players (no bots exist online; no solo round,
 #     no practice, no test round from Creative).
-#   - Quests are tracked from the events in those awards only, so they follow the host's count too.
+#   - Quests are tracked from the events in those awards only, so they follow the host's count too. A finished quest
+#     waits to be claimed (Ted, Dec 14: "the player can just click a verification button"): quest_panel.gd on the main
+#     menu and in the lobby; claim() pays it once. A claim adds nothing a finished quest didn't already pay before (it
+#     used to be paid with the award), and a quest still only finishes from the host's own events.
 #   - The progress file is sealed: AES-256 (CBC) with a key made from a random secret kept beside it and this PC's id,
 #     plus an HMAC over it all. A file that fails its check (edited, copied from another PC, its secret gone) is a
 #     fresh start.
@@ -30,6 +33,7 @@ const DAILY_QUEST_XP := 120
 const WEEKLY_QUEST_XP := 500
 const DAILY_QUESTS := 3
 const WEEKLY_QUESTS := 3
+const LATE_MAX := 30                # finished quests from earlier days or weeks still waiting to be claimed, at most
 # What a level costs: LEVEL_XP_FIRST, then LEVEL_XP_STEP more for each thing you've unlocked past your starting
 # looks (vouchers not yet spent count too), up to LEVEL_XP_MAX. About 130 XP a round on average: the first unlock
 # after ~3 rounds; at the top about one an evening (~30 rounds of ~4.5 minutes, plus the day's quests).
@@ -128,8 +132,11 @@ static func data() -> Dictionary:
 
 
 static func fresh() -> Dictionary:
+	# ("all_items" was missing here until Dec 14, so unseal() dropped it: an "all" code's "later items too" was forgotten
+	# at the next start, and the save after that lost it for good)
 	return {"v": 1, "xp": 0, "total_xp": 0, "level": 0, "vouchers": 0, "offer": [], "owned": [], "home": {},
-			"start": 0, "codes": [], "qday": -1, "qd": {}, "qd_done": [], "qweek": -1, "qw": {}, "qw_done": []}
+			"start": 0, "codes": [], "all_items": false, "qday": -1, "qd": {}, "qd_done": [], "qd_claimed": [],
+			"qweek": -1, "qw": {}, "qw_done": [], "qw_claimed": [], "late": []}
 
 
 # Start over in memory (tests; and the headless and tool runs never touch the file at all).
@@ -252,13 +259,17 @@ static func unseal(b: PackedByteArray, secret: PackedByteArray) -> Dictionary:
 			d[k] = int(v)
 		elif typeof(v) == typeof(d[k]):
 			d[k] = v
+	for p in [["qd_claimed", "qd_done"], ["qw_claimed", "qw_done"]]:
+		if not parsed.has(p[0]):   # (saved before claiming, v0.13.4 and older: finished quests were already paid then)
+			d[p[0]] = d[p[1]].duplicate()
 	return d
 
 
 # ---------------- applying what the host sent ----------------
 
-# An award from the host (net_game.s_award, or the host's own). Adds the XP, counts the quests, turns full levels into
-# vouchers, saves. Returns what to show: {"xp", "lines": [[text, xp]...], "vouchers_new"}; {} for nothing.
+# An award from the host (net_game.s_award, or the host's own). Adds the XP, counts the quests (a finished one waits to
+# be claimed), turns full levels into vouchers, saves. Returns what to show: {"xp", "lines": [[text, xp]...],
+# "vouchers_new", "quests": [[text, xp]...] (just finished, to claim)}; {} for nothing.
 static func apply_award(a, owned_extra: int) -> Dictionary:
 	if typeof(a) != TYPE_DICTIONARY or int(a.get("v", 0)) != 1:
 		return {}
@@ -271,14 +282,13 @@ static func apply_award(a, owned_extra: int) -> Dictionary:
 				lines.append([str(w[0]).substr(0, 40), clampi(int(w[1]), 0, AWARD_MAX)])
 	xp = clampi(int(a.get("xp", 0)), 0, AWARD_MAX)
 	var ev = a.get("ev", {})
+	var finished := []
 	if typeof(ev) == TYPE_DICTIONARY:
-		for q in _count_quests(ev):
-			lines.append(["Quest: " + q[0], q[1]])
-			xp += int(q[1])
+		finished = _count_quests(ev)
 	var before := int(d["vouchers"])
 	add_xp(xp, owned_extra)
 	save()
-	return {"xp": xp, "lines": lines, "vouchers_new": int(d["vouchers"]) - before}
+	return {"xp": xp, "lines": lines, "vouchers_new": int(d["vouchers"]) - before, "quests": finished}
 
 
 # XP in, levels out (each a voucher). Only apply_award calls this in the game.
@@ -292,17 +302,34 @@ static func add_xp(xp: int, owned_extra: int) -> void:
 		d["vouchers"] = int(d["vouchers"]) + 1
 
 
+# A new day or week: its quests start over. One finished but never claimed is kept in "late", to claim later (never lost
+# to the clock). True if anything changed.
+static func _roll() -> bool:
+	var d := data()
+	var changed := false
+	for r in [[false, "qday", "qd", "qd_done", "qd_claimed", today(), DAILY_QUEST_XP, "d"],
+			[true, "qweek", "qw", "qw_done", "qw_claimed", this_week(), WEEKLY_QUEST_XP, "w"]]:
+		var was := int(d[r[1]])
+		if was == int(r[5]):
+			continue
+		if was >= 0:
+			for q in quests(r[0], was):
+				if q[0] in d[r[3]] and not q[0] in d[r[4]]:
+					d["late"].append([q[1], r[6], "%s%d:%s" % [r[7], was, q[0]]])
+		d[r[1]] = r[5]
+		d[r[2]] = {}
+		d[r[3]] = []
+		d[r[4]] = []
+		changed = true
+	while d["late"].size() > LATE_MAX:
+		d["late"].pop_front()
+	return changed
+
+
 # Counts the round's events toward today's and this week's quests; returns the ones just finished: [[text, xp]...].
 static func _count_quests(ev: Dictionary) -> Array:
 	var d := data()
-	if int(d["qday"]) != today():
-		d["qday"] = today()
-		d["qd"] = {}
-		d["qd_done"] = []
-	if int(d["qweek"]) != this_week():
-		d["qweek"] = this_week()
-		d["qw"] = {}
-		d["qw_done"] = []
+	_roll()
 	var done := []
 	for pair in [[false, "qd", "qd_done", DAILY_QUEST_XP], [true, "qw", "qw_done", WEEKLY_QUEST_XP]]:
 		for q in quests(pair[0]):
@@ -316,13 +343,85 @@ static func _count_quests(ev: Dictionary) -> Array:
 	return done
 
 
-# Today's or this week's quests with how far along you are: [[text, have, need, done], ...].
+# Today's or this week's quests with how far along you are: [[text, have, need, done, claimed, key], ...] (key: what
+# claim() takes).
 static func quest_status(weekly: bool) -> Array:
+	if _roll():
+		save()
 	var d := data()
-	var current := int(d["qweek"] if weekly else d["qday"]) == (this_week() if weekly else today())
-	var counts: Dictionary = (d["qw"] if weekly else d["qd"]) if current else {}
-	var finished: Array = (d["qw_done"] if weekly else d["qd_done"]) if current else []
+	var counts: Dictionary = d["qw"] if weekly else d["qd"]
+	var finished: Array = d["qw_done"] if weekly else d["qd_done"]
+	var claimed: Array = d["qw_claimed"] if weekly else d["qd_claimed"]
 	var out := []
 	for q in quests(weekly):
-		out.append([q[1], mini(int(counts.get(q[0], 0)), int(q[3])), q[3], q[0] in finished])
+		out.append([q[1], mini(int(counts.get(q[0], 0)), int(q[3])), q[3], q[0] in finished, q[0] in claimed,
+				("w:" if weekly else "d:") + q[0]])
 	return out
+
+
+# Quests finished on an earlier day or week and not claimed yet: [[text, xp, key], ...].
+static func late_quests() -> Array:
+	if _roll():
+		save()
+	var out := []
+	for e in data()["late"]:
+		if typeof(e) == TYPE_ARRAY and e.size() == 3:
+			out.append([str(e[0]), clampi(int(e[1]), 0, WEEKLY_QUEST_XP), "late:" + str(e[2])])
+	return out
+
+
+# How many finished quests are waiting to be claimed.
+static func claimable() -> int:
+	var n := late_quests().size()
+	for w in [false, true]:
+		for q in quest_status(w):
+			if q[3] and not q[4]:
+				n += 1
+	return n
+
+
+# The claim button (Ted, Dec 14): pays a finished quest's XP, once. Returns the XP paid, 0 if there was nothing to
+# claim. The quest must already be finished by the host's events (apply_award); this only moves its XP in, as the award
+# itself did before claiming existed.
+static func claim(key: String, owned_extra: int) -> int:
+	if _roll():
+		save()
+	var d := data()
+	var xp := 0
+	if key.begins_with("late:"):
+		var tag := key.substr(5)
+		for i in d["late"].size():
+			var e = d["late"][i]
+			if typeof(e) == TYPE_ARRAY and e.size() == 3 and str(e[2]) == tag:
+				xp = clampi(int(e[1]), 0, WEEKLY_QUEST_XP)
+				d["late"].remove_at(i)
+				break
+	elif key.begins_with("d:") or key.begins_with("w:"):
+		var weekly := key.begins_with("w:")
+		var id := key.substr(2)
+		var done: Array = d["qw_done"] if weekly else d["qd_done"]
+		var claimed: Array = d["qw_claimed"] if weekly else d["qd_claimed"]
+		if id in done and not id in claimed:
+			claimed.append(id)
+			xp = WEEKLY_QUEST_XP if weekly else DAILY_QUEST_XP
+	if xp > 0:
+		add_xp(xp, owned_extra)
+		save()
+	return xp
+
+
+# Seconds until the day's (or the week's) quests change: midnight UTC, weeks from Monday.
+static func seconds_left(weekly: bool) -> int:
+	var end := ((this_week() + 1) * 7 - 3) if weekly else (today() + 1)
+	return maxi(0, int(end * 86400.0 - Time.get_unix_time_from_system()))
+
+
+# The round-end screen's line when a round paid nobody XP (Ted, Dec 14: "it can just say that on the screen after each
+# round, so they know that no xp was received, and they need another person to play with"). "" when it paid.
+static func no_xp_note(players: int, test_round: bool, solo_round: bool) -> String:
+	if test_round or (players >= MIN_PLAYERS and not solo_round):
+		return ""
+	if players >= MIN_PLAYERS:
+		return "No XP this round: a solo round doesn't earn any."
+	var more := MIN_PLAYERS - players
+	return "No XP this round: it takes %d players. Find %s to play with!" % [MIN_PLAYERS, "1 more person" if more == 1 else "%d more people" % more]

@@ -25,6 +25,7 @@ extends RefCounted
 const MossGL = preload("res://scripts/moss_glsl.gd")   # (Dec 14: fuzzy moss)
 const DenSkull = preload("res://scripts/den_skull.gd")
 const DenSkeleton = preload("res://scripts/den_skeleton.gd")
+const FlameFX = preload("res://scripts/flame_fx.gd")
 
 static var live := true
 
@@ -756,7 +757,8 @@ static func _jack(root: Node3D, id: String) -> void:
 	wax.set_meta("lit_mat", material("wax_lit"))
 	wax.set_meta("unlit_mat", material("wax"))
 	var flame := _add(root, "Flame", made["flame"], "flame", 1.0, false)
-	flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flame.material_override = FlameFX.material("candle")
+	FlameFX.dress(flame)
 	flame.set_meta("own_flame", true)
 	for mi: MeshInstance3D in [flesh, wax, flame]:
 		mi.set_meta("no_grime", true)   # (grime over a glow turns it to mud)
@@ -837,15 +839,9 @@ static func _jack_made(key: String) -> Dictionary:
 	for i in 3:
 		wick.append(base + Vector3(0.0, ch - 0.012 + 0.016 * i, 0.0))
 	_tube(wax, wick, [0.005, 0.005, 0.004], [Color(0.08, 0.06, 0.05), Color(0.08, 0.06, 0.05), Color(0.1, 0.07, 0.05)], 5, 0, 0.0, 0.0, 2)
-	var fl := Mk.new()
-	var fprof := []
-	for i in 9:
-		var t := i / 8.0
-		var c := Color(1, 1, 1, t)
-		fprof.append([0.028 * sin(PI * pow(t, 0.55)) * (1.0 - 0.15 * t), 0.11 * t, c])
-	fprof.append([0.0, 0.112, Color(1, 1, 1, 1)])
-	_lathe(fl, fprof, flame_at, 10)
-	var made := {"rind": rind.mesh(), "flesh": flesh.mesh(), "stalk": stalk.mesh(), "wax": wax.mesh(), "flame": fl.mesh(), "flame_at": flame_at}
+	var fl := FlameFX.begin()   # (the shared flame, flame_fx.gd: Dec 14)
+	FlameFX.add(fl, flame_at - Vector3(0, 0.004, 0), 0.11, 0.026, {"seed": 0.6})
+	var made := {"rind": rind.mesh(), "flesh": flesh.mesh(), "stalk": stalk.mesh(), "wax": wax.mesh(), "flame": fl.commit(), "flame_at": flame_at}
 	_meshes[key] = made
 	return made
 
@@ -1152,7 +1148,8 @@ static func _skull_candle(root: Node3D, id: String) -> void:
 	pool.scale = made["s"]
 	var wax := _add(root, "Candles", made["wax"], "wax_lit")
 	var flame := _add(root, "Flames", made["flame"], "flame", 1.0, false)
-	flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flame.material_override = FlameFX.material("candle")
+	FlameFX.dress(flame)
 	flame.set_meta("own_flame", true)
 	for mi: MeshInstance3D in [pool, wax]:
 		mi.set_meta("lit_mat", material("wax_lit"))
@@ -1222,7 +1219,7 @@ static func _skull_candle_made() -> Dictionary:
 	# the candles, at their real size, over the pool's middle (in the skull's scaled space)
 	var top := Vector3(centre.x * s.x, pool_y * s.y, centre.z * s.z)
 	var wax := Mk.new()
-	var fl := Mk.new()
+	var fl := FlameFX.begin()
 	var spots := []
 	var rng := _rng("skull_candle")
 	for i in CANDLES.size():
@@ -1231,7 +1228,7 @@ static func _skull_candle_made() -> Dictionary:
 		var f := _candle(wax, at, cd[1], cd[2], rng)
 		spots.append(f)
 		_flame(fl, f, 0.085, i * 0.31)
-	var made := {"bone": bone.mesh(), "pool": pool.mesh(), "wax": wax.mesh(), "flame": fl.mesh(), "s": s, "spots": spots}
+	var made := {"bone": bone.mesh(), "pool": pool.mesh(), "wax": wax.mesh(), "flame": fl.commit(), "s": s, "spots": spots}
 	_meshes["skull_candle_parts"] = made
 	return made
 
@@ -1372,14 +1369,9 @@ static func _candle(m: Mk, at: Vector3, r: float, h: float, rng: RandomNumberGen
 	return w0 + Vector3(0.004, 0.026, 0.001)
 
 
-# A flame standing at `at`, h tall (its tip leans and shivers in the shader: COLOR.a up it, COLOR.r its own time).
-static func _flame(m: Mk, at: Vector3, h: float, phase: float) -> void:
-	var prof := []
-	for i in 9:
-		var t := i / 8.0
-		prof.append([h * 0.26 * sin(PI * pow(t, 0.55)) * (1.0 - 0.15 * t), h * t, Color(phase, 1, 1, t)])
-	prof.append([0.0, h * 1.02, Color(phase, 1, 1, 1)])
-	_lathe(m, prof, at, 10)
+# A flame standing at `at`, h tall: the shared flame (flame_fx.gd, Dec 14), a card the shader turns to the camera.
+static func _flame(st: SurfaceTool, at: Vector3, h: float, phase: float) -> void:
+	FlameFX.add(st, at - Vector3(0, 0.003, 0), h, h * 0.13, {"seed": phase})
 
 
 # The lean back (about x, within 30 degrees) that needs the least uneven stretching to fill the box.

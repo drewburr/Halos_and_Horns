@@ -129,6 +129,20 @@ func _run() -> void:
 			and Characters.with_body(warden, "lower", "TallKnightAmari", "angel")["trail"] == "warden_orb"
 			and Characters.with_body(off, "trail", "feather", "angel")["trail"] == "feather" and amari_orb["trail"] == "warden_orb" and locked_ok,
 		"the Veiled Warden's head or robes lock his orb blessing (Wardrobe card locked, saved looks load with it); other angels pick it freely")
+	# Dec 14 (Ted 10, 11): the Rewards button is just "Redeem code"; a saved look with a piece the game doesn't know (or
+	# you don't own) is shown with a stand-in and kept exactly as saved; Saved looks has Restore... for the daily backups
+	var texts: Array = w.find_children("*", "Button", true, false).map(func(b): return str(b.text))
+	check("Redeem code" in texts and not texts.any(func(t): return t.begins_with("Rewards")) and "Restore..." in texts,
+			"the Wardrobe has Redeem code (no Rewards) and Saved looks has Restore...")
+	var odd := {"name": "Look 9", "team": "angel", "outfit": {"head": "SkinFromTheFuture", "upper": "SkinFromTheFuture", "lower": "SkinFromTheFuture", "crown": "halo", "trail": "holy_light", "skin": "natural"}}
+	w.team = "angel"
+	w.open({"angel": Characters.default_outfit("angel"), "demon": Characters.default_outfit("demon")}, [odd])
+	w._tabs.current_tab = w.SLOTS.size()
+	w._fill_tab()
+	var shown: Array = w._grids["looks"].get_children().filter(func(c): return c is Button and c.has_meta("look") and not str(c.tooltip_text).begins_with("Matching"))
+	w._save_preset()
+	check(shown.size() == 1 and w.presets.size() >= 1 and w.presets[0]["outfit"]["head"] == "SkinFromTheFuture",
+			"a saved look with an unknown piece is shown (with a stand-in) and kept as saved, never dropped")
 	w.queue_free()
 	await process_frame
 	quit(1 if failures > 0 else 0)

@@ -17,6 +17,7 @@
 extends RefCounted
 
 const RV = preload("res://scripts/refined_village_a.gd")
+const FlameFX = preload("res://scripts/flame_fx.gd")
 const K = preload("res://scripts/house_kit.gd")
 const DK = preload("res://scripts/door_kit.gd")
 const P = preload("res://scripts/kitchen_parts.gd")
@@ -291,6 +292,9 @@ static func dress(root: Node3D, look: int) -> void:
 			mi.set_meta("no_grime", true)
 		if e[0] == "beer":
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if e[0] == "flame":   # (the hearth's fire and the door lantern's: the shared flame, Dec 14)
+			mi.material_override = FlameFX.material("fire")
+			FlameFX.dress(mi)
 		root.add_child(mi)
 	var dm := MeshInstance3D.new()
 	dm.name = "Dressing"
@@ -381,7 +385,7 @@ static func _outside(kv: Dictionary, look: int, rng: RandomNumberGenerator) -> v
 		for cz: float in [-0.08, 0.08]:
 			P.hbox(ir, lc + Vector3(cx, 0.08, cz), Vector3(0.018, 0.26, 0.018), RV.IRON)
 	P.hbox(RV._s(kv, "glass"), lc + Vector3(0, 0.08, 0), Vector3(0.15, 0.24, 0.15), Color(1, 1, 1, 0.5))
-	P.blob(RV._s(kv, "glow"), lc + Vector3(0, 0.03, 0), Vector3(0.025, 0.05, 0.025), Color(1, 0.8, 0.5))
+	FlameFX.add(RV._s(kv, "flame"), lc + Vector3(0, -0.02, 0), 0.1, 0.016, {"seed": 0.7})
 	# the sign: a little cask on an iron bracket off the front wall, between the storeys
 	var bp := Vector3(4.3, F2 + 0.2, HD + 0.02)
 	RV._rod(ir, bp, bp + Vector3(0, 0, 0.85), 0.025, RV.IRON, 6)
