@@ -250,103 +250,10 @@ static func _wquad(k: Dictionary, a: Vector3, b: Vector3, c: Vector3, d: Vector3
 			st.add_vertex(p)
 
 
-# A rod with closed ends (iron bars, pins, axles): pts along it, radius r.
+# A rod (iron bars, pins, axles): pts along it, radius r, a smoothing group of its own; P.tube closes its ends.
 static func _rod(st: SurfaceTool, pts: Array, r: float, col: Color, sides := 8) -> void:
 	P.grp(st)
 	P.tube(st, pts, r, col, sides)
-	# (Dec 14, test_faces: the caps on the tube's own end rings; they were turned their own way, so neither end was
-	# closed and the gaps showed the rod's inside)
-	var ends := _tube_ends(pts, r, sides)
-	for e in 2:
-		var at: Vector3 = pts[0] if e == 0 else pts[pts.size() - 1]
-		var nb: Vector3 = pts[1] if e == 0 else pts[pts.size() - 2]
-		var out := (at - nb).normalized()
-		var ring: Array = ends[e]
-		P.grp(st)
-		for j in sides:
-			CP._tri(st, at, ring[j], ring[(j + 1) % sides], col, out)
-	P.grp0(st)
-
-
-# The first and last rings CP._tube puts round pts (the same sums, so the points are the very same).
-static func _tube_ends(pts: Array, r: float, sides: int) -> Array:
-	var n := pts.size()
-	var side := Vector3.RIGHT
-	var first := []
-	var last := []
-	for i in n:
-		var t: Vector3
-		if i == 0:
-			t = ((pts[1] as Vector3) - (pts[0] as Vector3)).normalized()
-		elif i == n - 1:
-			t = ((pts[i] as Vector3) - (pts[i - 1] as Vector3)).normalized()
-		else:
-			t = ((pts[i + 1] as Vector3) - (pts[i - 1] as Vector3)).normalized()
-		side = (side - t * side.dot(t))
-		if side.length() < 0.01:
-			side = t.cross(Vector3.FORWARD)
-		side = side.normalized()
-		if i == 0 or i == n - 1:
-			var up := t.cross(side)
-			var ring := []
-			for j in sides:
-				var a := TAU * j / sides
-				ring.append((pts[i] as Vector3) + (side * cos(a) + up * sin(a)) * r)
-			if i == 0:
-				first = ring
-			if i == n - 1:
-				last = ring
-	return [first, last]
-
-
-# P.tube round a closed loop (pts' last point on its first), its seam joined (Dec 14, test_faces: P.tube turns its end
-# rings by the first and last segments alone, so a ring's two ends never met and the gap showed the tube's inside).
-# CP._tube's own rings otherwise, so its sides lie as they did.
-static func _ring_tube(st: SurfaceTool, pts: Array, r: float, col: Color, sides := 6) -> void:
-	var n := pts.size()
-	var rings := []
-	var side := Vector3.RIGHT
-	for i in n:
-		var t: Vector3
-		if i == 0 or i == n - 1:
-			t = ((pts[1] as Vector3) - (pts[n - 2] as Vector3)).normalized()
-		else:
-			t = ((pts[i + 1] as Vector3) - (pts[i - 1] as Vector3)).normalized()
-		side = side - t * side.dot(t)
-		if side.length() < 0.01:
-			side = t.cross(Vector3.FORWARD)
-		side = side.normalized()
-		var up := t.cross(side)
-		var ring := []
-		for j in sides:
-			var a := TAU * j / sides
-			ring.append((pts[i] as Vector3) + (side * cos(a) + up * sin(a)) * r)
-		rings.append(ring)
-	rings[n - 1] = rings[0]
-	for i in n - 1:
-		var mid: Vector3 = ((pts[i] as Vector3) + (pts[i + 1] as Vector3)) * 0.5
-		for j in sides:
-			var a: Vector3 = rings[i][j]
-			var b: Vector3 = rings[i + 1][j]
-			var c: Vector3 = rings[i + 1][(j + 1) % sides]
-			var d: Vector3 = rings[i][(j + 1) % sides]
-			CP._quad(st, a, b, c, d, col, (a + c) * 0.5 - mid)
-
-
-# P.tube with its ends closed (Dec 14, test_faces: rope ends stood open): each end drawn in to a point 2 mm on.
-static func _rope(st: SurfaceTool, pts: Array, r: float, col: Color, sides := 6) -> void:
-	var a: Vector3 = pts[0]
-	var b: Vector3 = pts[pts.size() - 1]
-	var da := (a - (pts[1] as Vector3)).normalized()
-	var db := (b - (pts[pts.size() - 2] as Vector3)).normalized()
-	var p := [a + da * 0.002]
-	var rr := [0.0]
-	for q: Vector3 in pts:
-		p.append(q)
-		rr.append(r)
-	p.append(b + db * 0.002)
-	rr.append(0.0)
-	CP._tube(st, p, rr, col, sides)
 
 
 # A crisp box in any bucket that is smoothed (stone, iron...).
@@ -711,7 +618,7 @@ static func _door(k: Dictionary, o: Vector3, u: Vector3, w: float, h: float, bac
 	for q in 13:
 		var a := TAU * q / 12.0
 		ring.append(o + Vector3.UP * (0.95 + cos(a) * 0.05) + u * (w * 0.3 + sin(a) * 0.05) - out * (back - 0.075))
-	_ring_tube(iron, ring, 0.007, IRON, 5)
+	P.tube(iron, ring, 0.007, IRON, 5)
 
 
 # ---------------------------------------------------------------- surfaces
@@ -1188,7 +1095,7 @@ static func _parapet(k: Dictionary) -> void:
 	for q in 11:
 		var a := TAU * q / 10.0
 		ring.append(Vector3(0.25 + cos(a) * 0.06, 8.44, -0.5 + sin(a) * 0.06))
-	_ring_tube(iron, ring, 0.008, IRON, 5)
+	P.tube(iron, ring, 0.008, IRON, 5)
 
 
 # A plaster panel (lime on daub), its corner at o, w along u and h along v, facing `out`.
@@ -1459,7 +1366,7 @@ static func _mangonel(k: Dictionary) -> void:
 		for q in 15:
 			var a := TAU * q / 14.0
 			pts.append(piv + Vector3(x + sin(a) * 0.02, cos(a) * r, sin(a) * r))
-		_ring_tube(rope, pts, 0.03, ROPE.darkened(0.06 * (j % 2)), 6)
+		P.tube(rope, pts, 0.03, ROPE.darkened(0.06 * (j % 2)), 6)
 	var iron := _s(k, "iron")
 	for sx: float in [-1.0, 1.0]:
 		_rod(iron, [piv + Vector3(sx * (fx - 0.1), 0, 0), piv + Vector3(sx * (fx + 0.22), 0, 0)], 0.07, IRON, 12)
@@ -1483,11 +1390,11 @@ static func _mangonel(k: Dictionary) -> void:
 		for q in 25:
 			var a := TAU * q / 24.0
 			rim.append(hub + Vector3(0, cos(a) * 0.5, sin(a) * 0.5))
-		_ring_tube(_s(k, "rope"), rim, 0.035, OAK_D, 6)
+		P.tube(_s(k, "rope"), rim, 0.035, OAK_D, 6)
 		for s in 6:
 			var a := TAU * s / 6.0
 			_beam(k, hub + Vector3(0, cos(a), sin(a)) * 0.08, hub + Vector3(0, cos(a), sin(a)) * 0.48, 0.05, 0.05, OAK_D, Vector3.RIGHT)
-	_rope(rope, [dr + Vector3(0, 0.13, 0), dr + Vector3(0, 0.3, -0.4), cup + Vector3(0, -0.1, 2.2)], 0.018, ROPE, 6)
+	P.tube(rope, [dr + Vector3(0, 0.13, 0), dr + Vector3(0, 0.3, -0.4), cup + Vector3(0, -0.1, 2.2)], 0.018, ROPE, 6)
 	# a few stones ready by it
 	for i in 4:
 		var at := Vector3(-1.35 + 0.12 * i, y + 0.17, -0.6 + 0.33 * (i % 2))
@@ -1713,387 +1620,9 @@ static func _merge(k: Dictionary, src: Dictionary, xf: Transform3D) -> void:
 # A rubble heap (refined_rubble.gd), its ridge along x from ridge[0][0], `size.z` across; moved by xf.
 static func _rubble(k: Dictionary, kind: String, size: Vector3, ridge: Array, seed: int, xf: Transform3D) -> void:
 	var tmp := {}
-	_rb_build(tmp, kind, size, ridge, seed)
+	Rubble.build(tmp, kind, size, ridge, seed)
 	_merge(k, tmp, xf)
 
-
-
-# Close every open edge loop in what `st` holds so far (Dec 14: Rubble._core's mound stands open at a high end and
-# underneath). Each loop is fanned from its lowest level, under the middle of whatever of it stands higher (a cut end:
-# so its fan is the end's own wall and the ground under the mound), wound against the faces beside it.
-static func _cap_holes(st: SurfaceTool, col: Color) -> void:
-	var arr: Array = st.commit_to_arrays()
-	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX] if arr[Mesh.ARRAY_VERTEX] != null else PackedVector3Array()
-	var ids := {}
-	var pts: Array[Vector3] = []
-	var vid := PackedInt32Array()
-	for p in v:
-		var key := Vector3i(roundi(p.x * 5000.0), roundi(p.y * 5000.0), roundi(p.z * 5000.0))
-		if not ids.has(key):
-			ids[key] = pts.size()
-			pts.append(p)
-		vid.append(ids[key])
-	var edges := {}
-	for t in range(0, vid.size() - 2, 3):
-		for e in 3:
-			var a := vid[t + e]
-			var b := vid[t + (e + 1) % 3]
-			if a != b:
-				edges[Vector2i(a, b)] = true
-	var nxt := {}
-	for e: Vector2i in edges:
-		if not edges.has(Vector2i(e.y, e.x)):
-			nxt[e.x] = e.y
-	var seen := {}
-	for s: int in nxt:
-		if seen.has(s):
-			continue
-		var loop: Array[int] = []
-		var at := s
-		while not seen.has(at) and nxt.has(at):
-			seen[at] = true
-			loop.append(at)
-			at = nxt[at]
-		if loop.size() < 3 or at != s:
-			continue
-		var lo := INF
-		for i in loop:
-			lo = minf(lo, pts[i].y)
-		var c := Vector3.ZERO
-		var n := 0
-		for i in loop:
-			if pts[i].y > lo + 0.05:
-				c += pts[i]
-				n += 1
-		if n == 0:
-			for i in loop:
-				c += pts[i]
-			n = loop.size()
-		c /= n
-		c.y = lo
-		P.grp(st)
-		for j in loop.size():
-			var a := pts[loop[j]]
-			var b := pts[loop[(j + 1) % loop.size()]]
-			if (a - c).cross(b - c).length() < 1e-8:
-				continue
-			for p: Vector3 in [b, a, c]:
-				st.set_color(col.darkened(0.15))
-				st.add_vertex(p)
-	P.grp0(st)
-# ---- (Dec 14, test_faces) local copies of refined_rubble.gd's builders, closed and wound one way. Rubble._chip left
-# its underside open (a tipped chip showed its inside) and wound each triangle on its own (a shard's pulled-in
-# corner turned one the wrong way); Rubble._draw_faces wound every fan triangle by the face's normal on its own, so a
-# kinked, dished face that folded over came out half one way, half the other. Each draws the same random numbers as
-# the shared one, so every piece lies exactly where it did.
-
-# Rubble._chip, closed: five faces as before plus its underside, all wound from the box they started as.
-static func _rb_chip(st: SurfaceTool, xf: Transform3D, s: Vector3, col: Color, rng: RandomNumberGenerator, chip: float, vary := false) -> void:
-	var pts := []
-	var box := []
-	for c in 8:
-		var sg := Vector3(1 if c & 1 else -1, 1 if c & 2 else -1, 1 if c & 4 else -1)
-		box.append(sg * s * 0.5)
-		pts.append(sg * s * 0.5 - sg * Vector3(rng.randf() * chip, rng.randf() * chip, rng.randf() * chip))
-	var fresh := [false, false, false, false, false]
-	if vary:
-		var r := rng.randf()
-		if r < 0.28:
-			var rz := rng.randf_range(-0.3, 0.3) * s.z
-			for c: int in [2, 3, 6, 7]:
-				var p: Vector3 = pts[c]
-				pts[c] = Vector3(p.x, p.y, lerpf(p.z, rz, 0.82))
-		elif r < 0.44:
-			for c: int in [2, 3, 6, 7]:
-				var p: Vector3 = pts[c]
-				pts[c] = Vector3(p.x, lerpf(p.y, -s.y * 0.5, 0.5) + (0.15 * s.y if c & 1 else 0.0), p.z)
-		elif r < 0.6:
-			var c: int = [2, 3, 6, 7][rng.randi() % 4]
-			pts[c] = (pts[c] as Vector3) * 0.25
-		for i in 5:
-			fresh[i] = rng.randf() < 0.35
-	var flip := xf.basis.determinant() < 0.0
-	for i in 8:
-		pts[i] = xf * (pts[i] as Vector3)
-	var fi := 0
-	for f: Array in [[0, 1, 3, 2], [4, 5, 7, 6], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5], [0, 1, 5, 4]]:
-		var tone := col.darkened(0.04)
-		if fi < 5:
-			tone = col.darkened(rng.randf() * 0.08)
-			if fresh[fi]:
-				tone = Rubble._c(tone.lightened(0.08), Rubble.FRESH)
-		fi += 1
-		# (Godot's front is clockwise: seen from outside the box, a -> b -> c runs clockwise)
-		var q0: Vector3 = box[f[0]]
-		var o0: Vector3 = (q0 + box[f[1]] + box[f[2]] + box[f[3]]) * 0.25
-		var ccw := ((box[f[1]] as Vector3) - q0).cross((box[f[2]] as Vector3) - q0).dot(o0) > 0.0
-		var ord: Array = [f[0], f[3], f[2], f[1]] if ccw != flip else f
-		P.grp(st)
-		for t: Array in [[0, 1, 2], [0, 2, 3]]:
-			for j: int in t:
-				st.set_color(tone)
-				st.add_vertex(pts[ord[j]])
-
-
-# Rubble._draw_faces: the same, but a face whose fan folds over (a kink or the dished middle past an edge) is fanned
-# from its kinked outline's own middle instead, or cut into triangles flat, so every triangle of it faces out.
-static func _rb_draw(st: SurfaceTool, xf: Transform3D, faces: Array, col: Color, rng: RandomNumberGenerator, bulge: float, seed: int) -> void:
-	var ctr := Vector3.ZERO
-	var nall := 0
-	for f: Array in faces:
-		for p: Vector3 in f[0]:
-			ctr += p
-			nall += 1
-	ctr /= maxf(nall, 1)
-	var narrow := {}
-	for f: Array in faces:
-		var fp: Array = f[0]
-		var fm := Vector3.ZERO
-		for p: Vector3 in fp:
-			fm += p / fp.size()
-		var w := 9.0
-		for i in fp.size():
-			var a: Vector3 = fp[i]
-			var b: Vector3 = fp[(i + 1) % fp.size()]
-			var dd := (b - a).normalized()
-			var off := (fm - a) - dd * (fm - a).dot(dd)
-			w = minf(w, off.length())
-		for i in fp.size():
-			var key := Rubble._ekey(fp[i], fp[(i + 1) % fp.size()])
-			narrow[key] = minf(narrow.get(key, 9.0), w)
-	var kinks := {}
-	for f: Array in faces:
-		if not f[2] or float(f[3]) <= 0.0:
-			continue
-		var pts: Array = f[0]
-		for i in pts.size():
-			var a: Vector3 = pts[i]
-			var b: Vector3 = pts[(i + 1) % pts.size()]
-			var ln := a.distance_to(b)
-			if ln < 0.025:
-				continue
-			var key := Rubble._ekey(a, b)
-			if kinks.has(key):
-				continue
-			var j := Rubble._edge_jit(a, b, seed)
-			var dir := (b - a) / ln
-			var m0 := (a + b) * 0.5
-			var inward := ctr - m0
-			inward -= dir * inward.dot(dir)
-			inward = inward.normalized()
-			j -= dir * j.dot(dir)
-			j += inward * (absf(j.dot(inward)) - j.dot(inward))
-			kinks[key] = m0 + dir * (j.x * 0.3 * ln) + j * minf(float(f[3]), minf(ln * 0.35, float(narrow.get(key, 9.0)) * 0.6))
-	var flip := xf.basis.determinant() < 0.0
-	for f: Array in faces:
-		var pts: Array = f[0]
-		var nrm: Vector3 = f[1]
-		var brk: bool = f[2]
-		var mid := Vector3.ZERO
-		for p: Vector3 in pts:
-			mid += p / pts.size()
-		var span := 0.0
-		for p: Vector3 in pts:
-			span = maxf(span, p.distance_to(mid))
-		var tone: Color
-		var lift := 0.0
-		if brk:
-			lift = -span * rng.randf_range(0.0, 0.2)
-			tone = Rubble._c(col.lightened(rng.randf_range(0.04, 0.12)).lerp(Color(0.62, 0.57, 0.5), 0.12), Rubble.FRESH)
-		else:
-			lift = bulge * rng.randf_range(0.3, 1.0)
-			tone = col.darkened(rng.randf() * 0.07)
-			P.grp(st)
-		mid += nrm * lift
-		# the outline with its kinks
-		var ring: Array = []
-		for i in pts.size():
-			var a: Vector3 = pts[i]
-			var b: Vector3 = pts[(i + 1) % pts.size()]
-			ring.append(a)
-			var key := Rubble._ekey(a, b)
-			if kinks.has(key):
-				ring.append(kinks[key])
-		var tris := _rb_fan(ring, mid, nrm)
-		if tris.is_empty():
-			var rm := Vector3.ZERO
-			for p: Vector3 in ring:
-				rm += p / ring.size()
-			tris = _rb_fan(ring, rm + nrm * lift, nrm)
-		if tris.is_empty():
-			tris = _rb_flat(ring, nrm)
-		if tris.is_empty():
-			# (an outline that crosses itself: fanned from its middle anyway, still in its own turn)
-			for i in ring.size():
-				tris.append([ring[i], ring[(i + 1) % ring.size()], mid])
-		for t: Array in tris:
-			if brk:
-				P.grp(st)
-			# (a -> b -> c runs counter-clockwise seen from outside: Godot's front is clockwise)
-			var a: Vector3 = xf * (t[0] as Vector3)
-			var b: Vector3 = xf * (t[1] as Vector3)
-			var c: Vector3 = xf * (t[2] as Vector3)
-			for p: Vector3 in ([a, c, b] if not flip else [a, b, c]):
-				st.set_color(tone)
-				st.add_vertex(p)
-
-
-# The fan round `c` over the ring, in the ring's own turn (Rubble's faces run counter-clockwise seen from outside,
-# so a face knocked over stays joined to its neighbours); empty if any triangle would fold back against nrm.
-static func _rb_fan(ring: Array, c: Vector3, nrm: Vector3) -> Array:
-	var tris := []
-	for i in ring.size():
-		var a: Vector3 = ring[i]
-		var b: Vector3 = ring[(i + 1) % ring.size()]
-		var n := (b - a).cross(c - a)
-		if n.dot(nrm) <= 0.0 and n.length() > 1e-9:
-			return []
-		tris.append([a, b, c])
-	return tris
-
-
-# The ring cut into triangles in its own plane (ear clipping), each turning the way the ring does.
-static func _rb_flat(ring: Array, nrm: Vector3) -> Array:
-	var ax := nrm.cross(Vector3.UP if absf(nrm.y) < 0.9 else Vector3.RIGHT).normalized()
-	var ay := nrm.cross(ax)
-	var poly := PackedVector2Array()
-	var area := 0.0
-	for p: Vector3 in ring:
-		poly.append(Vector2(p.dot(ax), p.dot(ay)))
-	for i in poly.size():
-		area += poly[i].cross(poly[(i + 1) % poly.size()])
-	var idx := Geometry2D.triangulate_polygon(poly)
-	var tris := []
-	for t in range(0, idx.size() - 2, 3):
-		var a: Vector3 = ring[idx[t]]
-		var b: Vector3 = ring[idx[t + 1]]
-		var c: Vector3 = ring[idx[t + 2]]
-		if (poly[idx[t + 1]] - poly[idx[t]]).cross(poly[idx[t + 2]] - poly[idx[t]]) * area < 0.0:
-			tris.append([b, a, c])
-		else:
-			tris.append([a, b, c])
-	return tris
-
-
-# Rubble._broken, drawing through _rb_draw.
-static func _rb_broken(st: SurfaceTool, xf: Transform3D, s: Vector3, col: Color, rng: RandomNumberGenerator, chip: float, bulge := 0.0, set_ := "block", style := "") -> String:
-	if style == "":
-		style = Rubble._pick_style(set_, rng)
-	var seed := rng.randi() % 100000
-	var knock := chip * 0.35
-	var planes := Rubble._planes(s, style, rng)
-	var h := s * 0.5
-	match style:
-		"stepped":
-			var e := 1.0 if rng.randf() < 0.5 else -1.0
-			var at := h.x - s.x * rng.randf_range(0.16, 0.3)
-			var lvl := -h.y + s.y * rng.randf_range(0.35, 0.6)
-			var jag := minf(s.y, s.z) * 0.12
-			var upper := planes.duplicate()
-			upper.append([Vector3(e, rng.randf_range(-0.15, 0.05), rng.randf_range(-0.2, 0.2)).normalized(), at, jag])
-			_rb_draw(st, xf, Rubble._cut_faces(s, upper, knock, rng), col, rng, bulge, seed)
-			var lower := planes.duplicate()
-			lower.append([Vector3(-e, 0, 0), -(at - 0.012), 0.0])
-			lower.append([Vector3(rng.randf_range(-0.12, 0.12), 1, rng.randf_range(-0.12, 0.12)).normalized(), lvl, jag])
-			var en := Vector3(e, rng.randf_range(0.2, 0.7), rng.randf_range(-0.3, 0.3)).normalized()
-			lower.append([en, en.dot(Vector3(e * (h.x - s.x * rng.randf_range(0.0, 0.08)), -h.y, 0)), jag])
-			_rb_draw(st, xf, Rubble._cut_faces(s, lower, knock * 0.5, rng), col, rng, bulge, seed + 1)
-		"cracked":
-			var nn := Vector3(1.0, rng.randf_range(-0.35, 0.35), rng.randf_range(-0.5, 0.5)).normalized()
-			var d := rng.randf_range(-0.22, 0.22) * s.x * nn.x
-			var gap := clampf(minf(s.y, s.z) * 0.025, 0.003, 0.008)
-			var jag := minf(s.y, s.z) * 0.06
-			var a := planes.duplicate()
-			a.append([nn, d - gap * 0.5, jag])
-			_rb_draw(st, xf, Rubble._cut_faces(s, a, knock, rng), col, rng, bulge, seed)
-			var b := planes.duplicate()
-			b.append([-nn, -(d + gap * 0.5), jag])
-			var pivot := Vector3((d + nn.y * h.y) / nn.x, -h.y, 0.0)
-			var tip := Transform3D(Basis(Vector3(0, 0, 1), -rng.randf_range(0.01, 0.03)), Vector3.ZERO)
-			tip = Transform3D(Basis(), pivot) * tip * Transform3D(Basis(), -pivot)
-			_rb_draw(st, xf * tip, Rubble._cut_faces(s, b, knock, rng), col, rng, bulge, seed + 1)
-		_:
-			_rb_draw(st, xf, Rubble._cut_faces(s, planes, knock, rng), col, rng, bulge, seed)
-	return style
-
-
-# Rubble.build, with its chips and broken pieces drawn by the closed copies above (same random numbers throughout).
-static func _rb_build(k: Dictionary, kind: String, size: Vector3, ridge: Array, seed: int, flat_left := false) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed
-	var x0 := float(ridge[0][0])
-	if not k.has("stone"):
-		k["stone"] = P.begin()
-	var stone: SurfaceTool = k["stone"]
-	if not k.has("earth"):
-		k["earth"] = P.begin()
-	var fixed := {}
-	var face_x := -INF
-	if flat_left:
-		face_x = x0 + 0.36
-		var y := 0.0
-		var nzc := int(ceil(size.z / Rubble.PC))
-		var fh := minf(float(ridge[0][1]) * 0.9, size.z * 0.5 * Rubble.REPOSE + 0.35)
-		var nc := clampi(roundi(fh / 0.25), 2, 9)
-		for j in nc:
-			var top := fh * (j + 1) / nc
-			var dz := size.z * lerpf(0.86, 0.45, (j + 0.5) / nc)
-			var nb := maxi(1, int(dz / 0.5))
-			for b in nb:
-				var z := (b + 0.5) / nb * dz - dz * 0.5
-				Rubble._stone(stone, Transform3D(Basis(Vector3.UP, rng.randf_range(-0.02, 0.02)), Vector3(x0 + 0.19, (y + top) * 0.5, z)), Vector3(0.36, top - y - 0.012, dz / nb - 0.014), Rubble._c(M.STONE.darkened(rng.randf_range(0.0, 0.18)), Rubble.SLAB), rng, 0.012)
-			for jj in nzc:
-				var zc := -size.z * 0.5 + (jj + 0.5) * Rubble.PC
-				if absf(zc) <= dz * 0.5 - 0.02:
-					for ii in int(0.36 / Rubble.PC):
-						fixed[jj * int(ceil(size.x / Rubble.PC)) + ii] = top
-			y = top
-	var pl = Rubble._pile(size, ridge, seed, fixed)
-	var fill: Color = {"blocks": Color(0.34, 0.32, 0.29), "rocks": Color(0.33, 0.3, 0.26), "spoil": Color(0.3, 0.28, 0.26), "wood": Color(0.27, 0.23, 0.18), "plaster": Color(0.42, 0.4, 0.36)}[kind]
-	Rubble._dust(k["earth"], pl, fill, face_x - 0.02 if flat_left else -INF)
-	var area := size.x * size.z
-	var want: Array = {"blocks": [5.0, 12.0, 60.0], "rocks": [5.0, 12.0, 40.0], "spoil": [4.0, 14.0, 52.0], "wood": [5.0, 7.0, 22.0], "plaster": [6.0, 16.0, 36.0]}[kind]
-	var climb: bool = pl.tall(x0 + size.x * 0.5) > size.z * 0.5 * Rubble.REPOSE + 0.3
-	for stage in 3:
-		var goal := int(area * float(want[stage]))
-		var placed := 0
-		var tries := goal * (8 if stage == 0 else 5) * (3 if kind == "wood" else 1)
-		for t in tries:
-			if placed >= goal:
-				break
-			var x := rng.randf_range(x0 + 0.12, x0 + size.x - 0.12)
-			var z := rng.randf_range(-0.5, 0.5) * (size.z - 0.24)
-			if stage == 0 and climb and t % 2 == 0:
-				z *= 0.35
-			var pc: Dictionary = Rubble._piece(kind, stage, rng)
-			var s: Vector3 = pc["s"]
-			var xf = Rubble._settle(pl, x, z, rng.randf() * TAU, s.x * 0.92, s.z * 0.92, s.y * 0.95, float(pc["bed"]), 0.06 if pc.get("small", false) else 0.1, pc.get("small", false))
-			if xf == null:
-				continue
-			var at: Transform3D = xf
-			at = Transform3D(at.basis * Basis(Vector3.RIGHT, rng.randf_range(-0.015, 0.015)) * Basis(Vector3.BACK, rng.randf_range(-0.015, 0.015)), at.origin)
-			placed += 1
-			var brng := RandomNumberGenerator.new()
-			brng.seed = seed * 7919 + stage * 100003 + placed
-			if pc.get("board", false):
-				var w := Rubble._wood(k)
-				RM._board(w, at, s.x, s.z, s.y, pc["col"], rng.randf() * 50.0)
-				if stage == 0 and rng.randf() < 0.4:
-					Rubble._splinters(w, at, s.x, s.z, s.y, pc["col"], rng)
-			elif pc.get("lath", false):
-				RM._board(Rubble._wood(k), at, s.x, s.z, s.y, Color(0.6, 0.5, 0.36), rng.randf() * 50.0)
-			elif pc.get("small", false):
-				Rubble._burn(rng, 29)
-				_rb_chip(stone, at, s, Rubble._c(pc["col"], Rubble.SLAB), brng, pc["chip"], true)
-			elif pc.get("plaster", false):
-				Rubble._burn(rng, 36)
-				var paint: Color = [Color(0.86, 0.83, 0.74), Color(0.72, 0.78, 0.74), Color(0.83, 0.74, 0.6)][rng.randi() % 3]
-				Rubble._burn(rng, 36)
-				Rubble._plaster_slab(stone, at, s, Rubble._c(pc["col"], Rubble.SLAB), Rubble._c(paint, Rubble.SLAB), brng)
-			else:
-				Rubble._burn(rng, 36)
-				var set_: String = {"blocks": "half" if stage == 0 and s.x < 0.26 else ("block" if stage == 0 else "lump"), "rocks": "rock", "spoil": "spoil", "plaster": "brick"}.get(kind, "block")
-				_rb_broken(stone, at, s, Rubble._c(pc["col"], Rubble.SLAB), brng, pc["chip"], pc.get("bulge", 0.0), set_)
 
 # Squared timbers stacked flat along `dir`: ln long, `wid` across, from `base` up to `top`, layer on layer with
 # stickers between (to let the air through as they season), on two bearers if they lie on the ground.
@@ -2231,7 +1760,7 @@ static func _barrel(k: Dictionary, c: Vector3, r: float, h: float, tint := OAK, 
 			var a := TAU * i / 20.0
 			hp.append(c + Vector3(cos(a) * rr, h * f, sin(a) * rr))
 		P.grp(iron)
-		_ring_tube(iron, hp, 0.008, IRON, 4)
+		P.tube(iron, hp, 0.008, IRON, 4)
 	P.grp0(iron)
 
 
@@ -2764,7 +2293,6 @@ static func _heap(k: Dictionary, size: Vector3, ridge: Array, seed: int, count: 
 	var hp = Rubble._heap(size, x0, ridge)
 	var tmp := {"earth": P.begin(), "stone": P.begin()}
 	Rubble._core(tmp["earth"], hp, Color(0.3, 0.27, 0.23), 0.72)
-	_cap_holes(tmp["earth"], Color(0.3, 0.27, 0.23))   # (Dec 14: its high end stood open)
 	var placed := 0
 	var tries := count * 14
 	for t in tries:
@@ -2784,7 +2312,7 @@ static func _heap(k: Dictionary, size: Vector3, ridge: Array, seed: int, count: 
 				if rng.randf() < 0.3:
 					col = col.lerp(Color(0.14, 0.13, 0.12), rng.randf_range(0.3, 0.7))   # (sooted)
 				Rubble._burn(rng, 36)   # (Dec 14: broken, not boxes; its own generator so the heap lies as before)
-				_rb_broken(tmp["stone"], at, dims, _c(col, SLAB), _brng(seed, placed), 0.05 if half else 0.03, 0.008, "half" if half else "block")
+				Rubble._broken(tmp["stone"], at, dims, _c(col, SLAB), _brng(seed, placed), 0.05 if half else 0.03, 0.008, "half" if half else "block")
 				placed += 1
 		elif pick < 0.88:
 			var s := Vector3(rng.randf_range(0.14, 0.3), rng.randf_range(0.1, 0.18), rng.randf_range(0.12, 0.26))
@@ -2792,7 +2320,7 @@ static func _heap(k: Dictionary, size: Vector3, ridge: Array, seed: int, count: 
 			if at != null:
 				var lc := LIME_D.darkened(rng.randf_range(0.0, 0.25))
 				Rubble._burn(rng, 36)
-				_rb_broken(tmp["stone"], at, s, _c(lc, SLAB), _brng(seed, placed), minf(s.x, s.z) * 0.35, 0.02, "lump")
+				Rubble._broken(tmp["stone"], at, s, _c(lc, SLAB), _brng(seed, placed), minf(s.x, s.z) * 0.35, 0.02, "lump")
 				placed += 1
 		else:
 			var ln := rng.randf_range(0.6, 1.6)
@@ -2832,7 +2360,7 @@ static func _lash(k: Dictionary, p: Vector3, along: Vector3, r := 0.075) -> void
 			var a := TAU * i / 8.0
 			ring.append(p + along * (t - 0.5) * 0.035 + (u * cos(a) + v * sin(a)) * r)
 		P.grp(st)
-		_ring_tube(st, ring, 0.011, ROPE.darkened(0.1 * t), 4)
+		P.tube(st, ring, 0.011, ROPE.darkened(0.1 * t), 4)
 	P.grp0(st)
 
 
@@ -2939,8 +2467,8 @@ static func _scaffolding_body(k: Dictionary) -> void:
 	_box(_s(k, "iron"), pul, Vector3(0.12, 0.26, 0.2), Color(0.3, 0.24, 0.18))
 	var rope := _s(k, "rope")
 	P.grp(rope)
-	_rope(rope, [pul + Vector3(-0.05, -0.12, 0), Vector3(1.0, 1.05, -0.4)], 0.016, ROPE, 5)
-	_rope(rope, [pul + Vector3(0.05, -0.12, 0), Vector3(1.6, 1.0, -0.2), Vector3(2.4, 0.9, 0.3)], 0.016, ROPE, 5)
+	P.tube(rope, [pul + Vector3(-0.05, -0.12, 0), Vector3(1.0, 1.05, -0.4)], 0.016, ROPE, 5)
+	P.tube(rope, [pul + Vector3(0.05, -0.12, 0), Vector3(1.6, 1.0, -0.2), Vector3(2.4, 0.9, 0.3)], 0.016, ROPE, 5)
 	P.grp0(rope)
 	Rubble._stone(_s(k, "stone"), Transform3D(Basis(UP, 0.2), Vector3(1.0, 0.75, -0.4)), Vector3(0.6, 0.42, 0.42), _c(ASHLAR, CUT), rng, 0.01)
 	for sg: float in [-1.0, 1.0]:
@@ -3212,7 +2740,7 @@ static func _barrow(k: Dictionary, c: Vector3, yaw: float) -> void:
 		var a := TAU * i / 12.0
 		rim.append(at.call(0.0, 0.24 + sin(a) * 0.205, 0.62 + cos(a) * 0.205))
 	P.grp(_s(k, "iron"))
-	_ring_tube(_s(k, "iron"), rim, 0.035, IRON, 4)
+	P.tube(_s(k, "iron"), rim, 0.035, IRON, 4)
 	P.grp0(_s(k, "iron"))
 
 
@@ -3515,7 +3043,7 @@ static func _mill_wheel(k: Dictionary, rng: RandomNumberGenerator) -> void:
 			var a := TAU * i / 12.0
 			ring.append(WC + Vector3(cos(a) * 0.37, sin(a) * 0.37, z))
 		P.grp(iron)
-		_ring_tube(iron, ring, 0.02, IRON, 4)
+		P.tube(iron, ring, 0.02, IRON, 4)
 	P.grp0(iron)
 	_plain = false
 
@@ -3763,9 +3291,9 @@ static func _jib_crane(k: Dictionary, gz1: float, yg: float) -> void:
 	var rope := _s(k, "rope")
 	var ring := Vector3(xc, 8.85, head.z + 0.02)
 	P.grp(rope)
-	_rope(rope, [head + Vector3(0, -0.12, 0.14), ring + UP * 0.06], 0.022, ROPE, 6)
+	P.tube(rope, [head + Vector3(0, -0.12, 0.14), ring + UP * 0.06], 0.022, ROPE, 6)
 	P.grp(rope)
-	_rope(rope, [head + Vector3(0, -0.06, -0.12), Vector3(xc, 9.4, 1.0), Vector3(xc + 0.12, 8.2, zm + 0.12)], 0.02, ROPE, 6)
+	P.tube(rope, [head + Vector3(0, -0.06, -0.12), Vector3(xc, 9.4, 1.0), Vector3(xc + 0.12, 8.2, zm + 0.12)], 0.02, ROPE, 6)
 	P.grp0(rope)
 	var lc := Vector3(xc, 8.2, head.z - 0.15)
 	_log(k, lc + Vector3(-0.95, 0, 0), lc + Vector3(0.95, 0.03, 0), 0.26)
@@ -3778,7 +3306,7 @@ static func _jib_crane(k: Dictionary, gz1: float, yg: float) -> void:
 		var a := TAU * i / 12.0
 		tor.append(ring + Vector3(cos(a) * 0.07, 0, sin(a) * 0.07))
 	P.grp(iron)
-	_ring_tube(iron, tor, 0.015, IRON, 4)
+	P.tube(iron, tor, 0.015, IRON, 4)
 	P.grp0(iron)
 
 
@@ -3840,7 +3368,7 @@ static func _mine_body(k: Dictionary) -> void:
 		var r := orng.randf_range(0.03, 0.065)
 		var col := Color(0.6, 0.47, 0.25) if orng.randf() < 0.6 else Color(0.27, 0.44, 0.35)
 		var bas := Basis(n.cross(Vector3.UP).normalized(), Vector3.UP, n).orthonormalized() * Basis(n, orng.randf() * TAU)
-		_rb_chip(ore, Transform3D(bas, p), Vector3(r * 1.6, r, r * 1.2), col, orng, r * 0.4)
+		Rubble._chip(ore, Transform3D(bas, p), Vector3(r * 1.6, r, r * 1.2), col, orng, r * 0.4)
 	# tufts on the hill and at the yard's edges
 	for e: Array in [[-3.6, 2.6, 0.2], [3.9, 2.0, 0.22], [-1.6, 4.6, 0.18], [4.3, 5.2, 0.2], [-4.2, 4.9, 0.18]]:
 		S._weed(k, Vector3(e[0], 0.0, e[1]), e[2], 900 + int(e[1] * 10.0))
@@ -4185,7 +3713,7 @@ static func _mn_cart(k: Dictionary, c: Vector3) -> void:
 		Rubble._stone(st, Transform3D(Basis(UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.3, 0.3)), p), Vector3(r * 1.4, r, r * 1.2), _c(dim.call(LIME_D.darkened(rng.randf() * 0.3)), SLAB), rng, r * 0.35)
 	for i in 4:
 		var p := c + Vector3(rng.randf_range(-0.22, 0.22), y1 + 0.02, rng.randf_range(-0.3, 0.3))
-		_rb_chip(iron, Transform3D(Basis(UP, rng.randf() * TAU), p), Vector3(0.08, 0.05, 0.06), dim.call(Color(0.78, 0.62, 0.3)), rng, 0.02)
+		Rubble._chip(iron, Transform3D(Basis(UP, rng.randf() * TAU), p), Vector3(0.08, 0.05, 0.06), dim.call(Color(0.78, 0.62, 0.3)), rng, 0.02)
 
 
 # A shaft on the hill: a square timber collar on the slope (cribbing down into the ground on its low side), black

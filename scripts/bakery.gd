@@ -799,7 +799,7 @@ static func _awning(k: Dictionary, look: int) -> void:
 	for sx: float in [-1.0, 1.0]:
 		P.lathe(iron, [[0.0, 0.0, Color(0.2, 0.2, 0.21)], [0.06, 0.0], [0.06, 0.05], [0.0, 0.05]], Vector3(sx * (W * 0.5 - 0.12), hi - 0.04, hd + 0.06), 10)
 	for x: float in [-6.0, -1.6, 2.2, 6.0]:
-		P.tube(iron, [Vector3(x, 2.75, hd + 0.02), Vector3(x, 3.0, hd + out * 0.6), Vector3(x, lo - 0.04, hd + out - 0.02)], 0.02, Color(0.16, 0.16, 0.17), 6)
+		P.tube(iron, [Vector3(x, 2.75, hd + 0.02), Vector3(x, 3.0, hd + out * 0.6), Vector3(x, lo - 0.04, hd + out - 0.02)], 0.02, Color(0.16, 0.16, 0.17), 6, 2)   # (its root in the rose)
 		P.lathe(iron, [[0.0, 0.0, Color(0.16, 0.16, 0.17)], [0.05, 0.0], [0.05, 0.02], [0.0, 0.02]], Vector3(x, 2.72, hd + 0.01), 8)
 
 
@@ -854,7 +854,7 @@ static func _sign(k: Dictionary, look: int) -> void:
 	var iron := _s(k, "iron")
 	for sx: float in [-1.25, 1.25]:
 		for y: float in [-0.35, 0.45]:
-			P.tube(iron, [Vector3(c.x + sx, c.y + y, z0 + 0.005), Vector3(c.x + sx, c.y + y, hd - 0.02)], 0.014, Color(0.15, 0.15, 0.16), 6)
+			P.tube(iron, [Vector3(c.x + sx, c.y + y, z0 + 0.005), Vector3(c.x + sx, c.y + y, hd - 0.02)], 0.014, Color(0.15, 0.15, 0.16), 6, 0)   # (board to wall)
 	# three big cupcakes on the parapet's cap, the middle one biggest
 	var food := _s(k, "food")
 	var cap := H + 2.07
@@ -1303,7 +1303,7 @@ static func _case_goods(k: Dictionary) -> void:
 	var brass := _s(k, "brass")
 	for x: float in [x0 + 0.03, x1 - 0.03]:   # the shelf's brass brackets
 		for z: float in [z0 + 0.04, z1 - 0.04]:
-			P.tube(brass, [Vector3(x, y0, z), Vector3(x, CASE_SHELF - 0.004, z)], 0.008, Color(0.86, 0.68, 0.3), 6)
+			P.tube(brass, [Vector3(x, y0, z), Vector3(x, CASE_SHELF - 0.004, z)], 0.008, Color(0.86, 0.68, 0.3), 6, 2)   # (its foot on the case)
 	P.tube(brass, [Vector3(x0 + 0.4, y0 + 0.03, z0 - 0.004), Vector3(x0 + 0.7, y0 + 0.03, z0 - 0.004)], 0.007, Color(0.86, 0.68, 0.3), 6)   # (a door pull)
 	var food := _s(k, "food")
 	var china := _s(k, "china")
@@ -1490,7 +1490,7 @@ static func _oven(k: Dictionary) -> void:
 			P.lathe(t, [[0.1, -0.03, gold], [0.105, -0.01], [0.1, 0.012], [0.085, 0.016], [0.085, 0.006]], Vector3.ZERO, 24))
 		_disc(atlas, dial + Vector3(0, 0, 0.012), 0.085, Rect2(516, 484, 248, 248), 24)
 		P.knob(brass, Vector3(cx + 0.3, yt + m + 0.14, z + 0.01), Vector3.BACK, 0.03, gold)
-		P.tube(brass, [Vector3(cx + 0.3, yt + m + 0.14, z + 0.06), Vector3(cx + 0.3, yt + m + 0.05, z + 0.08)], 0.008, gold, 6)
+		P.tube(brass, [Vector3(cx + 0.3, yt + m + 0.14, z + 0.05), Vector3(cx + 0.3, yt + m + 0.05, z + 0.08)], 0.008, gold, 6, 2)   # (its root in the knob)
 	# the maker's plate between the dials
 	var py: float = MOUTH[2] + 0.1 + 0.14
 	_pic(atlas, Vector3(2.5, py, z + 0.02), Vector3(0.24, 0, 0), Vector3(0, 0.115, 0), Vector3.BACK, Rect2(768, 612, 256, 122))
@@ -1525,7 +1525,7 @@ static func _peels(k: Dictionary) -> void:
 	var x: float = OVEN[0] - 0.025
 	BG._box(wood, Transform3D.IDENTITY, Vector3(x - 0.005, 2.02, -5.1), Vector3(0.03, 0.14, 1.15), Color(0.55, 0.36, 0.2), Color(0.6, 0.4, 0.22), true)
 	for z: float in [-5.4, -4.82]:
-		P.tube(wood, [Vector3(x - 0.02, 2.0, z), Vector3(x - 0.09, 2.03, z)], 0.014, Color(0.5, 0.32, 0.18), 8)
+		P.tube(wood, [Vector3(x - 0.02, 2.0, z), Vector3(x - 0.09, 2.03, z)], 0.014, Color(0.5, 0.32, 0.18), 8, 0)   # (its own darker end cap below)
 		K.tube_caps(wood, [Vector3(x - 0.02, 2.0, z), Vector3(x - 0.09, 2.03, z)], 0.014, Color(0.45, 0.29, 0.16), 8, 2)   # (its end: open, Dec 9 sweep)
 	BG.peel(wood, steel, Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(x - 0.06, 2.0, -5.4)), false)
 	BG.peel(wood, steel, Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(x - 0.06, 2.0, -4.82)), true)
@@ -1597,7 +1597,7 @@ static func _wall_things(k: Dictionary) -> void:
 	P.sb(pl, Vector3(sx, sy, zw - 0.05), Vector3(0.126, 0.2, 0.1), 0.012, white, Basis(), 2)
 	_pic(atlas, Vector3(sx, sy, zw - 0.1015), right * 0.051, Vector3.UP * 0.088, out, ATLAS_SOAP)
 	P.sb(pl, Vector3(sx, 1.2565, zw - 0.108), Vector3(0.072, 0.045, 0.014), 0.005, Color(0.62, 0.64, 0.68), Basis(), 2)
-	P.tube(chrome, [Vector3(sx, sy - 0.1, zw - 0.065), Vector3(sx, sy - 0.115, zw - 0.068)], 0.006, Color(0.7, 0.71, 0.73), 6)
+	P.tube(chrome, [Vector3(sx, sy - 0.1, zw - 0.065), Vector3(sx, sy - 0.115, zw - 0.068)], 0.006, Color(0.7, 0.71, 0.73), 6, 2)   # (its root on the case's underside)
 	# the towel dispenser the other side: its case, its face, the slot under it and a towel showing
 	var tx := -2.45
 	var ty := 1.45
@@ -1612,12 +1612,12 @@ static func _wall_things(k: Dictionary) -> void:
 	var en := _s(k, "enamel")
 	var ex := Vector3(1.95, 0.6, zw - 0.092)
 	P.hbox(steel, Vector3(1.95, 1.0, zw - 0.005), Vector3(0.06, 0.14, 0.01), Color(0.3, 0.3, 0.32))
-	P.tube(steel, [Vector3(1.95, 0.96, zw - 0.01), Vector3(1.95, 0.96, zw - 0.03), Vector3(1.95, 0.99, zw - 0.035)], 0.006, Color(0.3, 0.3, 0.32), 5)
+	P.tube(steel, [Vector3(1.95, 0.96, zw - 0.01), Vector3(1.95, 0.96, zw - 0.03), Vector3(1.95, 0.99, zw - 0.035)], 0.006, Color(0.3, 0.3, 0.32), 5, 2)   # (its root in the wall)
 	P.lathe(en, [[0.0, 0.0, Color(0.72, 0.06, 0.06)], [0.07, 0.004], [0.077, 0.03], [0.077, 0.4], [0.068, 0.45], [0.03, 0.47], [0.0, 0.472]], ex, 14)
 	P.lathe(chrome, [[0.0, 0.47, CHROME_C], [0.022, 0.47], [0.022, 0.53], [0.016, 0.55], [0.0, 0.55]], ex, 8)
 	P.hbox(en, ex + Vector3(0, 0.565, 0.03), Vector3(0.025, 0.012, 0.12), Color(0.1, 0.1, 0.11), Basis(Vector3.RIGHT, -0.25))
 	P.hbox(en, ex + Vector3(0, 0.535, 0.035), Vector3(0.022, 0.01, 0.1), Color(0.1, 0.1, 0.11))
-	P.tube(_s(k, "rubber"), [ex + Vector3(0.02, 0.5, -0.01), ex + Vector3(0.09, 0.47, -0.02), ex + Vector3(0.095, 0.3, -0.01), ex + Vector3(0.078, 0.18, -0.03)], 0.009, Color(0.08, 0.08, 0.09), 6)
+	P.tube(_s(k, "rubber"), [ex + Vector3(0.02, 0.5, -0.01), ex + Vector3(0.09, 0.47, -0.02), ex + Vector3(0.095, 0.3, -0.01), ex + Vector3(0.078, 0.18, -0.03)], 0.009, Color(0.08, 0.08, 0.09), 6, 0)   # (capped below)
 	K.tube_caps(_s(k, "rubber"), [ex + Vector3(0.02, 0.5, -0.01), ex + Vector3(0.09, 0.47, -0.02), ex + Vector3(0.095, 0.3, -0.01), ex + Vector3(0.078, 0.18, -0.03)], 0.009, Color(0.08, 0.08, 0.09), 6)
 	# its instructions label, wrapped round the tank (Ted, Dec 9: a flat card stood off the tank's front), a line of
 	# pictograms across it
@@ -1655,7 +1655,7 @@ static func _wall_things(k: Dictionary) -> void:
 		# underside on the 8 mm rod's top), its tip curls down behind, and its leg drops clear in front of the rod
 		var hk := [Vector3(x, ry - 0.0046, rz + 0.0108), Vector3(x, ry + 0.0105, rz + 0.0088), Vector3(x, ry + 0.0105, rz - 0.0088),
 				Vector3(x, ry + 0.0017, rz - 0.0125), Vector3(x, ry - 0.045, rz)]
-		P.tube(steel, hk, 0.0025, SS_C, 3)
+		P.tube(steel, hk, 0.0025, SS_C, 3, 1)   # (its leg ends in the handle)
 		var top := Vector3(x, ry - 0.045, rz)
 		match i:
 			0:   # the whisk: a black handle, four loops of wire crossing at the bottom in a balloon
@@ -1668,14 +1668,14 @@ static func _wall_things(k: Dictionary) -> void:
 						var f := q / 5.0 if q <= 5 else (10 - q) / 5.0
 						var sd := d if q <= 5 else -d
 						wire.append(foot + Vector3(0, -f * 0.19, 0) + sd * (0.008 * (1.0 - f) + 0.037 * sin(PI * pow(f, 1.6))))
-					P.tube(steel, wire, 0.0016, SS_C, 3)
+					P.tube(steel, wire, 0.0016, SS_C, 3, 0)   # (both ends in the handle's foot)
 			1:   # the ladle: a long handle with a black grip, its bowl
-				P.tube(steel, [top, top + Vector3(0, -0.24, 0.006)], 0.006, SS_C, 5)
+				P.tube(steel, [top, top + Vector3(0, -0.24, 0.006)], 0.006, SS_C, 5, 1)   # (its foot in the bowl's rim)
 				BG._tube(pl, [top + Vector3(0, -0.012, 0), top + Vector3(0, -0.1, 0.002)], 0.0085, grip, 6)
 				P.lathe(steel, [[0.0, -0.045, SS_C], [0.03, -0.04], [0.045, -0.015], [0.047, 0.0], [0.04, 0.0], [0.0, -0.035]], top + Vector3(0, -0.24, -0.04), 10)
 			2:   # the turner: a black handle, a slotted blade
 				BG._tube(pl, [top, top + Vector3(0, -0.12, 0)], 0.01, grip, 6)
-				P.tube(steel, [top + Vector3(0, -0.12, 0), top + Vector3(0, -0.17, 0)], 0.004, SS_C, 4)
+				P.tube(steel, [top + Vector3(0, -0.12, 0), top + Vector3(0, -0.17, 0)], 0.004, SS_C, 4, 0)   # (handle to blade)
 				P.hbox(steel, top + Vector3(0, -0.22, -0.004), Vector3(0.075, 0.1, 0.003), SS_C)
 				for slot: float in [-0.018, 0.0, 0.018]:   # (its slots)
 					P.hbox(pl, top + Vector3(slot, -0.215, -0.0062), Vector3(0.006, 0.06, 0.001), grip)
@@ -1698,7 +1698,7 @@ static func _wall_things(k: Dictionary) -> void:
 	var py := 1.18
 	for x: float in [2.53, 3.03]:
 		P.hbox(steel, Vector3(x, py, zw - 0.065), Vector3(0.01, 0.12, 0.13), SS_C)
-	P.tube(_s(k, "paint"), [Vector3(2.54, py, zw - 0.075), Vector3(3.02, py, zw - 0.075)], 0.052, Color(0.96, 0.94, 0.88), 14)
+	P.tube(_s(k, "paint"), [Vector3(2.533, py, zw - 0.075), Vector3(3.027, py, zw - 0.075)], 0.052, Color(0.96, 0.94, 0.88), 14, 0)   # (into both brackets)
 	P.hbox(steel, Vector3(2.78, py - 0.06, zw - 0.135), Vector3(0.5, 0.014, 0.022), SS_C)
 	P.hbox(_s(k, "paint"), Vector3(2.78, py - 0.03, zw - 0.127), Vector3(0.46, 0.058, 0.002), Color(0.97, 0.95, 0.9), Basis(Vector3.RIGHT, 0.2))
 	# the order rail and its tickets, the clock over everything
@@ -2021,7 +2021,7 @@ static func _lamps(k: Dictionary) -> void:
 	for at: Vector3 in [Vector3(-4.3, 0, 2.1), Vector3(-1.2, 0, 4.0), Vector3(1.9, 0, 3.0), Vector3(4.6, 0, 4.0), Vector3(-3.6, 0, -2.4), Vector3(2.6, 0, -2.4)]:   # (the kitchen's first hangs clear of the pot rack)
 		var top := H - 0.29
 		var y := 2.75
-		P.tube(paint, [Vector3(at.x, top, at.z), Vector3(at.x, y + 0.3, at.z)], 0.006, Color(0.12, 0.12, 0.12), 4)
+		P.tube(paint, [Vector3(at.x, top, at.z), Vector3(at.x, y + 0.3, at.z)], 0.006, Color(0.12, 0.12, 0.12), 4, 0)   # (ceiling to shade)
 		P.lathe(brass, [[0.0, top - 0.04, Color(0.86, 0.68, 0.3)], [0.05, top - 0.04], [0.05, top - 0.01]], Vector3(at.x, 0, at.z), 8)
 		P.lathe(paint, [[0.0, y + 0.26, CREAM], [0.04, y + 0.25], [0.2, y + 0.005], [0.22, y], [0.2, y + 0.06], [0.05, y + 0.26], [0.0, y + 0.3]],
 				Vector3(at.x, 0, at.z), 10)

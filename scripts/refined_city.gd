@@ -1014,7 +1014,7 @@ static func _traffic(root: Node3D, id: String) -> void:
 				_head(k, marks, Vector3(pole.x, 2.7765, 0.18), Vector3.BACK)
 				_bracket(k, pole, Vector3(pole.x, 0, -0.04), [2.5, 3.05])
 				_head(k, marks, Vector3(-0.2 + sx, 2.7765, pz), Vector3.LEFT)
-				_bracket(k, pole, Vector3(0.02 + sx, 0, pz), [2.5, 3.05])
+				_bracket(k, pole, Vector3(0.02 + sx, 0, pz), [2.5, 3.05], false)   # (the bands are the first one's)
 				# the pedestrian signal (facing -x on a short arm) and the push button
 				_walk(k, Vector3(-0.27 + sx, 1.555, pz), Vector3.LEFT)
 				_bracket(k, pole, Vector3(-0.09 + sx, 0, pz), [1.555])
@@ -1034,7 +1034,7 @@ static func _traffic(root: Node3D, id: String) -> void:
 				_walk(k, Vector3(pp.x, 2.0, pp.z + 0.44), Vector3.BACK)
 				_walk(k, Vector3(pp.x, 2.0, pp.z - 0.44), Vector3.FORWARD)
 				_bracket(k, pp, pp + Vector3(0, 0, 0.27), [2.0])
-				_bracket(k, pp, pp - Vector3(0, 0, 0.27), [2.0])
+				_bracket(k, pp, pp - Vector3(0, 0, 0.27), [2.0], false)
 				_button(k, pp + Vector3(0, 1.08, 0), Vector3.RIGHT)
 		# pin the box: two points on the catalog box's corners, above the pole's foot (models.gd's pole finder)
 		var bx: Vector3 = BOXES[id]
@@ -1096,17 +1096,20 @@ static func _pole(k: Dictionary, at: Vector3, top: float, finial := -1.0) -> voi
 		P.hbox(m, door + Vector3(0.008, dy, 0), Vector3(0.005, 0.012, 0.012), Color(0.42, 0.42, 0.4))
 	# the shaft
 	var cap := top + 0.06 if finial < 0.0 else finial - 0.04
-	P.lathe(m, [[0.056, 0.96, GALV], [0.047, top], [0.051, top], [0.051, top + 0.02], [0.03, top + 0.05], [0.0, minf(cap, top + 0.06)]], at, 18)
+	P.lathe(m, [[0.0, 0.96, GALV.darkened(0.02)], [0.056, 0.96, GALV], [0.047, top], [0.051, top], [0.051, top + 0.02], [0.03, top + 0.05], [0.0, minf(cap, top + 0.06)]], at, 18)
 	if finial > 0.0:
 		P.lathe(m, [[0.022, top + 0.04, GALV.darkened(0.1)], [0.022, top + 0.075], [0.034, top + 0.087], [0.02, finial - 0.004],
 				[0.0, finial]], at, 12)
 
 
-# A band round the pole and an arm out to the back of what it carries, at each height in ys.
-static func _bracket(k: Dictionary, pole: Vector3, back: Vector3, ys: Array) -> void:
+# A band round the pole and an arm out to the back of what it carries, at each height in ys. `band` false: only the arm
+# (a second arm at a height that already has its band: two bands in one place were test_faces' "flipped").
+static func _bracket(k: Dictionary, pole: Vector3, back: Vector3, ys: Array, band := true) -> void:
 	for y: float in ys:
 		var r := lerpf(0.056, 0.047, clampf((y - 0.96) / 3.0, 0.0, 1.0)) + 0.007
-		P.lathe(k["metal"], [[r, y - 0.035, GALV.darkened(0.15)], [r, y + 0.035], [0.0, y + 0.035]], Vector3(pole.x, 0, pole.z), 14)
+		if band:   # (closed underneath too: Dec 15, test_faces)
+			P.lathe(k["metal"], [[0.0, y - 0.035, GALV.darkened(0.17)], [r, y - 0.035, GALV.darkened(0.15)], [r, y + 0.035], [0.0, y + 0.035]],
+					Vector3(pole.x, 0, pole.z), 14)
 		P.tube(k["metal"], [Vector3(pole.x, y, pole.z), Vector3(back.x, y, back.z)], 0.02, GALV.darkened(0.1), 8)
 
 
@@ -1135,7 +1138,7 @@ static func _head(k: Dictionary, marks: SurfaceTool, c: Vector3, f: Vector3) -> 
 			P.lathe(st, [[LENS_R, -0.005, lens_cols[i]], [LENS_R, 0.006], [LENS_R * 0.72, 0.02], [0.0, 0.026]], Vector3.ZERO, 22))
 		P.into(paint, xf, func(st: SurfaceTool) -> void:
 			P.lathe(st, [[LENS_R + 0.024, -0.006, BLACKISH.lightened(0.08)], [LENS_R + 0.024, 0.004], [LENS_R + 0.002, 0.009],
-					[LENS_R + 0.002, -0.006]], Vector3.ZERO, 22))
+					[LENS_R + 0.002, -0.006, BLACKISH.lightened(0.06)], [LENS_R + 0.024, -0.006]], Vector3.ZERO, 22))   # (back closed: Dec 15)
 		_visor(paint, lc, right, f, LENS_R + 0.02, 0.15, BLACKISH.lightened(0.04))
 		if i != 1:
 			_lamp_mark(marks, lc + f * 0.01, right, f, RED_UV if i == 2 else GREEN_UV)
@@ -1167,6 +1170,12 @@ static func _visor(st: SurfaceTool, lc: Vector3, right: Vector3, f: Vector3, r: 
 		var d: Vector3 = dir.call(e)
 		var l: float = len.call(e)
 		CP._quad(st, lc + d * r, lc + d * (r + t), lc + d * (r + t) + f * l, lc + d * r + f * l, col, d.cross(f) * (1.0 if e == a0 else -1.0))
+	# (and its foot, inside the lens rim: Dec 15, test_faces found the hood's back edge open)
+	P.grp(st)
+	for i in n:
+		var da: Vector3 = dir.call(lerpf(a0, a1, float(i) / n))
+		var db: Vector3 = dir.call(lerpf(a0, a1, float(i + 1) / n))
+		CP._quad(st, lc + da * r, lc + db * r, lc + db * (r + t), lc + da * (r + t), col, -f)
 	P.grp0(st)
 
 
@@ -1253,6 +1262,34 @@ static func _street_lamp(k: Dictionary, top: Vector3) -> void:
 	P.sb(k["lens"], hc + hb * Vector3(-0.015, -0.052, 0), Vector3(0.26, 0.03, 0.18), 0.012, Color(0.88, 0.87, 0.8), hb, 2)
 
 
+# Closes the last end of a ClassicProps._tube (pts, sides as given to it) with a flat disc on its own end ring: the
+# rings are turned the way _tube turns them, so the disc shares the tube's corners (Dec 15, test_faces: the mast arm's
+# end stood open under its cap).
+static func _tube_end(st: SurfaceTool, pts: Array, r: float, col: Color, sides: int) -> void:
+	var n := pts.size()
+	var side := Vector3.RIGHT
+	var t := Vector3.ZERO
+	for i in n:
+		if i == 0:
+			t = (pts[1] - pts[0]).normalized()
+		elif i == n - 1:
+			t = (pts[i] - pts[i - 1]).normalized()
+		else:
+			t = (pts[i + 1] - pts[i - 1]).normalized()
+		side = (side - t * side.dot(t))
+		if side.length() < 0.01:
+			side = t.cross(Vector3.FORWARD)
+		side = side.normalized()
+	var up := t.cross(side)
+	var end: Vector3 = pts[n - 1]
+	P.grp(st)
+	for j in sides:
+		var a0 := TAU * j / sides
+		var a1 := TAU * (j + 1) / sides
+		CP._tri(st, end, end + (side * cos(a0) + up * sin(a0)) * r, end + (side * cos(a1) + up * sin(a1)) * r, col, t)
+	P.grp0(st)
+
+
 # C's mast arm: from the pole out over the road (toward -x) at 4 m, tapering, with an end cap and a tie rod.
 static func _mast_arm(k: Dictionary, pp: Vector3) -> void:
 	var m: SurfaceTool = k["metal"]
@@ -1264,10 +1301,11 @@ static func _mast_arm(k: Dictionary, pp: Vector3) -> void:
 		pts.append(Vector3(lerpf(pp.x, -1.76, t), y + 0.05 * t, pp.z))
 		radii.append(lerpf(0.06, 0.035, t))
 	CP._tube(m, pts, radii, GALV, 14)
+	_tube_end(m, pts, radii[radii.size() - 1], GALV, 14)
 	var xf := Transform3D(Basis(Vector3.DOWN, Vector3.LEFT, Vector3.FORWARD), Vector3(-1.76, y + 0.05, pp.z))
 	P.into(m, xf, func(st: SurfaceTool) -> void:
-		P.lathe(st, [[0.038, 0.0, GALV.darkened(0.1)], [0.038, 0.01], [0.025, 0.018], [0.0, 0.02]], Vector3.ZERO, 12))
+		P.lathe(st, [[0.0, 0.0, GALV.darkened(0.12)], [0.038, 0.0, GALV.darkened(0.1)], [0.038, 0.01], [0.025, 0.018], [0.0, 0.02]], Vector3.ZERO, 12))
 	# the clamp on the pole and a tie rod from higher up the pole
-	P.lathe(m, [[0.072, y - 0.13, GALV.darkened(0.15)], [0.072, y + 0.13], [0.0, y + 0.13]], Vector3(pp.x, 0, pp.z), 16)
+	P.lathe(m, [[0.0, y - 0.13, GALV.darkened(0.17)], [0.072, y - 0.13, GALV.darkened(0.15)], [0.072, y + 0.13], [0.0, y + 0.13]], Vector3(pp.x, 0, pp.z), 16)
 	P.tube(m, [Vector3(pp.x - 0.04, y + 0.2, pp.z), Vector3(-0.3, y + 0.07, pp.z)], 0.011, GALV.darkened(0.05), 6)
-	P.lathe(m, [[0.058, y + 0.17, GALV.darkened(0.15)], [0.058, y + 0.23], [0.0, y + 0.23]], Vector3(pp.x, 0, pp.z), 14)
+	P.lathe(m, [[0.0, y + 0.17, GALV.darkened(0.17)], [0.058, y + 0.17, GALV.darkened(0.15)], [0.058, y + 0.23], [0.0, y + 0.23]], Vector3(pp.x, 0, pp.z), 14)

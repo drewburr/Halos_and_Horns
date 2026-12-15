@@ -1062,8 +1062,25 @@ static func _wedge(st: SurfaceTool, pts: Array, th: Array, col: Color, mid := -1
 		for t in th:
 			mid = maxf(mid, float(t))
 	var n := pts.size()
+	var wind := 0.0   # (which way the outline runs: an edge's side faces out square to it, not away from the middle, which a concave outline's notch gets wrong)
+	for i in n:
+		var a: Vector2 = pts[i]
+		var b: Vector2 = pts[(i + 1) % n]
+		wind += a.x * b.y - b.x * a.y
+	var ws := 1.0 if wind >= 0.0 else -1.0
+	var flat := true   # (a plate of one thickness: its faces cut into triangles that keep inside a concave outline, not fanned from the middle)
+	for t in th:
+		flat = flat and absf(float(t) - mid) < 0.000001
+	var tris := Geometry2D.triangulate_polygon(PackedVector2Array(pts)) if flat else PackedInt32Array()
 	for sg: float in [1.0, -1.0]:
 		P.grp(st)
+		if not tris.is_empty():
+			for i in range(0, tris.size(), 3):
+				var a: Vector2 = pts[tris[i]]
+				var b: Vector2 = pts[tris[i + 1]]
+				var d: Vector2 = pts[tris[i + 2]]
+				CP._tri(st, Vector3(a.x, a.y, mid * sg), Vector3(b.x, b.y, mid * sg), Vector3(d.x, d.y, mid * sg), col if sg > 0.0 else col.darkened(0.03), Z * sg)
+			continue
 		for i in n:
 			var a: Vector2 = pts[i]
 			var b: Vector2 = pts[(i + 1) % n]
@@ -1076,7 +1093,7 @@ static func _wedge(st: SurfaceTool, pts: Array, th: Array, col: Color, mid := -1
 		var tb := float(th[(i + 1) % n])
 		if ta > 0.0004 or tb > 0.0004:
 			P.grp(st)
-			var m := (a + b) * 0.5 - c
+			var m := Vector2(b.y - a.y, a.x - b.x) * ws
 			CP._quad(st, Vector3(a.x, a.y, -ta), Vector3(b.x, b.y, -tb), Vector3(b.x, b.y, tb), Vector3(a.x, a.y, ta), col.darkened(0.1), Vector3(m.x, m.y, 0.0))
 	P.grp0(st)
 
@@ -1257,6 +1274,11 @@ static func _twisted(st: SurfaceTool, y0: float, y1: float, r0: float, r1: float
 			var out := Vector3((p[0] as Vector3).x + (p[2] as Vector3).x, 0.0, (p[0] as Vector3).z + (p[2] as Vector3).z)
 			_t3c(st, [p[0], p[1], p[2]], [c[0], c[1], c[2]], out)
 			_t3c(st, [p[0], p[2], p[3]], [c[0], c[2], c[3]], out)
+	for i: int in [0, rows]:   # both ends closed, flat
+		P.grp(st)
+		var mid := Vector3(0.0, y0 if i == 0 else y1, 0.0)
+		for j in n:
+			_t3c(st, [mid, pt.call(i, j), pt.call(i, j + 1)], [col, tone.call(i, j), tone.call(i, j + 1)], Vector3.UP * (1.0 if i == rows else -1.0))
 	P.grp0(st)
 
 
@@ -1694,9 +1716,9 @@ static func g_demon_blade(k: Dictionary, xf: Transform3D, L := 1.02) -> void:
 			_bar(t, [[Vector3(0, g - 0.007, sz * 0.027), 0.0012, 0.0012], [Vector3(0, g + 0.015, sz * 0.027), 0.0012, 0.0012]], black)   # (its slit pupil)
 		# the grip, twisted
 		_twisted(t, 0.088, g - 0.03, 0.0165, 0.0178, 4.0, 3, black, ember)
-		P.lathe(t, [[0.017, g - 0.052, black], [0.023, g - 0.046], [0.023, g - 0.036], [0.017, g - 0.03]], Vector3.ZERO, 14)
-		# the foot: four talons closed on a coal
-		P.lathe(t, [[0.016, 0.098, black], [0.0225, 0.09], [0.0225, 0.082], [0.016, 0.074]], Vector3.ZERO, 14)
+		_shut(t, [[0.017, g - 0.052, black], [0.023, g - 0.046], [0.023, g - 0.036], [0.017, g - 0.03]], Vector3.ZERO, 14, 1)   # (its top is the grip's own end)
+		# the foot: four talons closed on a coal (its band traced upward, so it faces out)
+		_shut(t, [[0.016, 0.074, black], [0.0225, 0.082], [0.0225, 0.09], [0.016, 0.098]], Vector3.ZERO, 14)
 		for j in 4:
 			var a := TAU * (j + 0.5) / 4.0
 			var d := Vector3(cos(a), 0, sin(a))
@@ -1867,7 +1889,7 @@ static func g_longbow(k: Dictionary, xf: Transform3D, L := 1.8) -> void:
 		P.lathe(t, [[0.019, -0.075, LEATHER], [0.021, -0.07], [0.021, 0.07], [0.019, 0.075]], Vector3(0.23, L * 0.5, 0), 10)
 		P.tube(t, [Vector3(0.004, 0.012, 0), Vector3(0.004, L - 0.012, 0)], 0.0028, Color(0.9, 0.86, 0.74), 6)   # the string
 		for y: float in [0.012, L - 0.012]:
-			P.lathe(t, [[0.009, -0.012, Color(0.2, 0.17, 0.14)], [0.011, 0.0], [0.006, 0.014]], Vector3(0.0035, y, 0), 8))   # horn nocks
+			_shut(t, [[0.009, -0.012, Color(0.2, 0.17, 0.14)], [0.011, 0.0], [0.006, 0.014]], Vector3(0.0035, y, 0), 8))   # horn nocks
 
 
 # An arrow standing on its head: L long, fletched at the top.
@@ -2369,6 +2391,11 @@ static func _paper_tube(t: SurfaceTool, r: float, y0: float, y1: float, n := 28)
 		var u1 := float(j + 1) / n
 		_q4(t, Vector3(cos(a0) * r, y0, sin(a0) * r), Vector3(cos(a0) * r, y1, sin(a0) * r), Vector3(cos(a1) * r, y1, sin(a1) * r), Vector3(cos(a1) * r, y0, sin(a1) * r),
 				Color.WHITE, Vector3(cos((a0 + a1) * 0.5), 0, sin((a0 + a1) * 0.5)), Vector2(u0, 0.0), Vector2(u0, y1 - y0), Vector2(u1, y1 - y0), Vector2(u1, 0.0))
+	P.grp(t)   # its top closed (inside the nose; the foot is closed by the clay plug)
+	for j in n:
+		var a0 := TAU * j / n
+		var a1 := TAU * (j + 1) / n
+		_t3(t, Vector3(0.0, y1, 0.0), Vector3(cos(a0) * r, y1, sin(a0) * r), Vector3(cos(a1) * r, y1, sin(a1) * r), Color.WHITE, Vector3.UP, Vector2(0.5, y1 - y0), Vector2(0.5, y1 - y0), Vector2(0.5, y1 - y0))
 	P.grp0(t)
 	t.set_uv(Vector2.ZERO)
 
@@ -2379,6 +2406,7 @@ static func _nose(t: SurfaceTool, kind: String, r: float, y1: float, main: Color
 	var q := clampf(r / 0.085, 0.5, 1.4)
 	var collar := [[r + 0.012 * q, y1 - 0.002, trim], [r + 0.015 * q, y1 + 0.004], [r + 0.012 * q, y1 + 0.012]]
 	var top := y1
+	var base := Vector2(r + 0.012 * q, y1 - 0.002)   # (the nose's open foot: closed under it below)
 	match kind:
 		"ogive":
 			var prof := collar + [[r * 1.0, y1 + 0.014, main]]
@@ -2408,6 +2436,7 @@ static func _nose(t: SurfaceTool, kind: String, r: float, y1: float, main: Color
 			top = y1 + 0.014 + r * 1.05
 			P.lathe(t, prof, Vector3.ZERO, n)
 		"spire":   # a witch's hat: a brim, then a long hollow-sided point
+			base = Vector2(r + 0.028, y1 - 0.002)
 			var prof := [[r + 0.028, y1 - 0.002, trim], [r + 0.031, y1 + 0.003], [r + 0.026, y1 + 0.008], [r * 1.0, y1 + 0.014, main]]
 			for i in range(1, 11):
 				var u := i / 10.0
@@ -2420,6 +2449,7 @@ static func _nose(t: SurfaceTool, kind: String, r: float, y1: float, main: Color
 			top = y1 + 0.014 + r * 4.4
 			P.lathe(t, prof, Vector3.ZERO, n)
 		"cap":     # a flat paper cap, its middle gathered into a twist
+			base = Vector2(r + 0.006, y1 - 0.034)
 			P.lathe(t, [[r + 0.006, y1 - 0.034, trim], [r + 0.009, y1 - 0.03], [r + 0.009, y1 + 0.01], [r + 0.004, y1 + 0.018, main], [r * 0.36, y1 + 0.024]], Vector3.ZERO, n)
 			var rings := []
 			for e: Array in [[r * 0.36, y1 + 0.024], [r * 0.2, y1 + 0.045], [r * 0.17, y1 + 0.06], [r * 0.3, y1 + 0.08], [r * 0.42, y1 + 0.095]]:
@@ -2436,8 +2466,10 @@ static func _nose(t: SurfaceTool, kind: String, r: float, y1: float, main: Color
 			P.lathe(t, collar + [[r * 1.0, y1 + 0.014, main], [r * 1.2, y1 + r * 0.45], [r * 1.3, y1 + r * 0.95], [r * 1.2, y1 + r * 1.45], [r * 0.9, y1 + r * 1.95], [r * 0.52, y1 + r * 2.4],
 					[r * 0.26, y1 + r * 2.85], [r * 0.14, y1 + r * 3.2, trim], [r * 0.21, y1 + r * 3.32], [r * 0.21, y1 + r * 3.42], [r * 0.08, y1 + r * 3.52], [0.0, top]], Vector3.ZERO, n)
 		_:         # a plain cone over a flared skirt
+			base = Vector2(r + 0.018 * q, y1 - 0.002)
 			top = y1 + r * 3.2
 			P.lathe(t, [[r + 0.018 * q, y1 - 0.002, trim], [r + 0.021 * q, y1 + 0.004], [r + 0.018 * q, y1 + 0.011], [r * 0.98, y1 + 0.014, main], [r * 0.56, y1 + r * 1.5], [r * 0.17, y1 + r * 2.75, trim], [0.0, top]], Vector3.ZERO, n)
+	P.lathe(t, [[0.0, base.y, trim], [base.x, base.y]], Vector3.ZERO, n)   # (traced outward: faces down)
 	return top
 
 
@@ -2459,6 +2491,47 @@ static func _fin_pts(kind: String, r: float, y0: float, s: float) -> Array:
 		"round": return [Vector2(R, y0 + 0.18 * s), Vector2(r + 0.06 * s, y0 + 0.2 * s), Vector2(r + 0.105 * s, y0 + 0.15 * s), Vector2(r + 0.122 * s, y0 + 0.06 * s), Vector2(r + 0.115 * s, 0.0),
 				Vector2(r + 0.065 * s, 0.0), Vector2(R, y0 + 0.03 * s)]
 	return [Vector2(R, y0 + 0.2 * s), Vector2(r + 0.1 * s, y0 - 0.02 * s), Vector2(r + 0.1 * s, 0.0), Vector2(r + 0.055 * s, 0.0), Vector2(R, y0 + 0.02 * s)]
+
+
+# P.lathe of a band traced bottom to top, its two open ends closed with flat discs (each its own smoothing group).
+static func _shut(st: SurfaceTool, prof: Array, at := Vector3.ZERO, n := 12, ends := 3) -> void:
+	P.lathe(st, prof, at, n)
+	var col: Color = prof[0][2]
+	var a: Array = prof[0]
+	var b: Array = prof[prof.size() - 1]
+	if ends & 1:
+		P.lathe(st, [[0.0, a[1], col], [a[0], a[1]]], at, n)   # (traced outward: faces down)
+	if ends & 2:
+		P.lathe(st, [[b[0], b[1], col], [0.0, b[1]]], at, n)   # (traced inward: faces up)
+
+
+# CP._tube with both ends closed flat: the end rings worked out as CP._tube does (so the caps share its corners).
+static func _ctube(st: SurfaceTool, pts: Array, radii: Array, col: Color, sides := 6) -> void:
+	CP._tube(st, pts, radii, col, sides)
+	var n := pts.size()
+	var side := Vector3.RIGHT
+	for i in n:
+		var t: Vector3
+		if i == 0:
+			t = ((pts[1] as Vector3) - (pts[0] as Vector3)).normalized()
+		elif i == n - 1:
+			t = ((pts[i] as Vector3) - (pts[i - 1] as Vector3)).normalized()
+		else:
+			t = ((pts[i + 1] as Vector3) - (pts[i - 1] as Vector3)).normalized()
+		side = side - t * side.dot(t)
+		if side.length() < 0.01:
+			side = t.cross(Vector3.FORWARD)
+		side = side.normalized()
+		if i != 0 and i != n - 1:
+			continue
+		var up := t.cross(side)
+		var c: Vector3 = pts[i]
+		P.grp(st)
+		for j in sides:
+			var a0 := TAU * j / sides
+			var a1 := TAU * (j + 1) / sides
+			CP._tri(st, c, c + (side * cos(a0) + up * sin(a0)) * float(radii[i]), c + (side * cos(a1) + up * sin(a1)) * float(radii[i]), col, t * (-1.0 if i == 0 else 1.0))
+	P.grp0(st)
 
 
 # Two strands of paper twisted together along a line of points (a fuse).
@@ -2510,6 +2583,7 @@ static func g_rocket(k: Dictionary, xf: Transform3D, spec: Dictionary, id := "ro
 		# the wrapper's rolled lips, the nose
 		for y: float in [y0, y1 - 0.012]:
 			P.lathe(t, [[r + 0.0005, y, trim], [r + 0.0035, y + 0.002], [r + 0.0035, y + 0.01], [r + 0.0005, y + 0.012]], Vector3.ZERO, 28)
+			P.lathe(t, [[r + 0.0005, y + 0.012, trim], [r + 0.0005, y]], Vector3.ZERO, 28)   # (its inside, against the wrapper: a closed ring)
 		top[0] = _nose(t, str(spec.get("nose", "cone")), r, y1, nose_cols[0], nose_cols[1])
 		# fins of thick card, a printed panel on both faces
 		var pts := _fin_pts(str(spec.get("fin", "delta")), r, y0, s)
@@ -2526,8 +2600,10 @@ static func g_rocket(k: Dictionary, xf: Transform3D, spec: Dictionary, id := "ro
 				_plate(tt, panel, th + 0.0007, fin_cols[1])))
 	_in(k, "stone", xf, func(t: SurfaceTool):   # the clay nozzle
 		var clay := Color(0.74, 0.66, 0.56)
-		P.lathe(t, [[r * 0.95, y0 + 0.002, clay], [r * 0.6, y0 - 0.012 * s], [r * 0.66, y0 - 0.05 * s], [r * 0.56, y0 - 0.058 * s], [r * 0.4, y0 - 0.05 * s, Color(0.07, 0.06, 0.06)], [r * 0.22, y0 - 0.01 * s],
-				[0.0, y0 - 0.008 * s]], Vector3.ZERO, 18))
+		# (traced from the bore's top out and up to the wrapper: traced the other way it faced inward)
+		P.lathe(t, [[0.0, y0 - 0.008 * s, Color(0.07, 0.06, 0.06)], [r * 0.22, y0 - 0.01 * s], [r * 0.4, y0 - 0.05 * s, clay], [r * 0.56, y0 - 0.058 * s], [r * 0.66, y0 - 0.05 * s],
+				[r * 0.6, y0 - 0.012 * s], [r * 0.95, y0 + 0.002]], Vector3.ZERO, 18)
+		P.lathe(t, [[0.0, y0, clay], [r, y0]], Vector3.ZERO, 28))   # the plug the wrapper is rolled round: closes the tube's foot
 	# the fuse, out between two fins
 	var fa := TAU * 0.5 / fins + 0.4
 	var fuse := Transform3D(Basis(Vector3.UP, fa), Vector3.ZERO)
@@ -2557,7 +2633,7 @@ static func g_rocket(k: Dictionary, xf: Transform3D, spec: Dictionary, id := "ro
 			_in(k, "paint", xf, func(t: SurfaceTool):
 				for sx: float in [-1.0, 1.0]:
 					var base := Vector3(sx * r * 0.72, y1 + r * 0.9, 0)
-					CP._tube(t, [base, base + Vector3(sx * 0.045, 0.012, 0), base + Vector3(sx * 0.085, 0.05, 0), base + Vector3(sx * 0.1, 0.11, 0), base + Vector3(sx * 0.085, 0.18, 0)],
+					_ctube(t, [base, base + Vector3(sx * 0.045, 0.012, 0), base + Vector3(sx * 0.085, 0.05, 0), base + Vector3(sx * 0.1, 0.11, 0), base + Vector3(sx * 0.085, 0.18, 0)],
 							[0.026, 0.024, 0.019, 0.012, 0.001], Color(0.93, 0.9, 0.8), 10)
 				# and a pointed tail curling out behind
 				CP._tube(t, [Vector3(0, y0 + 0.1, -r * 0.9), Vector3(0, y0 + 0.07, -r - 0.05), Vector3(0, y0 + 0.11, -r - 0.09), Vector3(0, y0 + 0.17, -r - 0.085)], [0.008, 0.007, 0.006, 0.005], trim, 6)

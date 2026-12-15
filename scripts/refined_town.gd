@@ -187,7 +187,8 @@ static func _cedar_tank(k: Dictionary, old: bool, rng: RandomNumberGenerator) ->
 		var tg := Vector3(sin(la), 0, -cos(la))
 		P.hbox(steel, at, Vector3(0.04, 0.035, 0.11), _steel_col(2 if old else 0, rng).darkened(0.1), Basis(Vector3(cos(la), 0, sin(la)), Vector3.UP, tg))
 		for e: float in [-1.0, 1.0]:
-			P.lathe(steel, [[0.013, -0.024, _steel_col(2 if old else 0, rng).darkened(0.2)], [0.013, 0.024], [0.0, 0.028]], at + tg * e * 0.066, 7)
+			var nut := _steel_col(2 if old else 0, rng).darkened(0.2)   # (closed underneath: Dec 15, test_faces)
+			P.lathe(steel, [[0.0, -0.028, nut.darkened(0.02)], [0.013, -0.024, nut], [0.013, 0.024], [0.0, 0.028]], at + tg * e * 0.066, 7)
 	_cone_roof(k, old, rng)
 
 

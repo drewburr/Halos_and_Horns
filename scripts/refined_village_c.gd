@@ -1806,6 +1806,7 @@ static func _flag(root: Node3D, id: String) -> void:
 			[0.056, 1.575], [0.056, 1.59], [0.03, 1.6], [0.04, 1.62], [0.045, 1.635], [0.036, 1.655], [0.0, 1.665]], Vector3(0, 0, 0.66), 12)
 		var iron := _s(k, "iron")
 		P.lathe(iron, [[0.084, 0.06, IRON], [0.088, 0.065], [0.088, 0.115], [0.084, 0.12]], Vector3(0, 0, 0.66), 14)
+		P.lathe(iron, [[0.084, 0.12, IRON], [0.07, 0.12]], Vector3(0, 0, 0.66), 14)   # (the band's top stands off the tapering pole: closed in to it; its foot is buried)
 		for y: float in [0.98, 1.27, 1.53]:
 			var ring := []
 			for j in 13:

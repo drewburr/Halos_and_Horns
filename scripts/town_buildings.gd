@@ -289,7 +289,12 @@ static func _building(k: Dictionary, info: Dictionary, L: String, defs: Array) -
 		if cz > zf + 0.01:
 			# (F's middle: the cornice runs across the recess at the front's line; its soffit and the wall under it)
 			_quad(k, "body", Vector3(x0, top - TOP_BAND, zf), Vector3(x1, top - TOP_BAND, zf), Vector3(x1, top - TOP_BAND, cz), Vector3(x0, top - TOP_BAND, cz), band_col, Vector3.DOWN)
-		_cornice(k, _face(Vector3(0, 0, cz), Vector3.RIGHT, Vector3.BACK), x0, x1, top, band_col, true)
+		var open_end := 0   # (an end against a taller-fronted neighbour of the same height: _step_joint closes it)
+		for e in [[bi - 1, 1], [bi + 1, 2]]:
+			if e[0] >= 0 and e[0] < blocks.size() and int(blocks[e[0]][3]) == n \
+					and float((defs[e[0]] as Dictionary).get("cornice_z", blocks[e[0]][2])) > cz + 0.01:
+				open_end |= int(e[1])
+		_cornice(k, _face(Vector3(0, 0, cz), Vector3.RIGHT, Vector3.BACK), x0, x1, top, band_col, true, open_end)
 		_cornice(k, Bk, -x1, -x0, top, band_col, false)
 		var same_l := bi > 0 and int(blocks[bi - 1][3]) == n
 		var same_r := bi < blocks.size() - 1 and int(blocks[bi + 1][3]) == n
@@ -298,6 +303,18 @@ static func _building(k: Dictionary, info: Dictionary, L: String, defs: Array) -
 			_back_door(k, Bk, -x1 + 0.6, -x1 + 1.6)
 		if bi == 0:
 			_downpipe(k, Bk, -x0 - 0.18, top - TOP_BAND + 0.12)
+	for bi in blocks.size() - 1:
+		var bl: Array = blocks[bi]
+		var br: Array = blocks[bi + 1]
+		var zl: float = (defs[bi] as Dictionary).get("cornice_z", bl[2])
+		var zr: float = (defs[bi + 1] as Dictionary).get("cornice_z", br[2])
+		if int(bl[3]) != int(br[3]) or absf(zl - zr) < 0.01:
+			continue
+		var fwd := bi if zl > zr else bi + 1
+		var back := bi + 1 if fwd == bi else bi
+		var n: int = bl[3]
+		_step_joint(k, bl[1], _top_n(n), minf(zl, zr), maxf(zl, zr), Vector3.LEFT if fwd == bi else Vector3.RIGHT,
+				(defs[back] as Dictionary).get("band", _c(STONE, DRESSED)), (defs[fwd]["walls"] as Array)[n - 1])
 
 
 # A house's front door: a panelled leaf (TownFronts hangs it) in a painted frame, set back in a brick reveal, a stone
@@ -514,8 +531,9 @@ static func _box(k: Dictionary, b: String, lo: Vector3, hi: Vector3, col: Color,
 
 # A profile (y, d pairs, round the section) swept along a face from u0 to u1, ends capped (unless told not to).
 # clip: the ends are only drawn in front of the wall face (a cornice or band ending at a building's side would
-# otherwise lie in the side wall's own plane, and flicker).
-static func _sweep(k: Dictionary, b: String, f: Dictionary, prof: Array, u0: float, u1: float, col: Color, caps := true, uv := Vector2.ZERO, clip := false) -> void:
+# otherwise lie in the side wall's own plane, and flicker). skip_end: 1 leaves the u0 end open, 2 the u1 end (something
+# else closes it: _step_joint).
+static func _sweep(k: Dictionary, b: String, f: Dictionary, prof: Array, u0: float, u1: float, col: Color, caps := true, uv := Vector2.ZERO, clip := false, skip_end := 0) -> void:
 	var m := prof.size()
 	var area := 0.0
 	for i in m:
@@ -539,7 +557,9 @@ static func _sweep(k: Dictionary, b: String, f: Dictionary, prof: Array, u0: flo
 		for poly: PackedVector2Array in polys:
 			var tri := Geometry2D.triangulate_polygon(poly)
 			for t in range(0, tri.size(), 3):
-				for end in [[u0, -1.0], [u1, 1.0]]:
+				for end in [[u0, -1.0, 1], [u1, 1.0, 2]]:
+					if skip_end & int(end[2]):
+						continue
 					var pa: Vector2 = poly[tri[t]]
 					var pb: Vector2 = poly[tri[t + 1]]
 					var pc: Vector2 = poly[tri[t + 2]]
@@ -592,17 +612,10 @@ static func _band(k: Dictionary, f: Dictionary, u0: float, u1: float, y0: float,
 
 # The cornice under the parapet's top (TOP_BAND tall, out BAND_OUT), the parapet's coping on it. The front one is
 # a bracketed cornice over a frieze and corbelled brick; the back's a plain corbel and coping.
-static func _cornice(k: Dictionary, f: Dictionary, u0: float, u1: float, top: float, col: Color, front: bool) -> void:
+static func _cornice(k: Dictionary, f: Dictionary, u0: float, u1: float, top: float, col: Color, front: bool, skip_end := 0) -> void:
 	var y0 := top - TOP_BAND
 	if front:
-		# frieze, bed mould, corona with its cymatium; the top slopes back to the coping's inner edge
-		var prof := [Vector2(y0, -0.02), Vector2(y0, 0.04), Vector2(y0 + 0.012, 0.04), Vector2(y0 + 0.012, 0.03),
-				Vector2(y0 + 0.17, 0.03), Vector2(y0 + 0.18, 0.045), Vector2(y0 + 0.2, 0.05), Vector2(y0 + 0.215, 0.07),
-				Vector2(y0 + 0.225, 0.07), Vector2(y0 + 0.235, 0.09), Vector2(y0 + 0.25, 0.098), Vector2(y0 + 0.27, 0.1),
-				Vector2(y0 + 0.27, 0.205), Vector2(y0 + 0.282, 0.208), Vector2(y0 + 0.34, 0.208), Vector2(y0 + 0.355, 0.218),
-				Vector2(y0 + 0.375, BAND_OUT), Vector2(y0 + 0.395, BAND_OUT), Vector2(top - 0.012, BAND_OUT - 0.02),
-				Vector2(top, BAND_OUT - 0.05), Vector2(top, -0.27), Vector2(top - ROOF_DOWN - 0.02, -0.27)]
-		_sweep(k, "body", f, prof, u0, u1, col, true, Vector2.ZERO, true)
+		_sweep(k, "body", f, _front_cornice(top), u0, u1, col, true, Vector2.ZERO, true, skip_end)
 		# brackets under the corona, scrolled, every 0.55 m or so, and a dentil course between them
 		var n := maxi(2, int(round((u1 - u0) / 0.56)))
 		for i in n:
@@ -621,6 +634,43 @@ static func _cornice(k: Dictionary, f: Dictionary, u0: float, u1: float, top: fl
 				Vector2(y0 + 0.15, 0.15), Vector2(y0 + 0.15, BAND_OUT), Vector2(top - 0.06, BAND_OUT), Vector2(top, BAND_OUT - 0.04),
 				Vector2(top, -0.27), Vector2(top - ROOF_DOWN - 0.02, -0.27)]
 		_sweep(k, "body", f, prof, u0, u1, col, true, Vector2.ZERO, true)
+
+
+# The front cornice's section (y, d): frieze, bed mould, corona with its cymatium; the top slopes back to the coping's
+# inner edge.
+static func _front_cornice(top: float) -> Array:
+	var y0 := top - TOP_BAND
+	return [Vector2(y0, -0.02), Vector2(y0, 0.04), Vector2(y0 + 0.012, 0.04), Vector2(y0 + 0.012, 0.03),
+			Vector2(y0 + 0.17, 0.03), Vector2(y0 + 0.18, 0.045), Vector2(y0 + 0.2, 0.05), Vector2(y0 + 0.215, 0.07),
+			Vector2(y0 + 0.225, 0.07), Vector2(y0 + 0.235, 0.09), Vector2(y0 + 0.25, 0.098), Vector2(y0 + 0.27, 0.1),
+			Vector2(y0 + 0.27, 0.205), Vector2(y0 + 0.282, 0.208), Vector2(y0 + 0.34, 0.208), Vector2(y0 + 0.355, 0.218),
+			Vector2(y0 + 0.375, BAND_OUT), Vector2(y0 + 0.395, BAND_OUT), Vector2(top - 0.012, BAND_OUT - 0.02),
+			Vector2(top, BAND_OUT - 0.05), Vector2(top, -0.27), Vector2(top - ROOF_DOWN - 0.02, -0.27)]
+
+
+# Where two blocks of one height meet with their fronts apart (G): from the forward block's roof you looked at the back
+# of its own side wall (it rises past the roof to the parapet's top, and a block whose neighbour is as tall has no
+# parapet on that side) and into the open end of the set-back block's coping (its end cap is only drawn in front of
+# its wall, `clip`). One face 1 mm off the joint's plane, toward the forward block's roof, closes both above the roof:
+# the set-back cornice's whole end (that end of its sweep is left open, so nothing lies doubled 1 mm apart) and the
+# wall round it, in their own colours (Dec 15, test_faces).
+static func _step_joint(k: Dictionary, x: float, top: float, z_in: float, z_out: float, toward: Vector3, cap_col: Color, wall_col: Color) -> void:
+	var prof := PackedVector2Array(_front_cornice(top))
+	var y0 := top - ROOF_DOWN - 0.02   # (on down past the roof deck, as the coping's inner face goes: no crack along it)
+	var d1 := z_out - 0.27 - z_in   # (to where the forward block's own coping starts: that end is inside it)
+	# the set-back cornice's end (its sweep leaves this end open: skip_end) above the roof, and the wall round it
+	var cap := Geometry2D.intersect_polygons(prof, PackedVector2Array([Vector2(y0, -10.0), Vector2(top + 1.0, -10.0), Vector2(top + 1.0, 10.0), Vector2(y0, 10.0)]))
+	var wall := Geometry2D.clip_polygons(PackedVector2Array([Vector2(y0, 0.0), Vector2(top, 0.0), Vector2(top, d1), Vector2(y0, d1)]), prof)
+	# (a millimetre out from the side wall, which faces the other way in this plane: a ray met that wall's back first)
+	x += toward.x * 0.001
+	for part in [[cap, cap_col], [wall, wall_col]]:
+		for poly: PackedVector2Array in part[0]:
+			var tri := Geometry2D.triangulate_polygon(poly)
+			for t in range(0, tri.size(), 3):
+				var pa: Vector2 = poly[tri[t]]
+				var pb: Vector2 = poly[tri[t + 1]]
+				var pc: Vector2 = poly[tri[t + 2]]
+				_tri(k, "body", Vector3(x, pa.x, z_in + pa.y), Vector3(x, pb.x, z_in + pb.y), Vector3(x, pc.x, z_in + pc.y), part[1], toward)
 
 
 # One console bracket: its side outline `sc` (depth, height pairs) pushed across the face `wide`.
@@ -737,7 +787,11 @@ static func _glass(k: Dictionary, f: Dictionary, u0: float, y0: float, u1: float
 	var e := _p(f, u0, y1, d)
 	var bag: Array = _bag(k, "glass")
 	var n: Vector3 = f["n"]
-	for t in [[a, Vector2(0, 0), e, Vector2(0, 1), c, Vector2(1, 1)], [a, Vector2(0, 0), c, Vector2(1, 1), b, Vector2(1, 0)]]:
+	# (three triangles fanned from the middle of the bottom edge, as _quad3: on two, test_faces' rays ran down the
+	# diagonal into the hollow building behind and called the pane open. UV is flat across it, so it looks the same.)
+	var m := (a + b) * 0.5
+	for t in [[a, Vector2(0, 0), e, Vector2(0, 1), m, Vector2(0.5, 0)], [m, Vector2(0.5, 0), e, Vector2(0, 1), c, Vector2(1, 1)],
+			[m, Vector2(0.5, 0), c, Vector2(1, 1), b, Vector2(1, 0)]]:
 		for i in 3:
 			(bag[0] as Array).append(t[i * 2])
 			(bag[1] as Array).append(n)
@@ -775,7 +829,7 @@ static func _roof(k: Dictionary, x0: float, x1: float, z0: float, z1: float, top
 	var i1 := x1 - 0.27
 	var j0 := z0 + 0.27
 	var j1 := z1 - 0.27
-	_quad(k, "body", Vector3(x0, y, z0), Vector3(x1, y, z0), Vector3(x1, y, z1), Vector3(x0, y, z1), felt, Vector3.UP)
+	_quad3(k, "body", Vector3(x0, y, z0), Vector3(x1, y, z0), Vector3(x1, y, z1), Vector3(x0, y, z1), felt, Vector3.UP)
 	# the side parapets (the front and back ones are the cornices'): brick up to a stone coping
 	var cop := _c(STONE, DRESSED)
 	for side in [[x0, 1.0, pl], [x1, -1.0, pr]]:
@@ -796,15 +850,19 @@ static func _roof(k: Dictionary, x0: float, x1: float, z0: float, z1: float, top
 	_box(k, "body", Vector3(hx - 0.42, y, hz - 0.42), Vector3(hx + 0.42, y + 0.22, hz + 0.42), _c(STONE_D, RENDER), [Vector3.DOWN])
 	_box(k, "body", Vector3(hx - 0.47, y + 0.22, hz - 0.47), Vector3(hx + 0.47, y + 0.3, hz + 0.47), _c(Color(0.35, 0.37, 0.36), METAL), [Vector3.DOWN])
 	for v in [[lerpf(i0, i1, 0.8), lerpf(j0, j1, 0.3), 0.55], [lerpf(i0, i1, 0.72), lerpf(j0, j1, 0.36), 0.38]]:
-		_pipe(k, "fine", Vector3(v[0], y, v[1]), Vector3(v[0], y + float(v[2]), v[1]), 0.05, _c(Color(0.24, 0.25, 0.25), METAL))
+		# (Dec 15, test_faces: the pipe's mouth was open, so you looked through it into its inside's back; it is
+		# stopped with a dark disc where the collar starts, and the collar is a closed ring)
+		_pipe(k, "fine", Vector3(v[0], y, v[1]), Vector3(v[0], y + float(v[2]), v[1]), 0.05, _c(Color(0.24, 0.25, 0.25), METAL), 10, 2,
+				_c(Color(0.06, 0.06, 0.06), METAL))
 		_ring(k, "fine", Vector3(v[0], y + float(v[2]), v[1]), 0.05, 0.065, 0.03, _c(Color(0.24, 0.25, 0.25), METAL))
 
 
-# A round pipe from a to b.
-static func _pipe(k: Dictionary, b: String, a: Vector3, c: Vector3, r: float, col: Color, n := 10) -> void:
+# A round pipe from a to b. ends: 1 closes the a end, 2 the b end, 3 both (in `cap`'s colour if one is given).
+static func _pipe(k: Dictionary, b: String, a: Vector3, c: Vector3, r: float, col: Color, n := 10, ends := 0, cap := Color(-1, 0, 0)) -> void:
 	var ax := (c - a).normalized()
 	var u := ax.cross(Vector3.UP if absf(ax.y) < 0.9 else Vector3.RIGHT).normalized()
 	var v := ax.cross(u)
+	var cc := col if cap.r < 0.0 else cap
 	for i in n:
 		var a0 := TAU * i / n
 		var a1 := TAU * (i + 1) / n
@@ -812,9 +870,13 @@ static func _pipe(k: Dictionary, b: String, a: Vector3, c: Vector3, r: float, co
 		var o1 := (u * cos(a1) + v * sin(a1)) * r
 		var om := (u * cos((a0 + a1) * 0.5) + v * sin((a0 + a1) * 0.5))
 		_quad(k, b, a + o0, a + o1, c + o1, c + o0, col, om)
+		if ends & 1:
+			_tri(k, b, a, a + o0, a + o1, cc, -ax)
+		if ends & 2:
+			_tri(k, b, c, c + o0, c + o1, cc, ax)
 
 
-# A collar round a pipe at `at`: radius r0 to r1, `h` tall (upright pipes).
+# A collar round a pipe at `at`: radius r0 to r1, `h` tall (upright pipes). Closed: outside, top, inside, underneath.
 static func _ring(k: Dictionary, b: String, at: Vector3, r0: float, r1: float, h: float, col: Color, n := 10) -> void:
 	for i in n:
 		var a0 := TAU * i / n
@@ -824,6 +886,8 @@ static func _ring(k: Dictionary, b: String, at: Vector3, r0: float, r1: float, h
 		var dm := Vector3(cos((a0 + a1) * 0.5), 0, sin((a0 + a1) * 0.5))
 		_quad(k, b, at + d0 * r1, at + d1 * r1, at + d1 * r1 + Vector3.UP * h, at + d0 * r1 + Vector3.UP * h, col, dm)
 		_quad(k, b, at + d0 * r0 + Vector3.UP * h, at + d1 * r0 + Vector3.UP * h, at + d1 * r1 + Vector3.UP * h, at + d0 * r1 + Vector3.UP * h, col, Vector3.UP)
+		_quad(k, b, at + d0 * r0, at + d1 * r0, at + d1 * r0 + Vector3.UP * h, at + d0 * r0 + Vector3.UP * h, col, -dm)
+		_quad(k, b, at + d0 * r0, at + d1 * r0, at + d1 * r1, at + d0 * r1, col, Vector3.DOWN)
 
 
 # A cast-iron downpipe down a face at u, from the top (a hopper head under the cornice) to a shoe at the foot.
@@ -911,7 +975,12 @@ static func _shopfront(k: Dictionary, f: Dictionary, u0: float, u1: float, info:
 	var l1 := dx + dw * 0.5
 	var lz := face_d - lob + 0.03   # (the door's face)
 	_quad(k, "body", _p(f, l0, DOOR_Y0, lz), _p(f, l1, DOOR_Y0, lz), _p(f, l1, DOOR_Y0, face_d + 0.04), _p(f, l0, DOOR_Y0, face_d + 0.04), _c(Color(0.82, 0.8, 0.74), TILES), Vector3.UP)
-	_fbox(k, "body", f, l0 - 0.06, l1 + 0.06, 0.0, DOOR_Y0, face_d + 0.04, 0.19, _c(STONE_D, DRESSED), ["back", "bottom"])
+	_fbox(k, "body", f, l0 - 0.06, l1 + 0.06, 0.0, DOOR_Y0, face_d + 0.04, 0.19, _c(STONE_D, DRESSED), ["bottom"])
+	# (Dec 15, test_faces: the step's back stood open into the hollow under the lobby floor; that is closed now, a
+	# riser under the door and the floor's two sides down to the ground)
+	_quad(k, "body", _p(f, l0, 0.0, lz), _p(f, l1, 0.0, lz), _p(f, l1, DOOR_Y0, lz), _p(f, l0, DOOR_Y0, lz), _c(STONE_D, DRESSED), -(f["n"] as Vector3))
+	_quad(k, "body", _p(f, l0, 0.0, lz), _p(f, l0, 0.0, face_d + 0.04), _p(f, l0, DOOR_Y0, face_d + 0.04), _p(f, l0, DOOR_Y0, lz), _c(STONE_D, DRESSED), -(f["r"] as Vector3))
+	_quad(k, "body", _p(f, l1, 0.0, lz), _p(f, l1, 0.0, face_d + 0.04), _p(f, l1, DOOR_Y0, face_d + 0.04), _p(f, l1, DOOR_Y0, lz), _c(STONE_D, DRESSED), f["r"])
 	for side in [[l0, true], [l1, false]]:
 		_fquad_side(k, f, side[0], DOOR_Y0, head, face_d + 0.04, lz, side[1], dark)
 		var su: float = side[0]
@@ -1068,7 +1137,7 @@ static func _awning(k: Dictionary, f: Dictionary, u0: float, u1: float, cols: Ar
 	for uu in [u0 + 0.06, u1 - 0.06]:
 		_pipe(k, "fine", _p(f, uu, 2.96, 0.02), _p(f, uu, y_edge - 0.03, out - 0.02), 0.014, _c(IRON, METAL), 6)
 		_fbox(k, "fine", f, uu - 0.035, uu + 0.035, 2.9, 3.0, 0.0, 0.025, _c(IRON, METAL), ["back"])
-	_pipe(k, "fine", _p(f, u0, y_edge - 0.015, out - 0.02), _p(f, u1, y_edge - 0.015, out - 0.02), 0.016, _c(IRON, METAL), 8)
+	_pipe(k, "fine", _p(f, u0, y_edge - 0.015, out - 0.02), _p(f, u1, y_edge - 0.015, out - 0.02), 0.016, _c(IRON, METAL), 8, 3)
 
 
 # ---------------------------------------------------------------- the mesh kit
@@ -1106,6 +1175,16 @@ static func _tri(k: Dictionary, b: String, a: Vector3, c: Vector3, e: Vector3, c
 static func _quad(k: Dictionary, b: String, a: Vector3, c: Vector3, d: Vector3, e: Vector3, col: Color, n: Vector3, uv := Vector2.ZERO) -> void:
 	_tri(k, b, a, c, d, col, n, uv)
 	_tri(k, b, a, d, e, col, n, uv)
+
+
+# The same flat quad in three triangles, fanned from the middle of its first side (a lone sheet with nothing behind
+# it, like the roof deck: tests/test_faces.gd's rays aim at its middle and halfway to its corners, which on a
+# two-triangle quad all lie on the diagonal, where a ray slips between the triangles and reports the sheet open).
+static func _quad3(k: Dictionary, b: String, a: Vector3, c: Vector3, d: Vector3, e: Vector3, col: Color, n: Vector3, uv := Vector2.ZERO) -> void:
+	var m := (a + c) * 0.5
+	_tri(k, b, a, m, e, col, n, uv)
+	_tri(k, b, m, d, e, col, n, uv)
+	_tri(k, b, m, c, d, col, n, uv)
 
 
 # The buckets as meshes, in mesh units: [[bucket, ArrayMesh]...]

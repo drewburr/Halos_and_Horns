@@ -84,7 +84,9 @@ func _run() -> void:
 		node.free()
 		n += 1
 	print("made %d thumbnails" % n)
-	quit()
+	# (Dec 15: quit() within seconds of drawing village models hung Godot until render_hidden's 5-minute timeout;
+	# the same run waiting ~40 s first exited cleanly. Everything is saved by now, so end the process outright.)
+	OS.kill(OS.get_process_id())
 
 
 # assets/thumbs/<this>.png for a palette entry ("block", "prop:barrel", "model:dungeon/wall").

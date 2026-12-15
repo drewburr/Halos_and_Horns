@@ -608,8 +608,9 @@ static func _grater(k: Dictionary) -> void:
 	for ring: Array in [[c00, 0.02], [c11, h]]:
 		var cs: Array = ring[0]
 		var pts := []
-		for p: Vector3 in cs:
-			pts.append(p)
+		for i in 4:   # (a point mid-side too: corner to corner, the tube's rings twisted half round: Dec 15 sweep)
+			pts.append(cs[i])
+			pts.append(((cs[i] as Vector3) + cs[(i + 1) % 4]) * 0.5)
 		pts.append(cs[0])
 		P.tube(gr, pts, 0.008, rim, 6)
 	var rub := _s(k, "rubber")

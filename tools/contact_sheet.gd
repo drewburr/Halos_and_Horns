@@ -214,4 +214,6 @@ func _go() -> void:
 	var name := str(args.get("out", "sheet"))
 	vp.get_texture().get_image().save_png("res://tools/previews/_s_%s.png" % name)
 	print("sheet %s: %d of %d" % [name, ids.size(), total])
-	quit()
+	# (Dec 15: quit() within seconds of drawing village models hung Godot until render_hidden's 5-minute timeout;
+	# the same run waiting ~40 s first exited cleanly. Everything is saved by now, so end the process outright.)
+	OS.kill(OS.get_process_id())

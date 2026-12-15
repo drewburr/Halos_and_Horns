@@ -968,7 +968,9 @@ static func _lever(brass: SurfaceTool, dark: SurfaceTool, at: Vector3) -> void:
 	KP.into(brass, Transform3D(out, at + Vector3(0, 0, 0.011)), func(t: SurfaceTool):
 		KP.lathe(t, [[0.0, 0.0, col], [0.03, 0.0], [0.03, 0.005], [0.024, 0.012], [0.013, 0.016], [0.012, 0.05], [0.0, 0.05]], Vector3.ZERO, 24))
 	var pts := [at + Vector3(0, 0, 0.05), at + Vector3(0, 0, 0.062)]
-	for p: Vector3 in KP.arc(at + Vector3(-0.016, 0, 0.062), Vector3(1, 0, 0), Vector3(0, 0, 1), 0.016, 0.0, PI * 0.5, 6):
+	# (the arc's first point is the last one above: twice over, the rod's rings there were turned two ways and
+	# folded over each other, test_faces' "flipped" on every lever)
+	for p: Vector3 in KP.arc(at + Vector3(-0.016, 0, 0.062), Vector3(1, 0, 0), Vector3(0, 0, 1), 0.016, 0.0, PI * 0.5, 6).slice(1):
 		pts.append(p)
 	pts.append_array([at + Vector3(-0.07, -0.002, 0.078), at + Vector3(-0.13, -0.006, 0.077)])
 	KP.tube(brass, pts, 0.0105, col, 14)
@@ -1123,6 +1125,22 @@ static func _plate(st: SurfaceTool, cx: float, cy: float, w: float, h: float, r:
 		CP._tri(st, mid, Vector3(p1.x, p1.y, z), Vector3(p0.x, p0.y, z), col, Vector3.BACK)
 		if both:
 			CP._tri(st, mid - Vector3(0, 0, 0.0015), Vector3(p0.x, p0.y, z - 0.0015), Vector3(p1.x, p1.y, z - 0.0015), col.darkened(0.1), Vector3.FORWARD)
+	if both:
+		# its edge, so the card is one closed sheet (Dec 15, test_faces: two faces 1.5 mm apart with an open rim; seen
+		# through from behind). Its own smoothing group: the faces keep their flat shading.
+		var KP = load("res://scripts/kitchen_parts.gd")
+		KP.grp(st)
+		for i in pts.size():
+			var p0: Vector2 = pts[i]
+			var p1: Vector2 = pts[(i + 1) % pts.size()]
+			var e := (p1 - p0)
+			if e.length() < 0.00001:
+				continue
+			var o := Vector2(e.y, -e.x)
+			if o.dot((p0 + p1) * 0.5 - Vector2(cx, cy)) < 0.0:
+				o = -o
+			CP._quad(st, Vector3(p0.x, p0.y, z), Vector3(p1.x, p1.y, z), Vector3(p1.x, p1.y, z - 0.0015), Vector3(p0.x, p0.y, z - 0.0015), col.darkened(0.05), Vector3(o.x, o.y, 0.0))
+		KP.grp0(st)
 
 
 # A little clock face: a ring, twelve ticks, hands at five past.

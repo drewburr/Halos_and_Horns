@@ -355,6 +355,7 @@ static func _draw_faces(st: SurfaceTool, xf: Transform3D, faces: Array, col: Col
 			j -= dir * j.dot(dir)
 			j += inward * (absf(j.dot(inward)) - j.dot(inward))   # (always INTO the piece: it never grows out of its box)
 			kinks[key] = m0 + dir * (j.x * 0.3 * ln) + j * minf(float(f[3]), minf(ln * 0.35, float(narrow.get(key, 9.0)) * 0.6))
+	var flip := xf.basis.determinant() < 0.0
 	for f: Array in faces:
 		var pts: Array = f[0]
 		var nrm: Vector3 = f[1]
@@ -366,28 +367,88 @@ static func _draw_faces(st: SurfaceTool, xf: Transform3D, faces: Array, col: Col
 		for p: Vector3 in pts:
 			span = maxf(span, p.distance_to(mid))
 		var tone: Color
+		var lift := 0.0
 		if brk:
-			mid -= nrm * span * rng.randf_range(0.0, 0.2)   # (dished: a conchoidal break)
+			lift = -span * rng.randf_range(0.0, 0.2)   # (dished: a conchoidal break)
 			tone = _c(col.lightened(rng.randf_range(0.04, 0.12)).lerp(Color(0.62, 0.57, 0.5), 0.12), FRESH)
 		else:
-			mid += nrm * bulge * rng.randf_range(0.3, 1.0)
+			lift = bulge * rng.randf_range(0.3, 1.0)
 			tone = col.darkened(rng.randf() * 0.07)
 			if grp.is_valid(): grp.call(st)
 			else: P.grp(st)   # (one smooth face)
-		var out := xf.basis * nrm
-		var m := pts.size()
-		for i in m:
+		mid += nrm * lift
+		# the outline with its kinks, fanned round its middle in the outline's own turn (Dec 15, test_faces: each
+		# triangle was wound by the face's normal on its own, so a kinked, dished face that folded over came out half
+		# one way, half the other). A fan that would fold back is fanned from the kinked outline's own middle instead,
+		# or cut into triangles flat.
+		var ring: Array = []
+		for i in pts.size():
 			var a: Vector3 = pts[i]
-			var b: Vector3 = pts[(i + 1) % m]
+			var b: Vector3 = pts[(i + 1) % pts.size()]
+			ring.append(a)
 			var key := _ekey(a, b)
-			var parts := [[a, b]]
 			if kinks.has(key):
-				parts = [[a, kinks[key]], [kinks[key], b]]
-			for e: Array in parts:
-				if brk:
-					if grp.is_valid(): grp.call(st)
-					else: P.grp(st)   # (each its own facet)
-				CP._tri(st, xf * (e[0] as Vector3), xf * (e[1] as Vector3), xf * mid, tone, out)
+				ring.append(kinks[key])
+		var tris := _fan(ring, mid, nrm)
+		if tris.is_empty():
+			var rm := Vector3.ZERO
+			for p: Vector3 in ring:
+				rm += p / ring.size()
+			tris = _fan(ring, rm + nrm * lift, nrm)
+		if tris.is_empty():
+			tris = _flat(ring, nrm)
+		if tris.is_empty():
+			# (an outline that crosses itself: fanned from its middle anyway, still in its own turn)
+			for i in ring.size():
+				tris.append([ring[i], ring[(i + 1) % ring.size()], mid])
+		for t: Array in tris:
+			if brk:
+				if grp.is_valid(): grp.call(st)
+				else: P.grp(st)   # (each its own facet)
+			# (a -> b -> c runs counter-clockwise seen from outside: Godot's front is clockwise)
+			var a: Vector3 = xf * (t[0] as Vector3)
+			var b: Vector3 = xf * (t[1] as Vector3)
+			var c: Vector3 = xf * (t[2] as Vector3)
+			for p: Vector3 in ([a, c, b] if not flip else [a, b, c]):
+				st.set_color(tone)
+				st.add_vertex(p)
+
+
+# The fan round `c` over the ring, in the ring's own turn (the cut faces run counter-clockwise seen from outside, so a
+# face knocked over stays joined to its neighbours); empty if any triangle would fold back against nrm.
+static func _fan(ring: Array, c: Vector3, nrm: Vector3) -> Array:
+	var tris := []
+	for i in ring.size():
+		var a: Vector3 = ring[i]
+		var b: Vector3 = ring[(i + 1) % ring.size()]
+		var n := (b - a).cross(c - a)
+		if n.dot(nrm) <= 0.0 and n.length() > 1e-9:
+			return []
+		tris.append([a, b, c])
+	return tris
+
+
+# The ring cut into triangles in its own plane (ear clipping), each turning the way the ring does.
+static func _flat(ring: Array, nrm: Vector3) -> Array:
+	var ax := nrm.cross(Vector3.UP if absf(nrm.y) < 0.9 else Vector3.RIGHT).normalized()
+	var ay := nrm.cross(ax)
+	var poly := PackedVector2Array()
+	var area := 0.0
+	for p: Vector3 in ring:
+		poly.append(Vector2(p.dot(ax), p.dot(ay)))
+	for i in poly.size():
+		area += poly[i].cross(poly[(i + 1) % poly.size()])
+	var idx := Geometry2D.triangulate_polygon(poly)
+	var tris := []
+	for t in range(0, idx.size() - 2, 3):
+		var a: Vector3 = ring[idx[t]]
+		var b: Vector3 = ring[idx[t + 1]]
+		var c: Vector3 = ring[idx[t + 2]]
+		if (poly[idx[t + 1]] - poly[idx[t]]).cross(poly[idx[t + 2]] - poly[idx[t]]) * area < 0.0:
+			tris.append([b, a, c])
+		else:
+			tris.append([a, b, c])
+	return tris
 
 
 static func _ekey(a: Vector3, b: Vector3) -> String:
@@ -524,21 +585,90 @@ static func _core(st: SurfaceTool, hp: Heap, col: Color, under := 0.8) -> void:
 		var x := hp.x0 + hp.size.x * i / gx
 		var z := -hp.size.z * 0.5 + hp.size.z * j / gz
 		return _mound(hp, x, z, under)
-	for i in gx:
-		for j in gz:
-			var p := []
-			for c: Vector2i in [Vector2i(i, j), Vector2i(i + 1, j), Vector2i(i + 1, j + 1), Vector2i(i, j + 1)]:
-				p.append(Vector3(hp.x0 + hp.size.x * c.x / gx, y.call(c.x, c.y), -hp.size.z * 0.5 + hp.size.z * c.y / gz))
-			if p[0].y + p[1].y + p[2].y + p[3].y < 0.001:
-				continue   # (flat on the ground: it drew a brown mat round the heap)
-			P.grp0(st)
-			CP._quad(st, p[0], p[1], p[2], p[3], col, Vector3.UP)
+	# (Dec 15, test_faces: the mound stood open at a high end and underneath: drawn on its own, its open edge loops
+	# closed, then copied in)
+	P.into(st, Transform3D.IDENTITY, func(t: SurfaceTool) -> void:
+		for i in gx:
+			for j in gz:
+				var p := []
+				for c: Vector2i in [Vector2i(i, j), Vector2i(i + 1, j), Vector2i(i + 1, j + 1), Vector2i(i, j + 1)]:
+					p.append(Vector3(hp.x0 + hp.size.x * c.x / gx, y.call(c.x, c.y), -hp.size.z * 0.5 + hp.size.z * c.y / gz))
+				if p[0].y + p[1].y + p[2].y + p[3].y < 0.001:
+					continue   # (flat on the ground: it drew a brown mat round the heap)
+				P.grp0(t)
+				CP._quad(t, p[0], p[1], p[2], p[3], col, Vector3.UP)
+		_cap_holes(t, col))
 	# fill the height map with it
 	for i in hp.nx:
 		for j in hp.nz:
 			var x := hp.x0 + (i + 0.5) * CELL
 			var z := -hp.size.z * 0.5 + (j + 0.5) * CELL
 			hp.h[j * hp.nx + i] = maxf(_mound(hp, x, z, under) - 0.04, 0.0)
+
+
+# Close every open edge loop in what `st` holds (Dec 14, from refined_village_b: the mound stands open at a high end and
+# underneath). Each loop is fanned from its lowest level, under the middle of whatever of it stands higher (a cut end:
+# so its fan is the end's own wall and the ground under the mound), wound against the faces beside it.
+static func _cap_holes(st: SurfaceTool, col: Color) -> void:
+	var arr: Array = st.commit_to_arrays()
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX] if arr[Mesh.ARRAY_VERTEX] != null else PackedVector3Array()
+	var ids := {}
+	var pts: Array[Vector3] = []
+	var vid := PackedInt32Array()
+	for p in v:
+		var key := Vector3i(roundi(p.x * 5000.0), roundi(p.y * 5000.0), roundi(p.z * 5000.0))
+		if not ids.has(key):
+			ids[key] = pts.size()
+			pts.append(p)
+		vid.append(ids[key])
+	var edges := {}
+	for t in range(0, vid.size() - 2, 3):
+		for e in 3:
+			var a := vid[t + e]
+			var b := vid[t + (e + 1) % 3]
+			if a != b:
+				edges[Vector2i(a, b)] = true
+	var nxt := {}
+	for e: Vector2i in edges:
+		if not edges.has(Vector2i(e.y, e.x)):
+			nxt[e.x] = e.y
+	var seen := {}
+	for s: int in nxt:
+		if seen.has(s):
+			continue
+		var loop: Array[int] = []
+		var at := s
+		while not seen.has(at) and nxt.has(at):
+			seen[at] = true
+			loop.append(at)
+			at = nxt[at]
+		if loop.size() < 3 or at != s:
+			continue
+		var lo := INF
+		for i in loop:
+			lo = minf(lo, pts[i].y)
+		var c := Vector3.ZERO
+		var n := 0
+		for i in loop:
+			if pts[i].y > lo + 0.05:
+				c += pts[i]
+				n += 1
+		if n == 0:
+			for i in loop:
+				c += pts[i]
+			n = loop.size()
+		c /= n
+		c.y = lo
+		P.grp(st)
+		for j in loop.size():
+			var a := pts[loop[j]]
+			var b := pts[loop[(j + 1) % loop.size()]]
+			if (a - c).cross(b - c).length() < 1e-8:
+				continue
+			for p: Vector3 in [b, a, c]:
+				st.set_color(col.darkened(0.15))
+				st.add_vertex(p)
+	P.grp0(st)
 
 
 # The mound's height at (x, z): a share of the outline, and at a low end it runs down to the ground over 40 cm (it
@@ -882,8 +1012,10 @@ static func _held(us: PackedFloat32Array, vs: PackedFloat32Array, hs: PackedFloa
 # A small irregular box with its corners knocked in (ten triangles: no underside, it is bedded or lying on something).
 static func _chip(st: SurfaceTool, xf: Transform3D, s: Vector3, col: Color, rng: RandomNumberGenerator, chip: float, vary := false) -> void:
 	var pts := []
+	var box := []
 	for c in 8:
 		var sg := Vector3(1 if c & 1 else -1, 1 if c & 2 else -1, 1 if c & 4 else -1)
+		box.append(sg * s * 0.5)
 		pts.append(sg * s * 0.5 - sg * Vector3(rng.randf() * chip, rng.randf() * chip, rng.randf() * chip))
 	var fresh := [false, false, false, false, false]
 	if vary:
@@ -904,19 +1036,39 @@ static func _chip(st: SurfaceTool, xf: Transform3D, s: Vector3, col: Color, rng:
 			pts[c] = (pts[c] as Vector3) * 0.25
 		for i in 5:
 			fresh[i] = rng.randf() < 0.35
-	var ctr := xf.origin
+	# (Dec 15, test_faces: on a thin chip the corners' jitter could carry a top corner under the one below it, and the
+	# chip came out inside out: each top corner stays a fifth of the chip's height above its bottom one)
+	for c: int in [0, 1, 4, 5]:
+		var lo: Vector3 = pts[c]
+		var hi: Vector3 = pts[c + 2]
+		if hi.y < lo.y + s.y * 0.2:
+			var mid := (hi.y + lo.y) * 0.5
+			pts[c] = Vector3(lo.x, mid - s.y * 0.1, lo.z)
+			pts[c + 2] = Vector3(hi.x, mid + s.y * 0.1, hi.z)
+	# (Dec 15, test_faces: closed underneath now, a tipped chip showed its inside; and every face wound from the box it
+	# started as, not each triangle by its own guess, which turned a shard's pulled-in corner the wrong way. The
+	# underside draws no random number, so every chip lies as it did.)
+	var flip := xf.basis.determinant() < 0.0
 	for i in 8:
 		pts[i] = xf * (pts[i] as Vector3)
 	var fi := 0
-	for f: Array in [[0, 1, 3, 2], [4, 5, 7, 6], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5]]:
-		var out: Vector3 = (pts[f[0]] + pts[f[1]] + pts[f[2]] + pts[f[3]]) * 0.25 - ctr
-		var tone := col.darkened(rng.randf() * 0.08)
-		if fresh[fi]:
-			tone = _c(tone.lightened(0.08), FRESH)
+	for f: Array in [[0, 1, 3, 2], [4, 5, 7, 6], [2, 3, 7, 6], [0, 2, 6, 4], [1, 3, 7, 5], [0, 1, 5, 4]]:
+		var tone := col.darkened(0.04)
+		if fi < 5:
+			tone = col.darkened(rng.randf() * 0.08)
+			if fresh[fi]:
+				tone = _c(tone.lightened(0.08), FRESH)
 		fi += 1
+		# (Godot's front is clockwise: seen from outside the box, a -> b -> c runs clockwise)
+		var q0: Vector3 = box[f[0]]
+		var o0: Vector3 = (q0 + box[f[1]] + box[f[2]] + box[f[3]]) * 0.25
+		var ccw := ((box[f[1]] as Vector3) - q0).cross((box[f[2]] as Vector3) - q0).dot(o0) > 0.0
+		var ord: Array = [f[0], f[3], f[2], f[1]] if ccw != flip else f
 		P.grp(st)
-		CP._tri(st, pts[f[0]], pts[f[1]], pts[f[2]], tone, out)
-		CP._tri(st, pts[f[0]], pts[f[2]], pts[f[3]], tone, out)
+		for t: Array in [[0, 1, 2], [0, 2, 3]]:
+			for j: int in t:
+				st.set_color(tone)
+				st.add_vertex(pts[ord[j]])
 
 
 static func _burn(rng: RandomNumberGenerator, n: int) -> void:

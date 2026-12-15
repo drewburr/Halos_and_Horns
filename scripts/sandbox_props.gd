@@ -173,10 +173,8 @@ static func _lathe_on(st: SurfaceTool, prof: Array, at: Vector3, axis: Vector3, 
 # A tube along pts, closed with a round bead at each end.
 static func _rod(st: SurfaceTool, pts: Array, r: float, col: Color, n := 10) -> void:
 	P.grp(st)
-	var radii := []
-	for _p in pts:
-		radii.append(r)
-	CP._tube(st, pts, radii, col, n)
+	P.tube(st, pts, r, col, n)   # (P.tube: the same rings as CP._tube, its ends closed flat under the beads)
+	P.grp(st)
 	for e: Vector3 in [pts[0], pts[pts.size() - 1]]:
 		P.blob(st, e - Vector3(0, r, 0), Vector3.ONE * r, col, 0.0, 0.0, Color(-1, 0, 0), 5)
 	P.grp0(st)
@@ -540,7 +538,17 @@ static func _excavator(k: Dictionary) -> void:
 	for i in 4:
 		var x := lerpf(0.02, 0.12, i / 3.0)
 		P.grp(trim)
-		CP._tube(trim, [Vector3(x, lip.y, lip.x), Vector3(x, lip.y, lip.x) + lip_dir * 0.03], [0.009, 0.003], DARK, 6)
+		var tooth := [Vector3(x, lip.y, lip.x), Vector3(x, lip.y, lip.x) + lip_dir * 0.03]
+		CP._tube(trim, tooth, [0.009, 0.003], DARK, 6)
+		# both ends closed flat, on CP._tube's own end rings (a straight tooth: one frame for both)
+		var side := (Vector3.RIGHT - lip_dir * Vector3.RIGHT.dot(lip_dir)).normalized()
+		var up := lip_dir.cross(side)
+		for e: Array in [[tooth[0], 0.009, -1.0], [tooth[1], 0.003, 1.0]]:
+			P.grp(trim)
+			for j in 6:
+				var a0 := TAU * j / 6
+				var a1 := TAU * (j + 1) / 6
+				CP._tri(trim, e[0], (e[0] as Vector3) + (side * cos(a0) + up * sin(a0)) * float(e[1]), (e[0] as Vector3) + (side * cos(a1) + up * sin(a1)) * float(e[1]), DARK, lip_dir * float(e[2]))
 		P.grp0(trim)
 	var sand := _s(k, "Sand:sand")
 	P.blob(sand, Vector3(0.07, 0.03, 0.535), Vector3(0.055, 0.045, 0.06), SAND, 0.2, 2.1)

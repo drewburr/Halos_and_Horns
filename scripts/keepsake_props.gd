@@ -229,7 +229,8 @@ static func _honey_pot(k: Dictionary) -> void:
 	# the ribbon round the neck, and its bow
 	var satin := _s(k, "Pot:satin")
 	var rib := Color(0.92, 0.32, 0.45)
-	P.lathe(satin, [[0.202, 0.545, rib], [0.212, 0.548], [0.214, 0.584], [0.203, 0.588]], Vector3.ZERO, 32)
+	# (its top edge tucked into the neck: it stood 3 mm off it, open, seen into from above: Dec 15 sweep)
+	P.lathe(satin, [[0.202, 0.545, rib], [0.212, 0.548], [0.214, 0.584], [0.203, 0.588], [0.197, 0.59]], Vector3.ZERO, 32)
 	var bow := Vector3(0.0, 0.566, 0.232)
 	for sx: float in [-1.0, 1.0]:
 		P.into(satin, Transform3D(Basis(Vector3.BACK, sx * 0.5), bow + Vector3(sx * 0.05, 0.01, 0.0)), func(t: SurfaceTool) -> void:
@@ -251,7 +252,7 @@ static func _honey_pot(k: Dictionary) -> void:
 					P.blob(t, Vector3(0, -0.006, 0), Vector3(0.026 * absf(o.x) + 0.01, 0.006, 0.026 * absf(o.z) + 0.01), Color(0.98, 0.98, 0.96), 0.0, 0.0, Color(-1, 0, 0), 3))
 			P.blob(flow, top - Vector3(0, 0.01, 0), Vector3(0.016, 0.012, 0.016), Color(0.98, 0.78, 0.16), 0.0, 0.0, Color(-1, 0, 0), 4)
 		else:
-			P.lathe(flow, [[0.0, 0.0, Color(0.95, 0.35, 0.5)], [0.03, 0.01], [0.038, 0.04], [0.032, 0.07], [0.026, 0.08], [0.024, 0.07]], top, 10)
+			P.lathe(flow, [[0.0, 0.0, Color(0.95, 0.35, 0.5)], [0.03, 0.01], [0.038, 0.04], [0.032, 0.07], [0.026, 0.08], [0.024, 0.07, Color(0.95, 0.35, 0.5).darkened(0.25)], [0.0, 0.05]], top, 10)   # (its cup has an inside now: Dec 15)
 			P.into(flow, Transform3D(Basis(Vector3.BACK, 0.3), at + Vector3(0, 0.05, 0)), func(t: SurfaceTool) -> void:
 				P.blob(t, Vector3.ZERO, Vector3(0.02, 0.1, 0.008), Color(0.3, 0.55, 0.22), 0.0, 0.0, Color(-1, 0, 0), 4))
 	# the lid, its own node (it lifts), with honey welling under it ("Well", scaled up by the animator)
@@ -427,7 +428,11 @@ static func _rack(k: Dictionary) -> void:
 		var start := c0 + Vector3(x0, 0, 0.03)
 		var end := Vector3(0.27 - i * 0.02, 0.4 + i * 0.12, hd + 0.0)
 		var sag := Vector3((x0 + end.x) * 0.5 + 0.02 * (i % 3 - 1), minf(start.y, end.y) - 0.15 - i * 0.02, hd + 0.08)
-		P.tube(cab, [start, start + Vector3(0, -0.02, 0.05), sag, end + Vector3(0, 0.03, 0.06), end + Vector3(0, 0.0, 0.03)], 0.006, cols[i % cols.size()], 5)
+		# (the sag a U 6 cm wide and every corner rounded: through a sharp V and the hairpin into the port the tube's
+		# rings twisted and its faces turned inside out: Dec 15 sweep)
+		var wide := Vector3(0.03 if end.x >= x0 else -0.03, 0.0, 0.0)
+		P.tube(cab, P.soften([start, start + Vector3(0, -0.02, 0.05), sag - wide, sag + wide, end + Vector3(0, 0.03, 0.06), end + Vector3(0, 0.0, 0.03)], 0.1, 5), 0.006,
+				cols[i % cols.size()], 5)
 	# the beacon on top: a little dome on a stub, and a stub antenna
 	var beacon := _s(k, "Beacon:beacon")
 	P.lathe(body, [[0.0, 0.0, Color(0.15, 0.15, 0.16)], [0.05, 0.0], [0.05, 0.03], [0.0, 0.035]], Vector3(-0.18, RACK.y, -0.2), 12)

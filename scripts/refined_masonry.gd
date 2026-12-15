@@ -427,13 +427,30 @@ static func _slab(st: SurfaceTool, pts: PackedVector2Array, z0: float, z1: float
 			n1 = -n1
 		var m := n0 + n1
 		inner.append(pts[i] + m * bev / maxf(0.3, m.dot(n0)))
+	# (a fan from the first corner, unless the outline dips in somewhere: an arch stone's underside follows the arch,
+	# and a fan across that corner laid a sliver over the next triangle, turned the wrong way round, Dec 15)
+	var turn := 0.0
+	var convex := true
+	for i in n:
+		var cr := (inner[(i + 1) % n] - inner[i]).cross(inner[(i + 2) % n] - inner[(i + 1) % n])
+		if absf(cr) > 1e-9:
+			if turn != 0.0 and signf(cr) != turn:
+				convex = false
+			turn = signf(cr)
+	var tri_idx := PackedInt32Array() if convex else Geometry2D.triangulate_polygon(inner)
+	if tri_idx.is_empty():
+		for i in range(1, n - 1):
+			tri_idx.append_array([0, i, i + 1])
 	for face in 2:
 		var zf := z1 if face == 0 else z0
 		var zi := z1 - bev if face == 0 else z0 + bev
 		var out := Vector3(0, 0, 1 if face == 0 else -1)
 		P.grp(st)
-		for i in range(1, n - 1):
-			CP._tri(st, xf * Vector3(inner[0].x, inner[0].y, zf), xf * Vector3(inner[i].x, inner[i].y, zf), xf * Vector3(inner[i + 1].x, inner[i + 1].y, zf), col, xf.basis * out)
+		for t in range(0, tri_idx.size() - 2, 3):
+			var a := inner[tri_idx[t]]
+			var b := inner[tri_idx[t + 1]]
+			var e := inner[tri_idx[t + 2]]
+			CP._tri(st, xf * Vector3(a.x, a.y, zf), xf * Vector3(b.x, b.y, zf), xf * Vector3(e.x, e.y, zf), col, xf.basis * out)
 		for i in n:
 			var j := (i + 1) % n
 			var away := (pts[i] + pts[j]) * 0.5 - mid

@@ -293,7 +293,7 @@ static func _prep_table(root: Node3D, id: String) -> void:
 			var bw := 0.8 if large else 0.9
 			var bx := 0.55 if large else 0.0
 			P.holed_top(s, top, Vector3(w, 0.05, d), Vector2(bx, 0.1), Vector2(bw, 0.62), P.STEEL)
-			P.basin(s, top + Vector3(bx, 0.025, 0.1), bw, 0.62, 0.26)
+			P.basin(s, top + Vector3(bx, 0.025, 0.1), bw, 0.62, 0.26, P.STEEL_D, true)
 			P.faucet(s, top + Vector3(bx, 0.025, -0.45), 0.6, 0.34)
 			if large:
 				for i in 9:

@@ -27,6 +27,7 @@ extends SceneTree
 const HB = preload("res://scripts/hollow_buildings.gd")
 const Models = preload("res://scripts/models.gd")
 const KNOWN = preload("res://tests/faces_known.gd")
+const PropLib = preload("res://scripts/prop_library.gd")
 
 const KINDS := ["chapel", "den", "classroom", "bakery", "music", "demon_store", "demon_school", "ruin",
 		"cottage", "townhouse", "shop", "barn", "tavern", "computer_shop", "pawn_shop", "forge", "laundromat", "crooked_crypt", "cloister", "lighthouse", "halo_cafe"]
@@ -48,7 +49,66 @@ const MODELS := ["halloween/crypt", "halloween/fence_pillar_broken",
 		"medieval/wall_straight", "medieval/wall_straight_gate", "medieval/wall_corner_A_gate", "medieval/wall_corner_A_inside",
 		"medieval/wall_corner_A_outside", "medieval/wall_corner_B_inside", "medieval/wall_corner_B_outside",
 		"medieval/fence_stone_straight", "medieval/fence_stone_straight_gate", "medieval/fence_wood_straight",
-		"medieval/fence_wood_straight_gate"]
+		"medieval/fence_wood_straight_gate",
+		# (Dec 15: every other user of the two shared helpers that left see-through faces: KitchenParts.tube, whose ends
+		# stood open, and refined_rubble.gd's chips, cut faces and mound. A kind without a slash is HB.make's.)
+		"city/building_A_withoutBase", "city/building_B_withoutBase", "city/building_C_withoutBase",
+		"city/building_D_withoutBase", "city/building_E_withoutBase", "city/building_F_withoutBase",
+		"city/building_G_withoutBase", "city/building_H_withoutBase", "city/trafficlight_A", "city/trafficlight_B",
+		"city/trafficlight_C", "city/watertower", "dungeon/banner_blue", "dungeon/banner_patternA_blue",
+		"dungeon/banner_patternA_red", "dungeon/banner_patternB_blue", "dungeon/banner_patternB_red",
+		"dungeon/banner_patternC_blue", "dungeon/banner_patternC_red", "dungeon/banner_red",
+		"dungeon/banner_shield_blue", "dungeon/banner_shield_red", "dungeon/banner_thin_blue",
+		"dungeon/banner_thin_red", "dungeon/banner_triple_blue", "dungeon/banner_triple_red",
+		"dungeon/barrel_large_decorated", "dungeon/bed_decorated", "dungeon/box_small_decorated", "dungeon/box_stacked",
+		"dungeon/coin_hoard", "dungeon/floor_tile_small_decorated", "dungeon/keg_decorated", "dungeon/keyring_hanging",
+		"dungeon/pillar_decorated", "dungeon/rubble_half", "dungeon/rubble_large", "dungeon/rubble_plaster",
+		"dungeon/rubble_stone", "dungeon/rubble_wood", "dungeon/shelf_small_candles", "dungeon/sword_shield",
+		"dungeon/sword_shield_broken", "dungeon/sword_shield_gold", "dungeon/table_long_decorated_A",
+		"dungeon/table_long_decorated_C", "dungeon/table_long_tablecloth_decorated_A",
+		"dungeon/table_medium_decorated_A", "dungeon/table_medium_tablecloth_decorated_B",
+		"dungeon/table_small_decorated_A", "dungeon/torch_mounted", "dungeon/wall_archedwindow_gated",
+		"dungeon/wall_archedwindow_gated_scaffold", "dungeon/wall_cell_door", "dungeon/wall_corner_gated",
+		"dungeon/wall_door", "dungeon/wall_door_double", "dungeon/wall_door_scaffold", "dungeon/wall_doorway",
+		"dungeon/wall_doorway_scaffold", "dungeon/wall_gated", "dungeon/wall_shelves", "restaurant/door_A",
+		"restaurant/door_B", "restaurant/food_ingredient_carrot_chopped", "restaurant/food_ingredient_onion_chopped",
+		"restaurant/kitchencounter_sink", "restaurant/kitchencounter_sink_backsplash",
+		"restaurant/kitchencounter_straight_A", "restaurant/kitchencounter_straight_A_backsplash",
+		"restaurant/kitchencounter_straight_A_decorated", "restaurant/kitchencounter_straight_decorated",
+		"restaurant/kitchentable_A_large_decorated", "restaurant/kitchentable_sink_large_decorated",
+		"restaurant/shelf_papertowel", "restaurant/shelf_papertowel_decorated", "restaurant/stove_multi_decorated",
+		"restaurant/towelrail",
+		"disco_ball_stand", "hook_bracket", "hook_ceiling", "hook_coat", "hook_rail", "hook_wall", "power_pull_medieval",
+		"power_wheel_medieval", "power_wheel_modern"]
+# Props that use those helpers too (PropLib.make_visual; "prop:<type>", as --kinds= takes them).
+const PROPS := [
+		"prop:bakery_baguette", "prop:bakery_loaf", "prop:bread_basket", "prop:cake_layer", "prop:cake_tiered",
+		"prop:cakie", "prop:cheese_grater", "prop:donut_tower", "prop:dungeon/candle", "prop:dungeon/candle_lit",
+		"prop:dungeon/candle_melted", "prop:dungeon/candle_thin", "prop:dungeon/candle_thin_lit",
+		"prop:dungeon/candle_triple", "prop:dungeon/chest", "prop:dungeon/chest_gold", "prop:dungeon/keg",
+		"prop:dungeon/key", "prop:dungeon/keyring", "prop:dungeon/plate_food_A", "prop:dungeon/plate_food_B",
+		"prop:dungeon/trunk_large_A", "prop:dungeon/trunk_large_B", "prop:dungeon/trunk_large_C",
+		"prop:dungeon/trunk_medium_A", "prop:dungeon/trunk_medium_B", "prop:dungeon/trunk_medium_C",
+		"prop:dungeon/trunk_small_A", "prop:dungeon/trunk_small_B", "prop:dungeon/trunk_small_C", "prop:flour_sack",
+		"prop:honey_pot", "prop:medieval/flag_blue", "prop:medieval/target", "prop:medieval/weaponrack",
+		"prop:pokey_cactus", "prop:potion_eye_jar", "prop:potion_jar_squat", "prop:potion_jar_tall",
+		"prop:potion_test_tubes", "prop:potion_vial_large", "prop:restaurant/chair_A", "prop:restaurant/chair_B",
+		"prop:restaurant/crate_carrots", "prop:restaurant/crate_ham", "prop:restaurant/crate_onions",
+		"prop:restaurant/crate_tomatoes", "prop:restaurant/cuttingboard", "prop:restaurant/dishrack",
+		"prop:restaurant/dishrack_plates", "prop:restaurant/food_dinner", "prop:restaurant/food_ingredient_carrot",
+		"prop:restaurant/food_ingredient_ham", "prop:restaurant/food_ingredient_ham_cooked",
+		"prop:restaurant/food_ingredient_ham_trash", "prop:restaurant/food_ingredient_onion",
+		"prop:restaurant/food_ingredient_tomato", "prop:restaurant/fridge_A", "prop:restaurant/fridge_A_decorated",
+		"prop:restaurant/fridge_B", "prop:restaurant/kitchentable_sink", "prop:restaurant/kitchentable_sink_large",
+		"prop:restaurant/oven", "prop:restaurant/pot_A", "prop:restaurant/pot_A_stew", "prop:restaurant/pot_B",
+		"prop:restaurant/pot_B_stew", "prop:restaurant/pot_large", "prop:restaurant/stove_multi",
+		"prop:restaurant/stove_single", "prop:rocket_big", "prop:rocket_classic", "prop:rocket_halo",
+		"prop:rocket_heart", "prop:rocket_horns", "prop:rocket_palm", "prop:rocket_ring", "prop:rocket_small",
+		"prop:rocket_sparkler", "prop:rocket_spiral", "prop:rocket_star", "prop:rocket_willow",
+		"prop:sandbox_excavator", "prop:sandbox_sandcastle", "prop:sandbox_shovel", "prop:server_rack",
+		"prop:stand_mixer", "prop:weapon_angel_spear", "prop:weapon_angel_sword", "prop:weapon_crossbow",
+		"prop:weapon_demon_blade", "prop:weapon_flail", "prop:weapon_flail_triple", "prop:weapon_greatsword",
+		"prop:weapon_longbow", "prop:weapon_pitchfork", "prop:weapon_quiver", "prop:weaponrack_armed"]
 const WELD := 2000.0          # corners closer than 0.5 mm are one corner
 const MIN_AREA := 0.0002      # a hole smaller than ~1.4 x 1.4 cm is not worth a look
 const DIST := [0.35, 1.2]     # how far the test cameras stand from what they look at
@@ -102,7 +162,7 @@ func check(cond: bool, what: String) -> void:
 
 
 func _run() -> void:
-	var kinds: Array = KINDS + MODELS
+	var kinds: Array = KINDS + MODELS + PROPS
 	var looks := [0, 1, 2, 3]
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--kinds="):
@@ -128,7 +188,12 @@ func _run() -> void:
 		var seen_geo := {}
 		for look in looks:
 			var t0 := Time.get_ticks_msec()
-			var b: Node3D = Models.make_structure(kind, Vector3.ONE, look) if "/" in kind else HB.make(kind, look)
+			var b: Node3D
+			if kind.begins_with("prop:"):
+				b = Node3D.new()   # (a prop has no looks: looks 1-3 come out the same and are skipped)
+				b.add_child(PropLib.make_visual(kind.substr(5)))
+			else:
+				b = Models.make_structure(kind, Vector3.ONE, look) if "/" in kind else HB.make(kind, look)
 			if swap != "":   # (an older copy of the kind's script draws the dressing: does the check find what Ted saw?)
 				for c in b.get_children():
 					if c.name != "Mesh" and c.name != "Body":

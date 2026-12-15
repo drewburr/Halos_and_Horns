@@ -227,11 +227,111 @@ static func into(dst: SurfaceTool, xf: Transform3D, make: Callable, groups_too :
 		dst.set_smooth_group(0)
 
 
-static func tube(st: SurfaceTool, pts: Array, r: float, col: Color, n := 0) -> void:
-	var radii := []
-	for _p in pts:
-		radii.append(r)
-	CP._tube(st, pts, radii, col, n if n > 0 else maxi(6, sides(r)))
+# Whether tube() joins pts as a loop: the last point on the first, and the path running on smoothly through it
+# (the two end segments within 60 degrees). A closed path with a sharp corner there (a square frame of rail) is drawn
+# as an open tube with its ends closed: the rings carried round the frame's corners come back turned, and joined they
+# twisted over at the seam (Dec 15: the halo café's cup-tray rail).
+static func joins(pts: Array) -> bool:
+	var m := pts.size()
+	if m <= 3 or (pts[0] as Vector3).distance_to(pts[m - 1]) >= 0.0005:
+		return false
+	var a := ((pts[1] as Vector3) - (pts[0] as Vector3)).normalized()
+	var b := ((pts[m - 1] as Vector3) - (pts[m - 2] as Vector3)).normalized()
+	return a.dot(b) > 0.5
+
+
+# A rod along pts, radius r, n sides (0: as many as its size needs), its ends closed. (Dec 15, test_faces: it was
+# ClassicProps._tube alone, both ends open, so a pipe, rail or rung seen end on showed its inside's back; and a loop's
+# two end rings were turned by different segments, so they never met.) The sides are ClassicProps._tube's own.
+# ends: 1 closes the first end, 2 the last, 3 both, 0 neither (an end that runs on into a hollow you can see into,
+# or one the caller closes itself). A smooth loop (joins()) is joined instead. Each end's cap is a
+# group of its own (a crisp rim), and it goes back to the common group after (grp0).
+static func tube(st: SurfaceTool, pts: Array, r: float, col: Color, n := 0, ends := 3) -> void:
+	if n <= 0:
+		n = maxi(6, sides(r))
+	var m := pts.size()
+	var loop := joins(pts)
+	var rings := []
+	var side := Vector3.RIGHT
+	for i in m:
+		var t: Vector3
+		if loop and (i == 0 or i == m - 1):
+			t = ((pts[1] as Vector3) - (pts[m - 2] as Vector3)).normalized()
+		elif i == 0:
+			t = ((pts[1] as Vector3) - (pts[0] as Vector3)).normalized()
+		elif i == m - 1:
+			t = ((pts[i] as Vector3) - (pts[i - 1] as Vector3)).normalized()
+		else:
+			t = ((pts[i + 1] as Vector3) - (pts[i - 1] as Vector3)).normalized()
+		side = side - t * side.dot(t)
+		if side.length() < 0.01:
+			side = t.cross(Vector3.FORWARD)
+		side = side.normalized()
+		var up := t.cross(side)
+		var ring := []
+		for j in n:
+			var a := TAU * j / n
+			ring.append((pts[i] as Vector3) + (side * cos(a) + up * sin(a)) * r)
+		rings.append(ring)
+	var shift := 0
+	if loop:
+		# (the side carried round a loop comes back turned (a square frame's corners turn it): the last ring is the
+		# first, its corners counted on from where the carried one lies, so the seam's strip isn't twisted over)
+		var t0 := ((pts[1] as Vector3) - (pts[m - 2] as Vector3)).normalized()
+		var s0: Vector3 = ((rings[0][0] as Vector3) - (pts[0] as Vector3)).normalized()
+		var s1: Vector3 = ((rings[m - 1][0] as Vector3) - (pts[m - 1] as Vector3)).normalized()
+		shift = posmod(roundi(s0.signed_angle_to(s1, t0) / TAU * n), n)
+		rings[m - 1] = rings[0]
+	for i in m - 1:
+		var mid: Vector3 = ((pts[i] as Vector3) + (pts[i + 1] as Vector3)) * 0.5
+		var k := shift if i == m - 2 else 0
+		for j in n:
+			var a: Vector3 = rings[i][j]
+			var b: Vector3 = rings[i + 1][(j + k) % n]
+			var c: Vector3 = rings[i + 1][(j + 1 + k) % n]
+			var d: Vector3 = rings[i][(j + 1) % n]
+			CP._quad(st, a, b, c, d, col, (a + c) * 0.5 - mid)
+	if loop or ends & 3 == 0:
+		return
+	for e in 2:
+		if ends & (1 << e) == 0:
+			continue
+		var i := 0 if e == 0 else m - 1
+		var at: Vector3 = pts[i]
+		var out := (at - (pts[1] if e == 0 else pts[m - 2]) as Vector3).normalized()
+		grp(st)
+		for j in range(1, n - 1):   # (fanned from one corner of the rim: n - 2 triangles, the same flat disc)
+			CP._tri(st, rings[i][0], rings[i][j], rings[i][j + 1], col, out)
+	grp0(st)
+
+
+# A path for tube() with its sharp corners rounded: every corner turning more than `min_turn` radians becomes a
+# curve of `steps` + 1 points, starting `f` back along each leg (see below for how much of it). tube() turns its rings
+# corner to corner, and across a hairpin or a right-angle bend they came out twisted half round, the tube pinched
+# flat and its faces turned inside out (Dec 15 sweep: cables, wire rims). The rest of the path is unchanged.
+static func soften(pts: Array, f: float, steps := 4, min_turn := 0.6) -> Array:
+	var m := pts.size()
+	if m < 3:
+		return pts.duplicate()
+	var out := [pts[0]]
+	for i in range(1, m - 1):
+		var p: Vector3 = pts[i]
+		var a: Vector3 = pts[i - 1]
+		var b: Vector3 = pts[i + 1]
+		var da := (a - p)
+		var db := (b - p)
+		if da.length() < 0.0001 or db.length() < 0.0001 or (-da).angle_to(db) < min_turn:
+			out.append(p)
+			continue
+		# (a leg shared with another corner gives each at most 0.45 of it; an end leg 0.9: the bend has to be wider
+		# than the tube, or its inner side folds over itself)
+		var pa := p + da.normalized() * minf(f, da.length() * (0.9 if i == 1 else 0.45))
+		var pb := p + db.normalized() * minf(f, db.length() * (0.9 if i == m - 2 else 0.45))
+		for s in steps + 1:
+			var t := float(s) / steps
+			out.append(pa.lerp(p, t).lerp(p.lerp(pb, t), t))
+	out.append(pts[m - 1])
+	return out
 
 
 # An arc of `steps` points from angle a0 to a1 (radians) in the plane spanned by u and v, round c.
@@ -284,7 +384,10 @@ static func stew(st: SurfaceTool, at: Vector3, r: float, seed := 3, solid: Surfa
 	if solid == null:
 		solid = st
 	var gravy := Color(0.46, 0.2, 0.07)
-	lathe(st, [[r, 0.0, gravy.lightened(0.06)], [r * 0.85, 0.003, gravy], [r * 0.5, 0.005, gravy.darkened(0.06)], [0.0, 0.006]], at)   # (traced inward: it faces up)
+	# (traced inward: it faces up. Under it a shallow skirt and a floor, tucking in faster than a bowl's wall: a
+	# surface alone was seen through from under it, inside the pot: Dec 15 sweep)
+	lathe(st, [[0.0, -r * 0.06, gravy.darkened(0.3)], [r * 0.92, -r * 0.06, gravy.darkened(0.12)], [r, 0.0, gravy.lightened(0.06)], [r * 0.85, 0.003, gravy],
+			[r * 0.5, 0.005, gravy.darkened(0.06)], [0.0, 0.006]], at)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
 	var n := 17
@@ -440,6 +543,26 @@ static func jar(st: SurfaceTool, at: Vector3, kind: String, r: float, h: float, 
 			var rr := r + 0.0025
 			CP._quad(st, at + Vector3(cos(a0) * rr, h * 0.2, sin(a0) * rr), at + Vector3(cos(a1) * rr, h * 0.2, sin(a1) * rr), at + Vector3(cos(a1) * rr, h * 0.56, sin(a1) * rr),
 					at + Vector3(cos(a0) * rr, h * 0.56, sin(a0) * rr), PAPER, Vector3(cos((a0 + a1) * 0.5), 0.0, sin((a0 + a1) * 0.5)))
+		# its edges turned in to the glass (it stood 2.5 mm off it, open all round, its back seen through the gap:
+		# Dec 15 sweep); `ri` is inside the body's facets (they stand at most 2 mm in from r)
+		var ri := r - 0.004
+		var pe := PAPER.darkened(0.06)
+		grp(st)
+		for k in steps:
+			var a0 := PI * 0.5 - lw + 2.0 * lw * k / steps
+			var a1 := PI * 0.5 - lw + 2.0 * lw * (k + 1) / steps
+			var o0 := Vector3(cos(a0), 0.0, sin(a0))
+			var o1 := Vector3(cos(a1), 0.0, sin(a1))
+			for e: Array in [[h * 0.56, Vector3.UP], [h * 0.2, Vector3.DOWN]]:
+				var y: float = e[0]
+				CP._quad(st, at + o0 * (r + 0.0025) + Vector3.UP * y, at + o1 * (r + 0.0025) + Vector3.UP * y, at + o1 * ri + Vector3.UP * y, at + o0 * ri + Vector3.UP * y, pe, e[1])
+			# (and its back, inside the body: a closed slip, no open edge left)
+			CP._quad(st, at + o0 * ri + Vector3.UP * h * 0.2, at + o1 * ri + Vector3.UP * h * 0.2, at + o1 * ri + Vector3.UP * h * 0.56, at + o0 * ri + Vector3.UP * h * 0.56, pe, -(o0 + o1))
+		for e: Array in [[PI * 0.5 - lw, -1.0], [PI * 0.5 + lw, 1.0]]:
+			var a: float = e[0]
+			var o := Vector3(cos(a), 0.0, sin(a))
+			var side := Vector3(-sin(a), 0.0, cos(a)) * float(e[1])
+			CP._quad(st, at + o * (r + 0.0025) + Vector3.UP * h * 0.2, at + o * (r + 0.0025) + Vector3.UP * h * 0.56, at + o * ri + Vector3.UP * h * 0.56, at + o * ri + Vector3.UP * h * 0.2, pe, side)
 		grp0(st)
 		for k in 3:   # (three ruled lines of "writing")
 			hbox(st, at + Vector3(0.0, h * (0.28 + 0.09 * k), r + 0.003), Vector3(r * (0.7 - 0.15 * (k % 2)), 0.008, 0.002), Color(0.3, 0.3, 0.34))
@@ -521,11 +644,13 @@ static func knob(st: SurfaceTool, at: Vector3, out: Vector3, r := 0.03, col := S
 
 # A bar handle from a to b, standing `off` out from the face.
 static func bar_handle(st: SurfaceTool, a: Vector3, b: Vector3, out: Vector3, off := 0.05, r := 0.012, col := STEEL) -> void:
-	tube(st, [a, a + out * off, b + out * off, b], r, col, 8)
+	tube(st, [a, a + out * off, b + out * off, b], r, col, 8, 0)   # (both ends on the face)
 
 
-# A sink's bowl let into a top: `c` the middle of its opening (at the top's surface), w x d, `deep`.
-static func basin(st: SurfaceTool, c: Vector3, w: float, d: float, deep: float, col := STEEL_D) -> void:
+# A sink's bowl let into a top: `c` the middle of its opening (at the top's surface), w x d, `deep`. `under`: its
+# outside too, 8 mm out, rising into the top round the mouth (Dec 15 sweep: on an open-framed table the bowl was
+# one sheet, seen through from below).
+static func basin(st: SurfaceTool, c: Vector3, w: float, d: float, deep: float, col := STEEL_D, under := false) -> void:
 	var lo := 0.82   # (its floor is a little smaller than its mouth)
 	var top := [Vector3(-w, 0, -d) * 0.5, Vector3(w, 0, -d) * 0.5, Vector3(w, 0, d) * 0.5, Vector3(-w, 0, d) * 0.5]
 	var bot := []
@@ -538,6 +663,21 @@ static func basin(st: SurfaceTool, c: Vector3, w: float, d: float, deep: float, 
 		CP._quad(st, c + a, c + b, c + bot[(i + 1) % 4], c + bot[i], col.darkened(0.04 * i), -(a + b))
 	grp(st)
 	CP._quad(st, c + bot[0], c + bot[1], c + bot[2], c + bot[3], col.darkened(0.22), Vector3.UP)
+	if under:
+		var e := 0.008
+		var ot := []
+		var ob := []
+		for i in 4:
+			var sx := signf((top[i] as Vector3).x)
+			var sz := signf((top[i] as Vector3).z)
+			ot.append(Vector3(sx * (w * 0.5 + e), -0.004, sz * (d * 0.5 + e)))
+			ob.append(Vector3(sx * (w * 0.5 * lo + e), -deep - e, sz * (d * 0.5 * lo + e)))
+		for i in 4:
+			var j := (i + 1) % 4
+			grp(st)
+			CP._quad(st, c + ot[i], c + ot[j], c + ob[j], c + ob[i], col.darkened(0.1), (top[i] as Vector3) + top[j] + Vector3(0, -0.2, 0))
+		grp(st)
+		CP._quad(st, c + ob[0], c + ob[1], c + ob[2], c + ob[3], col.darkened(0.25), Vector3.DOWN)
 	grp0(st)
 	lathe(st, [[0.045, 0.0, col.lightened(0.15)], [0.04, 0.004], [0.02, 0.004, IRON], [0.0, 0.001]], c + Vector3(0.0, -deep + 0.0005, 0.0), 12)
 
@@ -565,11 +705,12 @@ static func faucet(st: SurfaceTool, at: Vector3, h := 0.55, reach := 0.3) -> voi
 	var neck := [at + Vector3(0, 0.05, 0), at + Vector3(0, h - reach * 0.5, 0)]
 	neck.append_array(arc(at + Vector3(0, h - reach * 0.5, reach * 0.5), Vector3(0, 0, -1), Vector3(0, 1, 0), reach * 0.5, 0.0, PI, 10).slice(1))
 	neck.append(at + Vector3(0, h - reach * 0.5 - 0.07, reach))
-	tube(st, neck, 0.024, STEEL, 10)
-	lathe(st, [[0.028, 0.0, STEEL_D], [0.03, 0.0], [0.03, 0.03, STEEL], [0.026, 0.035]], at + Vector3(0, h - reach * 0.5 - 0.1, reach), 10)
+	tube(st, neck, 0.024, STEEL, 10, 0)   # (its foot in the flange, its mouth in the aerator)
+	# (the aerator's mouth a dark disc: left open, it was seen through from below)
+	lathe(st, [[0.0, 0.0, STEEL_D], [0.03, 0.0], [0.03, 0.03, STEEL], [0.026, 0.035]], at + Vector3(0, h - reach * 0.5 - 0.1, reach), 10)
 	for sx: float in [-1.0, 1.0]:
 		lathe(st, [[0.0, 0.0, STEEL_D], [0.035, 0.0], [0.035, 0.035, STEEL], [0.02, 0.05], [0.0, 0.05]], at + Vector3(sx * 0.16, 0.0, 0.0), 12)
-		tube(st, [at + Vector3(sx * 0.16, 0.05, 0.0), at + Vector3(sx * 0.16, 0.075, 0.0), at + Vector3(sx * 0.24, 0.09, 0.03)], 0.011, STEEL, 6)
+		tube(st, [at + Vector3(sx * 0.16, 0.05, 0.0), at + Vector3(sx * 0.16, 0.075, 0.0), at + Vector3(sx * 0.24, 0.09, 0.03)], 0.011, STEEL, 6, 2)   # (its root on the lever's boss)
 
 
 # A gas burner on a hob at `at`: a flat dark-red enamel cap (what the E action lights: st_cap), and over it a cast

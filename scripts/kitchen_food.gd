@@ -305,7 +305,9 @@ static func ham(st: SurfaceTool, bone: SurfaceTool, at: Vector3, kind := "raw", 
 	CP._ring(st, Vector3(hock.x, at.y + r, at.z), r * 0.2, r * 0.05, col.darkened(0.18), 14, 6)
 	if kind == "raw":   # the cut face at the fat end: a ring of fat, the red meat, the bone's end
 		P.into(st, Transform3D(Basis(Vector3.BACK, PI * 0.5), at + Vector3(-len * 0.5, r, 0.0)), func(t: SurfaceTool):
-			P.lathe(t, [[r * 0.6, -0.002, Color(0.98, 0.86, 0.82)], [r * 0.5, 0.003, Color(0.74, 0.2, 0.2)], [r * 0.14, 0.004, BONE], [0.0, 0.004]], Vector3.ZERO, 16))
+			# (its rim carried back into the meat: the face stood open 2.6 cm off the meat's end, its back seen
+			# through the gap: Dec 15 sweep)
+			P.lathe(t, [[0.0, -0.03, Color(0.9, 0.76, 0.72)], [r * 0.56, -0.03, Color(0.95, 0.82, 0.78)], [r * 0.6, -0.002, Color(0.98, 0.86, 0.82)], [r * 0.5, 0.003, Color(0.74, 0.2, 0.2)], [r * 0.14, 0.004, BONE], [0.0, 0.004]], Vector3.ZERO, 16))
 	var b0 := at + Vector3(-len * 0.5 + body - 0.04, r * 0.95, 0.0)
 	var b1 := at + Vector3(len * 0.5 - 0.06, r * 0.8, 0.0)
 	var bc := BONE if kind != "trash" else Color(0.45, 0.43, 0.4)

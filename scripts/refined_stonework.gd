@@ -219,6 +219,8 @@ static func _mat(m: String) -> Material:
 		return M._mat("stone")
 	if m == "lumber":
 		return RM.lumber_mat()
+	if m == "banner":
+		return RM.dungeon()._mat("flag")
 	return RM.dungeon()._mat(m)
 
 
@@ -773,6 +775,10 @@ static func _build(k: Dictionary, id: String) -> void:
 			_pillar(st)
 			var rd = RM.dungeon()
 			rd.g_banner(k, Transform3D(Basis(), Vector3(0, 0.55, 0.375)), 0.62, 1.85, "red")
+			# (the dungeon set writes its banner cloth into a bucket called "flag", which here is the flagstones: it was
+			# drawn with their shader, cracks and all, one-sided. Its own bucket and the dungeon's two-sided cloth, Dec 15)
+			k["banner"] = k["flag"]
+			k["flag"] = P.begin()
 			rd.g_sword(k, Transform3D(Basis(Vector3.BACK, 0.8), Vector3(-0.53, 1.75, 0.47)), 1.45)
 			rd.g_sword(k, Transform3D(Basis(Vector3.BACK, -0.8), Vector3(0.53, 1.75, 0.47)), 1.45)
 			rd.g_shield(k, Transform3D(Basis(), Vector3(0, 1.5, 0.6)), 0.72, 0.86)

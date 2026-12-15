@@ -451,8 +451,10 @@ static func _lb(st: SurfaceTool, lf: Dictionary, a0: float, a1: float, y0: float
 # is buried in something). The house kit and the four houses use it too.
 static func tube(st: SurfaceTool, pts: Array, r: float, col: Color, n := 0, cap0 := true, cap1 := true) -> void:
 	n = n if n > 0 else maxi(6, P.sides(r))
-	P.tube(st, pts, r, col, n)
+	P.tube(st, pts, r, col, n, 0)   # (its own caps below, a shade darker)
 	var m := pts.size()
+	if P.joins(pts):
+		return   # (a loop: P.tube joins it)
 	var side := Vector3.RIGHT
 	for i in m:   # (the rings as CP._tube makes them, so a cap's rim is the tube's own)
 		var t: Vector3
@@ -472,10 +474,10 @@ static func tube(st: SurfaceTool, pts: Array, r: float, col: Color, n := 0, cap0
 		var o: Vector3 = pts[i]
 		var out := -t if i == 0 else t
 		P.grp(st)
-		for j in n:
+		for j in range(1, n - 1):   # (fanned from one corner of the rim: n - 2 triangles, the same flat disc)
 			var a0 := TAU * j / n
 			var a1 := TAU * (j + 1) / n
-			CP._tri(st, o, o + (side * cos(a0) + up * sin(a0)) * r, o + (side * cos(a1) + up * sin(a1)) * r, col.darkened(0.05), out)
+			CP._tri(st, o + side * r, o + (side * cos(a0) + up * sin(a0)) * r, o + (side * cos(a1) + up * sin(a1)) * r, col.darkened(0.05), out)
 		P.grp0(st)
 
 

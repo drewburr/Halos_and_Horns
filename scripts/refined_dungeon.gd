@@ -152,6 +152,34 @@ static func _rivet(st: SurfaceTool, at: Vector3, out: Vector3, r := 0.014, col :
 	P.into(st, Transform3D(b, at), func(t: SurfaceTool): P.lathe(t, [[r, 0.0, col], [r * 0.8, r * 0.5], [0.0, r * 0.7]], Vector3.ZERO, 6))
 
 
+# Flat caps on both ends of a classic_props _tube (which leaves them open): its end rings worked out the way it
+# works them out, so the caps share its corners.
+static func _tube_ends(st: SurfaceTool, pts: Array, radii: Array, col: Color, sides := 6) -> void:
+	var n := pts.size()
+	var side := Vector3.RIGHT
+	for i in n:
+		var t: Vector3
+		if i == 0:
+			t = (pts[1] - pts[0]).normalized()
+		elif i == n - 1:
+			t = (pts[i] - pts[i - 1]).normalized()
+		else:
+			t = (pts[i + 1] - pts[i - 1]).normalized()
+		side = (side - t * side.dot(t))
+		if side.length() < 0.01:
+			side = t.cross(Vector3.FORWARD)
+		side = side.normalized()
+		if i != 0 and i != n - 1:
+			continue
+		var up := t.cross(side)
+		P.grp(st)
+		for j in sides:
+			var a0 := TAU * j / sides
+			var a1 := TAU * (j + 1) / sides
+			CP._tri(st, pts[i], pts[i] + (side * cos(a0) + up * sin(a0)) * float(radii[i]), pts[i] + (side * cos(a1) + up * sin(a1)) * float(radii[i]), col, -t if i == 0 else t)
+	P.grp0(st)
+
+
 # A panel of boards: n of them side by side across x (or across z if `across_z`), filling s round c.
 static func _planks(st: SurfaceTool, c: Vector3, s: Vector3, n: int, col: Color, across_z := false, seed := 0) -> void:
 	var rng := RandomNumberGenerator.new()
@@ -167,7 +195,10 @@ static func _planks(st: SurfaceTool, c: Vector3, s: Vector3, n: int, col: Color,
 
 
 # A barrel vault: a half-oval roof over the rectangle w x d round c, `rise` high, the ridge along x.
-static func _vault(st: SurfaceTool, c: Vector3, w: float, d: float, rise: float, col: Color, caps := true, steps := 10) -> void:
+# `floor`: shut underneath too (a lid seen from below, or lifted). `on`: the size of the lid (centred on x = 0 and
+# c.z) a band strapped over it lies on: then only the band's feet past the lid are floored, and the caps' feet are
+# split where the lid's edge meets them, so every corner is shared.
+static func _vault(st: SurfaceTool, c: Vector3, w: float, d: float, rise: float, col: Color, caps := true, steps := 10, floor := false, on := Vector2.ZERO) -> void:
 	P.grp(st)
 	var pts := []
 	for i in steps + 1:
@@ -179,11 +210,53 @@ static func _vault(st: SurfaceTool, c: Vector3, w: float, d: float, rise: float,
 		var mid := (a + b) * 0.5
 		CP._quad(st, c + Vector3(-w * 0.5, a.y, a.x), c + Vector3(w * 0.5, a.y, a.x), c + Vector3(w * 0.5, b.y, b.x), c + Vector3(-w * 0.5, b.y, b.x),
 				col.darkened(0.06 * float(i % 2)), Vector3(0.0, mid.y / rise * d * 0.5, mid.x / (d * 0.5) * rise))
+	var split := floor and on.y > 0.0 and on.y < d - 0.001
 	if caps:
 		for sx: float in [-1.0, 1.0]:
 			P.grp(st)
+			var cen := c + Vector3(sx * w * 0.5, 0.0, 0.0)
 			for i in steps:
-				CP._tri(st, c + Vector3(sx * w * 0.5, 0.0, 0.0), c + Vector3(sx * w * 0.5, pts[i].y, pts[i].x), c + Vector3(sx * w * 0.5, pts[i + 1].y, pts[i + 1].x), col.darkened(0.1), Vector3(sx, 0, 0))
+				var a := cen + Vector3(0.0, pts[i].y, pts[i].x)
+				var b := cen + Vector3(0.0, pts[i + 1].y, pts[i + 1].x)
+				if split and (i == 0 or i == steps - 1):
+					var q := cen + Vector3(0.0, 0.0, on.y * 0.5 * (1.0 if i == 0 else -1.0))
+					if i == 0:
+						CP._tri(st, cen, q, b, col.darkened(0.1), Vector3(sx, 0, 0))
+						CP._tri(st, q, a, b, col.darkened(0.1), Vector3(sx, 0, 0))
+					else:
+						CP._tri(st, cen, a, q, col.darkened(0.1), Vector3(sx, 0, 0))
+						CP._tri(st, q, a, b, col.darkened(0.1), Vector3(sx, 0, 0))
+				else:
+					CP._tri(st, cen, a, b, col.darkened(0.1), Vector3(sx, 0, 0))
+	if floor:
+		P.grp(st)
+		var under := col.darkened(0.3)
+		var x0 := c.x - w * 0.5
+		var x1 := c.x + w * 0.5
+		var at := func(x: float, z: float) -> Vector3: return Vector3(x, c.y, z)
+		if on == Vector2.ZERO:
+			for sz: float in [-1.0, 1.0]:   # (split at the middle, where the caps' fans meet their feet)
+				CP._quad(st, at.call(x0, c.z), at.call(x1, c.z), at.call(x1, c.z + sz * d * 0.5), at.call(x0, c.z + sz * d * 0.5), under, Vector3.DOWN)
+		else:
+			var ix0 := clampf(-on.x * 0.5, x0, x1)
+			var ix1 := clampf(on.x * 0.5, x0, x1)
+			for sz: float in [-1.0, 1.0]:
+				# the foot past the lid's front (or back) edge: one fan, its outer edge whole like the vault's own
+				var zo := c.z + sz * d * 0.5
+				var zi := c.z + sz * on.y * 0.5
+				var poly := [at.call(x0, zo), at.call(x0, zi)]
+				if ix0 > x0 + 0.0005:
+					poly.append(at.call(ix0, zi))
+				if ix1 < x1 - 0.0005:
+					poly.append(at.call(ix1, zi))
+				poly.append_array([at.call(x1, zi), at.call(x1, zo)])
+				for i in range(1, poly.size() - 1):
+					CP._tri(st, poly[0], poly[i], poly[i + 1], under, Vector3.DOWN)
+				# and alongside the lid's end, where the band runs past it
+				if ix0 > x0 + 0.0005:
+					CP._quad(st, at.call(x0, c.z), at.call(ix0, c.z), at.call(ix0, zi), at.call(x0, zi), under, Vector3.DOWN)
+				if ix1 < x1 - 0.0005:
+					CP._quad(st, at.call(ix1, c.z), at.call(x1, c.z), at.call(x1, zi), at.call(ix1, zi), under, Vector3.DOWN)
 	P.grp0(st)
 
 
@@ -210,7 +283,10 @@ static func g_barrel(k: Dictionary, xf: Transform3D, r: float, h: float, col := 
 		for f: float in [0.07, 0.27, 0.73, 0.93]:
 			var rr := lerpf(re, r, sin(PI * f)) * 1.004
 			var hw := h * 0.028
-			P.lathe(t, [[rr, h * f - hw, IRON], [rr + 0.008, h * f - hw], [rr + 0.008, h * f + hw], [rr, h * f + hw]], Vector3.ZERO, staves * 2)
+			# (a closed ring: its inside sunk into the staves, or the gap over a stave's groove showed its back;
+			# the inside its own colour, so its own smoothing group: the faces you see shade as before)
+			var ri := rr * 0.96
+			P.lathe(t, [[ri, h * f - hw, IRON], [rr + 0.008, h * f - hw], [rr + 0.008, h * f + hw], [ri, h * f + hw, IRON_D], [ri, h * f - hw]], Vector3.ZERO, staves * 2)
 			_rivet(t, Vector3(0.0, h * f, rr + 0.008), Vector3.BACK, 0.012))
 
 
@@ -325,15 +401,15 @@ static func g_trunk(k: Dictionary, xf: Transform3D, w: float, h: float, d: float
 		k["@" + lid] = xf * hinge
 		k["@" + lid + "_bands"] = xf * hinge
 	_in(k, "wood" if lid == "" else "wood:" + lid, lid_xf, func(t: SurfaceTool):
-		_vault(t, Vector3(0, 0.0, d * 0.5), w, d, rise, col)
+		_vault(t, Vector3(0, 0.0, d * 0.5), w, d, rise, col, true, 10, true)
 		for i in range(1, 10):   # the lid's staves
 			var a := PI * i / 10.0
 			P.hbox(t, Vector3(0, sin(a) * rise * 1.002, d * 0.5 + cos(a) * d * 0.5 * 1.002), Vector3(w - 0.02, 0.004, 0.004), col.darkened(0.4), Basis(Vector3.RIGHT, -(PI * 0.5 - a))))
 	_in(k, mb if lid == "" else mb + ":" + lid + "_bands", lid_xf, func(t: SurfaceTool):
 		for x: float in sx_at:
-			_vault(t, Vector3(x, 0.0, d * 0.5), w * 0.085, d + 0.016, rise + 0.008, metal, true, 10)
+			_vault(t, Vector3(x, 0.0, d * 0.5), w * 0.085, d + 0.016, rise + 0.008, metal, true, 10, true, Vector2(w, d))
 		for sx: float in [-1.0, 1.0]:
-			_vault(t, Vector3(sx * (w * 0.5 - w * 0.02), 0.0, d * 0.5), w * 0.04 + 0.008, d + 0.01, rise + 0.005, metal.darkened(0.08), true, 10)
+			_vault(t, Vector3(sx * (w * 0.5 - w * 0.02), 0.0, d * 0.5), w * 0.04 + 0.008, d + 0.01, rise + 0.005, metal.darkened(0.08), true, 10, true, Vector2(w, d))
 		P.sb(t, Vector3(0.0, -hb * 0.02, d + 0.014), Vector3(w * 0.07, hb * 0.24, 0.016), 0.006, metal.lightened(0.04), Basis(), 1))
 
 
@@ -391,7 +467,9 @@ static func g_candle(k: Dictionary, xf: Transform3D, r: float, h: float, melted 
 			var top := h - rng.randf_range(0.0, 0.04)
 			var len := rng.randf_range(0.15, 0.5) * h
 			var out := Vector3(cos(a), 0.0, sin(a))
-			CP._tube(t, [out * r * 0.96 + Vector3.UP * top, out * (r + 0.006) + Vector3.UP * (top - len * 0.5), out * (r + 0.009) + Vector3.UP * (top - len)], [r * 0.14, r * 0.16, r * 0.2], TALLOW.lightened(0.04), 6)
+			var run := [out * r * 0.96 + Vector3.UP * top, out * (r + 0.006) + Vector3.UP * (top - len * 0.5), out * (r + 0.009) + Vector3.UP * (top - len)]
+			CP._tube(t, run, [r * 0.14, r * 0.16, r * 0.2], TALLOW.lightened(0.04), 6)
+			_tube_ends(t, run, [r * 0.14, r * 0.16, r * 0.2], TALLOW.lightened(0.04), 6)
 			P.blob(t, out * (r + 0.009) + Vector3.UP * (top - len - r * 0.2), Vector3.ONE * r * 0.22, TALLOW.lightened(0.04), 0.0, 0.0, Color(-1, 0, 0), 4)
 		# the wick (plenty of triangles: the E action takes any tiny dark sliver for a bare wick and lights it twice)
 		P.tube(t, [Vector3(0, h - 0.018, 0), Vector3(0.002, h + 0.012, 0), Vector3(0.006, h + 0.03, 0.002)], maxf(r * 0.06, 0.004), Color(0.16, 0.13, 0.1), 8))
@@ -467,7 +545,7 @@ static func g_heap(k: Dictionary, xf: Transform3D, r: float, h: float, n: int, g
 			if sides >= 12:
 				P.lathe(st, [[0.0, 0.0, col.darkened(0.15)], [cr, 0.0], [cr, ch, col], [cr * 0.82, ch], [0.0, ch * 1.06]], Vector3.ZERO, sides)
 			else:
-				P.lathe(st, [[cr, -0.004, col.darkened(0.12)], [cr, ch, col], [0.0, ch * 1.06]], Vector3.ZERO, sides))
+				P.lathe(st, [[0.0, -0.004, col.darkened(0.25)], [cr, -0.004, col.darkened(0.12)], [cr, ch, col], [0.0, ch * 1.06]], Vector3.ZERO, sides))
 	var cuts := [Color(0.8, 0.08, 0.14), Color(0.08, 0.6, 0.3), Color(0.12, 0.3, 0.85), Color(0.6, 0.2, 0.75), Color(0.92, 0.95, 1.0)]
 	for j in gems:
 		var at: Transform3D = on_slope.call(sqrt(rng.randf()) * 0.8, rng.randf() * TAU, 0.045)
@@ -491,7 +569,7 @@ static func g_crown(k: Dictionary, xf: Transform3D, bucket := "gold:LooseBits") 
 		P.lathe(t, [[0.13, 0.0, GOLD.darkened(0.25)], [0.146, 0.0, GOLD], [0.146, 0.085], [0.13, 0.085, GOLD.darkened(0.3)], [0.13, 0.0]], Vector3.ZERO, 18)
 		for j in 6:
 			var a := TAU * j / 6.0
-			P.lathe(t, [[0.03, 0.0, GOLD.lightened(0.05)], [0.0, 0.09]], Vector3(cos(a) * 0.138, 0.085, sin(a) * 0.138), 6))
+			P.lathe(t, [[0.0, 0.0, GOLD.darkened(0.2)], [0.03, 0.0, GOLD.lightened(0.05)], [0.0, 0.09]], Vector3(cos(a) * 0.138, 0.085, sin(a) * 0.138), 6))
 	for j in 6:
 		var a := TAU * j / 6.0
 		var col := [Color(0.8, 0.08, 0.14), Color(0.12, 0.3, 0.85)][j % 2] as Color
@@ -774,10 +852,11 @@ static func g_banner(k: Dictionary, xf: Transform3D, w: float, h: float, colour:
 # A banner rod (along x, its middle at xf) with a turned finial each end, on two iron wall brackets.
 static func g_rod(k: Dictionary, xf: Transform3D, len: float) -> void:
 	_in(k, "wood", xf, func(t: SurfaceTool):
-		P.tube(t, [Vector3(-len * 0.5, 0, 0), Vector3(len * 0.5, 0, 0)], 0.022, OAK_D, 8)
+		# (the rod's ends are the finials' own floors)
+		P.tube(t, [Vector3(-len * 0.5, 0, 0), Vector3(len * 0.5, 0, 0)], 0.022, OAK_D, 8, 0)
 		for sx: float in [-1.0, 1.0]:
 			P.into(t, Transform3D(Basis(Vector3.BACK, -PI * 0.5 * sx), Vector3(sx * len * 0.5, 0, 0)), func(tt: SurfaceTool):
-				P.lathe(tt, [[0.022, 0.0, OAK_D], [0.034, 0.008], [0.02, 0.02], [0.034, 0.036], [0.018, 0.052], [0.0, 0.06]], Vector3.ZERO, 10)))
+				P.lathe(tt, [[0.0, 0.0, OAK_D.darkened(0.1)], [0.022, 0.0, OAK_D], [0.034, 0.008], [0.02, 0.02], [0.034, 0.036], [0.018, 0.052], [0.0, 0.06]], Vector3.ZERO, 10)))
 	_in(k, "iron", xf, func(t: SurfaceTool):
 		for sx: float in [-1.0, 1.0]:
 			P.tube(t, [Vector3(sx * (len * 0.5 - 0.1), 0.0, -0.12), Vector3(sx * (len * 0.5 - 0.1), 0.0, 0.0)], 0.012, IRON, 6)

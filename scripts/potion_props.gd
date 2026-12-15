@@ -301,6 +301,24 @@ static func _flat_label(st: SurfaceTool, c: Vector3, right: Vector3, up: Vector3
 			right.cross(up))
 
 
+# A paper tag written on both sides (seeds s0 front, s1 back), its two faces `t` apart and joined round the edge.
+# (Two loose cards 0.8 mm apart showed one's back through the gap between them: Dec 15 sweep. The edge strips sit
+# on the paper's very edge, where LABEL_SHADER tears it away, so they close the tag without being drawn.)
+static func _tag(st: SurfaceTool, c: Vector3, up: Vector3, w: float, h: float, s0: int, s1: int, t := 0.0008) -> void:
+	var n := Vector3.RIGHT.cross(up).normalized()
+	_flat_label(st, c, Vector3.RIGHT, up, w, h, s0)
+	_flat_label(st, c - n * t, Vector3.LEFT, up, w, h, s1)
+	var r := Vector3.RIGHT * w * 0.5
+	var u := up.normalized() * h * 0.5
+	var col := Color(PAPER.r, PAPER.g, PAPER.b, float(s0) / 255.0)
+	var cs := [c - r - u, c + r - u, c + r + u, c - r + u]
+	var zero := [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]
+	for i in 4:
+		var a: Vector3 = cs[i]
+		var b: Vector3 = cs[(i + 1) % 4]
+		_uv_quad(st, [a, b, b - n * t, a - n * t], zero, Vector2(w, h), col, (a + b) * 0.5 - c)
+
+
 static func _uv_quad(st: SurfaceTool, p: Array, uv: Array, size: Vector2, col: Color, out: Vector3) -> void:
 	for tri in [[0, 1, 2], [0, 2, 3]]:
 		var a: int = tri[0]
@@ -355,9 +373,11 @@ static func _jar_tall(k: Dictionary) -> void:
 	P.lathe(_s(k, "Glass:glass"), _prof(gp, 1.0, GLASS_AMBER))
 	P.lathe(_s(k, "Brew:brew"), _liquid(gp, 0.011, 0.022, 0.52, 1.0, OWN["potion_jar_tall"]))
 	var wax := _s(k, "Seal:wax")
-	P.lathe(wax, _prof([[0.128, 0.755], [0.137, 0.757], [0.137, 0.767], [0.12, 0.768]], 1.0, Color(0.22, 0.05, 0.04)))   # (the rubber ring)
+	# (the rubber ring, its inner edge carried down into the glass, and the lid shut underneath: both stood open,
+	# seen into through the gap between them: Dec 15 sweep)
+	P.lathe(wax, _prof([[0.128, 0.755], [0.137, 0.757], [0.137, 0.767], [0.12, 0.768], [0.117, 0.757]], 1.0, Color(0.22, 0.05, 0.04)))
 	var iron := _s(k, "Iron:iron")
-	P.lathe(iron, _prof([[0.137, 0.765], [0.143, 0.768], [0.143, 0.79], [0.131, 0.8], [0.06, 0.805], [0.0, 0.806]], 1.0, IRON))
+	P.lathe(iron, _prof([[0.0, 0.7655], [0.137, 0.765], [0.143, 0.768], [0.143, 0.79], [0.131, 0.8], [0.06, 0.805], [0.0, 0.806]], 1.0, IRON))
 	P.into(iron, Transform3D(Basis(), Vector3(0, 0.723, 0)), func(t: SurfaceTool) -> void: CP._ring(t, Vector3.ZERO, 0.131, 0.007, IRON, 26, 5))
 	# (up outside the lid's edge, then over its top: through the lid it would hold nothing down)
 	var half := [Vector2(0.137, 0.723), Vector2(0.149, 0.74), Vector2(0.151, 0.77), Vector2(0.149, 0.795), Vector2(0.135, 0.812),
@@ -391,7 +411,8 @@ static func _vial_large(k: Dictionary) -> void:
 	P.lathe(_s(k, "Brew:brew"), lq)
 	P.lathe(_s(k, "Cork:cork"), _prof([[0.0, 0.94], [0.077, 0.94], [0.079, 0.955], [0.085, 0.995], [0.08, 1.008], [0.0, 1.011]], 1.0, CORK))
 	var wax := _s(k, "Seal:wax")
-	P.lathe(wax, _prof([[0.1, 0.928], [0.103, 0.95], [0.099, 0.965], [0.092, 1.004], [0.087, 1.02], [0.055, 1.028], [0.0, 1.03]], 1.0, WAX_BLACK))
+	# (its lower edge turned in to the glass: it hung open 1.5 cm off the neck, seen into from below: Dec 15 sweep)
+	P.lathe(wax, _prof([[0.081, 0.926], [0.1, 0.928], [0.103, 0.95], [0.099, 0.965], [0.092, 1.004], [0.087, 1.02], [0.055, 1.028], [0.0, 1.03]], 1.0, WAX_BLACK))
 	_drips(wax, gp, 1.0, 0.93, 4, 23, WAX_BLACK, Vector2(0.04, 0.11), 0.008)
 	# the stand
 	var iron := _s(k, "Iron:iron")
@@ -405,7 +426,10 @@ static func _vial_large(k: Dictionary) -> void:
 		var radii := []
 		for e: Array in [[0.205, 0.012], [0.19, 0.06], [0.155, 0.16], [0.118, 0.3], [R + 0.016, ring_y], [R + 0.02, 0.53], [0.125, 0.565], [0.14, 0.552]]:
 			leg.append(dir * float(e[0]) + Vector3(0, e[1], 0))
-			radii.append(lerpf(0.012, 0.007, float(e[1]) / 0.56))
+		# (the hook over the ring rounded: its sharp bend twisted the tube's rings and turned faces inside out: Dec 15)
+		leg = P.soften(leg, 0.02, 3)
+		for p: Vector3 in leg:
+			radii.append(lerpf(0.012, 0.007, p.y / 0.56))
 		CP._tube(iron, leg, radii, IRON, 6)
 		P.blob(iron, dir * 0.212, Vector3(0.026, 0.013, 0.026), IRON, 0.15, float(i), Color(-1, 0, 0), 4)   # (a foot)
 		P.tube(iron, [dir * 0.163 + Vector3(0, 0.138, 0), dir * 0.063 + Vector3(0, 0.138, 0)], 0.006, IRON, 5)   # (the cradle's arm)
@@ -416,8 +440,7 @@ static func _vial_large(k: Dictionary) -> void:
 	P.tube(tw, [Vector3(0.012, 0.9, R + 0.004), Vector3(0.02, 0.86, R + 0.012), Vector3(0.028, 0.815, R + 0.024)], 0.003, TWINE, 4)
 	var lab := _s(k, "Label:label")
 	var up := Vector3(-0.15, 1.0, -0.12).normalized()
-	_flat_label(lab, tag_c, Vector3(1, 0, 0.0), up, 0.085, 0.085, 11)
-	_flat_label(lab, tag_c - Vector3.RIGHT.cross(up).normalized() * 0.0008, Vector3(-1, 0, 0), up, 0.085, 0.085, 12)
+	_tag(lab, tag_c, up, 0.085, 0.085, 11, 12)
 
 
 # A six-sided vial on an iron foot: flat facets, a collar under the lip, black wax over the cork, a label on the
@@ -529,8 +552,7 @@ static func _eye_jar(k: Dictionary) -> void:
 	var lab := _s(k, "Label:label")
 	var up := Vector3(0.0, 1.0, -0.22).normalized()
 	var tag_c := Vector3(0.035, 0.555, 0.252)
-	_flat_label(lab, tag_c, Vector3(1, 0, 0), up, 0.1, 0.08, 29)
-	_flat_label(lab, tag_c - Vector3.RIGHT.cross(up).normalized() * 0.0008, Vector3(-1, 0, 0), up, 0.1, 0.08, 30)
+	_tag(lab, tag_c, up, 0.1, 0.08, 29, 30)
 	# the eyes
 	for i in EYES.size():
 		var e: Array = EYES[i]
