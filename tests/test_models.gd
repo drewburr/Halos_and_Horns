@@ -931,6 +931,60 @@ func _run() -> void:
 	ed.undo()
 	ed.undo()
 	check(ed.map["pieces"].size() == n_before and int(ed.map["pieces"][fi].get("repeat", 1)) == 6, "...and undo takes the corner away")
+	# (Ted, Dec 15: "Can the Lava moat (straight, resizable) be extendable also?") A straight moat pulls out in whole
+	# sections, either end, and swung out to the side turns a corner: a corner piece on the end, a new run out of it.
+	var mi_: int = ed.place("building:lava_moat", Vector3(40, 0, -40))
+	ed.select(mi_)
+	var sec: float = HollowBuildings.BoneBridge.SEC
+	var m0 := Vector3(40, 0, -40)
+	check(ed._tabs().size() == 2, "a selected lava moat has a pull tab at each end (%d)" % ed._tabs().size())
+	ed.pull_tab(0, 1)
+	ed.drag_update(m0 + Vector3(sec * 2.6, 30, 0), Vector3.DOWN, Vector2.ZERO)
+	ed._end_drag(true)
+	var mp: Dictionary = ed.map["pieces"][mi_]
+	var lavas: int = ed.nodes[mi_].find_children("Lava", "MeshInstance3D", true, false).size()
+	check(int(mp.get("repeat", 1)) == 3 and mp["pos"] == [40.0, 0.0, -40.0] and lavas == 3, "pulling a moat's far tab runs it on in whole sections (%s, %d drawn)" % [mp.get("repeat", 1), lavas])
+	check(int(MapData.clean({"pieces": [mp]})["pieces"][0].get("repeat", 1)) == 3, "...and the map keeps them")
+	ed.pull_tab(0, -1)
+	ed.drag_update(m0 + Vector3(-sec * 2.4, 30, 0), Vector3.DOWN, Vector2.ZERO)
+	ed._end_drag(true)
+	mp = ed.map["pieces"][mi_]
+	check(int(mp.get("repeat", 1)) == 5 and is_equal_approx(mp["pos"][0], 40.0 - sec * 2.0), "...and its near tab grows it the other way (%s, from x %.2f)" % [mp.get("repeat", 1), mp["pos"][0]])
+	var far_end := Vector3(mp["pos"][0], 0, mp["pos"][2]) + Vector3(sec * 4.5, 0, 0)
+	for turn_z: float in [1.0, -1.0]:
+		var nb: int = ed.map["pieces"].size()
+		ed.select(mi_)
+		ed.pull_tab(0, 1)
+		ed.drag_update(far_end + Vector3(sec * 0.3, 30, turn_z * sec * 2.3), Vector3.DOWN, Vector2.ZERO)
+		ed._end_drag(true)
+		var bend_p: Dictionary = ed.map["pieces"][nb] if ed.map["pieces"].size() > nb else {}
+		var run_p: Dictionary = ed.map["pieces"][nb + 1] if ed.map["pieces"].size() > nb + 1 else {}
+		var ok: bool = bend_p.get("kind", "") == "lava_moat_corner" and run_p.get("kind", "") == "lava_moat" and ed.selected == nb + 1
+		if ok:
+			# the corner's two openings: one on the row's end, the other on the new run's start
+			var cb := Basis.from_euler(MapData.rot_rad(bend_p))
+			var cc := MapData.vec(bend_p["pos"])
+			var ends := [cc + cb * Vector3(-sec * 0.5, 0, 0), cc + cb * Vector3(0, 0, -sec * 0.5)]
+			var rb := Basis.from_euler(MapData.rot_rad(run_p))
+			var run_start := MapData.vec(run_p["pos"]) - rb * Vector3(sec * 0.5, 0, 0)
+			var near_row: bool = ends.any(func(e): return e.distance_to(far_end) < 0.01)
+			var near_run: bool = ends.any(func(e): return e.distance_to(run_start) < 0.01)
+			var run_dir := rb * Vector3.RIGHT
+			ok = near_row and near_run and absf(run_dir.z - turn_z) < 0.01 and int(run_p.get("repeat", 1)) == 2
+		check(ok, "a moat swung out to %s turns a corner: a corner piece on its end, a new run out of it, selected (%s / %s)" % ["+z" if turn_z > 0 else "-z", bend_p, run_p])
+		ed.undo()
+		check(ed.map["pieces"].size() == nb, "...and undo takes the corner and its run away")
+	ed.select(mi_)
+	ed.pull_tab(0, 1)
+	ed.drag_update(far_end + Vector3(sec * 0.3, 30, sec * 2.3), Vector3.DOWN, Vector2.ZERO)
+	var nmid: int = ed.map["pieces"].size()
+	ed.drag_update(far_end + Vector3(sec * 1.6, 30, 0), Vector3.DOWN, Vector2.ZERO)
+	ed._end_drag(true)
+	check(ed.map["pieces"].size() == nmid - 2 and int(ed.map["pieces"][mi_].get("repeat", 1)) == 7, "...and swinging back in line takes both away again (%s)" % ed.map["pieces"][mi_].get("repeat", 1))
+	var n_moat: int = ed.map["pieces"].size()
+	for u in 4:   # (that pull, both tabs pulled and the moat placed: the undo steps the tests after this count on stay as they were)
+		ed.undo()
+	check(ed.map["pieces"].size() == n_moat - 1, "...and undo takes the moat away again")
 	# (Ted, Dec 6: "Can we make it so that we can land on top of the bushy part of the tree?")
 	for tid in ["building:oak", "model:medieval/tree_single_B", "model:medieval/trees_A_large"]:
 		var tree: Node3D = HollowBuildings.make(tid.get_slice(":", 1), 0) if tid.begins_with("building") else Models.make_structure(tid.get_slice(":", 1))
@@ -1383,9 +1437,10 @@ func _run() -> void:
 	# the fresh grave: the last ground kind (a map stores a kind as its place in the list), heaped, facing up
 	check(PvGround.KINDS.keys().find("parking_double") + 1 == PvGround.KINDS.keys().find("grave_mound") and PvGround.KINDS.keys().find("grave_mound") + 1 == PvGround.KINDS.keys().find("hell_cinders") and PvGround.KINDS.keys().find("hell_bed") + 1 == PvGround.KINDS.keys().find("earth")
 			and PvGround.KINDS.keys().find("red_earth") + 1 == PvGround.KINDS.keys().find("grass_messy") and PvGround.KINDS.keys().find("grass_meadow") + 1 == PvGround.KINDS.keys().find("hedge_tall")
-			and PvGround.KINDS.keys()[PvGround.KINDS.size() - 1] == "border_cliff"
+			and PvGround.KINDS.keys().find("border_cliff") + 1 == PvGround.KINDS.keys().find("hedge_tall_blossom")
+			and PvGround.KINDS.keys()[PvGround.KINDS.size() - 1] == "border_bones"
 			and PvGround.KINDS.keys().all(func(k: String) -> bool: return k.begins_with("edge_") or k in PvGround.BORDERS or PvGround._KIND_ID.has(k)),
-			"new ground kinds are added at the end of the list (the fresh grave, hell's, the natural floors, then the world border's)")
+			"new ground kinds are added at the end of the list (the fresh grave, hell's, the natural floors, the world border's, then its heavenly and hellish ones)")
 	var n42_grave: Node3D = PvGround.make("grave_mound", Vector3(1.0, 0.3, 2.1))
 	var n42_gm: ArrayMesh = (n42_grave.find_child("Block", true, false) as MeshInstance3D).mesh
 	var n42_ga: Array = n42_gm.surface_get_arrays(0)

@@ -1295,6 +1295,16 @@ func _build_map() -> void:
 				world_root.add_child(hb)
 				var hs := HollowBuildings.size(p["kind"]) * bscale
 				structures.append([Vector2(pos.x, pos.z), maxf(hs.x, hs.z) * 0.5])
+				# (Ted, Dec 15: a straight lava moat pulled longer: whole sections end to end along its own x, as a wall's
+				# copies are. Its banks meet the next section's exactly; maps without "repeat" are built as before)
+				if p["kind"] == "lava_moat":
+					for k in range(1, int(p.get("repeat", 1))):
+						var more := HollowBuildings.make(p["kind"], int(p.get("look", 0)))
+						more.position = pos + Basis.from_euler(MapData.rot_rad(p)) * Vector3(HollowBuildings.BoneBridge.SEC * bscale.x * k, 0, 0)
+						more.rotation = MapData.rot_rad(p)
+						more.scale = bscale
+						world_root.add_child(more)
+						structures.append([Vector2(more.position.x, more.position.z), maxf(hs.x, hs.z) * 0.5])
 			"sidewalk":
 				var walk := GroundBlock.make("sidewalk", MapData.vec(p["size"]))
 				walk.position = pos

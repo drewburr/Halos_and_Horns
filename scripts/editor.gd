@@ -143,6 +143,7 @@ var _preview_kind := ""
 var _ext_axis := 0             # pulling a tab: 0 = along the row, 1 = across (floors)
 var _ext_side := 1
 var _corner_id := ""           # lining: the new run started at a corner while pulling a tab (its piece id)
+var _bend_id := ""             # ...and, for a lava moat, the corner piece at the bend (its piece id)
 const CORNER_ANGLE := 30.0     # swing the mouse further off the row than this (degrees) to turn a corner
 var _tab_balls := []           # the pull tabs you see             # ...from the far end (1) or the near end (-1)
 var place_yaw := 0.0           # degrees: how the next placed piece is turned (Shift + wheel)
@@ -482,6 +483,12 @@ func _make_node(p: Dictionary, i: int) -> Node3D:
 			if p.get("dry", false) == true and p["kind"] in HollowBuildings.FOUNTAINS:
 				HollowBuildings.Playground.set_flowing(hbn, false)   # (the "Flowing" box off)
 			n.add_child(hbn)
+			if p["kind"] == "lava_moat":   # (pulled longer: sections end to end, as main.gd builds them: Dec 15)
+				for k in range(1, int(p.get("repeat", 1))):
+					var more := HollowBuildings.make(p["kind"], int(p.get("look", 0)))
+					more.scale = hbn.scale
+					more.position = Vector3(HollowBuildings.BoneBridge.SEC * hbn.scale.x * k, 0, 0)
+					n.add_child(more)
 		"sidewalk":
 			n.add_child(GroundBlock.make("sidewalk", MapData.vec(p["size"])))
 		"window":
@@ -1280,6 +1287,7 @@ func begin(kind: String) -> void:
 		_ext_axis = 0
 		_ext_side = 1
 	_corner_id = ""
+	_bend_id = ""
 	if selected < 0:
 		_say("Select a piece first (click it).", 2.0)
 		return
@@ -1296,7 +1304,7 @@ func begin(kind: String) -> void:
 		_ext_side = 1
 	if kind == "stretch" and not t in SLABS:
 		return
-	if kind == "extend" and t != "model":
+	if kind == "extend" and t != "model" and not _is_moat(piece(selected)):
 		_say("Only structures (walls, fences...), ground blocks and edgings can be extended. Blocks can just be resized (T).", 3.0)
 		return
 	if kind == "scale" and not _resizable(piece(selected)) and t != "prop":
@@ -1472,12 +1480,15 @@ func drag_update(ray_from: Vector3, ray_dir: Vector3, mouse_pos: Vector2) -> voi
 			var r1 := int(p.get("repeat", 1))
 			var r2 := int(p.get("repeat2", 1))
 			var turned := 0
-			if _ext_axis == 0 and other <= 1 and not Models.is_stairs(p["model"]) and not Models.is_ladder(p["model"]):
+			if _ext_axis == 0 and other <= 1 and (_is_moat(p) or (not Models.is_stairs(p["model"]) and not Models.is_ladder(p["model"]))):
 				var row_end: Vector3 = flat_start + dir * w * (count - 0.5) if _ext_side > 0 else Vector3(first.x, hit.y, first.z) - dir * w * 0.5
-				# (a floor's corner: square to the row, starting beside its last tile; Ted, Nov 28)
-				var ax2 := _ext_steps(_drag_piece)[1] as Vector3
-				var across := Vector3(ax2.x, 0.0, ax2.z).length() if Models.is_flat(p["model"]) else 0.0
-				turned = _line_corner(row_end, dir * float(_ext_side), w, Vector3(hit.x, 0.0, hit.z) - Vector3(row_end.x, 0.0, row_end.z), start.y, snap, across)
+				if _is_moat(p):
+					turned = _moat_corner(row_end, dir * float(_ext_side), w, Vector3(hit.x, 0.0, hit.z) - Vector3(row_end.x, 0.0, row_end.z), start.y)
+				else:
+					# (a floor's corner: square to the row, starting beside its last tile; Ted, Nov 28)
+					var ax2 := _ext_steps(_drag_piece)[1] as Vector3
+					var across := Vector3(ax2.x, 0.0, ax2.z).length() if Models.is_flat(p["model"]) else 0.0
+					turned = _line_corner(row_end, dir * float(_ext_side), w, Vector3(hit.x, 0.0, hit.z) - Vector3(row_end.x, 0.0, row_end.z), start.y, snap, across)
 			if turned > 0:
 				_say("Lining with %s: %d, then round the corner %d more. Let go to finish (then pull the new end's tab to turn again), Esc to cancel." % [piece_name(p), r1, turned], 999.0)
 			else:
@@ -1679,6 +1690,8 @@ func _end_drag(keep: bool) -> void:
 	axis = ""
 	var corner := _corner_id
 	_corner_id = ""
+	var bend := _bend_id
+	_bend_id = ""
 	if keep:
 		var changed := before != JSON.stringify(map)
 		if online:   # (others' edits change the map too: only our own piece counts)
@@ -1714,6 +1727,10 @@ func _end_drag(keep: bool) -> void:
 			var ck: int = map["pieces"].find(piece_by_id(corner))
 			if ck >= 0:
 				_drop_piece(ck)
+		if bend != "":   # (and a moat's bend)
+			var bk: int = _index_of_id(bend)
+			if bk >= 0:
+				_drop_piece(bk)
 		_say("Canceled.", 1.5)
 	else:
 		map = JSON.parse_string(before)
@@ -1960,6 +1977,71 @@ func _line_corner(row_end: Vector3, out_dir: Vector3, w: float, off: Vector3, y:
 	return n2
 
 
+# A lava moat's corner (Dec 15). The row's end is at `row_end`, running out along `out_dir`; `off` is the mouse from
+# there. Swung out past the bank (more than half the moat's width and 1.5 m) it turns: a lava_moat_corner, as wide as
+# the moat, goes on the end (entered by its -x side for a turn one way, its -z side for the other: the corner piece
+# only turns one way, so it is turned round to suit), and a new straight run (the same look and size) comes out of its
+# other side toward the mouse, in whole sections. Both are put in the map now (`_bend_id`, `_corner_id`); swung back
+# in line, both go again. Returns the new run's sections (0: no corner).
+func _moat_corner(row_end: Vector3, out_dir: Vector3, w: float, off: Vector3, y: float) -> int:
+	var src := _drag_piece
+	var sc := MapData.vec(src["size"]) if src.has("size") else Vector3.ONE
+	var width: float = HollowBuildings.BoneBridge.SEC * sc.z   # (toe to toe, and the corner's square)
+	var fwd := off.dot(out_dir)
+	var side := off - out_dir * fwd
+	if side.length() < width * 0.5 + 1.5 or fwd < -w * 0.5:
+		_clear_corner()
+		return 0
+	var tdir := side.normalized()
+	var bx := out_dir if out_dir.cross(tdir).y > 0.0 else -tdir
+	var r: Array = src.get("rot", [0.0, 0.0, 0.0])
+	var centre := row_end + out_dir * width * 0.5
+	var bend := {"type": "building", "kind": "lava_moat_corner", "look": int(src.get("look", 0)),
+			"pos": [snappedf(centre.x, 0.001), snappedf(y, 0.001), snappedf(centre.z, 0.001)],
+			"rot": [r[0], snappedf(rad_to_deg(atan2(-bx.z, bx.x)), 0.01), r[2]]}
+	if not sc.is_equal_approx(Vector3.ONE):
+		bend["size"] = [snappedf(sc.z, 0.001), snappedf(sc.y, 0.001), snappedf(sc.z, 0.001)]
+	_put_bend(bend)
+	var exit := centre + tdir * width * 0.5
+	var n2 := clampi(roundi((row_end + off - exit).dot(tdir) / w), 1, MapData.MAX_REPEAT)
+	var q: Dictionary = src.duplicate(true)
+	q.erase("group")
+	q.erase("repeat2")
+	if n2 > 1:
+		q["repeat"] = n2
+	else:
+		q.erase("repeat")
+	q["rot"] = [r[0], snappedf(rad_to_deg(atan2(-tdir.z, tdir.x)), 0.01), r[2]]
+	var at := exit + tdir * w * 0.5
+	q["pos"] = [snappedf(at.x, 0.001), snappedf(y, 0.001), snappedf(at.z, 0.001)]
+	_put_corner(q)
+	return n2
+
+
+# The corner piece itself (a moat's bend), while a tab is pulled: put it in the map or change it.
+func _put_bend(q: Dictionary) -> void:
+	var k := _index_of_id(_bend_id)
+	if _bend_id == "":
+		_bend_id = _new_id()
+	q["id"] = _bend_id
+	if k < 0:
+		map["pieces"].append(_cleaned_piece(q))
+		k = map["pieces"].size() - 1
+		nodes.append(_make_node(piece(k), k))
+	else:
+		map["pieces"][k] = _cleaned_piece(q)
+		_refresh_piece(k)
+
+
+func _index_of_id(id: String) -> int:
+	if id == "":
+		return -1
+	for i in map["pieces"].size():
+		if str(piece(i).get("id", "")) == id:
+			return i
+	return -1
+
+
 # The piece a corner started while a tab is being pulled (see _corner_id): put it in the map (or change it)...
 func _put_corner(q: Dictionary) -> void:
 	var k := _corner_index()
@@ -1980,6 +2062,9 @@ func _clear_corner() -> void:
 	var k := _corner_index()
 	if k >= 0:
 		_drop_piece(k)
+	var kb := _index_of_id(_bend_id)   # (a moat's bend goes with its run)
+	if kb >= 0:
+		_drop_piece(kb)
 
 
 func _corner_index() -> int:
@@ -2015,7 +2100,16 @@ func piece_by_id(id: String) -> Dictionary:
 func _ext_steps(p: Dictionary) -> Array:
 	var sc := MapData.vec(p["size"]) if p.has("size") else Vector3.ONE
 	var b := Basis.from_euler(MapData.rot_rad(p))
+	if _is_moat(p):   # (a straight lava moat: one section along its own x; nothing across)
+		return [b * Vector3(HollowBuildings.BoneBridge.SEC * sc.x, 0, 0), Vector3.ZERO]
 	return [b * Models.row_step(p["model"], sc), b * Models.row_step2(p["model"], sc)]
+
+
+# A straight lava moat (Ted, Dec 15: "Can the Lava moat (straight, resizable) be extendable also, like many other
+# structures?"): pulled by an end tab (or V) it runs on in whole sections ("repeat", like a wall), and swung out to
+# the side it turns a corner: a lava_moat_corner at the end and a new straight run out of it (`_moat_corner`).
+func _is_moat(p: Dictionary) -> bool:
+	return p.get("type", "") == "building" and p.get("kind", "") == "lava_moat"
 
 
 func _tabs() -> Array:
@@ -2024,6 +2118,10 @@ func _tabs() -> Array:
 	var p := piece(selected)
 	if p["type"] in SLABS:
 		return _slab_tabs(p)
+	if _is_moat(p):
+		var mstep: Vector3 = _ext_steps(p)[0]
+		var mbase := MapData.vec(p["pos"]) + Vector3.UP * 1.0
+		return [[0, 1, mbase + mstep * (int(p.get("repeat", 1)) - 0.5)], [0, -1, mbase - mstep * 0.5]]
 	if p["type"] != "model":
 		return []
 	var steps := _ext_steps(p)
@@ -4889,7 +4987,7 @@ func _sync_inspector() -> void:
 	_size_meters.set_pressed_no_signal(size_in_meters)
 	_rows["rot"].visible = t in ROTATES
 	_rows["size"].visible = _resizable(p)
-	_extend_button.visible = t == "model" or t in SLABS
+	_extend_button.visible = t == "model" or t in SLABS or _is_moat(p)
 	_rows["buttons2"].get_node("TrimWalls").visible = t == "ground" or (t == "model" and Models.is_flat(str(p.get("model", ""))))
 	var into := _ground_for(str(p.get("model", ""))) if t == "model" else ""
 	_paving_row.visible = into != ""
@@ -5315,7 +5413,7 @@ func shortcuts() -> Array:
 		out.append(["R", "rotate"])
 	if _resizable(p) or t == "prop":
 		out.append(["T", "resize"])
-	if t == "model" or t in SLABS:
+	if t == "model" or t in SLABS or _is_moat(p):
 		out.append(["V or drag a tab", "extend"])
 	if t in ROTATES:
 		out.append(["Shift-wheel", "turn"])

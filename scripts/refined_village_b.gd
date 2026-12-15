@@ -322,8 +322,14 @@ static func _face(st: SurfaceTool, o: Vector3, u: Vector3, v: Vector3, w: float,
 			if en.dot(inward) < 0.0:
 				en = -en
 			nrm = (u * en.x + v * en.y).normalized()
+			# (Dec 15: a doorway cut down to the foot of a wall that stands on the ground (the watermill's) had its
+			# threshold exactly at y = 0, in the plane of the ground the model is placed on: it z-fought the ground.
+			# A threshold there sits 6 mm up)
+			var lift := Vector3.ZERO
+			if absf(at.call(a).y) < 0.0005 and absf(at.call(b).y) < 0.0005 and nrm.y > 0.9:
+				lift = Vector3.UP * 0.006
 			P.grp(st)
-			CP._quad(st, at.call(a), at.call(b), at.call(b) - out * depth, at.call(a) - out * depth, reveal, nrm)
+			CP._quad(st, at.call(a) + lift, at.call(b) + lift, at.call(b) - out * depth + lift, at.call(a) - out * depth + lift, reveal, nrm)
 
 
 # Like _face, but the face's outline is any polygon `shape` in (u, v) metres (an arch bridge's side, a gable).
@@ -1851,11 +1857,15 @@ static func _flight(k: Dictionary, x0: float, x1: float, z_top: float, hi: float
 		var top := hi - rise * (i + 1)
 		var za := z_top + going * i
 		var zb := za + going
+		# (Dec 15, Ted: "flickers very badly". Each step used to start 2 cm back under the one above, so for those 2 cm
+		# both stones' ends stood in one plane, each its own shade. Now a step only starts where the one above ends;
+		# the first still runs 2 cm into what it leads up to)
+		var back := 0.02 if i == 0 else 0.0
 		var nb := maxi(1, int(round((x1 - x0) / 0.7)))
 		for b in nb:
 			var xa := lerpf(x0, x1, float(b) / nb)
 			var xb := lerpf(x0, x1, float(b + 1) / nb)
-			Rubble._stone(st, Transform3D(Basis(), Vector3((xa + xb) * 0.5, top * 0.5, (za - 0.02 + zb) * 0.5)), Vector3(xb - xa - 0.012, top, zb - za + 0.02), _c(LIME.darkened(rng.randf() * 0.1), SLAB), rng, 0.01)
+			Rubble._stone(st, Transform3D(Basis(), Vector3((xa + xb) * 0.5, top * 0.5, (za - back + zb) * 0.5)), Vector3(xb - xa - 0.012, top, zb - za + back), _c(LIME.darkened(rng.randf() * 0.1), SLAB), rng, 0.01)
 
 
 # ---------------------------------------------------------------- dirt and grain (hexagonal land tiles)
@@ -2213,6 +2223,9 @@ static func _destroyed_body(k: Dictionary) -> void:
 		# the inner face, sooted
 		_face_shape(st, oo + uu * ln - out * t, -uu, UP, _mirror(shape, ln), _mirror_all(holes, ln), soot, 0.0)
 		# the broken top: the wall's thickness along it, rough
+		# (Dec 15, Ted: "flickers very badly". The right-hand wall's top ran on over both corners, where the front and
+		# back walls' tops already were, at the same 4.663: two tops in one plane. It stops at their inner faces now)
+		var trim := absf(u.z) > 0.5 and o.x > 0.0
 		for i in shape.size():
 			var a: Vector2 = shape[i]
 			var b: Vector2 = shape[(i + 1) % shape.size()]
@@ -2220,6 +2233,17 @@ static func _destroyed_body(k: Dictionary) -> void:
 				continue
 			if absf(a.x - b.x) < 0.001 and (absf(a.x) < 0.001 or absf(a.x - ln) < 0.001):
 				continue   # (the wall's ends: hidden in the corners)
+			if trim and absf(a.x - b.x) > 0.001:
+				if maxf(a.x, b.x) <= t or minf(a.x, b.x) >= ln - t:
+					continue
+				var a0 := a
+				for lim: float in [t, ln - t]:
+					if (a.x - lim) * (b.x - lim) < 0.0:
+						var cut := a0.lerp(b, (lim - a0.x) / (b.x - a0.x))
+						if (a.x < lim) == (lim == t):
+							a = cut
+						else:
+							b = cut
 			var pa := oo + uu * a.x + UP * a.y
 			var pb := oo + uu * b.x + UP * b.y
 			var e := (b - a).normalized()

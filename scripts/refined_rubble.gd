@@ -1115,7 +1115,12 @@ static func _dust(st: SurfaceTool, pl: Pile, col: Color, from_x := -INF) -> void
 			if p[0].y + p[1].y + p[2].y + p[3].y < 0.02:
 				continue
 			var shade := 1.0 - 0.12 * _vnoise(p[0].x * 3.0, p[0].z * 3.0, 31)
-			CP._quad(st, p[0], p[1], p[2], p[3], Color(col.r * shade, col.g * shade, col.b * shade, col.a), Vector3.UP)
+			# (Dec 15: a corner square with three corners on the rim had one half lying flat at y = 0, in the plane of
+			# the ground the heap stands on: it z-fought the ground. That half is left out: the ground is there)
+			for tri: Array in [[0, 1, 2], [0, 2, 3]]:
+				if p[tri[0]].y < 0.0005 and p[tri[1]].y < 0.0005 and p[tri[2]].y < 0.0005:
+					continue
+				CP._tri(st, p[tri[0]], p[tri[1]], p[tri[2]], Color(col.r * shade, col.g * shade, col.b * shade, col.a), Vector3.UP)
 
 
 # One piece of a kind at a stage (0 big, 1 middling, 2 chips): "s" its size (x long, y high, z wide), how far its corners

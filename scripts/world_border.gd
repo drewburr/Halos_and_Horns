@@ -873,7 +873,7 @@ static func _coping() -> ArrayMesh:
 	if _meshes.has("coping"):
 		return _meshes["coping"]
 	var g := G.new()
-	var w := Color(1, 1, 1, (DRESSED + 0.5) / 16.0)
+	var w := Color.WHITE   # (the instance colour carries the mode: a mode here too multiplied to ~8, iron, not dressed stone)
 	g.prism(-0.5, 0.5, [Vector2(-0.5, 0.0), Vector2(0.5, 0.0), Vector2(0.5, 0.5), Vector2(0.44, 0.58), Vector2(0.0, 1.0), Vector2(-0.44, 0.58), Vector2(-0.5, 0.5)], w)
 	_meshes["coping"] = g.mesh()
 	return _meshes["coping"]

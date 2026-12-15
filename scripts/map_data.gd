@@ -39,6 +39,7 @@ const MAX_GRID := 1600           # copies in one floor, at most
 #   prop: a real, possessable prop placed by hand ("prop": type, rot)
 #   model: a solid structure from the model catalog ("model": id, rot, "size": scale on each axis, 1 = normal,
 #          "repeat": how many copies end to end, for walls and fences dragged longer)
+#   building: "kind", "look", "size" (scalable kinds); a straight lava moat also takes "repeat" (sections end to end)
 #   bouncy_super: a bouncy pad that throws you much higher
 #   ice: a slippery sheet ("size": x and z; anyone running on it can slip and fall)
 #   light: a lamp (color, "range" in metres, "energy" brightness; "spot": true + "angle" for a spotlight)
@@ -422,6 +423,10 @@ static func clean(raw: Dictionary) -> Dictionary:
 				var bsc := _vec(p.get("size"), 0.1, 10.0, Vector3.ONE)
 				if not bsc.is_equal_approx(Vector3.ONE):
 					c["size"] = _scale_arr(bsc)   # resized (a scale on each axis)
+			if p["kind"] == "lava_moat":
+				var mrep := int(_num(p.get("repeat"), 1, MAX_REPEAT, 1))
+				if mrep > 1:
+					c["repeat"] = mrep   # sections end to end (a moat pulled longer, Dec 15)
 			c["look"] = int(_num(p.get("look"), 0.0, 7.0 if p["kind"] == "sign_speed" or p["kind"] in HollowBuildings.CURBS or p["kind"] in HollowBuildings.TREES or p["kind"] in HollowBuildings.PLAYGROUND or p["kind"] in HollowBuildings.LOGS else 3.0, 0.0))   # (speed limits: 8; curbs: the 8 wear looks; trees: 8 seasons; logs: 8 woods)
 			if (p["kind"] in HollowBuildings.CURBS or p["kind"] in HollowBuildings.PLAYGROUND or p["kind"] in HollowBuildings.RIDES or p["kind"] in ["disco_ball", "disco_ball_stand"]) and typeof(p.get("color")) == TYPE_STRING:
 				c["color"] = _color(p.get("color"), "#ffffff")   # a curb's tint (Sara, Nov 28)

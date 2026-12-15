@@ -1517,6 +1517,12 @@ static func dress(root: Node3D, look: int) -> void:
 	lamp.light_color = Color(1.0, 0.28, 0.12)
 	lamp.light_energy = 0.9
 	lamp.omni_range = 2.8
+	# (Dec 15, Ted: "bright flashing through the back-right window". This unshadowed lamp is ~1.5 m inside that window:
+	# its mirror glints on the window's bars, jamb and glass shards came and went as you moved, and on High its haze
+	# lit the fog through the wall round the window. No glints and no haze, as main.make_lamp's and the chapel's
+	# candles: it still lights the corner the same)
+	lamp.light_specular = 0.0
+	lamp.light_volumetric_fog_energy = 0.0
 	lamp.position = MAIDEN + Vector3(-0.42, 1.15, 0.42)
 	root.add_child(lamp)
 	var fx = load("res://scripts/map_fx.gd")   # (loaded here, as map_fx loads graphics: no circle of preloads)

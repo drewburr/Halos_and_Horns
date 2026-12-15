@@ -434,7 +434,9 @@ static func _grate(k: Dictionary, size: Vector2, hole: PackedVector2Array, top: 
 		wide.append(p * 1.06 + at)
 		lo = lo.min(p + at)
 		hi = hi.max(p + at)
-	_prism(st, outer, top - thick, top, _c(FLAG, 1.0), moved, 0.0, null if open else _s(k, "earth"), EARTH.darkened(0.35))
+	# (Dec 15: the pit's earth floor stood at y = 0, in the plane of the ground the tile is laid on, and z-fought it
+	# through the bars: it is 6 mm up, as the broken flags' holes are; an open grate has none)
+	_prism(st, outer, top - thick, top, _c(FLAG, 1.0), moved, 0.0 if open else 0.006, null if open else _s(k, "earth"), EARTH.darkened(0.35))
 	var pit := _s(k, "stone")
 	for i in wide.size():   # (the pit from outside: seen where the floor is raised)
 		var a := wide[i]
