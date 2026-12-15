@@ -374,16 +374,18 @@ static func _border(b: Flora.Bag, path: Array, wide: float, z: float, tall: floa
 			var i3 := b.put(Vector3(f[3].x, f[3].y, f[7]), nn, c, Vector2.ZERO)
 			b.tri(i0, i1, i2)
 			b.tri(i0, i2, i3)
-	if open:   # end caps
+	if open:   # end caps, the section's own shape (a full rectangle stood out past both chamfers: its corners showed their backs, Dec 14)
 		for e in 2:
 			var i := 0 if e == 0 else m - 1
 			var o: Vector2 = outer[i]
 			var n: Vector2 = inn[i]
 			var dir := ((path[1] as Vector2) - (path[0] as Vector2)).normalized() * -1.0 if e == 0 else ((path[m - 1] as Vector2) - (path[m - 2] as Vector2)).normalized()
 			var nn := Vector3(dir.x, dir.y, 0)
+			var s: Vector2 = o.lerp(n, ch / wide)
+			var t: Vector2 = n.lerp(o, ch / wide)
 			var i0 := b.put(Vector3(o.x, o.y, z), nn, col, Vector2.ZERO)
-			var i1 := b.put(Vector3(o.x, o.y, z + tall), nn, col, Vector2.ZERO)
-			var i2 := b.put(Vector3(n.x, n.y, z + tall), nn, col, Vector2.ZERO)
+			var i1 := b.put(Vector3(s.x, s.y, z + tall), nn, col, Vector2.ZERO)
+			var i2 := b.put(Vector3(t.x, t.y, z + tall), nn, col, Vector2.ZERO)
 			var i3 := b.put(Vector3(n.x, n.y, z), nn, col, Vector2.ZERO)
 			b.tri(i0, i1, i2)
 			b.tri(i0, i2, i3)

@@ -219,6 +219,29 @@ static func fill(st: SurfaceTool, floor_mid: Vector3, b: Basis, inner: Vector2, 
 			var c := shade.darkened(0.15)
 			Smithy._tri3(st, q[0], q[1], q[2], c, c, c, Vector3.UP)
 			Smithy._tri3(st, q[0], q[2], q[3], c, c, c, Vector3.UP)
+	# its sides down to the bin's floor and its underside (Dec 14: an open sheet, seen from below through the gaps
+	# between the bin's boards)
+	var c2 := shade.darkened(0.25)
+	var rim := func(u: float, v: float, y: float) -> Vector3:
+		return floor_mid + b * Vector3(u * inner.x * 0.5, mound.call(u * 0.85, v * 0.85) if y < 0.0 else y, v * inner.y * 0.5)
+	for side: Array in [[Vector2(-1, -1), Vector2(1, -1), Vector3.FORWARD], [Vector2(1, -1), Vector2(1, 1), Vector3.RIGHT], [Vector2(1, 1), Vector2(-1, 1), Vector3.BACK], [Vector2(-1, 1), Vector2(-1, -1), Vector3.LEFT]]:
+		var s0: Vector2 = side[0]
+		var s1: Vector2 = side[1]
+		var o: Vector3 = b * (side[2] as Vector3)
+		P.grp(st)
+		for i in N:
+			var e0 := s0.lerp(s1, float(i) / N)
+			var e1 := s0.lerp(s1, float(i + 1) / N)
+			var t0: Vector3 = rim.call(e0.x, e0.y, -1.0)
+			var t1: Vector3 = rim.call(e1.x, e1.y, -1.0)
+			var f0: Vector3 = rim.call(e0.x, e0.y, 0.003)
+			var f1: Vector3 = rim.call(e1.x, e1.y, 0.003)
+			Smithy._tri3(st, t0, t1, f1, c2, c2, c2, o)
+			Smithy._tri3(st, t0, f1, f0, c2, c2, c2, o)
+	P.grp(st)
+	var fc: Array = [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)].map(func(e: Vector2) -> Vector3: return rim.call(e.x, e.y, 0.003))
+	Smithy._tri3(st, fc[0], fc[1], fc[2], c2, c2, c2, b * Vector3.DOWN)
+	Smithy._tri3(st, fc[0], fc[2], fc[3], c2, c2, c2, b * Vector3.DOWN)
 	P.grp0(st)
 	# the produce: a jittered grid over the mound, then a few more piled on the middle
 	var n: int = spec[1]

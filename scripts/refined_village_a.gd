@@ -610,14 +610,12 @@ static func _prism(st: SurfaceTool, pts: Array, y0: float, y1: float, col: Color
 static func _sheet(st: SurfaceTool, pts: Array, th: float, col: Color, up := Vector3.UP, edge_col := Color(-1, 0, 0)) -> void:
 	var nrm := Vector3.ZERO
 	var m := pts.size()
-	var cen := Vector3.ZERO
 	for i in m:
 		var a: Vector3 = pts[i]
 		var c: Vector3 = pts[(i + 1) % m]
 		nrm += Vector3((a.y - c.y) * (a.z + c.z), (a.z - c.z) * (a.x + c.x), (a.x - c.x) * (a.y + c.y))
-		cen += a
-	cen /= m
 	nrm = nrm.normalized()
+	var wind := nrm   # (the outline runs counter-clockwise round this: an edge's outside is (c - a) x wind)
 	if nrm.dot(up) < 0.0:
 		nrm = -nrm
 	if edge_col.r < 0.0:
@@ -628,9 +626,9 @@ static func _sheet(st: SurfaceTool, pts: Array, th: float, col: Color, up := Vec
 	for i in m:
 		var a: Vector3 = pts[i]
 		var c: Vector3 = pts[(i + 1) % m]
-		var side := (c - a).cross(nrm).normalized()
-		if side.dot((a + c) * 0.5 - cen) < 0.0:
-			side = -side
+		# (Dec 14: by the winding, not by the middle: on a curved outline (the church orb's wing coverts) the edges along
+		# its hollow side faced inward, and test_faces found them flipped)
+		var side := (c - a).cross(wind).normalized()
 		P.grp(st)
 		CP._quad(st, a, c, bot[(i + 1) % m], bot[i], edge_col, side)
 	P.grp0(st)
@@ -656,6 +654,19 @@ static func _rod(st: SurfaceTool, a: Vector3, b: Vector3, r: float, col: Color, 
 		_poly(st, ra, col.darkened(0.08), -ax)
 		_poly(st, rb, col.darkened(0.08), ax)
 	P.grp0(st)
+
+
+# P.tube with both ends shut: a short blunt point a few mm past each end (P.tube leaves them open, and test_faces saw
+# into the lead hip rolls through them, Dec 14).
+static func _shut_tube(st: SurfaceTool, pts: Array, r: float, col: Color, sides := 6) -> void:
+	var n := pts.size()
+	var d0: Vector3 = ((pts[1] as Vector3) - pts[0]).normalized()
+	var d1: Vector3 = ((pts[n - 1] as Vector3) - pts[n - 2]).normalized()
+	var radii := [0.0]
+	for i in n:
+		radii.append(r)
+	radii.append(0.0)
+	CP._tube(st, [(pts[0] as Vector3) - d0 * r * 0.4] + pts + [(pts[n - 1] as Vector3) + d1 * r * 0.4], radii, col, sides)
 
 
 # Turned round a vertical axis through c, with UV laid on it (metres round, metres up the profile) so stone courses
@@ -1213,7 +1224,10 @@ static func _finial(k: Dictionary, at: Vector3, h: float, kind := "pennant", col
 
 # A cask lying or standing: axis `ax` (unit), middle `c`, staves of oak bowed out to r_mid from r_end, iron hoops,
 # boarded heads set into the chime.
-static func _cask(k: Dictionary, c: Vector3, ax: Vector3, len: float, r_mid: float, r_end: float, staves: int, col: Color, seed: float, hoops := [0.08, 0.2, 0.8, 0.92], hoop_col := IRON, closed := false) -> void:
+static func _cask(k: Dictionary, c: Vector3, ax: Vector3, len: float, r_mid: float, r_end: float, staves: int, col: Color, seed: float, hoops := [0.08, 0.2, 0.8, 0.92], hoop_col := IRON, closed := true) -> void:
+	# (Dec 14: every cask is closed now. Open, test_faces saw the sky through the 4 mm gaps between the staves, past the
+	# hoops' inner lips and into the chimes' backs; the tavern's tun showed magenta lines on a render. The chime has as
+	# many corners as there are staves, so a 12-stave bucket welds shut too.)
 	var oak := _s(k, "oak")
 	var s := ax.cross(Vector3.UP if absf(ax.y) < 0.9 else Vector3.RIGHT).normalized()
 	var u := ax.cross(s)
@@ -1239,7 +1253,7 @@ static func _cask(k: Dictionary, c: Vector3, ax: Vector3, len: float, r_mid: flo
 			_oak_tri(oak, q[0], q[2], q[3], tone, seed + j)
 	# the chimes: the staves' ends, a ring of end grain; the heads, boards set 3 cm in
 	var pl := _s(k, "planks")
-	var ne := maxi(24, staves)
+	var ne := staves if closed else maxi(24, staves)
 	var ch := clampf(r_end * 0.1, 0.035, 0.12)   # (the stave thickness showing at the chime)
 	for e: float in [-1.0, 1.0]:
 		var rim := []
@@ -1393,7 +1407,8 @@ static func _tent(root: Node3D, id: String) -> void:
 			P.lathe(_s(k, "planks"), [[0.0, ye + 0.06, Color(0.6, 0.48, 0.34, 0.2)], [0.065, ye + 0.07], [0.075, ye + 0.12], [0.045, ye + 0.17], [0.0, ye + 0.2]], Vector3(x, 0, z), 10)
 			for q in 4:
 				var y := ye - 0.32 + q * 0.035
-				P.lathe(_s(k, "rope"), [[0.062, y, Color(0.66, 0.56, 0.4)], [0.072, y + 0.015], [0.062, y + 0.03]], Vector3(x, 0, z), 10)
+				# (its edges run on into the pole: they stood 2 mm off it, open, Dec 14)
+				P.lathe(_s(k, "rope"), [[0.052, y, Color(0.66, 0.56, 0.4)], [0.062, y], [0.072, y + 0.015], [0.062, y + 0.03], [0.052, y + 0.03]], Vector3(x, 0, z), 10)
 			for s in 2:
 				var a := atan2(-z, -x) + (s - 0.5) * 1.3
 				_sack(k, Vector3(x + cos(a) * 0.17, 0.0, z + sin(a) * 0.17), 0.12, 0.2, Color(0.64, 0.56, 0.42), rng.randf() * 6.0)
@@ -1413,8 +1428,10 @@ static func _well(root: Node3D, id: String) -> void:
 		var N := 16
 		# the shaft wall: outside, inside, and the water
 		var ic := _ngon(Vector2.ZERO, RI, N, 0.1)
-		_lathe_uv(k, Vector3.ZERO, [[RO, 0.0], [RO, H]], 28, rub)
-		_lathe_uv(k, Vector3.ZERO, [[RI, 0.45], [RI, H]], 24, rub.darkened(0.25), true)
+		# (Dec 14: the wall's top is closed under the coping, the inside as many sides as the outside so the two weld: between
+		# the coping stones you looked down into the hollow wall)
+		_lathe_uv(k, Vector3.ZERO, [[RO, 0.0], [RO, H], [RI, H]], 28, rub)
+		_lathe_uv(k, Vector3.ZERO, [[RI, 0.45], [RI, H]], 28, rub.darkened(0.25), true)
 		_poly(_s(k, "water"), ic.map(func(p: Vector2) -> Vector3: return Vector3(p.x, 0.5, p.y)), Color(0.05, 0.08, 0.08), Vector3.UP)
 		_poly(st, ic.map(func(p: Vector2) -> Vector3: return Vector3(p.x, 0.45, p.y)), rub.darkened(0.4), Vector3.UP)
 		# coping: twelve dressed stones, a hair apart, standing a little out over the wall both sides
@@ -1461,7 +1478,8 @@ static func _well(root: Node3D, id: String) -> void:
 		for q in 9:
 			var x := -0.42 + q * 0.105
 			P.into(_s(k, "rope"), Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(x, ay, 0)), func(t: SurfaceTool) -> void:
-				P.lathe(t, [[0.115, -0.045, Color(0.56, 0.47, 0.33)], [0.13, 0.0], [0.115, 0.045]], Vector3.ZERO, 12))
+				# (sides down to the axle: the end coils stand past the wound rope's ends, and were open there, Dec 14)
+				P.lathe(t, [[0.08, -0.045, Color(0.56, 0.47, 0.33)], [0.115, -0.045], [0.13, 0.0], [0.115, 0.045], [0.08, 0.045]], Vector3.ZERO, 12))
 		for sx: float in [-1.0, 1.0]:
 			var ir := _s(k, "iron")
 			var a := Vector3(sx * (PX + 0.16), ay, 0)
@@ -2020,7 +2038,7 @@ static func _tavern(root: Node3D, id: String) -> void:
 # The great tun (the tavern's, and the walk-in Tavern's: tavern.gd): lying along z with its middle at TC, TL long,
 # RM_ round its belly and RE at its heads; staves, two broad iron bands, the tap low and to one side of its front
 # head leaking down to the ground (y = 0), a boss in the head's middle.
-static func _tun(k: Dictionary, TC: Vector3, TL: float, RM_: float, RE: float, rng: RandomNumberGenerator, closed := false) -> void:
+static func _tun(k: Dictionary, TC: Vector3, TL: float, RM_: float, RE: float, rng: RandomNumberGenerator, closed := true) -> void:
 	_cask(k, TC, Vector3.BACK, TL, RM_, RE, 64, Color(0.5, 0.36, 0.24), 61.0, [0.025, 0.975], IRON, closed)
 	for zf: float in [-1.4, 1.05]:
 		var z := TC.z + zf * TL / 5.5   # (where the first tun has its bands, spread along a longer one)
@@ -2158,9 +2176,9 @@ static func _hip(k: Dictionary, m: String, x0: float, x1: float, z0: float, z1: 
 		_sheet(st, pts, th, col)
 	var ld := _s(k, "lead")
 	for e: Array in [[A, R0], [D, R0 if x1 - x0 >= z1 - z0 else R1], [B, R1 if x1 - x0 >= z1 - z0 else R0], [C, R1]]:
-		P.tube(ld, [(e[0] as Vector3) + Vector3.UP * 0.02, (e[1] as Vector3) + Vector3.UP * 0.02], 0.03, Color(0.38, 0.39, 0.4), 5)
+		_shut_tube(ld, [(e[0] as Vector3) + Vector3.UP * 0.02, (e[1] as Vector3) + Vector3.UP * 0.02], 0.03, Color(0.38, 0.39, 0.4), 5)
 	if ridge:
-		P.tube(ld, [R0 + Vector3.UP * 0.02, R1 + Vector3.UP * 0.02], 0.035, Color(0.38, 0.39, 0.4), 5)
+		_shut_tube(ld, [R0 + Vector3.UP * 0.02, R1 + Vector3.UP * 0.02], 0.035, Color(0.38, 0.39, 0.4), 5)
 
 
 # A post-and-rail fence from a to b, posts about every 1.6 m.
@@ -2424,6 +2442,10 @@ static func _barracks(root: Node3D, id: String) -> void:
 			var a: Vector3 = e[0]
 			var b: Vector3 = e[1]
 			_prism(st, [Vector2(a.x, a.z), Vector2(b.x, a.z), Vector2(b.x, b.z), Vector2(a.x, b.z)], a.y, b.y, dr)
+		# the walls' tops behind the coping, down into the roof (Dec 14: the walls are one face each, and over the roof
+		# you looked in behind them, between the coping and the slates)
+		for e: Array in [[-(TX - TH) - 0.005, TX - TH + 0.005, -4.39, -4.15], [-(TX - TH) - 0.005, TX - TH + 0.005, 3.58, 3.82], [3.77, 4.0, TZB + TH - 0.005, TZF - TH + 0.005], [-4.0, -3.77, TZB + TH - 0.005, TZF - TH + 0.005]]:
+			_prism(st, [Vector2(e[0], e[2]), Vector2(e[1], e[2]), Vector2(e[1], e[3]), Vector2(e[0], e[3])], 5.6, CH, grey)
 		# the gate porch: a round arch 60 cm deep, the doors at its back
 		var PZ := 4.45
 		var PW := 1.05
@@ -2560,7 +2582,7 @@ static func _blacksmith(root: Node3D, id: String) -> void:
 		P.hbox(ir, AC + Vector3(0, ay + 0.24, 0), Vector3(0.22, 0.16, 0.16), ic)
 		P.hbox(ir, AC + Vector3(0.02, ay + 0.39, 0), Vector3(0.62, 0.14, 0.22), ic.lightened(0.15))
 		P.into(ir, Transform3D(Basis(Vector3.BACK, -PI * 0.5), AC + Vector3(0.33, ay + 0.4, 0)), func(t: SurfaceTool) -> void:
-			P.lathe(t, [[0.1, 0.0, ic], [0.08, 0.12], [0.04, 0.26], [0.0, 0.34]], Vector3.ZERO, 10))
+			P.lathe(t, [[0.0, 0.0, ic], [0.1, 0.0], [0.08, 0.12], [0.04, 0.26], [0.0, 0.34]], Vector3.ZERO, 10))   # (its root shut: it is wider than the face it comes out of, Dec 14)
 		_rod(pl, AC + Vector3(-0.32, ay + 0.48, 0.02), AC + Vector3(0.12, ay + 0.48, 0.2), 0.018, Color(0.55, 0.42, 0.3, 0.8), 6)
 		P.hbox(ir, AC + Vector3(-0.34, ay + 0.5, 0.0), Vector3(0.07, 0.07, 0.17), ic, Basis(Vector3.UP, -0.4))
 		for s: float in [-1.0, 1.0]:

@@ -1515,8 +1515,7 @@ static func _gate(k: Dictionary, pa: Dictionary) -> void:
 			tst.append([xs, [[0.5, hx, K_ONE], [2.43, 5.75, K_ONE], [2.43, 5.95, K_LONG], [2.62, 5.95, K_LONG], [2.62, 6.15, K_LONG],
 				[2.8, 6.15, K_LONG], [2.8, 6.35, K_LONG], [2.945, 6.35, K_ASHLAR], [2.945, 8.3, K_LONG], [2.85, 8.45, K_LONG],
 				[0.6, 8.45, K_LONG], [0.5, 8.35, K_ASHLAR]]])
-		if e < 0.0:
-			tst.reverse()
+		# (stations in _xs's rising order for both turrets: reversed, the -x one was swept inside out, Dec 14)
 		_sweep(st, pa, tst)
 		_slit(st, pa, e * 2.075, 6.95, 7.9, 2.945)
 	# the threshold: paving with a ramp each way
@@ -1691,7 +1690,7 @@ static func _fence_wood(root: Node3D, id: String) -> void:
 			var lean := Vector3(rng.randf_range(-0.02, 0.02), 0, rng.randf_range(-0.03, 0.03))
 			var b := Vector3(x, -0.06, z)
 			var pts := [b, b + Vector3(0, h * 0.5, 0) + lean * 0.5, b + Vector3(0, h - 0.36, 0) + lean * (h - 0.36) / h, b + Vector3(0, h - 0.16, 0) + lean, b + Vector3(0, h + 0.06, 0) + lean]
-			T.trunk(wood, pts, [r, r * 0.98, r * 0.95, r * 0.5, 0.012], col, rng.randf() * 50.0, 9, 0.0, 5, 0.06)
+			T.trunk(wood, pts, [r, r * 0.98, r * 0.95, r * 0.5, 0.0], col, rng.randf() * 50.0, 9, 0.0, 5, 0.06)   # (sharpened to a point: a 12 mm tip was an open ring, Dec 14)
 		var rails := [0.78, 2.28]
 		if gate:
 			for e: float in [-1.0, 1.0]:
@@ -1719,7 +1718,10 @@ static func _fence_wood(root: Node3D, id: String) -> void:
 				for yy: float in rails:
 					var pts := [Vector3(-0.23, yy, e * 1.2), Vector3(-0.23, yy, e * FENCE_L)]
 					var last: Array = T.trunk(wood, pts, [0.07, 0.07], Color(0.5, 0.44, 0.37, 0.5), rng.randf() * 50.0, 8, 0.0, 5, 0.04)
+					var first: Array = T.first_ring.duplicate()
 					T.cap(wood, pts[1], Vector3(0, 0, e), last, Color(0.5, 0.44, 0.37), 3.0 + e)
+					# (and where it goes into the post: the rail stands out past the post's side there, Dec 14)
+					T.cap(wood, pts[0], Vector3(0, 0, -e), first, Color(0.5, 0.44, 0.37), 5.0 + e)
 		else:
 			var n := 21
 			for i in n:

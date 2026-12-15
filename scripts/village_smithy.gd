@@ -313,6 +313,15 @@ static func bellows(k: Dictionary, tip: Vector3, into: Vector3, rng: RandomNumbe
 			var o := Vector3(o2.x, 0.0, o2.y)
 			_tri3(lt, a, b, c, c0, c0, c1, o)
 			_tri3(lt, a, c, d, c0, c1, c1, o)
+	# its front, against the nose block: the leather is wider than the block, and either side of it you looked into the
+	# bellows (Dec 14)
+	P.grp(lt)
+	var last := lp.size() - 1
+	for j in NF:
+		var c0 := LEATHER if j % 2 == 1 else fold
+		var c1 := LEATHER if (j + 1) % 2 == 1 else fold
+		_tri3(lt, lv.call(0, j), lv.call(last, j), lv.call(last, j + 1), c0, c0, c1, Vector3.LEFT)
+		_tri3(lt, lv.call(0, j), lv.call(last, j + 1), lv.call(0, j + 1), c0, c1, c1, Vector3.LEFT)
 	P.grp0(lt)
 	# the iron nozzle out of the nose, a pipe into the hearth
 	var ny := y0 + 0.02

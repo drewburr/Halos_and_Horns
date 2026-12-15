@@ -33,7 +33,22 @@ const KINDS := ["chapel", "den", "classroom", "bakery", "music", "demon_store", 
 # Structures that are not walk-in but have a hollow you can look into (Dec 14: the crypt's entablature was open
 # underneath; the archery hall's spire hips and bows were open tubes. Its slot between the floors, Ted's note, was
 # too narrow for this check's 20 cm air: seen on renders). Built by Models.make_structure.
-const MODELS := ["halloween/crypt", "medieval/building_archeryrange_blue"]
+# Dec 14, later: the whole village set (refined_village_a/b/c.gd: open tube ends, rings and straps a single sheet,
+# lathes and sweeps wound the wrong way, a gate turret inside out) and the broken graveyard pillar (flora_graves.gd
+# `_border`'s end caps stood out past its chamfers).
+const MODELS := ["halloween/crypt", "halloween/fence_pillar_broken",
+		"medieval/building_archeryrange_blue", "medieval/building_barracks_blue", "medieval/building_blacksmith_blue",
+		"medieval/building_bridge_A", "medieval/building_bridge_B", "medieval/building_castle_blue", "medieval/building_church_blue",
+		"medieval/building_destroyed", "medieval/building_dirt", "medieval/building_grain", "medieval/building_home_A_blue",
+		"medieval/building_home_B_blue", "medieval/building_lumbermill_blue", "medieval/building_market_blue",
+		"medieval/building_mine_blue", "medieval/building_scaffolding", "medieval/building_stage_A", "medieval/building_stage_B",
+		"medieval/building_stage_C", "medieval/building_tavern_blue", "medieval/building_tower_A_blue", "medieval/building_tower_B_blue",
+		"medieval/building_tower_base_blue", "medieval/building_tower_catapult_blue", "medieval/building_watermill_blue",
+		"medieval/building_well_blue", "medieval/building_windmill_blue", "medieval/tent",
+		"medieval/wall_straight", "medieval/wall_straight_gate", "medieval/wall_corner_A_gate", "medieval/wall_corner_A_inside",
+		"medieval/wall_corner_A_outside", "medieval/wall_corner_B_inside", "medieval/wall_corner_B_outside",
+		"medieval/fence_stone_straight", "medieval/fence_stone_straight_gate", "medieval/fence_wood_straight",
+		"medieval/fence_wood_straight_gate"]
 const WELD := 2000.0          # corners closer than 0.5 mm are one corner
 const MIN_AREA := 0.0002      # a hole smaller than ~1.4 x 1.4 cm is not worth a look
 const DIST := [0.35, 1.2]     # how far the test cameras stand from what they look at
