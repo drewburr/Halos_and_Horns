@@ -4,10 +4,11 @@
 # more too").
 #
 # One MultiMesh of camera-facing quads with a padlock drawn in its shader (maths, no texture): a mark at the middle of
-# each locked piece's box, and ONE mark for a group whose pieces are all locked, at the middle of the group's box (a
-# group only partly locked shows its locked pieces one by one). Drawn over everything (no depth test: a mark sits inside
-# its own wall, and would only fight it), faint, fainter far off; the selection's own marks a little stronger. Its size
-# follows the box, kept between a readable size and a share of the view on screen.
+# each SELECTED locked piece's box (Ted, Dec 15, after seeing them: "I only want them to show up when you have the item
+# selected"), and ONE mark for a selected group whose pieces are all locked, at the middle of the group's box (a group
+# only partly locked shows its selected locked pieces one by one). Nothing selected, no marks. Drawn over everything (no
+# depth test: a mark sits inside its own wall, and would only fight it), faint, fainter far off. Its size follows the
+# box, kept between a readable size and a share of the view on screen.
 # Rebuilt only after `dirty` is set (editor.gd: pieces made, any change, remote edits, undo) or the selection changes,
 # and at most every REBUILD_EVERY seconds: never per frame. It lives under Creative's root, so it is hidden in test play
 # and never exists in a round. The marks read only the piece key "locked" (building together already shares it).
@@ -157,11 +158,12 @@ func rebuild() -> void:
 			e[2] = true
 			e[3] = e[3] or chosen.has(i)
 			continue
-		_add(box, chosen.has(i))
+		if chosen.has(i):
+			_add(box, true)
 	for g in groups:
 		var e: Array = groups[g]
-		if e[0] and e[2]:
-			_add(e[1], e[3])
+		if e[0] and e[2] and e[3]:
+			_add(e[1], true)
 	var mm := multimesh
 	mm.instance_count = 0
 	mm.instance_count = marks.size()

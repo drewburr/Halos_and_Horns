@@ -826,11 +826,14 @@ func _run() -> void:
 	var count_before: int = ed.map["pieces"].size()
 	ed.delete_selected()
 	check(ed.map["pieces"].size() == count_before - 3, "...deleting removes the whole selection")
-	# Locked pieces (Ted, Dec 15): a faint padlock over each locked piece's box, one over a group locked whole; K locks
-	# and unlocks the selection; undo brings a lock back; the Locked row sits at the top of the panel
+	# Locked pieces (Ted, Dec 15): a faint padlock over the selected locked piece's box (only while it is selected), one
+	# over a selected group locked whole; K locks and unlocks the selection; undo brings a lock back; the Locked row sits
+	# at the top of the panel
 	var lk_marks = ed._lock_marks
+	ed.select(-1)
 	lk_marks.rebuild()
-	var lk_base: int = lk_marks.marks.size()
+	var lk_base: int = 0
+	var lk_none: bool = lk_marks.marks.is_empty()
 	var lk_a: int = ed.place("prop:barrel", Vector3(-30, 0, -24))
 	var lk_b: int = ed.place("block", Vector3(-27, 0, -24))
 	var lk_c: int = ed.place("block", Vector3(-24, 0, -24))
@@ -846,19 +849,23 @@ func _run() -> void:
 	var lk_pos: Array = ed.map["pieces"][lk_a]["pos"].duplicate()
 	ed.nudge(KEY_PAGEUP, false)
 	var lk_still: bool = ed.map["pieces"][lk_a]["pos"] == lk_pos
+	ed.select(-1)
+	lk_marks.rebuild()
+	var lk_hidden: bool = lk_marks.marks.is_empty() and ed.is_locked(lk_a)
 	ed.select(lk_b)
 	ed.toggle_member(lk_c)
 	ed.group_selected()
 	ed.set_locked(true)
 	lk_marks.rebuild()
-	var lk_group: bool = lk_marks.marks.size() == lk_base + 2 and ed._locked_check.button_pressed and ed._inspector.get_child(1) == ed._lock_row
+	var lk_group: bool = lk_marks.marks.size() == lk_base + 1 and ed._locked_check.button_pressed and ed._inspector.get_child(1) == ed._lock_row
 	ed._key(lk_key)
 	lk_marks.rebuild()
-	var lk_off: bool = not ed.is_locked(lk_b) and not ed.is_locked(lk_c) and lk_marks.marks.size() == lk_base + 1
+	var lk_off: bool = not ed.is_locked(lk_b) and not ed.is_locked(lk_c) and lk_marks.marks.size() == lk_base
 	ed.undo()
 	lk_marks.rebuild()
-	var lk_undo: bool = ed.is_locked(lk_b) and ed.is_locked(lk_c) and lk_marks.marks.size() == lk_base + 2
-	check(lk_one and lk_still, "K locks a piece: a padlock over the middle of its box, and it won't move")
+	var lk_undo: bool = ed.is_locked(lk_b) and ed.is_locked(lk_c) and lk_marks.marks.size() == lk_base + 1
+	check(lk_none and lk_one and lk_still, "K locks a piece: a padlock over the middle of its box, and it won't move")
+	check(lk_hidden, "...the padlock only shows while the piece is selected")
 	check(lk_group, "...a group locked whole has one padlock, and the Locked row is at the top of the panel")
 	check(lk_off and lk_undo, "...K again unlocks it (the padlock goes) and Ctrl + Z brings the lock and its padlock back")
 	ed.select(lk_b)

@@ -113,7 +113,7 @@ func _host(ed) -> void:
 		log_line("magenta block at %s" % [ed.map["pieces"][b]["pos"] if b >= 0 else "nowhere"])
 		var c := find(ed, func(p): return p.get("prop", "") == "crate" and p["pos"][0] < -3.0)
 		log_line("Ava's crate at %s" % [ed.map["pieces"][c]["pos"] if c >= 0 else "nowhere"])
-		log_line("lock marks: %d, crate locked=%s" % [ed._lock_marks.marks.size(), ed.is_locked(c)])
+		log_line("crate locked=%s" % ed.is_locked(c))   # (its padlock only shows to whoever selects it)
 	if at(12.0, "end"):
 		main.net.build_end()
 	if at(13.0, "lobby"):
