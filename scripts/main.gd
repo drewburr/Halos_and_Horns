@@ -3808,7 +3808,36 @@ func online_correct(pos: Vector3) -> void:
 
 
 func online_disconnected(message: String) -> void:
-	_show_menu(message)
+	push_warning("[net] connection ended: %s (mode %s, building %s)" % [message, mode, building_online])   # (a warning: the log is written out at once)
+	_show_menu(message + _rescue_building())
+
+
+# Ted, Dec 16: the relay dropped while he was building and the unsaved work went with it (going back to the
+# menu freed Creative's map). Building together when the connection ends: the map is kept in memory, so
+# opening Creative carries on with it, unsaved changes and all (the host's Save still goes to the real file),
+# and a copy goes in the local maps folder, "<name> (rescued HH.MM)", never over anyone's map. A joiner's copy
+# is the host's map as last seen: worth keeping when it was the host that dropped.
+func _rescue_building() -> String:
+	if editor == null or not building_online or editor.map.is_empty():
+		return ""
+	if not (editor.active() or editor.testing):
+		return ""
+	var hosting: bool = editor.hosting
+	_editor_map = editor.map.duplicate(true)
+	_editor_map["_path"] = editor.path if hosting else ""
+	_editor_map["_base"] = editor._disk_sig if hosting else ""
+	_editor_map["_dirty"] = editor.dirty if hosting else true
+	if hosting and not editor.dirty:
+		return "\nNothing was lost: the map was saved."
+	var copy: Dictionary = editor.map.duplicate(true)
+	var hm := Time.get_time_string_from_system().substr(0, 5).replace(":", ".")
+	copy["name"] = "%s (rescued %s)" % [str(copy.get("name", "Map")), hm]
+	var target := MapData.user_path_for(copy["name"], false)
+	if not MapData.save_file(copy, target):
+		push_warning("[net] couldn't write the rescued map to " + target)
+		return "\nYour map is kept: open Creative to carry on building it."
+	push_warning("[net] rescued the map to " + target)
+	return "\nYour map is kept: open Creative to carry on building it. A copy was saved as \"%s\"." % copy["name"]
 
 
 func _on_player_launched(origin: Vector3, velocity: Vector3, kind: String, gravity: float, seq: int) -> void:

@@ -2734,14 +2734,21 @@ func _line(a: Vector3, b: Vector3, c: Color) -> void:
 # before is saved in place; a new one is saved under its name (or "<name> (autosave)" if that name is
 # taken by another map, so nothing gets overwritten). Online, only the host has the real map.
 const AUTOSAVE_EVERY := 600.0
+# Hosting Build together (Ted, Dec 16: a dropped relay lost his work): every 2 minutes, since a lost
+# connection used to take every change since the last save with it.
+const AUTOSAVE_HOSTING := 120.0
 var _autosave_left := AUTOSAVE_EVERY
 
 
+func _autosave_gap() -> float:
+	return AUTOSAVE_HOSTING if online and hosting else AUTOSAVE_EVERY
+
+
 func _autosave_tick(delta: float) -> void:
-	_autosave_left -= delta
+	_autosave_left = minf(_autosave_left - delta, _autosave_gap())
 	if _autosave_left > 0.0:
 		return
-	_autosave_left = AUTOSAVE_EVERY
+	_autosave_left = _autosave_gap()
 	autosave()
 
 

@@ -49,6 +49,8 @@ func host(address: String, port: int, clients: int) -> Error:
 	var err := _relay.host(address, port, GAME_ID, clients, CHANNELS)
 	if err == OK:
 		_status = CONNECTION_CONNECTING
+		_opened_at = Time.get_ticks_msec()
+		_last_heard = _opened_at
 	return err
 
 
@@ -56,6 +58,8 @@ func join(address: String, port: int, code: String) -> Error:
 	var err := _relay.join(address, port, GAME_ID, code, CHANNELS)
 	if err == OK:
 		_status = CONNECTION_CONNECTING
+		_opened_at = Time.get_ticks_msec()
+		_last_heard = _opened_at
 	return err
 
 
@@ -77,13 +81,29 @@ func keep_alive() -> void:
 	_held.append_array(_relay.poll())
 
 
+# Why the relay connection ended goes in the log (Ted, Dec 16: a drop left nothing to go on). A warning,
+# so a release build writes it out at once; "heard" is how long the relay had been quiet before it.
+var _last_heard := 0
+var _opened_at := 0
+
+func _log_end(ev: Array) -> void:
+	var now := Time.get_ticks_msec()
+	push_warning("[relay] %s %s: %s, room %s, %d player(s), connected %d s, heard %d ms before" % [
+			ev[0], str(ev.slice(1)), "hosting" if _server else "joined", room_code, _clients.size(),
+			(now - _opened_at) / 1000, now - _last_heard])
+
+
 func _poll() -> void:
 	if _status == CONNECTION_DISCONNECTED:
 		return
 	var evs: Array = _held
 	_held = []
 	evs.append_array(_relay.poll())
+	if not evs.is_empty():
+		_last_heard = Time.get_ticks_msec()
 	for ev: Array in evs:
+		if ev[0] in ["refused", "failed", "closed"]:
+			_log_end(ev)
 		match ev[0]:
 			"room":
 				room_code = ev[1]

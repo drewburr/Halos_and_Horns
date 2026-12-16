@@ -235,6 +235,41 @@ func _run() -> void:
 	check(names.values().max() == 1 and names.keys().any(func(n): return "[a_second_file]" in n), "...even two files holding the same name")
 	ed.leave()
 
+	# Building together when the connection drops (Ted, Dec 16: the relay dropped and his unsaved work went
+	# with it). The host's map is kept for Creative and a copy goes in the local maps folder.
+	var drop := MapData.empty_map("Drop test")
+	var drop_path := MapData.user_path_for(drop["name"], true)
+	MapData.save_file(drop, drop_path)
+	main.map_data = MapData.load_file(drop_path)
+	main.map_path = drop_path
+	main.begin_building_host()
+	await frames(3)
+	check(ed.online and ed.hosting and ed._autosave_gap() == ed.AUTOSAVE_HOSTING, "hosting Build together autosaves every 2 minutes")
+	var dn0: int = ed.map["pieces"].size()
+	ed.map["pieces"].append({"type": "prop", "prop": "crate", "pos": [3, 0, 3], "id": "m-droptest"})
+	ed.dirty = true
+	main.online_disconnected("Lost the connection to the relay server.")
+	await frames(2)
+	check(not ed.active() and main.mode == "menu" and "rescued" in main.menu_status.text, "the relay drops: back at the menu, which says the map was rescued")
+	check(MapData.load_file(drop_path)["pieces"].size() == dn0, "...the shared map itself is left alone")
+	var rescued := ""
+	for rf in DirAccess.get_files_at(MapData.USER_DIR):
+		if rf.begins_with("drop_test__rescued_"):
+			rescued = MapData.USER_DIR.path_join(rf)
+	check(rescued != "" and MapData.load_file(rescued)["pieces"].size() == dn0 + 1, "...a copy with the unsaved change is in the local maps folder")
+	main.open_editor()
+	await frames(3)
+	check(ed.active() and ed.path == drop_path and ed.dirty and ed.map["pieces"].size() == dn0 + 1,
+			"opening Creative carries on with the map, unsaved change and all")
+	check(ed._autosave_gap() == ed.AUTOSAVE_EVERY, "...and alone it autosaves every 10 minutes again")
+	ed.dirty = false
+	ed.leave()
+	main._editor_map = {}
+	if rescued != "":
+		DirAccess.remove_absolute(rescued)
+	# A dropped connection with nothing being built says nothing about maps.
+	check(main._rescue_building() == "", "no rescue outside Build together")
+
 	# The room code in the Esc menu.
 	main._room_code = "ABCD"
 	check(main._pause_code_row != null and main._pause_code_row.get_parent() != null, "the Esc menu has a room code row")
