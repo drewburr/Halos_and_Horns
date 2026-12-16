@@ -73,8 +73,20 @@ func _run() -> void:
 			var o3 := o.duplicate()
 			o3[slot] = swaps[slot]
 			check(SetAuras.aura_of(o3, role) == "", "%s's set with another %s shows none" % [t, slot])
-	check(SetAuras.aura_of(set_of("DeepLure", "demon"), "demon") == "" and SetAuras.full_set(set_of("DeepLure", "demon"), "demon") == "DeepLure",
-			"a full set without an aura in the table (yet) shows none")
+	# (Ted, Dec 16: "every set that has a complete set will receive this aura")
+	var no_aura := []
+	for role in ["angel", "demon"]:
+		for e in SetAuras.qualifying(role):
+			if SetAuras.aura_of(set_of(e[0], role), role) != e[0]:
+				no_aura.append(e[1])
+	check(no_aura.is_empty(), "every full set has an aura of its own %s" % str(no_aura))
+	var bad_files := []
+	for a in SetAuras.AURAS:
+		var sp: Dictionary = SetAuras.spec_of(a)
+		if (sp["parts"] as Array).is_empty() or (sp["parts"] as Array).size() > 8 or str(sp.get("label", "")) == "" \
+				or (sp.has("file") and not "LOOK == 100" in SetAuras.material(a).shader.code):
+			bad_files.append(a)
+	check(bad_files.is_empty(), "every aura has its parts (1 to 8), a name and its shader %s" % str(bad_files))
 	var vesper := set_of("DeepLure", "demon")
 	vesper["crown"] = "horns"
 	check(SetAuras.full_set(vesper, "demon") == "", "Vesper's set without the Angler's lure isn't full")

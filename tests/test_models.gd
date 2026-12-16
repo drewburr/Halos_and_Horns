@@ -1346,7 +1346,7 @@ func _run() -> void:
 		for win: Array in w4[2]:
 			var w4_c: float = win[0] * w4[1]
 			var angel: bool = w4_fits.call(w4_c, win[1], 0.75, 0.45, 0.35, 1.7 * 0.62)
-			var demon: bool = w4_fits.call(w4_c, win[1], 0.75, 0.45, 0.21, 1.02)
+			var demon: bool = w4_fits.call(w4_c, win[1], 0.75, 0.45, 0.35 * preload("res://scripts/bodies.gd").scale_for("demon"), 1.7 * preload("res://scripts/bodies.gd").scale_for("demon"))   # (the standard demon: x1.1 since Dec 16)
 			if not demon or angel != win[2]:
 				w4_out.append("%s %s: angel %s, demon %s" % [w4[0], "left" if w4_c < 0.0 else "right", angel, demon])
 		w4_b.free()

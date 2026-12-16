@@ -9,7 +9,8 @@
 # Power-Up"): every rule lives in RULES, tagged with its tab and section, and main.gd builds the tabs from it.
 # To add a rule: add a line here, then use GameRules.f("key") where the number is used (a multiplier rule is
 # 1.0 as standard, so standard play never changes). Every standard value is the game as tuned; the ranges are
-# first guesses.
+# first guesses. One exception: demon_size is 1.1 as standard (Ted, Dec 16: testers wanted to see the demon skins
+# better; 1.1 keeps demons through the gaps angels can't use, which stop fitting past about 1.18).
 extends RefCounted
 
 const POWERUP_KINDS := ["sense", "quick_throw", "quick_skills", "quick_run", "fast_hatred", "fire_burst", "heal", "vanish"]
@@ -38,7 +39,7 @@ const RULES := {
 	"lean_sky": ["general", "Team ahead", "Sky shows who's ahead", 0, 0, 0, true, "check", "The sky slowly warms to gold while the angels are ahead, or dims to an ember haze while the demons are."],
 	# ---------------- Demons ----------------
 	"demon_health": ["demons", "Body", "Starting health", 0.5, 3.0, 0.1, 1.0, "x", "How much a demon can take before it's caught (x2: twice the hits)."],
-	"demon_size": ["demons", "Body", "Size", 0.6, 1.6, 0.05, 1.0, "x", "How big a demon is out of disguise (x1: 60% of an angel). Disguises keep the prop's size."],
+	"demon_size": ["demons", "Body", "Size", 0.6, 1.6, 0.05, 1.1, "x", "How big a demon is out of disguise (x1.1, the standard: 66% of an angel; above about 1.18 a demon no longer fits the gaps only demons can use). Disguises keep the prop's size."],
 	"demon_speed": ["demons", "Movement", "Speed", 0.5, 1.8, 0.05, 1.0, "x", "How fast demons move, as themselves and as props."],
 	"demon_jump": ["demons", "Movement", "Jump height", 0.5, 2.0, 0.1, 1.0, "x", "How high demons jump."],
 	"demon_sprint": ["demons", "Movement", "Running stamina refill", 0.25, 4.0, 0.25, 1.0, "x", "How fast a demon's running stamina comes back."],

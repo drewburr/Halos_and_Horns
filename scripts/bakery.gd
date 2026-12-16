@@ -473,7 +473,7 @@ const KIT := [
 	[Vector3(-5.86, FLOOR, -2.32), Vector3(0.72, 0.77, 0.44)],
 	[Vector3(5.0, FLOOR, -5.39), Vector3(0.53, 1.78, 0.66)],     # two rolling racks by the oven
 	[Vector3(5.72, FLOOR, -5.39), Vector3(0.53, 1.78, 0.66)],
-	[Vector3(5.894, FLOOR, -3.2), Vector3(0.66, 0.92, 2.5)],     # the three-bowl sink under the window
+	[Vector3(5.894, FLOOR, -3.2), Vector3(0.66, 0.88, 2.5)],     # the three-bowl sink under the window (its top 0.86: see _kit)
 	[Vector3(-1.95, FLOOR + 0.62, -0.29), Vector3(0.44, 0.24, 0.38)],   # the hand sink on the partition
 	[Vector3(-0.6, 1.73, -2.4), Vector3(2.6, 0.55, 0.46)],       # the pot rack and its pans, over the island
 	[Vector3(1.95, 0.6, -0.19), Vector3(0.18, 0.56, 0.18)],      # the fire extinguisher on the partition
@@ -1554,7 +1554,7 @@ static func _kit(k: Dictionary) -> void:
 		K._place(k, K.xf_at(Vector3(-6.04, FLOOR + 0.778, bz), Vector3.RIGHT), ["paint"], func(kk: Dictionary) -> void: K.tub(kk, TUBS[i][1]))
 	for e: Array in [[5.0, [2, 6, 10, 15]], [5.72, [1, 4, 9, 13, 17]]]:
 		K._place(k, K.xf_at(Vector3(float(e[0]), FLOOR, -5.39), Vector3.BACK), ["steel"], func(kk: Dictionary) -> void: K.rolling_rack(kk, e[1]))
-	K._place(k, K.xf_at(Vector3(5.894, FLOOR, -3.2), Vector3.LEFT), ["polished"], func(kk: Dictionary) -> void: K.sink(kk, 2.5))
+	K._place(k, K.xf_at(Vector3(5.894, FLOOR, -3.2), Vector3.LEFT), ["polished"], func(kk: Dictionary) -> void: K.sink(kk, 2.5, 0.86))   # (Dec 16: 4 cm lower, so the bigger x1.1 demon still fits out of the window over it crouched)
 	K._place(k, K.xf_at(Vector3(-1.95, FLOOR, -0.102), Vector3.FORWARD), ["polished"], func(kk: Dictionary) -> void: K.hand_sink(kk))
 	K._place(k, Transform3D(Basis(), Vector3(-0.6, 2.25, -2.4)), ["steel"], func(kk: Dictionary) -> void: K.pot_rack(kk, 2.6, H - 0.29 - 2.25))
 	for at: Vector3 in DRAINS:

@@ -10,7 +10,7 @@ const BodyBuilder = preload("res://scripts/body_builder.gd")
 
 const BODY_HEIGHT := 1.7       # angel height
 const BODY_RADIUS := 0.35
-const DEMON_SCALE := 0.6       # demons are 60% of angel size
+const DEMON_SCALE := 0.6       # demons are 60% of angel size at x1 (the standard rule is x1.1: 66%)
 
 
 # (Custom rules: each side's size; Nov 27)

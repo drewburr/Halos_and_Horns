@@ -40,8 +40,29 @@ const AURAS := {
 	"MagmaGolem": {"look": 2, "parts": [16, 28, 10], "label": "Lava sputter"},            # gobs hopping, embers, drips
 	"PrismaticFiend": {"look": 3, "parts": [42, 16], "label": "Prism orbits"},           # glints on three rings, rainbow tongues
 	"FrostDemon": {"look": 4, "parts": [28, 14, 8], "label": "Rime"},                     # snowflakes, ice shards, cold mist
-	# angels: Ted picks which (Dec 16). A plain one is a line like this:
-	# "StormSeraph": {"look": 0, "parts": [40], "colors": ["#e8f4ff", "#8cccff"], "shape": 1, "label": "..."},
+	# Ted, Dec 16 (after the first four): "every set that has a complete set will receive this aura". The rest each have
+	# a file of their own in scripts/auras/ (PARTS, LABEL, the shader's HELPERS / VERTEX / FRAGMENT for its LOOK 100
+	# branch; every file's header says what its code can use).
+	# angels
+	"StormSeraph": {"file": "res://scripts/auras/storm_seraph.gd"},
+	"GlassSaint": {"file": "res://scripts/auras/glass_saint.gd"},
+	"PrismaticSeraph": {"file": "res://scripts/auras/prismatic_seraph.gd"},
+	"RisingPhoenix": {"file": "res://scripts/auras/rising_phoenix.gd"},
+	"PegasusKnight": {"file": "res://scripts/auras/pegasus_knight.gd"},
+	"DoomHerald": {"file": "res://scripts/auras/doom_herald.gd"},
+	"LanternGuide": {"file": "res://scripts/auras/lantern_guide.gd"},
+	"Alchemist": {"file": "res://scripts/auras/alchemist.gd"},
+	"VeiledWarden": {"file": "res://scripts/auras/veiled_warden.gd"},
+	"SquirrelAngel": {"file": "res://scripts/auras/squirrel_angel.gd"},
+	# demons
+	"SkunkDemon": {"file": "res://scripts/auras/skunk_demon.gd"},
+	"FoxfireSwindler": {"file": "res://scripts/auras/foxfire_swindler.gd"},
+	"DeepLure": {"file": "res://scripts/auras/deep_lure.gd"},
+	"ElementalWater": {"file": "res://scripts/auras/elemental_water.gd"},
+	"VenomDemon": {"file": "res://scripts/auras/venom_demon.gd"},
+	"LanternGhost": {"file": "res://scripts/auras/lantern_ghost.gd"},
+	"BogBrute": {"file": "res://scripts/auras/bog_brute.gd"},
+	"TheoDemon": {"file": "res://scripts/auras/theo_demon.gd"},
 }
 const ON_MINIONS := true        # (see the header: false would unmask a minion on its owner's screen only)
 const LEAN_PER_MS := 0.05       # radians the aura leans back per m/s the body runs
@@ -144,13 +165,31 @@ static func _is_minion(w: Node) -> bool:
 
 # ---------------- drawing ----------------
 
+# An aura's entry, with what its own file says (PARTS, LABEL) folded in.
+static func spec_of(a: String) -> Dictionary:
+	var spec: Dictionary = (AURAS.get(a, {"look": 0}) as Dictionary).duplicate()
+	if spec.has("file"):
+		var cm: Dictionary = (load(str(spec["file"])) as GDScript).get_script_constant_map()
+		spec["parts"] = cm.get("PARTS", [24])
+		spec["label"] = cm.get("LABEL", "")
+	return spec
+
+
 static func material(a: String) -> ShaderMaterial:
 	if not _mats.has(a):
-		var spec: Dictionary = AURAS.get(a, {"look": 0})
-		var look := int(spec.get("look", 0))
+		var spec: Dictionary = spec_of(a)
+		var look = int(spec.get("look", 0))
+		if spec.has("file"):
+			look = str(spec["file"])   # (an aura of its own: its branch is LOOK 100, its code in its own file)
 		if not _shaders.has(look):
 			var sh := Shader.new()
-			sh.code = SHADER.replace("const int LOOK = 0;", "const int LOOK = %d;" % look)
+			if look is String:
+				var cm: Dictionary = (load(look) as GDScript).get_script_constant_map()
+				sh.code = SHADER.replace("const int LOOK = 0;", "const int LOOK = 100;") \
+						.replace("// @HELPERS", str(cm.get("HELPERS", ""))) \
+						.replace("// @VERTEX", str(cm.get("VERTEX", ""))).replace("// @FRAGMENT", str(cm.get("FRAGMENT", "")))
+			else:
+				sh.code = SHADER.replace("const int LOOK = 0;", "const int LOOK = %d;" % look)
 			_shaders[look] = sh
 		var m := ShaderMaterial.new()
 		m.shader = _shaders[look]
@@ -180,7 +219,7 @@ static func warm_node() -> Node3D:
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true
 		mm.mesh = _quad()
-		mm.instance_count = (AURAS[a]["parts"] as Array).size()
+		mm.instance_count = (spec_of(a)["parts"] as Array).size()
 		for i in mm.instance_count:
 			mm.set_instance_transform(i, Transform3D.IDENTITY)
 			mm.set_instance_custom_data(i, Color(0.5, 0.5, 0.5, i / 8.0))
@@ -194,7 +233,7 @@ static func warm_node() -> Node3D:
 
 
 func _ready() -> void:
-	var spec: Dictionary = AURAS.get(aura, {})
+	var spec: Dictionary = spec_of(aura) if AURAS.has(aura) else {}
 	if spec.is_empty():
 		queue_free()
 		return
@@ -387,6 +426,8 @@ vec2 tongue(vec2 p, float rnd, float tt, float age, float fork) {
 	return vec2(v, v * 0.75 + (1.0 - y) * 0.42 - age * 0.55 + (n2 - 0.5) * 0.15);
 }
 
+// @HELPERS
+
 void vertex() {
 	vec4 c = INSTANCE_CUSTOM;
 	part = int(c.w * 8.0 + 0.5);
@@ -521,6 +562,8 @@ void vertex() {
 			asp = vec2(1.0, 0.6);
 			fade = smoothstep(0.0, 0.3, age) * (1.0 - smoothstep(0.5, 1.0, age));
 		}
+	} else if (LOOK == 100) {
+// @VERTEX
 	} else {
 		// the plain aura (an AURAS entry with look 0): motes in its colours spiralling up round the body
 		P = mix(2.6, 4.0, s2); t = tm / P + s1; cy = floor(t); age = fract(t); rnd = hf(cy, s3);
@@ -655,6 +698,8 @@ void fragment() {
 			col = lin(vec3(0.7, 0.82, 0.96)) * (0.5 + 0.2 * b);   // (unshaded: kept dim, or it glows white at night)
 			glow = 0.15;
 		}
+	} else if (LOOK == 100) {
+// @FRAGMENT
 	} else {
 		// the plain aura: a soft dot, or a four-pointed glint
 		a = exp(-r2 * 6.0) * 0.45 + exp(-r2 * 26.0);

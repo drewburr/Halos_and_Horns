@@ -108,10 +108,9 @@ static func fridge(k: Dictionary, w: float, doors: int) -> void:
 # A three-bowl sink `L` long against a wall (its back at z = -0.33): drainboards with ribs at both ends, a rolled
 # front edge, two swan-neck taps, legs on bullet feet with a rail round them. No splashback: it stands under the
 # window, whose stool and apron close it off.
-static func sink(k: Dictionary, L: float) -> void:
+static func sink(k: Dictionary, L: float, top := 0.9) -> void:
 	var st := _s(k, "polished")
 	var d := 0.66
-	var top := 0.9
 	var bw := 0.46
 	var bd := 0.48
 	var cz := 0.05
