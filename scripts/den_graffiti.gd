@@ -40,14 +40,18 @@ void fragment() {
 	float s = UV.y;
 	float t = s / max(L, 0.001);
 	float ember = step(0.6, COLOR.a);
+	// (Dec 16: further off than a few metres the finest grain (1-3 cm) and a ragged edge sharper than a pixel
+	// glittered as you moved, the pale ash letters most. They fade to their average there, and the edge is never
+	// sharper than about a pixel and a half. Close up nothing changes.)
+	float fine = 1.0 - smoothstep(0.004, 0.012, fwidth(s));
 	float pw = 0.52 * (0.72 + 0.5 * vn(vec2(s * 9.0, sd * 3.1)));
 	pw *= mix(1.0, 0.4, smoothstep(0.55, 1.0, t)) * smoothstep(-0.02, 0.035, s) * smoothstep(-0.01, 0.05, L - s);
-	float edge = abs(UV.x) + (vn(vec2(UV.x * 5.0 + sd, s * 38.0)) - 0.5) * 0.2;
-	float core = 1.0 - smoothstep(pw * 0.8, pw + 0.02, edge);
+	float edge = abs(UV.x) + (vn(vec2(UV.x * 5.0 + sd, s * 38.0)) - 0.5) * 0.2 * mix(0.35, 1.0, fine);
+	float core = 1.0 - smoothstep(pw * 0.8, pw + max(0.02, fwidth(UV.x) * 1.5), edge);
 	float streak = vn(vec2(UV.x * 13.0 + sd * 7.0, s * 2.6));
-	float bald = vn(vec2(UV.x * 3.0 + sd, s * 24.0)) * 0.6 + vn(vec2(UV.x * 8.0, s * 70.0 + sd)) * 0.4;
+	float bald = vn(vec2(UV.x * 3.0 + sd, s * 24.0)) * 0.6 + mix(0.5, vn(vec2(UV.x * 8.0, s * 70.0 + sd)), fine) * 0.4;
 	float paint = core * smoothstep(0.1, 0.42, streak + 0.4 * (1.0 - t)) * smoothstep(0.14, 0.34, bald);
-	float gr = 0.6 + 0.7 * vn(vec2(UV.x * 9.0 + sd, s * 55.0));
+	float gr = 0.6 + 0.7 * mix(0.5, vn(vec2(UV.x * 9.0 + sd, s * 55.0)), fine);
 	vec3 col = COLOR.rgb * gr;
 	vec3 emit = COLOR.rgb * 0.26 * gr * step(0.1, COLOR.a);      // (daubed red: just enough to be read in the shade)
 	emit = mix(COLOR.rgb * 0.12 * gr, emit, step(0.1, COLOR.a));

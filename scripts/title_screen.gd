@@ -1,7 +1,7 @@
 # The title screen (Ted, Dec 10: the menu was "a basic transparent menu with the most recently reference map open in the
 # background"; "if we're eventually going to be releasing this on Steam, we'll need better"). Behind the main menu while
 # main.mode is "menu": a live 3D backdrop in its own world (title_stage.gd: chapel and Den at dusk, your own angel and
-# demon, the pumpkin gag), the logo on the left, sparkles and embers, the menu panel moved to the right and themed
+# demon, the pumpkin gag), the logo just right of your angel (_place_logo), sparkles and embers, the menu panel moved to the right and themed
 # (title_art.gd menu_theme). While it shows, the game's own 3D view is switched off (viewport disable_3d), so the map
 # behind it costs nothing; anything else (practice, Creative, online) turns it off and the map comes back as before.
 # Every menu button and the updater row are main.gd's own, unchanged; only their look and place changed.
@@ -115,6 +115,33 @@ func _set_on(on: bool) -> void:
 			reveal()
 
 
+# Where the logo goes (Ted, Dec 16: on his ultra-wide screen "HORNS" sat over the angel's head and wings: "can we move it
+# a little to the right so we can see the chosen angel a little better?"). It used to be centred in all the room left of
+# the menu, and that room's middle is about where the angel stands at every shape of screen. Now its left edge starts
+# just past the angel and it grows to the right, as big as the room before the menu allows (at most
+# MAX_LOGO_H of the height: it was 0.6, and on wide screens that reached down over where the chase's demon hovers).
+# The 3D view keeps its height (Camera3D keep_aspect), so everything in the set sits at the screen's middle plus some
+# share of its HEIGHT: ANGEL_CLEAR is that share for the angel's far wing tip (title_stage.gd ANGEL_SPOT, measured on
+# renders with big wings, the Rainbow Keeper's, at the camera drift's rightmost; the art's own transparent margin adds a
+# little more). Wide screens: the logo stands over the path between the chapel and the Den, at the same place in the
+# set whatever the width. 16:9 and 16:10: it shrinks a little to fit before the menu. Only on squarer screens than that
+# (MIN_LOGO_H) does it slide back left over the angel's wing rather than get any smaller.
+const ANGEL_CLEAR := 0.27     # x share of the screen height, left of the middle
+const MAX_LOGO_H := 0.56      # shares of the screen height
+const MIN_LOGO_H := 0.46
+const LOGO_TOP := 0.015
+
+
+func _place_logo(s: Vector2, right_edge: float) -> void:
+	var left := s.x * 0.5 - ANGEL_CLEAR * s.y
+	var h := minf(s.y * MAX_LOGO_H, (right_edge - left) / TitleArt.WORDMARK_ASPECT)
+	if h < s.y * MIN_LOGO_H:
+		h = minf(s.y * MIN_LOGO_H, (right_edge - s.x * 0.03) / TitleArt.WORDMARK_ASPECT)
+		left = right_edge - h * TitleArt.WORDMARK_ASPECT
+	_logo.position = Vector2(left, s.y * LOGO_TOP)
+	_logo.size = Vector2(h * TitleArt.WORDMARK_ASPECT, h)
+
+
 # The logo's entrance: letters rise into place, the halo drops on, the horns grow.
 func reveal() -> void:
 	_logo.reveal = 0.0
@@ -130,16 +157,12 @@ func _process(delta: float) -> void:
 	var s := _root.size
 	var panel: Control = main.menu_panel
 	var margin := maxf(24.0, s.x * 0.04)
-	var right_edge := s.x * 0.97
+	var panel_x := s.x - panel.size.x - margin
 	if panel.visible:
-		panel.position.x = s.x - panel.size.x - margin
-		right_edge = panel.position.x - s.x * 0.025
+		panel.position.x = panel_x
 	if main.wardrobe != null and main.wardrobe.visible:
 		_refresh_bodies.call_deferred()   # (cheap: only rebuilds when the looks changed)
-	# the logo: top left, as big as the room beside the menu allows; it fades back when another panel is open
-	var lw := clampf(right_edge - s.x * 0.03, 200.0, s.x * 0.62)
-	_logo.position = Vector2(s.x * 0.03, s.y * 0.02)
-	_logo.size = Vector2(lw, minf(s.y * 0.6, lw / TitleArt.WORDMARK_ASPECT))
+	_place_logo(s, panel_x - s.x * 0.025)
 	_logo.modulate.a = move_toward(_logo.modulate.a, 1.0 if panel.visible else 0.18, delta * 3.0)
 	# a newer version waiting: its gold button breathes
 	var ub: Control = main.update_button

@@ -33,7 +33,10 @@ const DIR := "user://outfit_thumbs"
 # than the others", "More weirdly-shaped head-shots"): every head is framed on ITSELF from the chin up, never on the
 # whole piece (a long neck, hair down the back, a capelet). The chin is found on the head's own mesh (`chin_point`: the
 # lowest point the head bone alone carries along the front of the face: a chin, a jaw, a beard's tip, a helmet's edge),
-# carried by the head bone's pose; CHIN gives a head's chin height by hand (the rig's model space) where that misreads.
+# carried by the head bone's pose (Dec 16, Ted: "bizarre neck shapes": only the face's front within CHIN_FACE_DEPTH of
+# its foremost point and on the front silhouette counts, for every head alike; and whatever the neck bones carry is
+# dropped from NECK_SLIVER under where the neck starts, so a beard or a beak may hang below with no neck beside it:
+# `_drop_neck`); CHIN gives a head's chin height by hand (the rig's model space) where that misreads.
 # The card is cut a sliver under it (CHIN_SLIVER), and every head is drawn at one scale (HEAD_VIEW: the card's height
 # in metres), so faces match from card to card; only a head that wouldn't fit (tall horns, a hat, big ears) is drawn
 # smaller, down to HEAD_VIEW_MAX. Any change here: bump wardrobe_pieces.gd HEAD_STYLE.
@@ -41,8 +44,14 @@ const CHIN := {}
 const CHIN_DEFAULT := 1.96        # (no mesh to read: the men's chin)
 const CHIN_SLIVER := 0.035        # (model units of neck left under the chin)
 const CHIN_MID := 0.035           # (how far either side of the middle the chin is looked for, model units)
-const CHIN_FACE_DEPTH := 0.055   # (women's heads: how far behind the nose's tip the chin may be, model units)
-const CHIN_FACE_TOP := 2.075     # (and no higher than the nose: the face's front is looked for under it)
+const CHIN_FACE_DEPTH := 0.055    # (how far behind the face's foremost point the chin may be, model units: a throat is
+                                  # 0.07 or more, a men's chin ~0.035, a woman's ~0.03)
+const CHIN_FACE_TOP := 2.075      # (the face's foremost point is looked for under this: about the nose)
+const CHIN_SKIN := 0.012          # (and nothing shown stands further than this in front of it...)
+const CHIN_BAND := 0.005          # (...within this much of its height, model units)
+const CHIN_NECK_W := 0.5          # (a point the head bone carries less than this of rides the neck)
+const NECK_SLIVER := 0.018        # (how much neck is left under where it starts, before it is dropped: about what the cut
+                                  # leaves under a plain chin, so a plain head ends at the same line either way)
 const HEAD_VIEW := 0.36           # (metres the card's height spans at a head's own scale)
 const HEAD_VIEW_MAX := 0.5
 const HEAD_FILL := Vector2(0.9, 0.86)  # (the share of the card's width / height a head may take)
@@ -266,6 +275,10 @@ func shoot(model: Node3D, show: String, head := "") -> Image:
 	await RenderingServer.frame_post_draw   # (the pose: the idle animation has run a frame)
 	var wings: Node3D = model.find_child("WingMount", true, false) if show == "upper" else null
 	var chin = chin_point(model, head) if show == "head" else null   # (the cut under the chin, world space)
+	var neck_at = last_neck_point if chin != null else null   # (where the neck starts showing under the jaw)
+	var was_mode := model.process_mode
+	if chin != null:
+		model.process_mode = Node.PROCESS_MODE_DISABLED   # (one pose for the picture and its neck mask: _drop_neck)
 	var img: Image = null
 	var cut_row := -1
 	for pass_i in 3:
@@ -276,6 +289,9 @@ func shoot(model: Node3D, show: String, head := "") -> Image:
 		await RenderingServer.frame_post_draw
 		await RenderingServer.frame_post_draw
 		img = _view.get_texture().get_image()
+		if neck_at != null:   # (before framing: a head is framed on what is left of it)
+			img.convert(Image.FORMAT_RGBA8)
+			await _drop_neck(model, img, roundi(_cam.unproject_position(neck_at).y))
 		var box := img.get_used_rect()
 		cut_row = -1
 		if chin != null:
@@ -307,11 +323,118 @@ func shoot(model: Node3D, show: String, head := "") -> Image:
 		# (nothing under the cut: a neck, a beard's or hair's length, a collar end at the card's edge)
 		img.convert(Image.FORMAT_RGBA8)
 		img.fill_rect(Rect2i(0, cut_row, img.get_width(), img.get_height() - cut_row), Color(0, 0, 0, 0))
+	model.process_mode = was_mode
 	_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	if img != null and not img.is_empty():
 		img.convert(Image.FORMAT_RGBA8)
 		img.resize(SIZE.x, SIZE.y, Image.INTERPOLATE_LANCZOS)
 	return img
+
+
+# The neck under a head picture's jaw (Ted 4, Dec 16: a beard or a beak hangs below the jaw, and the cut under it left
+# the neck showing beside it): the model is drawn once more with every mesh in a flat mask, white where the head bone
+# carries a point (>= half) and black where the neck or chest does, and from `from_row` down whatever the neck carries
+# is made see-through in `img` (a beard, a beak, a jaw, hair that rides the head stay). Same camera, same frozen pose.
+const NECK_MASK_SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled;
+uniform int head_bind = -1;
+uniform bool all_head = false;
+varying float w;
+void vertex() {
+	w = all_head ? 1.0 : 0.0;
+	if (!all_head && head_bind >= 0) {
+		for (int i = 0; i < 4; i++) {
+			if (int(BONE_INDICES[i]) == head_bind) { w += BONE_WEIGHTS[i]; }
+		}
+	}
+}
+void fragment() {
+	ALBEDO = vec3(step(0.5, w));
+}
+"""
+static var _mask_shader: Shader = null
+static var debug_mask := ""   # (tools: save the last neck mask here)
+
+
+func _drop_neck(model: Node3D, img: Image, from_row: int) -> void:
+	if from_row >= img.get_height():
+		return
+	from_row = maxi(from_row, 0)
+	var found := model.find_children("*", "Skeleton3D", true, false)
+	if found.is_empty():
+		return
+	var sk: Skeleton3D = found[0]
+	var hb := sk.find_bone("head")
+	if _mask_shader == null:
+		_mask_shader = Shader.new()
+		_mask_shader.code = NECK_MASK_SHADER
+	var undo := []   # [node, material_override, material_overlay, visible]
+	for g: GeometryInstance3D in model.find_children("*", "GeometryInstance3D", true, false):
+		undo.append([g, g.material_override, g.material_overlay, g.visible])
+		if not g is MeshInstance3D:
+			g.visible = false   # (no mask: never dropped)
+			continue
+		var mi := g as MeshInstance3D
+		var m := ShaderMaterial.new()
+		m.shader = _mask_shader
+		var on_head := false
+		var p := mi.get_parent()
+		while p != null and p != sk:
+			if p is BoneAttachment3D:
+				on_head = (p as BoneAttachment3D).bone_name == "head"
+				break
+			p = p.get_parent()
+		var bind := -1
+		if not on_head and mi.skin != null:
+			for i in mi.skin.get_bind_count():
+				var b := mi.skin.get_bind_bone(i)
+				if b < 0:
+					b = sk.find_bone(mi.skin.get_bind_name(i))
+				if b == hb:
+					bind = i
+					break
+		elif not on_head:
+			bind = hb   # (no skin of its own: Godot binds the skeleton's bones in order)
+		m.set_shader_parameter("head_bind", bind)
+		m.set_shader_parameter("all_head", on_head)
+		mi.material_override = m
+		mi.material_overlay = null
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var mask := _view.get_texture().get_image()
+	for u in undo:
+		u[0].material_override = u[1]
+		u[0].material_overlay = u[2]
+		u[0].visible = u[3]
+	mask.convert(Image.FORMAT_RGBA8)
+	if debug_mask != "":
+		mask.save_png(debug_mask)
+		print("MASK row %d of %d" % [from_row, img.get_height()])
+	var w := img.get_width()
+	var h := img.get_height()
+	# how much of each pixel is neck in front (coverage minus head: the clear colour is black and see-through), taken
+	# a pixel wider all round so no rim of neck is left at its edges
+	var used := img.get_used_rect()
+	var x0 := maxi(used.position.x - 1, 0)
+	var x1 := mini(used.end.x + 1, w)
+	var neck := PackedFloat32Array()
+	neck.resize(w * h)
+	for y in range(maxi(from_row - 1, 0), mini(used.end.y + 1, h)):
+		for x in range(x0, x1):
+			var c := mask.get_pixel(x, y)
+			neck[y * w + x] = clampf(c.a - c.r, 0.0, 1.0)
+	for y in range(from_row, mini(used.end.y, h)):
+		for x in range(used.position.x, used.end.x):
+			var e := 0.0
+			for dy in range(-1, 2):
+				var yy := clampi(y + dy, 0, h - 1)
+				for dx in range(-1, 2):
+					e = maxf(e, neck[yy * w + clampi(x + dx, 0, w - 1)])
+			if e > 0.25:
+				var c := img.get_pixel(x, y)
+				c.a *= 1.0 - smoothstep(0.25, 0.6, e)
+				img.set_pixel(x, y, c)
 
 
 # What a head picture frames on, above the cut: its used rect, across only as wide as the columns that are solid for
@@ -337,11 +460,18 @@ static func solid_box(img: Image) -> Rect2i:
 
 
 # Where a head picture is cut (world space): CHIN_SLIVER under the head's chin, moved with the head bone's pose; null
-# for a body without a "head" bone (a classic). The chin: of every shown vertex the head bone alone carries (>= 90%,
-# or anything hung on a head BoneAttachment3D), within CHIN_MID of the face's middle and in front of the head bone, the
-# lowest (rest pose, the rig's model space: +y up, +z the face's front). Hair down the back or the sides, a neck (a
-# mesh named *Neck* is never read), a collar or a capelet ride other bones or lie outside that strip.
+# for a body without a "head" bone (a classic). Ted 4, Dec 16: the men's necks (and some women's) are skinned to the
+# head bone far down, and hidden rows folded inside the neck stood in for the chin: the card ran down the neck.
+# The chin, the same rule for every head: of every shown vertex the head bone alone carries (>= 90%, or anything hung on
+# a head BoneAttachment3D), within CHIN_MID of the face's middle and in front of the head bone, within CHIN_FACE_DEPTH
+# of the face's foremost point under the nose (a throat is further back) and on the front silhouette (nothing shown
+# stands more than CHIN_SKIN in front of it at its height: hidden rows folded inside a neck), the lowest (rest pose,
+# the rig's model space: +y up, +z the face's front). A beard's tip, a helmet's or hood's rim, a snout's jaw count as
+# the chin. A mesh named *Neck* is never a chin. Also measured: where the neck starts (`last_neck_point`: the highest
+# point in that strip the head bone carries less than CHIN_NECK_W of), for `_drop_neck`.
 static var last_chin := NAN   # (the chin height found, model space: for tools)
+static var last_neck := NAN   # (the neck's top found, model space: for tools)
+static var last_neck_point = null   # (the same, world space, or null: shoot() masks the neck from there down)
 static func chin_point(model: Node3D, head: String):
 	var found := model.find_children("*", "Skeleton3D", true, false)
 	if found.is_empty():
@@ -354,10 +484,13 @@ static func chin_point(model: Node3D, head: String):
 	var pose := sk.get_bone_global_pose(hb)
 	var to_sk := sk.global_transform.affine_inverse()
 	var front := rest.origin.z + 0.03
-	var pts := PackedVector3Array()   # (the candidates)
+	var pts := PackedVector3Array()    # (the candidates)
+	var wall := {}   # (everything shown in the strip, by height: CHIN_BAND row -> its foremost z)
+	var necks := PackedVector3Array()   # (what rides the neck and chest, not the head: a neck, a collar)
 	for mi: MeshInstance3D in sk.find_children("*", "MeshInstance3D", true, false):
-		if mi.mesh == null or not mi.is_visible_in_tree() or mi.name.contains("Neck"):
-			continue   # (the women's heads draw their neck as its own mesh, `*Head_Neck`, partly on the head bone)
+		if mi.mesh == null or not mi.is_visible_in_tree():
+			continue
+		var neck := mi.name.contains("Neck")   # (the women's heads draw their neck as its own mesh, partly on the head bone)
 		var on_head := false   # (hung on the head bone: all of it rides the head)
 		var p := mi.get_parent()
 		while p != null and p != sk:
@@ -374,13 +507,19 @@ static func chin_point(model: Node3D, head: String):
 			var bones = arr[Mesh.ARRAY_BONES]
 			var wts = arr[Mesh.ARRAY_WEIGHTS]
 			var skinned: bool = not on_head and bones != null and wts != null and (bones as PackedInt32Array).size() > 0
-			if not on_head and not skinned:
-				continue
 			var per := (bones as PackedInt32Array).size() / maxi(1, v.size()) if skinned else 0
 			var head_ids := {}   # (skin bind index -> is it the head bone)
 			for k in v.size():
+				var q := xf * v[k]
+				if absf(q.x) >= CHIN_MID or q.z <= front:
+					continue
+				var row := floori(q.y / CHIN_BAND)
+				wall[row] = maxf(wall.get(row, -INF), q.z)
+				if not on_head and not skinned:
+					continue
+				var w := 1.0
 				if skinned:
-					var w := 0.0
+					w = 0.0
 					for m in per:
 						var bi: int = bones[k * per + m]
 						if not head_ids.has(bi):
@@ -392,25 +531,33 @@ static func chin_point(model: Node3D, head: String):
 							head_ids[bi] = b == hb
 						if head_ids[bi]:
 							w += wts[k * per + m]
-					if w < 0.9:
-						continue
-				var q := xf * v[k]
-				if absf(q.x) < CHIN_MID and q.z > front:
+				if w < CHIN_NECK_W:
+					necks.append(q)
+				if w >= 0.9 and not neck:
 					pts.append(q)
-	# the women's face (woman_face.gd) carries its throat on the head bone too: there only the face's front counts (the
-	# chin ~0.03 behind the nose's tip, the throat 0.07 or more)
-	var woman := Characters.body_kind(head) == "woman"
-	var reach := CHIN_FACE_DEPTH if woman else INF
+	# the face's front: its foremost point under the nose (a hat's brim, a horn, a lure over the eyes are not the face)
 	var tip := -INF
 	for q in pts:
-		if not woman or q.y < CHIN_FACE_TOP:   # (a hat's brim, a horn, a lure over the eyes: not the face)
+		if q.y < CHIN_FACE_TOP:
 			tip = maxf(tip, q.z)
 	var low := INF
 	var low_z := front
 	for q in pts:
-		if q.z > tip - reach and q.y < low:
+		if q.y >= low or q.z < tip - CHIN_FACE_DEPTH:
+			continue
+		var row := floori(q.y / CHIN_BAND)
+		if maxf(wall.get(row - 1, -INF), maxf(wall.get(row, -INF), wall.get(row + 1, -INF))) <= q.z + CHIN_SKIN:
 			low = q.y
 			low_z = q.z
+	# the neck's top: the highest point of it on the front silhouette (where it meets the jaw)
+	var neck_top := -INF
+	var neck_z := front
+	for q in necks:
+		if q.y > neck_top:
+			neck_top = q.y
+			neck_z = q.z
+	last_neck = neck_top
+	last_neck_point = null if neck_top == -INF else sk.global_transform * (pose * (rest.affine_inverse() * Vector3(0.0, neck_top - NECK_SLIVER, neck_z)))
 	if head != "" and CHIN.has(head):
 		low = CHIN[head]
 	elif low == INF:

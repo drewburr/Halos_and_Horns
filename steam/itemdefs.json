@@ -23,7 +23,7 @@
 			"type": "generator"
 		},
 		{
-			"bundle": "1007x1;1009x1;1010x1;1012x1;1015x1;1020x1;1021x1;1022x1;1024x1;1025x1;1030x1;1055x1;1060x1;1061x1;1062x1;1063x1;1064x1;1065x1;1068x1;1069x1;1070x1;1092x1;1093x1;1107x1;1108x1;1127x1;1129x1;1133x1;1138x1;1148x1;1149x1;1160x1;1161x1;1167x1;1188x1;1189x1;1198x1;1199x1;1202x1;1206x1;1207x1;1209x1;1210x1;1212x1;1217x1;1229x1;1230x1;1232x1;1233x1;1249x1;1250x1;1282x1;1292x1;1304x1;1307x1;1322x1;1325x1;1328x1;1332x1;1344x1;1352x1;1357x1;1358x1",
+			"bundle": "1007x1;1009x1;1010x1;1012x1;1015x1;1020x1;1021x1;1022x1;1024x1;1025x1;1030x1;1055x1;1060x1;1061x1;1062x1;1063x1;1064x1;1065x1;1068x1;1069x1;1070x1;1092x1;1093x1;1107x1;1108x1;1127x1;1129x1;1133x1;1138x1;1148x1;1149x1;1160x1;1161x1;1167x1;1188x1;1189x1;1198x1;1199x1;1202x1;1206x1;1207x1;1209x1;1210x1;1212x1;1217x1;1229x1;1230x1;1232x1;1233x1;1249x1;1250x1;1282x1;1292x1;1304x1;1307x1;1322x1;1325x1;1328x1;1332x1;1364x1;1344x1;1352x1;1357x1;1358x1",
 			"hidden": true,
 			"itemdefid": 103,
 			"name": "Epic item",
@@ -5137,6 +5137,20 @@
 			"name_color": "b8b8b3",
 			"tags": "team:demon;kind:skin;tier:common;game_id:demon/skin/own/DemonTrickster",
 			"tradable": false,
+			"type": "item"
+		},
+		{
+			"background_color": "1b1734",
+			"description": "Demon  ·  Flame",
+			"display_type": "Epic Flame",
+			"icon_url": "",
+			"icon_url_large": "",
+			"itemdefid": 1364,
+			"marketable": false,
+			"name": "Dragonfire",
+			"name_color": "b873ff",
+			"tags": "team:demon;kind:trail;tier:epic;game_id:demon/trail/dragonfire",
+			"tradable": true,
 			"type": "item"
 		}
 	]

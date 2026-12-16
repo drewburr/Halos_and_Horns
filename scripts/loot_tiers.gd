@@ -291,6 +291,7 @@ const TIERS := {
 	"demon:trail:chroma_cycle": 4,
 	"demon:trail:coin_toss": 3,
 	"demon:trail:crimson": 0,
+	"demon:trail:dragonfire": 3,
 	"demon:trail:fire": 0,
 	"demon:trail:frostfire": 3,
 	"demon:trail:ghostfire": 2,

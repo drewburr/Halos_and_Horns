@@ -227,10 +227,16 @@ void fragment() {
 """
 
 # The halo: a gold torus ray-marched in its own shader (a true ring, smooth at any size, seen a little from above),
-# its back half behind the chapel's star and its front half before it. Glossy: it reflects the same studio as the
-# lettering, a glint runs slowly round it, and it glows. The star (ChapelDress._starburst seen face-on): four long
-# faceted rays (the upright pair longer), four short ones between, a bright heart, and eight hair-fine needles that
-# brighten and fade each in its own slow time (as the chapel's do, never a flash).
+# its back half behind the star and its front half before it. Glossy: it reflects the same studio as the lettering, a
+# glint runs slowly round it, and it glows.
+# The star (Ted, Dec 16: "more like the stars we use all over the place for angel structures") is the chapel's:
+# ChapelDress._starburst as the angel buildings hang it (turned 45 degrees in its own plane, Basis(BACK, PI / 4), with
+# its needles), seen straight on, and lit the way its "star" bucket is (chapel_dress.gd PARTS mode 4). So: four long
+# faceted rays in an X (one diagonal 1.2, the other 1.0), four stubby ones in a + between them (its eight corner rays,
+# seen end-on), a faceted heart (the ray that points at you), and twelve hair-fine needles, upright, level and along
+# the diagonals. It is light more than metal: warm white with the facets only a little apart, a slow breath, flashes
+# running out along each ray in its own time, needles that flare from a faint gold line to white and die away, and a
+# bloom. Every one of those is under 1 Hz and gentle (no strobing), slower than the chapel's own, since this one is big.
 const HALO_SHADER := """
 shader_type canvas_item;
 render_mode blend_premul_alpha;
@@ -239,22 +245,23 @@ uniform vec2 half_extent = vec2(1.45, 0.82);   // the drawn rect's half size, in
 uniform float tilt = 0.0;          // roll, radians
 uniform float squash = 0.3;        // how far we see down onto it (sin of the angle)
 uniform float tube = 0.095;        // the ring's thickness (radius), in ring radii
-uniform float star_r = 0.48;
+uniform float star_r = 0.4;           // the star's r (ChapelDress._starburst's), in ring radii
 uniform vec3 star_col = vec3(1.0, 0.9, 0.62);
 uniform float bed = 0.6;           // a soft dark backing round the ring (as the lettering's), for bright skies
 varying vec4 vc;
 void vertex() { vc = COLOR; }
 #GOLD
 float torus(vec3 q) { return length(vec2(length(q.xz) - 1.0, q.y)) - tube; }
-// one faceted ray of the star: along d, `len` long, `w` half-wide at the heart; returns (coverage, facet light)
-vec2 star_ray(vec2 p, vec2 d, float len, float w, float aa) {
+// one faceted ray of the star: along d, `len` long, `w` half-wide at the heart; returns (coverage, facet light,
+// how far in from its edge: 0 at the edge, 1 down the spine)
+vec3 star_ray(vec2 p, vec2 d, float len, float w, float aa) {
 	float a = dot(p, d);
 	float b = dot(p, vec2(-d.y, d.x));
 	float half_w = w * (1.0 - a / len);
 	float cov = (a > -w && a < len) ? clamp((half_w - abs(b)) / aa + 0.5, 0.0, 1.0) : 0.0;
 	// the two facets either side of the ray's spine catch the light differently
 	vec3 fn = normalize(vec3(vec2(-d.y, d.x) * sign(b) * 0.9 + d * 0.25, 1.0));
-	return vec2(cov, 0.5 + 0.55 * dot(fn, normalize(KEY)));
+	return vec3(cov, 0.5 + 0.55 * dot(fn, normalize(KEY)), clamp(1.0 - abs(b) / max(half_w, 1e-4), 0.0, 1.0));
 }
 void fragment() {
 	vec2 p = (UV * 2.0 - 1.0) * half_extent;
@@ -293,42 +300,89 @@ void fragment() {
 	float fres = pow(1.0 - max(n.z, 0.0), 3.0);
 	vec3 ring = gold_ramp(lum) + vec3(1.0, 0.85, 0.5) * fres * 0.25;
 	float ring_a = hit ? 1.0 : clamp(1.0 - md / aa, 0.0, 1.0);
-	// the glow round it, and round the star
+	// the glow round it, and round the star (the star's bloom breathes with it)
 	float sr = length(p) / star_r;
+	float breath = 0.5 + 0.5 * sin(t * 1.1);
 	vec3 glow = vec3(1.0, 0.78, 0.32) * (exp(-md / 0.05) * 0.45 + exp(-md / 0.2) * 0.3 + exp(-md / 0.5) * 0.1);
-	glow += star_col * (exp(-sr / 0.18) * 0.9 + exp(-sr / 0.5) * 0.2);
+	glow += star_col * (exp(-sr / 0.35) * (0.32 + 0.1 * breath) + exp(-sr / 0.9) * 0.14);
 	vec2 eu = abs(UV * 2.0 - 1.0);
 	glow *= smoothstep(1.0, 0.72, eu.x) * smoothstep(1.0, 0.6, eu.y);   // nothing left at the rect's edges
-	// the star, standing in the ring's middle
+	// the star, standing in the ring's middle (sp: in the star's r; y is down on screen)
 	vec2 sp = p / star_r;
-	float scov = 0.0, slit = 0.0;
-	for (int k = 0; k < 8; k++) {
-		float a = 3.14159265 * 0.25 * float(k);
+	float saa = aa / star_r;
+	float scov = 0.0, slit = 0.0, sflash = 0.0, along = 0.0, soft = 0.0, sedge = 1.0;
+	// the long rays, an X: up-left and down-right are the starburst's 1.2 (its own up), the other pair 1.0
+	for (int k = 0; k < 4; k++) {
+		float a = 0.78539816 + 1.57079633 * float(k);
 		vec2 d = vec2(cos(a), sin(a));
-		float len = (k % 2 == 1) ? 0.52 : ((k == 2 || k == 6) ? 1.05 : 0.95);
-		vec2 c = star_ray(sp, d, len, 0.2, aa / star_r);
-		if (c.x > scov) { slit = c.y; }
+		float len = (k % 2 == 0) ? 1.2 : 1.0;
+		vec3 c = star_ray(sp, d, len, 0.2, saa);
+		soft = max(soft, star_ray(sp, d, len * 1.04, 0.24, 0.12).x);
+		if (c.x > scov) {
+			slit = c.y;
+			sedge = c.z;
+			along = clamp(dot(sp, d) / len, 0.0, 1.0);
+			// a flash running out from the heart to the tip, each ray in its own time (about one every 2.4 s)
+			sflash = pow(0.5 + 0.5 * sin(t * 2.6 - along * 3.2 + float(k) * 1.9), 10.0);
+		}
 		scov = max(scov, c.x);
 	}
-	float needles = 0.0;
-	for (int k = 0; k < 8; k++) {
-		float a = 3.14159265 * (0.125 + 0.25 * float(k));
+	// the short rays, a + (the eight corner rays of the starburst, 0.56 long, coming half at you: 0.46 across the face)
+	for (int k = 0; k < 4; k++) {
+		float a = 1.57079633 * float(k);
 		vec2 d = vec2(cos(a), sin(a));
-		float len = 1.2 + 0.35 * abs(sin(float(k) * 1.7));
-		float fl = smoothstep(0.15, 1.0, 0.5 + 0.5 * sin(t * (0.6 + 0.07 * float(k)) + float(k) * 2.1));
-		vec2 c = star_ray(sp, d, len * (0.65 + 0.35 * fl), 0.035, aa / star_r);
-		needles = max(needles, c.x * fl * smoothstep(len, len * 0.3, length(sp)));
+		vec3 c = star_ray(sp, d, 0.46, 0.17, saa);
+		soft = max(soft, star_ray(sp, d, 0.5, 0.21, 0.12).x);
+		c.y = c.y * 0.8 + 0.22;              // (they lean toward you: more light on both facets)
+		if (c.x > scov) { slit = c.y; sedge = 1.0; along = clamp(dot(sp, d) / 0.46, 0.0, 1.0); sflash = 0.0; }
+		scov = max(scov, c.x);
 	}
-	float heart = clamp((0.11 - length(sp)) / (aa / star_r) + 0.5, 0.0, 1.0);
-	vec3 star = mix(vec3(0.7, 0.42, 0.1), vec3(1.0, 0.88, 0.52), smoothstep(0.2, 0.9, slit)) * star_col / vec3(1.0, 0.9, 0.62);   // a deep gold facet and a bright one
-	star = mix(star, vec3(1.0, 0.98, 0.9), smoothstep(0.17, 0.0, length(sp)));
-	star = mix(star, vec3(1.0, 0.99, 0.92), heart);
-	float star_a = max(max(scov, heart), needles * 0.85);
-	star = mix(star, vec3(1.0, 0.97, 0.86), needles * (1.0 - scov));
+	// the heart: the ray pointing straight at you, a four-sided point seen from its tip (a square, corners on the X)
+	float hm = max(abs(sp.x), abs(sp.y));
+	float heart = clamp((0.141 - hm) / saa + 0.5, 0.0, 1.0);
+	vec3 hn = abs(sp.x) > abs(sp.y) ? normalize(vec3(sign(sp.x) * 0.9, 0.0, 1.0)) : normalize(vec3(0.0, sign(sp.y) * 0.9, 1.0));
+	if (heart > 0.0) { slit = mix(slit, 0.6 + 0.5 * dot(hn, normalize(KEY)), heart); sedge = mix(sedge, 1.0, heart); along = 0.0; }
+	scov = max(scov, heart);
+	// its light (PARTS mode 4: the star's colour lit mostly from within, `1.8 + breath + flashes`, through the tonemap)
+	float e = 2.6 + 0.35 * sin(t * 1.7 + sp.y * 0.4) + 1.6 * sflash + 0.8 * heart;
+	vec3 lin = mix(star_col, vec3(1.0), 0.55) * (e + 0.9 * (slit - 0.55));
+	vec3 star = 1.0 - exp(-lin * 1.6);
+	// gold slivers down the shaded facets and a hair round the edge (the chapel star's gold showing at its sides),
+	// so it holds its shape against the glow
+	float rim = 1.0 - smoothstep(0.3, 1.0, scov);
+	float shade = smoothstep(0.62, 0.45, slit) * smoothstep(0.42, 0.12, sedge) * (1.0 - heart) * (1.0 - 0.7 * sflash);
+	star = mix(star, vec3(0.74, 0.5, 0.14), clamp(rim * 0.9 + shade * 0.9, 0.0, 1.0));
+	float star_a = scov;
+	// twelve needles: + (upright and level) and two along each diagonal (the starburst's in-between needles, leaning
+	// toward or away from you), each flaring in its own time (its blue, chapel_dress.gd _needles: j * 0.381)
+	float nd = 0.0, nf = 0.0;
+	for (int j = 0; j < 12; j++) {
+		vec2 d;
+		float len;
+		if (j < 4) {
+			float a = 1.57079633 * float(j);
+			d = vec2(cos(a), sin(a));
+			len = 1.45 + 0.4 * abs(sin(float(j) * 1.7 + 0.6));
+		} else {
+			float a = 0.78539816 + 1.57079633 * float(j % 4);
+			d = vec2(cos(a), sin(a));
+			len = (1.4 + 0.35 * abs(sin(float(j) * 1.7))) * 0.82;
+		}
+		float b = fract(float(j) * 0.381);
+		float fl = pow(0.5 + 0.5 * sin(t * (0.9 + 1.4 * b) + b * 60.0), 7.0);
+		vec3 c = star_ray(sp, d, len, 0.035, saa);
+		float tip = smoothstep(len, len * 0.45, dot(sp, d));
+		float v = c.x * tip * (0.65 + 0.35 * fl);
+		if (v > nd) { nd = v; nf = fl; }
+	}
+	vec3 ncol = mix(vec3(0.62, 0.43, 0.12), vec3(1.0, 0.97, 0.88), smoothstep(0.1, 0.6, nf));
+	glow += vec3(1.0, 0.95, 0.8) * nd * nf * 0.6;
+	glow += vec3(1.0, 0.97, 0.9) * soft * (0.22 + 0.08 * breath);
 	// back to front: glow, the ring behind the star, the star, the ring in front
 	float bl = length(vec2(p.x, p.y / max(squash + 0.3, 0.3)));
 	vec4 P = vec4(glow, bed * 0.5 * smoothstep(1.45, 0.5, bl) * smoothstep(1.0, 0.75, eu.x) * smoothstep(1.0, 0.7, eu.y));
 	if (zv < 0.0) { P = vec4(ring, 1.0) * ring_a + P * (1.0 - ring_a); }
+	P = vec4(ncol, 1.0) * nd * (1.0 - star_a) + P * (1.0 - nd * (1.0 - star_a));
 	P = vec4(star, 1.0) * star_a + P * (1.0 - star_a);
 	if (zv >= 0.0) { P = vec4(ring, 1.0) * ring_a + P * (1.0 - ring_a); }
 	COLOR = P * vc.a;

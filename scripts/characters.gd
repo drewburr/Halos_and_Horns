@@ -272,7 +272,9 @@ const TRAILS := {
 		# (Dec 11, Ted: more flames, with effects, shared by type rather than one per outfit; Effects.FLAME_LOOKS)
 		["coin_toss", "Coin Toss", "#f2c230"], ["bubble_spray", "Bubbles & Spray", "#5ab8ff"], ["swamp_gas", "Swamp Gas", "#7fb03a"],
 		["frostfire", "Frostfire", "#bfeaff"], ["venom_flame", "Venom", "#a8e01c"], ["ghostfire", "Ghostfire", "#a8ffe8"],
-		["chroma_cycle", "Chroma Cycle", "#ff60c0"], ["aurora_flame", "Aurora", "#40f0a0"]],
+		["chroma_cycle", "Chroma Cycle", "#ff60c0"], ["aurora_flame", "Aurora", "#40f0a0"],
+		# (Dec 16, Ted: the Infernal Dragon "will need to have a Flame color/effect added", so his full set has an aura)
+		["dragonfire", "Dragonfire", "#d23a1e"]],
 }
 
 static var _sources := {}          # name -> an instance of that character, kept to copy parts from
@@ -572,7 +574,8 @@ const OWN_TRAILS := {"GlassSaint": "stained_glass", "StormSeraph": "storm_bolt",
 	"DoomHerald": "herald_dagger",
 	"PrismaticSeraph": "prismatic", "MagmaGolem": "magma", "DeepLure": "abyss_glow", "PrismaticFiend": "prismatic_flame",
 	"FoxfireSwindler": "coin_toss", "ElementalWater": "bubble_spray", "BogBrute": "swamp_gas", "SkunkDemon": "swamp_gas",
-	"FrostDemon": "frostfire", "VenomDemon": "venom_flame", "LanternGhost": "ghostfire", "TheoDemon": "green"}
+	"FrostDemon": "frostfire", "VenomDemon": "venom_flame", "LanternGhost": "ghostfire", "TheoDemon": "green",
+	"InfernalDragon": "dragonfire"}
 
 
 # The blessing or flame of `head`'s own outfit ("" when it has none, or that one isn't in this game yet).
@@ -939,7 +942,8 @@ static func _build(role: String, outfit: Dictionary, height: float) -> Node3D:
 	rig.add_child(base)
 	if is_tall(outfit["head"]):
 		var sc: Script = load("res://scripts/skin_cycle.gd")   # (moving skins, Dec 15: a STILL head in its own colour, the rest set moving)
-		return sc.dress(_build_tall(rig, base, sk, role, sc.fit(outfit)), str(outfit["skin"]))
+		# (Dec 16: a full set's aura, set_auras.gd: from the outfit alone, nothing sent)
+		return load("res://scripts/set_auras.gd").dress(sc.dress(_build_tall(rig, base, sk, role, sc.fit(outfit)), str(outfit["skin"])), outfit, role)
 	var head: String = outfit["head"]
 	var upper: String = outfit["upper"]
 	var lower: String = outfit["lower"]

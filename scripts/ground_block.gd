@@ -73,6 +73,9 @@ const KINDS := {
 	"border_pearly": "Border: pearl and gold railing",
 	"hedge_tall_thorn": "Tall hedge, hellish briar", "border_obsidian": "Border: obsidian and lava crags",
 	"border_bones": "Border: iron spikes and bones",
+	# (Ted, Dec 16: "heavenly" and "hellish" edgings: "a line of fire, or brimstone or something, and then beautiful quartz
+	# or some shit for the angels": edgings_holy.gd)
+	"edge_quartz": "Edging: heavenly quartz crystals", "edge_hellfire": "Edging: hellfire on brimstone",
 }
 # The dirt and path models each of those stands in for ("Turn into paintable ground"). Left out: the corner piece
 # (half stone tiles) and the grave with its hole.
@@ -104,7 +107,8 @@ static func takes_wear(kind: String) -> bool:
 # and the ceramic one any glaze.
 const EDGINGS := ["edge_rocks", "edge_fence", "edge_logs", "edge_ceramic", "edge_brick", "edge_stone", "edge_hedge",
 		"hedge_tall", "hedge_tall_wild", "hedge_tall_autumn", "hedge_tall_snow", "border_wall", "border_palisade", "border_trees",
-		"border_houses", "border_cliff", "hedge_tall_blossom", "border_clouds", "border_pearly", "hedge_tall_thorn", "border_obsidian", "border_bones"]   # (the tall ones are BORDERS too: world_border*.gd)
+		"border_houses", "border_cliff", "hedge_tall_blossom", "border_clouds", "border_pearly", "hedge_tall_thorn", "border_obsidian", "border_bones",
+		"edge_quartz", "edge_hellfire"]   # (the tall ones are BORDERS too: world_border*.gd; the last two edgings_holy.gd)
 const EDGE_COLORS := {"edge_rocks": Color(0.56, 0.54, 0.5), "edge_fence": Color(0.66, 0.5, 0.33), "edge_logs": Color(0.74, 0.58, 0.39),
 		"edge_ceramic": Color(0.74, 0.33, 0.2), "edge_brick": Color(0.62, 0.3, 0.22), "edge_stone": Color(0.6, 0.6, 0.58),
 		"edge_hedge": Color(0.2, 0.42, 0.16),
@@ -112,7 +116,8 @@ const EDGE_COLORS := {"edge_rocks": Color(0.56, 0.54, 0.5), "edge_fence": Color(
 		"hedge_tall_snow": Color(0.18, 0.33, 0.15), "border_wall": Color(0.62, 0.6, 0.55), "border_palisade": Color(0.5, 0.4, 0.3),
 		"border_trees": Color(0.24, 0.4, 0.16), "border_houses": Color(0.86, 0.8, 0.66), "border_cliff": Color(0.56, 0.53, 0.48),
 		"hedge_tall_blossom": Color(0.3, 0.46, 0.22), "border_clouds": Color(0.96, 0.95, 0.92), "border_pearly": Color(0.93, 0.91, 0.86),
-		"hedge_tall_thorn": Color(0.2, 0.08, 0.07), "border_obsidian": Color(0.1, 0.09, 0.1), "border_bones": Color(0.16, 0.14, 0.13)}
+		"hedge_tall_thorn": Color(0.2, 0.08, 0.07), "border_obsidian": Color(0.1, 0.09, 0.1), "border_bones": Color(0.16, 0.14, 0.13),
+		"edge_quartz": Color(0.97, 0.68, 0.76), "edge_hellfire": Color(1.0, 0.36, 0.06)}   # (a colour tints the crystals; the fire and its glow)
 const _KIND_ID := {"grass": 0, "dirt": 1, "gravel": 2, "landscaping": 3, "flowerbed": 4, "sand": 5, "parking": 6,
 		"parking_spot": 7, "parking_accessible": 8, "asphalt": 9, "concrete": 10, "paving": 11, "crazy": 12, "cobbles": 13,
 		"pavers": 14, "sidewalk": 15, "parking_double": 16, "grave_mound": 17,
@@ -134,13 +139,18 @@ const DEFAULT_SIZES := {"parking": Vector3(STALL_W * 5 + END_MARGIN * 2, 0.1, 5.
 		"hedge_tall_snow": Vector3(6, 2.4, 0.9), "border_wall": Vector3(6, 3.4, 0.7), "border_palisade": Vector3(6, 3.6, 0.45),
 		"border_trees": Vector3(12, 9, 5), "border_houses": Vector3(12, 7.5, 6), "border_cliff": Vector3(12, 9, 4),
 		"hedge_tall_blossom": Vector3(6, 2.4, 0.9), "border_clouds": Vector3(12, 8, 5), "border_pearly": Vector3(6, 3.4, 0.6),
-		"hedge_tall_thorn": Vector3(6, 2.6, 1.0), "border_obsidian": Vector3(12, 8, 4), "border_bones": Vector3(6, 3.4, 0.8)}
+		"hedge_tall_thorn": Vector3(6, 2.6, 1.0), "border_obsidian": Vector3(12, 8, 4), "border_bones": Vector3(6, 3.4, 0.8),
+		"edge_quartz": Vector3(2, 0.3, 0.22), "edge_hellfire": Vector3(2, 0.2, 0.3)}   # (edgings_holy.gd; first guesses)
 # The world-border kinds (Ted, Dec 14): tall, stretchable edgings built by world_border.gd, and Creative's "World border"
 # palette section (with the other sections each is listed in).
 const BORDERS := ["hedge_tall", "hedge_tall_wild", "hedge_tall_autumn", "hedge_tall_snow", "border_wall", "border_palisade",
 		"border_trees", "border_houses", "border_cliff", "hedge_tall_blossom", "border_clouds", "border_pearly", "hedge_tall_thorn", "border_obsidian", "border_bones"]
 const HEAVEN_BORDERS := ["hedge_tall_blossom", "border_clouds", "border_pearly"]   # (world_border_heaven.gd)
 const HELL_BORDERS := ["hedge_tall_thorn", "border_obsidian", "border_bones"]      # (world_border_hell.gd)
+const HOLY_EDGINGS := ["edge_quartz", "edge_hellfire"]   # (Dec 16: heavenly quartz and hellfire edgings, edgings_holy.gd)
+# Creative palette sections for those (every other edging: Ground, Plants/landscaping, Fences/pillars/walls)
+const EDGE_CATS := {"edge_quartz": ["Ground", "Plants/landscaping", "Fences/pillars/walls", "Heavenly garden"],
+		"edge_hellfire": ["Ground", "Plants/landscaping", "Fences/pillars/walls", "Hell garden"]}
 const BORDER_CATS := {"hedge_tall": ["World border", "Plants/landscaping", "Fences/pillars/walls"],
 		"hedge_tall_wild": ["World border", "Plants/landscaping", "Fences/pillars/walls"],
 		"hedge_tall_autumn": ["World border", "Plants/landscaping", "Fences/pillars/walls"],
@@ -2739,6 +2749,8 @@ static func _build_edging(kind: String, size: Vector3, color: Color, q: int) -> 
 		return load("res://scripts/world_border_heaven.gd").parts(kind, len, tall, thick, base, color.is_equal_approx(Color.WHITE), rng, q, turn, shadow)
 	if kind in HELL_BORDERS:
 		return load("res://scripts/world_border_hell.gd").parts(kind, len, tall, thick, base, color.is_equal_approx(Color.WHITE), rng, q, turn, shadow)
+	if kind in HOLY_EDGINGS:
+		return load("res://scripts/edgings_holy.gd").parts(kind, len, tall, thick, base, color.is_equal_approx(Color.WHITE), rng, q, turn, shadow)
 	if kind in BORDERS:   # (tall hedges and world-border pieces: world_border.gd)
 		return load("res://scripts/world_border.gd").parts(kind, len, tall, thick, base, color.is_equal_approx(Color.WHITE), rng, q, turn, shadow)
 	var xf := []

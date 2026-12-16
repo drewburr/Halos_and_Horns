@@ -4190,7 +4190,7 @@ func _build_ui() -> void:
 		elif gk in GroundBlock.BORDERS:   # (tall hedges and world-border pieces, Dec 14)
 			gcats = GroundBlock.BORDER_CATS[gk]
 		elif gk in GroundBlock.EDGINGS:
-			gcats = ["Ground", "Plants/landscaping", "Fences/pillars/walls"]
+			gcats = GroundBlock.EDGE_CATS.get(gk, ["Ground", "Plants/landscaping", "Fences/pillars/walls"])   # (the quartz and hellfire ones also in the gardens: Dec 16)
 		elif gk in GroundBlock.HELL:
 			gcats = ["Ground", "Hell garden"]
 		elif gk in ["grass", "landscaping", "flowerbed"]:

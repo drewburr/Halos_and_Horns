@@ -105,6 +105,12 @@ float seg(vec2 p, vec2 a, vec2 b) {
 	float h = clamp(dot(p - a, ba) / dot(ba, ba), 0.0, 1.0);
 	return length(p - a - ba * h);
 }
+// A line: 1 where d < a, fading out by b; never thinner than about a pixel and a half, drawn dimmer by the share it was
+// widened (as PARTS' aline: thin glowing cracks and seams lit and went out as you moved, Dec 16).
+float aline(float d, float a, float b) {
+	float w = max(b - a, fwidth(d) * 1.5);
+	return (1.0 - smoothstep(a, a + w, d)) * (b - a) / w;
+}
 
 void vertex() {
 	on = NORMAL;
@@ -155,8 +161,8 @@ void fragment() {
 			bc *= 0.78 + 0.22 * smoothstep(0.0, 0.05, e - mw);
 			float chip = smoothstep(0.55, 0.75, vn(uv * 11.0 + hb * 20.0)) * (1.0 - smoothstep(0.02, 0.07, e));
 			vec2 cw = uv + vec2(vn(uv * 2.3 + 4.0), vn(uv * 2.3 + 9.0)) * 0.5 + (vec2(vn(uv * 17.0), vn(uv * 17.0 + 30.0)) - 0.5) * 0.09 + (vec2(vn(uv * 53.0), vn(uv * 53.0 + 30.0)) - 0.5) * 0.03;
-			float crack = (1.0 - smoothstep(0.004, 0.014, abs(vn(cw * 1.1) - 0.5))) * smoothstep(0.42, 0.62, vn(uv * 0.45 + 13.0));
-			crack = max(crack, (1.0 - smoothstep(0.003, 0.009, abs(vn(cw * 2.7 + 31.0) - 0.5))) * smoothstep(0.5, 0.7, vn(uv * 0.8 + 3.0)) * 0.8);
+			float crack = aline(abs(vn(cw * 1.1) - 0.5), 0.004, 0.014) * smoothstep(0.42, 0.62, vn(uv * 0.45 + 13.0));
+			crack = max(crack, aline(abs(vn(cw * 2.7 + 31.0) - 0.5), 0.003, 0.009) * smoothstep(0.5, 0.7, vn(uv * 0.8 + 3.0)) * 0.8);
 			col = mix(bc, vec3(0.035, 0.03, 0.035), mortar * 0.92);
 			col = mix(col, vec3(0.03, 0.025, 0.03), max(chip * 0.8, crack));
 			float soot = smoothstep(0.45, 0.8, vn(vec2(uv.x * 2.6, uv.y * 0.22 + 2.0))) * (0.35 + 0.65 * smoothstep(1.2, 3.8, uv.y));
@@ -209,7 +215,7 @@ void fragment() {
 					along = 1.0 + f.y;
 				}
 				float gone = step(h21(tid + 7.7), 0.05 + 0.24 * smoothstep(0.55, 0.8, vn(tid * 0.27 + 3.0)));
-				float split = (1.0 - smoothstep(0.003, 0.011, abs(vn(uv * 3.3 + h21(tid + 71.0) * 9.0) - 0.5))) * step(0.72, h21(tid + 71.0));
+				float split = aline(abs(vn(uv * 3.3 + h21(tid + 71.0) * 9.0) - 0.5), 0.003, 0.011) * step(0.72, h21(tid + 71.0));
 				float lifted = step(0.86, h21(tid + 81.0));
 				vec3 tc = seen * (0.42 + 0.5 * h21(tid + 1.9)) * (0.8 + 0.3 * n);
 				float charred = smoothstep(0.35, 0.75, vn(uv * 0.55 + 8.0) * 0.7 + 0.3 * h21(tid + 3.3));
@@ -270,7 +276,7 @@ void fragment() {
 				if (th > 0.4 && rr > 1.8 + 0.1 * step(0.7, th) && rr < 2.0) {
 					lines = min(lines, tick);
 				}
-				float carve = 1.0 - smoothstep(0.012, 0.028, lines);
+				float carve = aline(lines, 0.012, 0.028);
 				col = mix(col, vec3(0.2, 0.0, 0.0), carve);
 				emit = mix(emit, vec3(1.0, 0.07, 0.03) * (0.65 + 0.35 * sin(TIME * 0.8)) * 1.05, carve);
 				// blood: spattered about the altar, pooled at its foot, and run off down a channel to a drain
@@ -308,7 +314,7 @@ void fragment() {
 			float lead = 1.0 - smoothstep(0.03, 0.09, v.y);
 			vec3 jewel = v.z < 0.5 ? vec3(0.5, 0.02, 0.03) : (v.z < 0.8 ? vec3(0.22, 0.0, 0.02) : vec3(0.75, 0.18, 0.02));
 			jewel *= 0.7 + 0.5 * vn(uv * 15.0);
-			float crack = (1.0 - smoothstep(0.0, 0.012, voro(uv / 0.5 + 9.0).y)) * step(0.35, vn(uv * 2.0 + 5.0));
+			float crack = aline(voro(uv / 0.5 + 9.0).y, 0.0, 0.012) * step(0.35, vn(uv * 2.0 + 5.0));
 			col = mix(jewel, vec3(0.03, 0.03, 0.035), lead);
 			col = mix(col, vec3(0.9, 0.8, 0.8), crack * (1.0 - lead) * 0.5);
 			emit = jewel * (1.0 - lead) * 0.45;
@@ -535,7 +541,7 @@ static func _broken_window(b, c: float, op: Dictionary, trim: Color) -> void:
 	# room for a demon only.)
 	var both := out > 0.0
 	BrokenGlass.pane(b, 1, c, op, GLASS, func(g: RandomNumberGenerator) -> Color: return cols[g.randi() % cols.size()],
-			{"seed": 41 if both else 37, "both": both, "cx": 0.07, "lean": -0.06, "top": 2.0 if both else 1.45})
+			{"seed": 43 if both else 37, "both": both, "cx": 0.07, "lean": -0.06, "top": 2.0 if both else 1.45})
 	# the frame: a whole jamb, a snapped one, and what is left of the arch
 	var whole := 1.0 if u > 0.0 else -1.0
 	if whole > 0.0:
@@ -576,6 +582,7 @@ render_mode diffuse_burley;
 uniform int mode = 0;
 uniform bool detail = true;
 uniform float rings = 0.0;
+uniform float dull = 0.0;   // (iron only: 1 = matt, no bump: the "spike" bucket)
 varying vec3 lp;
 
 float h3(vec3 p) {
@@ -589,6 +596,13 @@ float n3(vec3 p) {
 	f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(mix(h3(i), h3(i + vec3(1, 0, 0)), f.x), mix(h3(i + vec3(0, 1, 0)), h3(i + vec3(1, 1, 0)), f.x), f.y),
 			mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), f.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+// A line: 1 where d < a, fading out by b. Never thinner than about a pixel and a half: a glowing crack thinner than a
+// pixel lit and went out as you moved (Ted, Dec 16, "flashing in the Demon Den"), so further off it's drawn wider and
+// dimmer by the same share. Close up it is exactly 1.0 - smoothstep(a, b, d).
+float aline(float d, float a, float b) {
+	float w = max(b - a, fwidth(d) * 1.5);
+	return (1.0 - smoothstep(a, a + w, d)) * (b - a) / w;
 }
 
 void vertex() {
@@ -657,6 +671,11 @@ void fragment() {
 		metal = mix(0.75, 0.1, rust);
 		rough = mix(0.38, 0.9, rust) + 0.1 * ham;
 		height = ham * 0.004 + g2 * 0.0015 - rust * 0.001;
+		// (dull: thin points, the iron maiden's. Glossy metal a few pixels wide glinted the sky on and off as you
+		// moved, and the hammer-mark bump on a face that thin only adds glitter: Ted, Dec 16, "flashing")
+		metal *= 1.0 - dull;
+		rough = mix(rough, 0.8, dull);
+		height *= 1.0 - dull;
 		emit = mix(vec3(0.9, 0.1, 0.02), vec3(1.0, 0.6, 0.15), hot);
 		glow = hot * (1.6 + 0.3 * sin(TIME * 2.0 + lp.y * 7.0));
 	} else if (mode == 3) {
@@ -669,7 +688,7 @@ void fragment() {
 		height = g * 0.006 + g2 * 0.003 - pit * 0.003 - crack * 0.01;
 	} else if (mode == 4) {
 		// obsidian: black glass, a vein of something alive in it
-		float vein = (1.0 - smoothstep(0.0, 0.014, abs(n3(lp * 3.2 + 9.0 + (g2 - 0.5) * 0.2 + (g - 0.5) * 0.4) - 0.5))) * smoothstep(0.45, 0.65, n3(lp * 1.4 + 4.0));
+		float vein = aline(abs(n3(lp * 3.2 + 9.0 + (g2 - 0.5) * 0.2 + (g - 0.5) * 0.4) - 0.5), 0.0, 0.014) * smoothstep(0.45, 0.65, n3(lp * 1.4 + 4.0));
 		col *= 0.6 + 0.6 * n3(lp * 2.0);
 		col += vec3(0.03, 0.0, 0.05) * g;
 		col = mix(col, vec3(0.25, 0.0, 0.03), vein);
@@ -729,7 +748,7 @@ void fragment() {
 		}
 		col = mix(col, vec3(0.5, 0.35, 0.2) * (0.55 + 0.5 * grain), gouge);
 		emit = vec3(1.0, 0.3, 0.05);
-		glow = (1.0 - smoothstep(0.0, 0.02, abs(sc - 0.5))) * smoothstep(0.72, 0.86, n3(vec3(w.x * 1.3, w.y * 2.0, 8.0))) * burnt * (1.0 - gouge) * (0.6 + 0.4 * sin(TIME * 1.9 + w.x * 5.0)) * 0.6;
+		glow = aline(abs(sc - 0.5), 0.0, 0.02) * smoothstep(0.72, 0.86, n3(vec3(w.x * 1.3, w.y * 2.0, 8.0))) * burnt * (1.0 - gouge) * (0.6 + 0.4 * sin(TIME * 1.9 + w.x * 5.0)) * 0.6;
 		rough = 0.9;
 		height = -split * 0.008 - gouge * 0.012 + sc * 0.004 * burnt + grain * 0.002;
 	} else if (mode == 10) {
@@ -765,7 +784,7 @@ void fragment() {
 		float hgt = clamp((lp.y - 0.15) / 3.35, 0.0, 1.0);
 		float groove = smoothstep(0.55, 0.95, 0.5 + 0.5 * cos(ang * 16.0)) * smoothstep(0.32, 0.5, lp.y - 0.15) * (1.0 - smoothstep(2.85, 3.0, lp.y - 0.15));
 		float drum = 1.0 - smoothstep(0.0, 0.012, abs(fract(lp.y * 1.9 + 0.35) - 0.5) - 0.485 + 0.012);
-		float crack = (1.0 - smoothstep(0.0, 0.03, abs(n3(vec3(ang * 1.3, lp.y * 2.2, pc.x + pc.y) + (g - 0.5) * 0.5) - 0.5))) * smoothstep(0.35, 0.6, n3(lp * 1.3 + 2.0) + 0.35 * (1.0 - hgt));
+		float crack = aline(abs(n3(vec3(ang * 1.3, lp.y * 2.2, pc.x + pc.y) + (g - 0.5) * 0.5) - 0.5), 0.0, 0.03) * smoothstep(0.35, 0.6, n3(lp * 1.3 + 2.0) + 0.35 * (1.0 - hgt));
 		col *= 0.72 + 0.4 * g;
 		col *= 1.0 - 0.3 * groove - 0.3 * drum;
 		col = mix(col, col * vec3(0.3, 0.27, 0.26), smoothstep(0.7, 1.0, hgt + 0.2 * (g - 0.5)));
@@ -830,7 +849,7 @@ void fragment() {
 	}
 }
 """
-const PART_MODES := {"bone": 0, "horn": 1, "iron": 2, "stone": 3, "obsidian": 4, "coal": 5, "wet": 6, "leather": 7, "wood": 8, "soot": 9, "tooth": 10, "pillar": 11, "gum": 12, "dried": 13, "flame": 14}
+const PART_MODES := {"bone": 0, "horn": 1, "iron": 2, "stone": 3, "obsidian": 4, "coal": 5, "wet": 6, "leather": 7, "wood": 8, "soot": 9, "tooth": 10, "pillar": 11, "gum": 12, "dried": 13, "flame": 14, "spike": 2}
 
 # Flat pictures laid a few millimetres off a wall or the floor. mode 0: a panel of runes (vertex colour: red =
 # which panel, green * 16 = runes across, blue * 16 = rows, alpha = the share of its height the runes take: the
@@ -1117,6 +1136,7 @@ static func part_material(bucket: String, low: bool) -> ShaderMaterial:
 			sm.set_shader_parameter("mode", PART_MODES.get(bucket, 3))
 			sm.set_shader_parameter("detail", not low)
 			sm.set_shader_parameter("rings", HORN_RINGS if bucket == "horn" else 0.0)
+			sm.set_shader_parameter("dull", 1.0 if bucket == "spike" else 0.0)
 		_mats[key] = sm
 	return _mats[key]
 
@@ -1426,13 +1446,13 @@ static func _skull_cracks(k: Dictionary, xf: Transform3D, s: float, variant: int
 		var p: Vector3 = DenSkull.on_surface(d.normalized(), variant)
 		return xf * ((p + p.normalized() * lift) * s)
 	_flat(st)
-	var mid: Vector3 = on.call(d0, 0.0016)
+	var mid: Vector3 = on.call(d0, 0.0026)   # (lifts: about a millimetre more than they were, Dec 16)
 	# (wound one way all round: each turned by d0 alone, a corner where the crown dips turned over, Dec 9 sweep)
 	var rim := []
 	for j in 7:
 		var a0 := TAU * j / 7.0
 		var r0 := 0.17 + 0.09 * absf(sin(j * 2.9 + seed))
-		rim.append(on.call(d0 + (t1 * cos(a0) + t2 * sin(a0)) * r0, 0.0012))
+		rim.append(on.call(d0 + (t1 * cos(a0) + t2 * sin(a0)) * r0, 0.0022))
 	var turn := 0.0
 	for j in 7:
 		turn += ((rim[j] as Vector3) - mid).cross((rim[(j + 1) % 7] as Vector3) - mid).dot(xf.basis * d0)
@@ -1454,8 +1474,8 @@ static func _skull_cracks(k: Dictionary, xf: Transform3D, s: float, variant: int
 			var across := t2 * cos(bend) - t1 * sin(bend)
 			var d := d0 + run * (0.18 + ln * t)
 			var w := 0.028 * (1.0 - t)
-			var pl: Vector3 = on.call(d + across * w, 0.001)
-			var pr: Vector3 = on.call(d - across * w, 0.001)
+			var pl: Vector3 = on.call(d + across * w, 0.002)
+			var pr: Vector3 = on.call(d - across * w, 0.002)
 			if i > 0:
 				_q(st, prev_l, prev_r, pr, pl, dark, xf.basis * d0)
 			prev_l = pl
@@ -1936,7 +1956,8 @@ static func _beams(k: Dictionary) -> void:
 			var foot := wall_at + lean * Vector3(0, -0.62, 0)
 			_block(iron, foot + Vector3(0, -0.06, 0), Vector2(0.012, 0.045), wall_at + Vector3(0, -0.02, 0), Vector2(0.012, 0.045), IRON, lean, true)
 			if not hang:
-				_box(iron, wall_at + inn * 0.3 + Vector3(0, -0.012, 0), Vector3(0.6, 0.024, 0.09), IRON)
+				# (narrower than the strap and 3 mm lower: its sides lay in the strap's planes, its underside in the band's)
+				_box(iron, wall_at + inn * 0.3 + Vector3(0, -0.015, 0), Vector3(0.6, 0.024, 0.08), IRON)
 			var sp := []
 			for j in 5:
 				var u := j / 4.0
@@ -2035,10 +2056,9 @@ static func _gibbet(k: Dictionary) -> void:
 			var t := j / 5.0
 			pts.append(c + Vector3(0, lerpf(y_top, y_bot, t), 0) + dir * (rr + bow * sin(t * PI)))
 		_sweep(st, pts, [0.013, 0.013, 0.013, 0.013, 0.013, 0.013], 4, IRON, {"hard": true, "open": true, "twist": 3.0})
-	for i in 3:   # (its floor: three straps across)
+	for i in 3:   # (its floor: three straps across, each laid 5 mm over the last: crossed level, their faces met in one plane)
 		var a := PI * i / 3.0 + 0.2
-		var dir := Vector3(cos(a), 0, sin(a))
-		_box(st, c + Vector3(0, y_bot, 0), Vector3(rr * 2.0, 0.014, 0.04), IRON, Basis(Vector3.UP, -a))
+		_box(st, c + Vector3(0, y_bot + 0.005 * (i - 1), 0), Vector3(rr * 2.0, 0.014, 0.04), IRON, Basis(Vector3.UP, -a))
 	_point(st, c + Vector3(0, y_bot - 0.01, 0), Vector3(0.035, 0, 0), Vector3(0, 0, 0.035), c + Vector3(0, y_bot - 0.3, 0), IRON_PALE)
 	DenSkeleton.caged(k, c, rr, y_top, y_bot)   # (what is left of whoever was put in it: den_skeleton.gd)
 
@@ -2055,9 +2075,10 @@ static func _altar(k: Dictionary) -> void:
 	_block(obs, a + Vector3(0, 0.9, 0), Vector2(1.0, 0.47), a + Vector3(0, 0.94, 0), Vector2(0.96, 0.43), OBSIDIAN, Basis(), false)
 	_q(obs, a + Vector3(-0.96, 0.94, -0.43), a + Vector3(0.96, 0.94, -0.43), a + Vector3(0.96, 0.94, 0.43), a + Vector3(-0.96, 0.94, 0.43), OBSIDIAN, Vector3.UP)
 	var top := a.y + 0.94
-	# blood: a gutter cut round the top, full; runs of it down the front and the ends
+	# blood: a gutter cut round the top, full; runs of it down the front and the ends (the long sides stop where
+	# the ends begin: overlapping at the corners, their tops lay in one plane, Dec 16)
 	var wet := _st(k, "wet")
-	for q: Array in [[Vector3(0, 0, 0.36), Vector3(1.7, 0.006, 0.05)], [Vector3(0, 0, -0.36), Vector3(1.7, 0.006, 0.05)], [Vector3(0.86, 0, 0), Vector3(0.05, 0.006, 0.77)], [Vector3(-0.86, 0, 0), Vector3(0.05, 0.006, 0.77)]]:
+	for q: Array in [[Vector3(0, 0, 0.36), Vector3(1.67, 0.006, 0.05)], [Vector3(0, 0, -0.36), Vector3(1.67, 0.006, 0.05)], [Vector3(0.86, 0, 0), Vector3(0.05, 0.006, 0.77)], [Vector3(-0.86, 0, 0), Vector3(0.05, 0.006, 0.77)]]:
 		_box(wet, Vector3(a.x, top + 0.002, a.z) + q[0], q[1], BLOOD)
 	# (Ted, Nov 30: "chuck all the drips": nothing runs down its sides any more)
 	# shackles
@@ -2106,8 +2127,11 @@ static func _throne(k: Dictionary) -> void:
 	# (Ted, Nov 29: some "are not embedded properly". Every blade starts well INSIDE the back now, not on its
 	# edge: the outer two of the crown stood half off its corners, and the shoulder blades' roots were out in
 	# the air beside it.)
-	for sp: Array in [[0.0, 0.17, 0.0, 1.75], [-0.3, 0.14, -0.42, 1.2], [0.3, 0.14, 0.42, 1.2], [-0.47, 0.1, -0.86, 0.72], [0.47, 0.1, 0.86, 0.72]]:
-		_point(obs, Vector3(sp[0], ty + 2.05, -4.585), Vector3(sp[1], 0, 0), Vector3(0, 0, 0.09), Vector3(sp[2], ty + 2.3 + float(sp[3]), -4.56), OBSIDIAN, 5, Color(0.5, 0.03, 0.1))
+	# (each blade's root 6 mm above the one before: side by side at one height, the undersides of their roots
+	# overlapped in one plane, Dec 16)
+	for bi in 5:
+		var sp: Array = [[0.0, 0.17, 0.0, 1.75], [-0.3, 0.14, -0.42, 1.2], [0.3, 0.14, 0.42, 1.2], [-0.47, 0.1, -0.86, 0.72], [0.47, 0.1, 0.86, 0.72]][bi]
+		_point(obs, Vector3(sp[0], ty + 2.05 + 0.006 * bi, -4.585), Vector3(sp[1], 0, 0), Vector3(0, 0, 0.09), Vector3(sp[2], ty + 2.3 + float(sp[3]), -4.56), OBSIDIAN, 5, Color(0.5, 0.03, 0.1))
 	for sx: float in [-1.0, 1.0]:
 		_point(obs, Vector3(sx * 0.42, ty + 1.72, -4.58), Vector3(0, 0.17, 0), Vector3(0, 0, 0.09), Vector3(sx * 1.2, ty + 2.35, -4.55), OBSIDIAN, 5, Color(0.5, 0.03, 0.1))
 		_point(obs, Vector3(sx * 0.46, ty + 1.18, -4.58), Vector3(0, 0.14, 0), Vector3(0, 0, 0.09), Vector3(sx * 1.08, ty + 1.55, -4.55), OBSIDIAN, 5, Color(0.5, 0.03, 0.1))
@@ -2177,8 +2201,9 @@ static func _furnace(k: Dictionary) -> void:
 	var y1 := FLOOR + 1.31
 	for sz: float in [-1.0, 1.0]:
 		_box(iron, Vector3(xf + 0.012, (y0 + y1) * 0.5, z + sz * 0.53), Vector3(0.05, y1 - y0 + 0.14, 0.09), IRON)
-	_box(iron, Vector3(xf + 0.014, y1 + 0.04, z), Vector3(0.055, 0.09, 1.16), IRON)
-	_box(iron, Vector3(xf + 0.014, y0 - 0.04, z), Vector3(0.055, 0.09, 1.16), IRON)
+	# (the bars 6 cm deep, the uprights 5: their backs lay half a millimetre apart, Dec 16)
+	_box(iron, Vector3(xf + 0.014, y1 + 0.04, z), Vector3(0.06, 0.09, 1.16), IRON)
+	_box(iron, Vector3(xf + 0.014, y0 - 0.04, z), Vector3(0.06, 0.09, 1.16), IRON)
 	_box(iron, Vector3(xb + 0.3, 2.6, z), Vector3(0.62, 0.07, 1.26), IRON)
 	_box(iron, Vector3(xb + 0.27, 3.6, z), Vector3(0.56, 0.07, 0.78), IRON)
 	# teeth, hot at their tips
@@ -2288,7 +2313,12 @@ static func _maiden(k: Dictionary) -> void:
 	var bas := xf.basis
 	var skin := Color(0.24, 0.235, 0.26)
 	var dark := Color(0.1, 0.06, 0.06)
-	var gore := Color(0.4, 0.05, 0.03, 0.5)   # (the spikes' points: bloody, and still hot)
+	# (the spikes' points: bloody. They were red-hot too, Nov 29, until Ted's Dec 16 note: "flashing... coming from
+	# the spikes in the iron maiden, which can also be seen outside". A glowing point a pixel or two wide comes and
+	# goes as you move, and the glow (bloom) round it flashes with it, through the back-right window as well. So
+	# they're cold, matt iron ("spike": PARTS mode 2 with `dull`), and nothing small on the maiden glows bright.)
+	var gore := Color(0.3, 0.035, 0.03)
+	var pts := _st(k, "spike")
 	_block(_st(k, "stone"), xf * Vector3(0, -0.01, 0), Vector2(0.56, 0.52), xf * Vector3(0, 0.1, 0), Vector2(0.5, 0.46), BASALT.darkened(0.2), bas)
 	var body := xf * Transform3D(Basis(), Vector3(0, 0.1, 0))
 	var prof := [[0.28, 0.0], [0.32, 0.14], [0.35, 0.6], [0.41, 1.1], [0.44, 1.45], [0.38, 1.62]]
@@ -2299,7 +2329,7 @@ static func _maiden(k: Dictionary) -> void:
 	var spike := func(home: Transform3D, a: float, y: float, ln: float) -> void:
 		var dir := Vector3(cos(a), 0, sin(a))
 		var r := _prof_r(prof, y) - 0.012
-		_point(iron, home * (dir * r + Vector3(0, y, 0)), home.basis * Vector3(0, 0.02, 0), home.basis * dir.cross(Vector3.UP) * 0.02,
+		_point(pts, home * (dir * r + Vector3(0, y, 0)), home.basis * Vector3(0, 0.02, 0), home.basis * dir.cross(Vector3.UP) * 0.02,
 				home * (dir * (r - ln) + Vector3(0, y - 0.03, 0)), IRON_PALE, 4, gore)
 	for row in 5:
 		for c in 3:
@@ -2332,7 +2362,8 @@ static func _maiden(k: Dictionary) -> void:
 			for kn: Array in [[body, band - 0.072, band - 0.024], [body, band + 0.024, band + 0.072], [leaf, band - 0.022, band + 0.022]]:
 				var kx: Transform3D = kn[0]
 				_lathe(iron, [[0.0, float(kn[1]) - band], [0.017, float(kn[1]) - band, true], [0.017, float(kn[2]) - band, true], [0.0, float(kn[2]) - band]], kx * kp, 8, IRON, kx.basis.orthonormalized())
-			for side: Array in [[body, -1.0, band - 0.05, band + 0.05], [leaf, 1.0, band - 0.02, band + 0.02]]:
+			# (the door's arm is thinner than its knuckle by 6 mm top and bottom: at 2 mm their faces lay in one plane)
+			for side: Array in [[body, -1.0, band - 0.05, band + 0.05], [leaf, 1.0, band - 0.016, band + 0.016]]:
 				var kx: Transform3D = side[0]
 				var zs: float = side[1]
 				var from := Vector3(sx * (br + 0.003), band, zs * 0.06)
@@ -2351,7 +2382,9 @@ static func _maiden(k: Dictionary) -> void:
 		return 1.0 + 0.16 * smoothstep(0.5, 0.95, d.dot(Vector3(0, -0.55, 0.83))) - 0.1 * smoothstep(0.85, 0.97, maxf(d.dot(Vector3(0.38, 0.1, 0.92)), d.dot(Vector3(-0.38, 0.1, 0.92))))
 	_blob(iron, head.origin, Vector3(0.2, 0.25, 0.21), IRON, {"lat": 7, "lon": 12, "def": mask}, bas)
 	for sx: float in [-1.0, 1.0]:
-		_blob(_st(k, "coal"), head * Vector3(sx * 0.075, 0.03, 0.172), Vector3(0.034, 0.016, 0.02), Color(1, 0, 0), {"lat": 3, "lon": 6}, bas * Basis(Vector3.BACK, sx * 0.45))
+		# (its eyes: an even, dull glow of hot iron, a little bigger. As coals, two specks 1.6 cm tall that flared
+		# white-hot in their cracks, they were the brightest flicker on the maiden as you moved: Dec 16)
+		_blob(iron, head * Vector3(sx * 0.075, 0.03, 0.17), Vector3(0.038, 0.02, 0.022), Color(0.5, 0.08, 0.03, 0.45), {"lat": 3, "lon": 6}, bas * Basis(Vector3.BACK, sx * 0.45))
 		_sweep(iron, [head * Vector3(sx * 0.02, 0.05, 0.2), head * Vector3(sx * 0.09, 0.075, 0.185), head * Vector3(sx * 0.17, 0.11, 0.12)], [0.014, 0.02, 0.008], 4, IRON_PALE, {"hard": true})
 		var hp := []
 		var hr := []
@@ -2362,11 +2395,11 @@ static func _maiden(k: Dictionary) -> void:
 		_sweep(iron, hp, hr, 5, IRON, {"twist": 2.0 * sx, "col": func(u: float) -> Color: return IRON.lerp(IRON_PALE, u)})
 	for i in 6:
 		var tx := (i - 2.5) * 0.034
-		_point(iron, head * Vector3(tx, -0.13, 0.2 - absf(tx) * 0.35), bas * Vector3(0.014, 0, 0), bas * Vector3(0, 0, 0.014), head * Vector3(tx, -0.22 - 0.03 * (i % 2), 0.21 - absf(tx) * 0.35), IRON_PALE)
+		_point(pts, head * Vector3(tx, -0.13, 0.2 - absf(tx) * 0.35), bas * Vector3(0.014, 0, 0), bas * Vector3(0, 0, 0.014), head * Vector3(tx, -0.22 - 0.03 * (i % 2), 0.21 - absf(tx) * 0.35), IRON_PALE)
 	for j in 10:   # (a collar of spikes)
 		var ca := TAU * j / 10.0
 		var cd := Vector3(cos(ca), 0, sin(ca))
-		_point(iron, body * (cd * 0.3 + Vector3(0, 1.72, 0)), bas * Vector3(0, 0.025, 0), bas * cd.cross(Vector3.UP) * 0.025, body * (cd * 0.47 + Vector3(0, 1.8, 0)), IRON_PALE)
+		_point(pts, body * (cd * 0.3 + Vector3(0, 1.72, 0)), bas * Vector3(0, 0.025, 0), bas * cd.cross(Vector3.UP) * 0.025, body * (cd * 0.47 + Vector3(0, 1.8, 0)), IRON_PALE)
 	DenSkeleton.maiden_arm(k, Transform3D(Basis(), arm_move) * body)   # (what is left inside: den_skeleton.gd)
 
 
@@ -2380,7 +2413,8 @@ static func _pew(k: Dictionary, xf: Transform3D, width: float) -> void:
 		var x := sx * (half - 0.04)
 		_sweep(st, [xf * Vector3(x, 0, -0.25), xf * Vector3(x, 0.5, -0.26), xf * Vector3(x, 0.95, -0.28), xf * Vector3(x, 1.32, -0.3)], [0.03, 0.028, 0.026, 0.024], 4, PEW, {"hard": true, "twist": 3.0})
 		_point(st, xf * Vector3(x, 1.32, -0.3), bas * Vector3(0.05, 0, 0), bas * Vector3(0, 0, 0.022), xf * Vector3(x, 1.6, -0.3), IRON_PALE)
-		_point(st, xf * Vector3(x, 1.37, -0.3), bas * Vector3(0.022, 0, 0), bas * Vector3(0, 0.03, 0), xf * Vector3(x + sx * 0.1, 1.45, -0.3), IRON_PALE)
+		# (the barb's base across the post, not along it: in the post's own plane the whole barb was flat, its faces on top of each other)
+		_point(st, xf * Vector3(x, 1.37, -0.3), bas * Vector3(0, 0, 0.022), bas * Vector3(0, 0.03, 0), xf * Vector3(x + sx * 0.1, 1.45, -0.3), IRON_PALE)
 		_sweep(st, [xf * Vector3(x, 0, 0.22), xf * Vector3(x, 0.47, 0.2)], [0.028, 0.026], 4, PEW, {"hard": true})
 		_sweep(st, [xf * Vector3(x, 0.47, 0.2), xf * Vector3(x, 0.7, 0.19), xf * Vector3(x, 0.74, 0.1), xf * Vector3(x, 0.72, -0.27)], [0.022, 0.022, 0.022, 0.022], 4, PEW, {"hard": true, "twist": 1.5})
 		_point(st, xf * Vector3(x, 0.71, 0.19), bas * Vector3(0.022, 0, 0), bas * Vector3(0, 0.022, 0), xf * Vector3(x, 0.74, 0.32), IRON_PALE)
@@ -2506,7 +2540,7 @@ static func _decals(k: Dictionary) -> void:
 	var blood := _st(k, "decal_blood")
 	var up := Vector3.UP
 	var spots := [
-		[Vector3(ALTAR.x - 0.1, ALTAR.y + 0.9445, ALTAR.z), up, 1.75, 0.82, 7],
+		[Vector3(ALTAR.x - 0.1, ALTAR.y + 0.943, ALTAR.z), up, 1.75, 0.82, 7],   # (2 mm under the gutter's top: it was 0.5)
 		# (only the altar's stained top: the splashes on the floor and the wall went with the drips)
 	]
 	for s: Array in spots:

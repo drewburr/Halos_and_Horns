@@ -130,7 +130,8 @@ func _build_tracks() -> void:
 	# (The open ground between the two standing in front, below the logo and left of the menu, is the stage: at 16:9 the
 	# menu covers the Den, so everything that must be seen happens in that gap, deeper in for the fall.)
 	var t1 := _v(0.5, -1.6)                       # where he turns to throw
-	var hover := _v(0.9, -3.5, 1.05)              # where he gloats, up under the logo
+	var hover := _v(0.9, -3.5, 0.75)              # where he gloats, up under the logo (0.75 m up: Dec 16, the logo moved
+	# right of the angel and sits over this spot on wide screens, so he hovers lower to stay clear of its letters; was 1.05)
 	var land := _v(0.9, -5.3)                     # where he lands, knocked away from her
 	var lie := land + _v(0.0, -0.11)
 	var ZERO := Vector3.ZERO
@@ -141,7 +142,7 @@ func _build_tracks() -> void:
 		[3.55, _v(-2.4, -1.75), null],
 		[4.25, t1, ZERO],
 		[D_LIFT, t1, ZERO],
-		[6.7, _v(0.75, -2.55, 0.7), null],
+		[6.7, _v(0.75, -2.55, 0.5), null],
 		[7.4, hover, ZERO],
 		[HIT, hover, ZERO, Vector3(0.1, 1.2, -2.6)],                     # pelted: thrown back and up...
 		[LAND, land, Vector3(0.1, -5.5, -1.0), Vector3(0.05, 0.0, -0.5)],  # ...and down flat

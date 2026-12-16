@@ -24,7 +24,7 @@ const MANIFEST := "res://assets/wardrobe_thumbs/manifest.tres"
 const STYLE := 1
 # Head pictures alone (Dec 11: framed from the chin up at one scale, outfit_thumbs.gd `chin_point`): bump when the way a
 # head card is framed changes (CHIN, HEAD_VIEW...), so only the head pictures are made again.
-const HEAD_STYLE := 2
+const HEAD_STYLE := 3   # (3, Dec 16: chin found on the face's front silhouette, the neck dropped under a beard or beak)
 const PIECE_SLOTS := ["crown", "head", "upper", "lower"]
 # The parts of characters.gd that draw a tall body, and a crown (the rest of it is lists the lead edits every day: a
 # change there must not mark every picture stale).

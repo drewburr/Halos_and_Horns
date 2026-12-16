@@ -9,11 +9,15 @@
 #     (densest at ~0.1-0.3 s, while the body swaps, then thinning away from the rim inwards)
 #   - a quick comic "pop" star at the middle (about 0.2 s, once)
 #   - embers and a few little twinkles flung out on the swirl
-#   - and a little smoke cloud with devil horns that bobs up out of the top and fades
+#   - and a little smoke cloud with devil horns that bobs up out of the top and fades. Dec 16 (Ted: "the horns that
+#     it briefly shows are the old, ugly orange, boring style"): the horns are real 3D ones now, transform_horns.gd
+#     (a mesh child with its own lit shader on the same clock, one design for every demon); the sprite is just smoke.
 # Everything stays under the glow threshold (0.95): nothing blooms or flashes, nothing pulses.
 # Instance data: INSTANCE_CUSTOM = (kind, random, random, place in its group 0..1), from a fixed-seed RNG.
 # Plays only where the old puff did (Effects.transform_poof): no new network traffic.
 extends RefCounted
+
+const Horns = preload("res://scripts/transform_horns.gd")
 
 const LIFE := 0.8
 # kinds (INSTANCE_CUSTOM.r): 0 swirl smoke, 1 ember, 2 ground puff, 3 sigil, 4 pop star, 5 horned cloud, 6 twinkle
@@ -191,13 +195,8 @@ void fragment() {
 		float n2 = vn2(p * 5.1 + vec2(vs * 1.3, 2.0), 7u);
 		float rad = (rad0 + 0.2 * (n - 0.5) + 0.07 * (n2 - 0.5)) * (1.0 - 0.22 * smoothstep(0.5, 1.0, vlt));
 		float d = rp - rad;
-		float hornd = 9.0;
-		if (k == 5) {
-			hornd = min(horn(q, 1.0), horn(q, -1.0));
-			d = smin(d, hornd, 0.06);
-		}
+		// (k 5: the cloud's horns are transform_horns.gd's mesh since Dec 16; the old flat red ones were drawn here)
 		float body = 1.0 - smoothstep(-0.24, 0.0, d);
-		body = max(body, 1.0 - smoothstep(-0.03, 0.01, hornd));   // (the horns are thin: a crisp edge, or they vanish)
 		float eat = smoothstep((1.0 - va) - 0.25, (1.0 - va), n * 0.5 + n2 * 0.3 + 0.35 * (1.0 - rp));
 		vec2 bp = p / max(rad, 0.01);
 		float nz = sqrt(max(0.0, 1.0 - min(dot(bp, bp), 1.0)));
@@ -205,9 +204,6 @@ void fragment() {
 		float lam = clamp(dot(nrm, normalize(vec3(-0.35, 0.75, 0.55))), 0.0, 1.0);
 		vec3 sm = mix(vec3(0.10, 0.05, 0.10), vec3(0.30, 0.17, 0.28), smoothstep(0.0, 0.55, lam));
 		sm = mix(sm, vec3(0.52, 0.38, 0.50), smoothstep(0.6, 1.0, lam) * 0.7);
-		if (k == 5) {
-			sm = mix(sm, vec3(0.62, 0.12, 0.10), (1.0 - smoothstep(-0.02, 0.04, hornd)) * 0.85);   // red horns
-		}
 		sm *= mix(1.0, 0.45, dark);
 		float under = vheat * smoothstep(0.1, -0.75, nrm.y) * (0.45 + 0.55 * smoothstep(-0.3, 0.0, d));
 		float a = clamp(body * eat * va * 0.92 * soft, 0.0, 1.0);
@@ -339,16 +335,26 @@ static func poof(parent: Node, feet: Vector3, height := 1.1, width := 0.0, quali
 	mmi.material_override = mat
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mmi.custom_aabb = AABB(Vector3(-3.5, -0.5, -3.5), Vector3(7.0, h + 3.5, 7.0))
+	# the horned cloud's horns (Dec 16): their own lit material on the same clock, the same for every demon
+	var hmat := Horns.material()
+	hmat.set_shader_parameter("h", h)
+	hmat.set_shader_parameter("w", mat.get_shader_parameter("w"))
+	hmat.set_shader_parameter("age", 0.0)
+	var horns := Horns.make(hmat, clampi(quality, 0, 2))
+	horns.custom_aabb = mmi.custom_aabb
+	mmi.add_child(horns)
 	parent.add_child(mmi)
 	mmi.global_transform = Transform3D(Basis(Vector3.UP, turn * TAU), feet)
 	var tw := mmi.create_tween()
-	tw.tween_method(func(v: float) -> void: mat.set_shader_parameter("age", v), 0.0, 1.0, LIFE)
+	tw.tween_method(func(v: float) -> void:
+		mat.set_shader_parameter("age", v)
+		hmat.set_shader_parameter("age", v), 0.0, 1.0, LIFE)
 	tw.tween_callback(mmi.queue_free)
 	return mmi
 
 
 # For fx_warmup.gd: the poof's shader on its MultiMesh, as in a game, every piece already gone (age 1: compiled and
-# drawn, nothing shows).
+# drawn, nothing shows), with the horns' mesh and lit shader as its child the same way (Dec 16).
 static func warm_node() -> Node3D:
 	var mat := material()
 	mat.set_shader_parameter("age", 1.0)
@@ -357,4 +363,9 @@ static func warm_node() -> Node3D:
 	mmi.material_override = mat
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mmi.extra_cull_margin = 4.0
+	var hmat := Horns.material()
+	hmat.set_shader_parameter("age", 1.0)
+	var horns := Horns.make(hmat, 0)
+	horns.extra_cull_margin = 4.0
+	mmi.add_child(horns)
 	return mmi

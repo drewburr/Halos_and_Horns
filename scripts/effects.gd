@@ -522,6 +522,14 @@ vec3 cyc_ramp(float k, float hu) {
 	c = mix(c, s * 1.5 + vec3(0.03), smoothstep(0.28, 0.62, k));
 	return mix(c, mix(s, vec3(1.0, 0.95, 0.88), 0.45) * 2.5, smoothstep(0.84, 1.15, k));
 }
+// (Dec 16, the Infernal Dragon's own: LOOK 12) heat -> soot, his hide's crimson (#94201e), his ember seams' orange
+// (#ff4a0c), a white-gold heart (#ffc548): the colours of infernal_dragon_head.gd PALETTE
+vec3 dragon_ramp(float k) {
+	vec3 c = mix(vec3(0.018, 0.004, 0.006), vec3(0.3, 0.014, 0.016), smoothstep(0.0, 0.3, k));
+	c = mix(c, vec3(1.0, 0.05, 0.03), smoothstep(0.25, 0.62, k));
+	c = mix(c, vec3(1.9, 0.38, 0.04), smoothstep(0.74, 0.98, k));
+	return mix(c, vec3(2.3, 1.45, 0.35), smoothstep(1.02, 1.25, k));
+}
 // crust plates: x how far from the nearest crack between them (0 on one), y the plate's own number 0..1
 vec2 cells(vec2 q) {
 	vec2 i = floor(q);
@@ -668,6 +676,9 @@ void fragment() {
 			hu = 0.33 + 0.5 * clamp(y, 0.0, 1.0) + (n1 - 0.5) * 0.1;   // green at his feet, teal, blue, violet at its tip
 			a *= 0.7 + 0.3 * vnoise(vec3(x * 9.0, tm * 1.6, 2.0));
 			h += 0.04;
+		} else if (LOOK == 12) {
+			// a dragon's breath: a white-gold throat at its root, crimson, its ragged edges burning out to soot
+			h += 0.08 - (1.0 - smoothstep(0.0, 0.3, v)) * 0.3;
 		}
 	} else {
 		vec2 p = vec2(uvv.x - 0.5, 0.5 - uvv.y) * 2.0;     // -1..1, up is up
@@ -719,12 +730,23 @@ void fragment() {
 				hu = (tm - age * 1.5) * 0.3 + rnd * 0.1;
 			} else if (LOOK == 11) {
 				hu = 0.33 + 0.5 * rnd;
+			} else if (LOOK == 12) {
+				// a scale shed from his hide: a dark almond-shaped plate, its edge glowing, tilted its own way and
+				// turning over as it falls (hu carries the edge: the heat line below reads it)
+				float sp = tm * (1.6 + rnd * 2.0) + rnd * 30.0;
+				float tl = rnd * 6.2832;
+				vec2 q = vec2(p.x * cos(tl) - p.y * sin(tl), p.x * sin(tl) + p.y * cos(tl)) / 0.62;
+				q.x /= max(abs(cos(sp)), 0.16);
+				float ds = max(length(q - vec2(0.5, 0.0)), length(q + vec2(0.5, 0.0))) - 0.95;
+				hu = smoothstep(-0.2, -0.04, ds);
+				a = (1.0 - smoothstep(-0.03, 0.02, ds)) * (0.75 + 0.25 * hu);
+				tw = 0.8 + 0.2 * pow(abs(cos(sp)), 4.0);
 			}
 			if (HEARTS) {
 				a += (exp(-abs(p.x) * 16.0 - abs(p.y) * 2.6) + exp(-abs(p.y) * 16.0 - abs(p.x) * 2.6)) * 0.7;
 			}
 			a *= tw * (1.0 - smoothstep(0.55, 1.0, age)) * smoothstep(0.0, 0.05, age) * box;
-			h = (LOOK == 3 || LOOK >= 10) ? 0.66 - age * 0.2 + exp(-r2 * 40.0) * 0.35 : 1.0 - age * 0.5;
+			h = LOOK == 12 ? 0.32 + 0.62 * hu - age * 0.3 : ((LOOK == 3 || LOOK >= 10) ? 0.66 - age * 0.2 + exp(-r2 * 40.0) * 0.35 : 1.0 - age * 0.5);
 			lit = 1.0;
 		} else {
 			float fade = smoothstep(0.0, 0.07, age) * (1.0 - smoothstep(0.5, 1.0, age));
@@ -852,6 +874,10 @@ void fragment() {
 					hu = 0.33 + 0.55 * clamp(age * 1.1 + y * 0.2, 0.0, 1.0) + (n1 - 0.5) * 0.06;
 					h += 0.04 + 0.16 * age;
 					v *= 0.75 + 0.35 * vnoise(vec3(p.x * 8.0 + rnd * 5.0, tt * 1.5, 3.0));
+				} else if (LOOK == 12) {
+					// forked at its tip, and burning out to soot as it rises
+					v -= smoothstep(0.5, 0.95, y) * (1.0 - smoothstep(0.0, 0.2, abs(x))) * 0.8;
+					h = v * 0.75 + (1.0 - y) * 0.42 - age * 0.75 + (n3 - 0.5) * 0.2;
 				}
 				a = smoothstep(0.0, soft, v) * fade * box * (LOOK == 9 ? 0.8 : 1.0);
 			}
@@ -890,6 +916,9 @@ void fragment() {
 	} else if (LOOK == 9) {
 		col = ghost_ramp(h);
 		glow = 0.7 + 0.25 * smoothstep(0.3, 1.0, h);
+	} else if (LOOK == 12) {
+		col = dragon_ramp(h);
+		glow = 0.3 + 0.62 * smoothstep(0.5, 1.1, h);   // (its crimson and sooty fringes cover: deep red against a bright sky)
 	} else if (LOOK >= 10) {
 		col = cyc_ramp(h, hu);
 		glow = 0.55 + 0.4 * smoothstep(0.3, 1.0, h);
@@ -918,17 +947,18 @@ const SHADERS := {
 	"magma_fire": [FLY_FIRE_SHADER, 1], "abyss_fire": [FLY_FIRE_SHADER, 1], "prismatic_fire": [FLY_FIRE_SHADER, 1],
 	"coin_fire": [FLY_FIRE_SHADER, 1], "bubble_fire": [FLY_FIRE_SHADER, 1], "swamp_fire": [FLY_FIRE_SHADER, 1],
 	"frost_fire": [FLY_FIRE_SHADER, 1], "venom_fire": [FLY_FIRE_SHADER, 1], "ghost_fire": [FLY_FIRE_SHADER, 1],
-	"chroma_fire": [FLY_FIRE_SHADER, 1], "aurora_fire": [FLY_FIRE_SHADER, 1],
+	"chroma_fire": [FLY_FIRE_SHADER, 1], "aurora_fire": [FLY_FIRE_SHADER, 1], "dragon_fire": [FLY_FIRE_SHADER, 1],
 }
-# (Dec 11, the type-shared flames: their LOOK in FLY_FIRE_SHADER)
+# (Dec 11, the type-shared flames: their LOOK in FLY_FIRE_SHADER; Dec 16: the Infernal Dragon's "dragonfire", 12)
 const NEW_FLAME_LOOK := {"coin_fire": 4, "bubble_fire": 5, "swamp_fire": 6, "frost_fire": 7, "venom_fire": 8,
-	"ghost_fire": 9, "chroma_fire": 10, "aurora_fire": 11}
+	"ghost_fire": 9, "chroma_fire": 10, "aurora_fire": 11, "dragon_fire": 12}
 # Flame kinds with a look of their own -> their material (FLY_FIRE_SHADER variants). The demon's wardrobe ids
 # (Characters.TRAILS["demon"]) for the outfits' own flames, plus the owner-only set's.
 const FLAME_LOOKS := {"magma": "magma_fire", "abyss_glow": "abyss_fire", "prismatic_flame": "prismatic_fire",
 	"sara_hearts": "sara_hearts",
 	"coin_toss": "coin_fire", "bubble_spray": "bubble_fire", "swamp_gas": "swamp_fire", "frostfire": "frost_fire",
-	"venom_flame": "venom_fire", "ghostfire": "ghost_fire", "chroma_cycle": "chroma_fire", "aurora_flame": "aurora_fire"}
+	"venom_flame": "venom_fire", "ghostfire": "ghost_fire", "chroma_cycle": "chroma_fire", "aurora_flame": "aurora_fire",
+	"dragonfire": "dragon_fire"}
 
 
 static func _mat(key: String) -> ShaderMaterial:
@@ -1284,6 +1314,7 @@ class FlyFlames extends Node3D:
 		"ghostfire": [1.8, 2.0, 1.2, 0.0, 0.6, 1.6, 0.45],      # slow wisps
 		"chroma_cycle": [1.3, 1.5, 2.2, 0.0, 1.0, 2.0, 1.0],
 		"aurora_flame": [1.6, 1.6, 1.8, 0.0, 0.8, 1.6, 0.7],
+		"dragonfire": [1.25, 1.6, 2.0, 1.6, 1.05, 3.2, 0.75],   # (Dec 16) forked crimson tongues; shed scales fluttering down
 	}
 
 	func _ready() -> void:
