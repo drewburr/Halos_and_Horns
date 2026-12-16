@@ -67,6 +67,8 @@ static func get_sound(sound_name: String) -> AudioStreamWAV:
 			"carol": buf = _carol(rng)   # (Dec 13: the snow angel)
 			"cackle": buf = _cackle(rng)   # (Dec 13: the snow demon)
 			"snow_splat": buf = _snow_splat(rng)
+			"foam_spray": buf = _foam_spray(rng, 0.0)   # (Dec 16: the fire extinguisher)
+			"foam_more": buf = _foam_spray(rng, 0.3)   # (a press while it sprays: carries straight on)
 			_: buf = PackedFloat32Array([0.0])
 		have = _wav(buf, 0.8, sound_name in ["buzz", "mixer"])
 		_lock.lock()
@@ -91,7 +93,7 @@ static func _make_all() -> void:
 		get_sound(s)
 	for s in ["sarge_squeak", "sarge_squeak2", "sarge_flap", "print_run"]:   # (Sarge the penguin: Dec 10; the printer: Dec 11)
 		get_sound(s)
-	for s in ["disco_on", "carol", "cackle", "snow_splat"]:   # (Dec 13)
+	for s in ["disco_on", "carol", "cackle", "snow_splat", "foam_spray", "foam_more"]:   # (Dec 13; foam: Dec 16)
 		get_sound(s)
 
 
@@ -904,3 +906,47 @@ static func _snow_splat(rng: RandomNumberGenerator) -> PackedFloat32Array:
 		hp_last = n
 		b[i] = sin(TAU * (95.0 - 60.0 * t) * t) * 0.6 * exp(-t * 22.0) + lp * 0.9 * exp(-t * 14.0) + crunch * 0.25 * exp(-t * 9.0)
 	return b
+
+
+# ---------------------------------------------------------------- Dec 16
+
+# The fire extinguisher (fire_extinguisher.gd, timed to its E action): the pin's click and scrape, the lever's clack,
+# then a pressurised "PSSHHH" of foam (bright hiss over a wet rush, little bubbles popping, easing off as the pressure
+# drops and swaying with the sweep), a few sputters as the lever lets go, the clack back and the pin home. `from`:
+# start that far in (a press while it's still spraying carries straight on from the foam).
+static func _foam_spray(rng: RandomNumberGenerator, from: float) -> PackedFloat32Array:
+	var b := _new(2.7)
+	_tick(b, 0.02, 3100.0, 1.4, 70.0, rng)   # (the pin pulled)
+	_ping(b, 0.02, 2650.0, 0.05, 30.0)
+	_tick(b, 0.27, 900.0, 2.2, 55.0, rng)    # (the lever goes down)
+	var lp := 0.0
+	var lp2 := 0.0
+	var wet := 0.0
+	var wet2 := 0.0
+	for i in b.size():
+		var t := float(i) / RATE
+		var n := rng.randf_range(-1.0, 1.0)
+		lp = lerpf(lp, n, 0.55)
+		lp2 = lerpf(lp2, lp, 0.18)
+		var hiss := lp - lp2   # (a bright band: the jet)
+		wet = lerpf(wet, n, 0.07)
+		wet2 = lerpf(wet2, wet, 0.3)   # (a low, wet rush: the foam)
+		var on := smoothstep(0.295, 0.315, t) * (1.0 - smoothstep(2.03, 2.12, t))
+		var burst := 1.0 + 0.5 * exp(-maxf(t - 0.3, 0.0) * 9.0)   # (the first rush of pressure)
+		var press := 1.0 - 0.25 * clampf((t - 0.3) / 1.75, 0.0, 1.0)   # (easing off as the tank empties)
+		var sweep := 1.0 + 0.08 * sin(t * 3.4 + 0.4)
+		var scrape := (lp - lp2) * 0.35 * smoothstep(0.03, 0.05, t) * (1.0 - smoothstep(0.12, 0.16, t))   # (the pin sliding out)
+		b[i] += (hiss * 1.2 + wet2 * 1.6) * on * burst * press * sweep * 0.55 + scrape
+		# sputters as it stops: three short, weaker bursts
+		for s: Array in [[2.13, 0.55], [2.21, 0.35], [2.27, 0.2]]:
+			var d := t - float(s[0])
+			if d > 0.0 and d < 0.06:
+				b[i] += (hiss * 1.2 + wet2 * 1.4) * float(s[1]) * 0.55 * sin(d / 0.06 * PI)
+	for j in 70:   # (bubbles popping in the foam)
+		var at := rng.randf_range(0.35, 2.05)
+		_bubble(b, at, rng.randf_range(700.0, 1900.0), rng.randf_range(0.015, 0.045))
+	_tick(b, 2.31, 820.0, 1.6, 60.0, rng)   # (the lever springs back)
+	_tick(b, 2.5, 2900.0, 1.1, 75.0, rng)   # (the pin home)
+	if from <= 0.0:
+		return b
+	return b.slice(int(from * RATE))

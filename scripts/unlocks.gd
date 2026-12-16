@@ -10,9 +10,14 @@
 # Free for everyone: "No halo" and "natural" (a head's own colour). The owner-only set is never an item: its own PC
 # check decides it, as before, and nothing here (vouchers, codes) ever names or offers it.
 #
-# Everyone starts with two full sets (Ted): a random angel starter (Novice, Sentinel, Pilgrim, Herald) and a random
-# demon one (Scamp, Brawler, Cultist, Trickster), each with its own crown, blessing or flame and colour (STARTER_KITS).
-# Those are your "home" looks: anything you wear that you don't own falls back to them (owned_outfit).
+# Everyone starts with two full sets PER TEAM (Ted, Dec 16; v0.13.0 gave one a team, a misreading of "2 full sets"):
+# starter_picker.gd shows all four angel sets (Novice, Sentinel, Pilgrim, Herald) and all four demon ones (Scamp,
+# Brawler, Cultist, Trickster) at the first start, and the player keeps two of each, each with its own crown, blessing
+# or flame and colour (STARTER_KITS). Players from v0.13.0-v0.13.8 already own one a team and pick one more. The first
+# set picked is the "home" look: anything you wear that you don't own falls back to it (owned_outfit).
+#
+# Vouchers (loot_table.gd): three different things by rarity tier, duplicates allowed, with a no-repeat memory and a
+# pity timer. A duplicate kept is counted ("copies"): for Steam's inventory later (tools/make_steam_itemdefs.gd).
 #
 # Headless runs (the tests) and the `-s` tools see everything unlocked, so nothing they check changes.
 #
@@ -40,6 +45,8 @@ const STARTER_KITS := {
 	"DemonCultist": ["horns_goat", "purple"], "DemonTrickster": ["horns_twist", "green"],
 }
 const CODE_TAG := "HHV1"
+const LootTable = preload("res://scripts/loot_table.gd")
+const STARTERS_KEPT := 2   # starter sets per team (Ted)
 
 static var force_all = null          # tests and the preview tool: true / false instead of asking the run
 static var _catalogue := {}          # role -> [item, ...]  (item: {id, role, kind, value, label})
@@ -161,19 +168,51 @@ static func owned_extra() -> int:
 	return maxi(0, d["owned"].size() - int(d["start"]))
 
 
-# A fresh progress gets its two starter sets (Ted: "Everyone starts with 2 full sets").
+# Older progress (one random starter a team, v0.13.0-v0.13.8) already has its "home"; a fresh one gets it when the
+# player picks (choose_starters). Nothing random is given any more.
 static func ensure_started() -> void:
 	var d := Progress.data()
-	if not d["home"].is_empty():
-		return
-	var rng := RandomNumberGenerator.new()
-	rng.randomize()
 	for role in ["angel", "demon"]:
-		var s: String = STARTERS[role][rng.randi_range(0, 3)]
-		d["home"][role] = s
-		grant(starter_items(role, s), false)
+		if not d["home"].has(role):
+			var have := owned_starters(role)
+			if not have.is_empty():
+				d["home"][role] = have[0]
+
+
+# The starter sets you own whole (head, upper and lower), in STARTERS order.
+static func owned_starters(role: String) -> Array:
+	var out := []
+	for s in STARTERS.get(role, []):
+		if _owned("%s:head:%s" % [role, s]) and _owned("%s:upper:%s" % [role, s]) and _owned("%s:lower:%s" % [role, s]):
+			out.append(s)
+	return out
+
+
+# Does the starter picker need to come up (fewer than two sets on a team)? Never for headless runs and tools.
+static func needs_starters() -> bool:
+	if all_unlocked():
+		return false
+	return ["angel", "demon"].any(func(r): return owned_starters(r).size() < STARTERS_KEPT)
+
+
+# The picker's answer for one team: the sets picked (any already owned are fine to include). True when that leaves the
+# team with two or more. The first one picked becomes home if there was none.
+static func choose_starters(role: String, picks: Array) -> bool:
+	var ok: Array = picks.filter(func(s): return str(s) in STARTERS.get(role, []))
+	var all := owned_starters(role)
+	for s in ok:
+		if not s in all:
+			all.append(s)
+	if all.size() < STARTERS_KEPT:
+		return false
+	for s in ok:
+		grant(starter_items(role, str(s)), false)
+	var d := Progress.data()
+	if not d["home"].has(role):
+		d["home"][role] = str(ok[0]) if not ok.is_empty() else str(all[0])
 	d["start"] = d["owned"].size()
 	Progress.save()
+	return true
 
 
 # A starter set's items: its head, upper and lower, its crown, its blessing or flame, its colour.
@@ -205,6 +244,7 @@ static func grant(ids: Array, save := true) -> Array:
 	for id in ids:
 		if item(str(id)) != {} and not str(id) in d["owned"]:
 			d["owned"].append(str(id))
+			d["copies"][str(id)] = maxi(1, int(d["copies"].get(str(id), 0)))
 			added.append(str(id))
 	if save:
 		Progress.save()
@@ -271,7 +311,7 @@ static func how_to_get(role: String, slot: String, value) -> String:
 	var id := item_for(role, slot, value)
 	var whole := id.contains(":body:")
 	return ("Locked. %sPlay online rounds and finish quests to earn XP: every level gives a voucher, and a voucher lets you "
-			+ "pick one of three things you don't own yet (Quests, on the main menu and in the lobby).") % ["It comes as a whole body (head, upper and lower together). " if whole else ""]
+			+ "pick one of three things (Quests, on the main menu and in the lobby).") % ["It comes as a whole body (head, upper and lower together). " if whole else ""]
 
 
 # ---------------- vouchers ----------------
@@ -285,38 +325,41 @@ static func voucher_offer() -> Array:
 		var rng := RandomNumberGenerator.new()
 		rng.randomize()
 		d["offer"] = roll_offer(rng)
+		LootTable.remember(d["recent"], d["offer"])
+		d["dry"] = LootTable.next_dry(int(d["dry"]), d["offer"])
 		Progress.save()
 	return d["offer"].map(func(i): return item(str(i))).filter(func(i): return i != {})
 
 
-# Three things you don't own, of different kinds where it can.
+# Three different things by rarity (loot_table.gd), kept clear of your recent ones. Things you own can come up again.
 static func roll_offer(rng: RandomNumberGenerator, n := 3) -> Array:
-	var pool := every_item().filter(func(i): return not owns_id(i["id"]))
-	for i in range(pool.size() - 1, 0, -1):
-		var j := rng.randi_range(0, i)
-		var t = pool[i]
-		pool[i] = pool[j]
-		pool[j] = t
-	var out := []
-	var kinds := {}
-	for it in pool:
-		var k := "piece" if it["kind"] in ["head", "upper", "lower"] else str(it["kind"])
-		if not kinds.has(k) and out.size() < n:
-			kinds[k] = true
-			out.append(it["id"])
-	for it in pool:
-		if out.size() >= n:
-			break
-		if not it["id"] in out:
-			out.append(it["id"])
-	return out
+	var d := Progress.data()
+	var owned := {}
+	for id in d["owned"]:
+		owned[str(id)] = true
+	if bool(d.get("all_items", false)):
+		for it in every_item():
+			owned[it["id"]] = true
+	var ids := every_item().map(func(i): return i["id"])
+	return LootTable.roll(ids, owned, d["recent"], int(d["dry"]), rng, n)
+
+
+# How many of a thing you have (0 for none; duplicates kept from vouchers count up).
+static func copies(id: String) -> int:
+	if not _owned(id):
+		return 0
+	return maxi(1, int(Progress.data()["copies"].get(id, 1)))
 
 
 static func pick(id: String) -> bool:
 	var d := Progress.data()
 	if int(d["vouchers"]) <= 0 or not id in d["offer"]:
 		return false
-	grant([id], false)
+	if id in d["owned"]:
+		d["copies"][id] = maxi(1, int(d["copies"].get(id, 1))) + 1
+	else:
+		grant([id], false)
+	LootTable.remember(d["recent"], [id])
 	d["vouchers"] = int(d["vouchers"]) - 1
 	d["offer"] = []
 	Progress.save()

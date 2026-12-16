@@ -9,7 +9,8 @@
 # Options: --only=splash|sprites, --dir=<folder> (somewhere else, for trying things), --anims (animation names).
 # Re-run it when the chapel, the Den or the default outfits change a lot, and after `py tools/make_wordmark.py`
 # (the wordmark's shapes; Dec 14) or a change to title_art.gd's logo shaders, since the boot splash has the logo baked
-# in. --logo_t=<seconds> picks the logo's moment (embers, highlights).
+# in. --logo_t=<seconds> picks the logo's moment (embers, highlights). --keep_bg (with --only=splash) redraws only the
+# logo over the splash_bg.png already there: for a logo-only change, so the set isn't re-rendered.
 extends SceneTree
 
 const HollowBuildings = preload("res://scripts/hollow_buildings.gd")
@@ -72,22 +73,14 @@ func _splash(dir: String) -> void:
 	vp.own_world_3d = true
 	vp.msaa_3d = Viewport.MSAA_8X
 	get_root().add_child(vp)
-	# The same set as the title screen's live backdrop (title_stage.gd), posed and framed for a still.
-	var stage := TitleStage.new()
-	stage.still = true
-	vp.add_child(stage)
-	await stage.build_set()
-	var angel := Bodies.make_now("angel", Characters.default_outfit("angel"))
-	var demon := Bodies.make_now("demon", Characters.default_outfit("demon"))
-	stage.put_bodies(angel, demon)
-	for f in 4:
-		await process_frame
-	_pose(angel, ["Cheer", "Spellcast_Raise", "Idle"], 0.55)
-	_pose(demon, ["Taunt", "Interact", "Idle"], 0.6)
-	stage.frame_for_splash()
-	for f in int(args.get("wait", "50")):
-		await process_frame
-	vp.get_texture().get_image().save_png(dir.path_join("splash_bg.png"))
+	if args.has("keep_bg"):
+		# (--keep_bg: only the logo changed; lay it over the splash_bg.png already in `dir` instead of re-rendering the set)
+		var bg := TextureRect.new()
+		bg.texture = _fresh(dir.path_join("splash_bg.png"))
+		bg.size = Vector2(W, H)
+		vp.add_child(bg)
+	else:
+		await _render_set(vp, dir)
 	var layer := CanvasLayer.new()
 	vp.add_child(layer)
 	var logo := TitleArt.Logo.new()
@@ -113,6 +106,25 @@ func _splash(dir: String) -> void:
 	print("splash written: ", dir)
 	vp.queue_free()
 	await process_frame
+
+
+# The same set as the title screen's live backdrop (title_stage.gd), posed and framed for a still: splash_bg.png.
+func _render_set(vp: SubViewport, dir: String) -> void:
+	var stage := TitleStage.new()
+	stage.still = true
+	vp.add_child(stage)
+	await stage.build_set()
+	var angel := Bodies.make_now("angel", Characters.default_outfit("angel"))
+	var demon := Bodies.make_now("demon", Characters.default_outfit("demon"))
+	stage.put_bodies(angel, demon)
+	for f in 4:
+		await process_frame
+	_pose(angel, ["Cheer", "Spellcast_Raise", "Idle"], 0.55)
+	_pose(demon, ["Taunt", "Interact", "Idle"], 0.6)
+	stage.frame_for_splash()
+	for f in int(args.get("wait", "50")):
+		await process_frame
+	vp.get_texture().get_image().save_png(dir.path_join("splash_bg.png"))
 
 
 static func _fresh(path: String) -> Texture2D:

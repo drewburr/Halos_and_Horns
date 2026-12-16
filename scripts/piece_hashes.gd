@@ -3,7 +3,7 @@
 extends RefCounted
 
 const HASHES := {
-	"crowns": "6ae0c00fe8111fc35644a61fde153690457a9a74",
+	"crowns": "1ad7065d45268498e4f74c427e2e86d5f28acaa1",
 	"res://scripts/tall/knight.gd": "2639f2bcd69e33179d58d4591cd73388613af7a8",
 	"res://scripts/tall/knight_bare.gd": "f6a76edebc80c67338218c2927924bf0273c50ba",
 	"res://scripts/tall/knight_amari.gd": "214e3c2ee72b73e4c6dbc3ec2927dcdb7ea1f7c5",
@@ -38,7 +38,7 @@ const HASHES := {
 	"res://scripts/tall/hell_receptionist.gd": "542499c5f4672998236d1f3f84a03219fe08ae44",
 	"res://scripts/tall/pearly_bouncer.gd": "3a357a2e91f1000d2fc3cc18a43babc9a092e144",
 	"res://scripts/tall/choir_cherub.gd": "61ab9dc631edc6342c44ec0347ead14d79735b87",
-	"res://scripts/tall/infernal_dragon.gd": "33347642d8f8039e2d8670aca19efc19ae58caa6",
+	"res://scripts/tall/infernal_dragon.gd": "defa06f70128f4ae2c8fd8eafe18a443a3736ddf",
 	"res://scripts/tall/rising_phoenix.gd": "09eee3c2e7dd73311c6f1289295e6ad8012940a7",
 	"res://scripts/tall/hellhound.gd": "5b544ad096fc2595e4a53695dcae5a5dba985e7a",
 	"res://scripts/tall/pegasus_knight.gd": "682b6d163ebe42276eabd866ed15627b4b707fed",
@@ -67,7 +67,7 @@ const HASHES := {
 	"res://scripts/tall/skunk_demon.gd": "5bd96851c910b0e801f1e53330b39e6040c001fe",
 	"res://scripts/tall/doom_herald.gd": "c28ddff9f450b6a0b2421bdb561eff5d18c78b0f",
 	"res://scripts/tall/pan_trickster.gd": "6bdbafe9cadbf8d81f2b8ba09b2cb3868b407830",
-	"res://scripts/tall/rainbow_keeper.gd": "08a2c3a4edb7a2ca2009c4cccf69f9a348516062",
+	"res://scripts/tall/rainbow_keeper.gd": "13deda4c3b7e5888f0cedaf5368ebaf0b6287458",
 	"res://scripts/tall/ferret_witch.gd": "9e2dcb5adc2e575bdee8fe505bf456df060c6f86",
 	"res://scripts/tall/vixen.gd": "331712dd93f70492a19f9a3a855a3864bcc2b8da",
 	"res://scripts/tall/friskers.gd": "99cbf85ba67bcd3b4665142d777f533a334079ba",

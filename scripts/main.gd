@@ -2878,6 +2878,13 @@ func _show_menu(message: String) -> void:
 	blind_rect.visible = false
 	center_label.text = ""
 	_refresh_mouse()
+	# New players pick two starter sets a team (Ted, Dec 16): starter_picker.gd, over the menu until they do.
+	_open_starters.call_deferred()
+
+
+func _open_starters() -> void:
+	if mode == "menu":
+		load("res://scripts/starter_picker.gd").open_if_needed(self)
 
 
 func _hide_menus() -> void:

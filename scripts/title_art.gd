@@ -125,6 +125,17 @@ vec3 lava_ramp(float t) {
 	c = mix(c, vec3(1.0, 0.78, 0.3), smoothstep(0.6, 0.9, t));
 	return mix(c, vec3(1.0, 0.96, 0.78), smoothstep(0.9, 1.2, t));
 }
+// the lettering's gold (Dec 16): polished bright gold, warm amber only in the deepest reflections, a rich yellow-gold
+// body and near-white highlights (the halo keeps gold_ramp)
+vec3 bright_gold(float t) {
+	t = clamp(t, 0.0, 1.3);
+	vec3 c = mix(vec3(0.3, 0.14, 0.02), vec3(0.64, 0.38, 0.07), smoothstep(0.0, 0.2, t));
+	c = mix(c, vec3(0.9, 0.64, 0.17), smoothstep(0.15, 0.38, t));
+	c = mix(c, vec3(0.99, 0.76, 0.26), smoothstep(0.34, 0.58, t));
+	c = mix(c, vec3(1.0, 0.9, 0.52), smoothstep(0.56, 0.84, t));
+	c = mix(c, vec3(1.0, 0.98, 0.84), smoothstep(0.82, 1.15, t));
+	return c;
+}
 // sparks running down HORNS's lava cracks (Ted, Dec 11: "little sparks of fire going through them every here and
 // there", the treatment his wife asked to have back on Dec 15): one head to a stretch of crack (FLOW_PERIOD 260 px,
 // make_wordmark.py), each crack its own speed and start, a short hot tail behind it. Which ones burn drifts slowly
@@ -158,10 +169,14 @@ void fragment() {
 	vec3 k = normalize(KEY);
 	vec3 r = reflect(vec3(0.0, 0.0, -1.0), n);
 	float t = clock;
-	// --- gold: polished, a V-cut down each stroke; a hair of dark at the very edge
+	// --- gold: polished, a V-cut down each stroke; a hair of dark at the very edge. (Dec 16, Ted's wife: "more
+	// shiny/more bright golden than brown golden", the way it looks while the light first passes over it: the
+	// lettering's own brighter ramp, lifted, with a sharp white-gold glint where the strokes catch the lights.)
 	float lum = studio(r, t * 0.35);
 	lum += 0.025 * (fbm(uv * px_size / vec2(3.0, 40.0)) - 0.5);           // a faint brushed grain
-	vec3 g_col = gold_ramp(lum) * mix(0.35, 1.0, smoothstep(0.0, 1.6, sd));
+	float spec = pow(max(dot(r, k), 0.0), 60.0) + 0.6 * pow(max(dot(r, normalize(vec3(0.7, -0.45, 0.55))), 0.0), 40.0);
+	vec3 g_col = bright_gold((lum - 0.3) * 1.5 + 0.44) + vec3(1.0, 0.95, 0.8) * spec * 0.45;
+	g_col *= mix(0.45, 1.0, smoothstep(0.0, 1.6, sd));
 	// --- stone: carved and rough, lit from up left, warmed from below by the lava
 	vec4 lava_near = textureLod(fx, uv, 4.0);
 	float dif = max(dot(n, k), 0.0);

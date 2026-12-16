@@ -15,6 +15,7 @@ const Unlocks = preload("res://scripts/unlocks.gd")
 const Progress = preload("res://scripts/progress.gd")
 const OutfitThumbs = preload("res://scripts/outfit_thumbs.gd")
 const Pieces = preload("res://scripts/wardrobe_pieces.gd")
+const LootTable = preload("res://scripts/loot_table.gd")
 
 const GOLD := Color(1.0, 0.82, 0.38)
 const STRIP_SECONDS := 25.0
@@ -125,7 +126,7 @@ func refresh() -> void:
 				refresh())
 		_box.add_child(keep)
 	elif int(d["vouchers"]) > 0:
-		_box.add_child(_label("You own everything there is! Your voucher keeps for whatever comes next.", 16, Color(1, 1, 1), true))
+		_box.add_child(_label("Nothing to offer right now. Your voucher keeps for whatever comes next.", 16, Color(1, 1, 1), true))
 	else:
 		_box.add_child(_label("No voucher right now: the next one comes with level %d." % (int(d["level"]) + 1), 16, Color(1, 1, 1, 0.7), true))
 	_center.call_deferred()
@@ -198,12 +199,24 @@ func _choice_card(it: Dictionary) -> Button:
 	var b := Button.new()
 	b.toggle_mode = true
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(200, 270)
+	b.custom_minimum_size = Vector2(200, 300)
 	OutfitThumbs.dress_card(b)
 	var v := VBoxContainer.new()
 	v.set_anchors_preset(Control.PRESET_FULL_RECT)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(v)
+	# Its rarity on a bar of the tier's colour, and whether it's new to you (duplicates are allowed: Ted, Dec 16).
+	var t := LootTable.tier_of(str(it["id"]))
+	var col: Color = LootTable.TIER_COLORS[t]
+	var bar := ColorRect.new()
+	bar.color = col
+	bar.custom_minimum_size.y = 5
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(bar)
+	var n := Unlocks.copies(str(it["id"]))
+	var top := _label("%s  ·  %s" % [LootTable.TIER_NAMES[t], "New!" if n == 0 else "You have %d" % n], 13, col)
+	top.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(top)
 	var tr := TextureRect.new()
 	tr.texture = picture(it)
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -217,7 +230,8 @@ func _choice_card(it: Dictionary) -> Button:
 	var what := _label(kind_text(it), 12, Color(1, 1, 1, 0.6), true)
 	what.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(what)
-	b.tooltip_text = "%s\n%s" % [it["label"], kind_text(it)]
+	b.tooltip_text = "%s\n%s\n%s%s" % [it["label"], kind_text(it), LootTable.TIER_NAMES[t],
+			"" if n == 0 else "  (you have %d already: another copy)" % n]
 	return b
 
 

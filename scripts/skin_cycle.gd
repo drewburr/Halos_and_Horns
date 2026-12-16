@@ -89,6 +89,17 @@ static func dress(rig: Node3D, skin: String) -> Node3D:
 	if node.drive.is_empty():
 		node.free()   # (a STILL head, built in its own colour: nothing moves)
 		return rig
+	# (Dec 16: a jaw's glow, mouth_rig.gd's `mouth_open`, goes to the material the head was built with: point it at this
+	# body's copy, or the mouth stops glowing brighter as it opens)
+	for sk in rig.find_children("*", "Skeleton3D", true, false):
+		for p in (sk.get_meta("mouth", []) as Array):
+			if p[0] != "mat":
+				continue
+			var id: int = (p[1] as Object).get_instance_id()
+			for kd in [false, true]:
+				if copies.get("%d|%s" % [id, kd]) != null:
+					p[1] = copies["%d|%s" % [id, kd]]
+					break
 	rig.add_child(node)
 	node.apply(clock())
 	return rig
@@ -99,7 +110,7 @@ static func dress(rig: Node3D, skin: String) -> Node3D:
 # built in their own colour instead (`fit`, from Characters._build). tools/skin_cycle_check.gd says if this list is right.
 const STILL := [
 	"GuardianPaladin", "VeiledWarden", "SquirrelAngel",
-	"Krampus", "MagmaGolem", "Gargoyle", "FallenPaladin", "ImpBandleader", "InfernalDragon", "Hellhound", "ElementalFire",
+	"Krampus", "MagmaGolem", "Gargoyle", "FallenPaladin", "ImpBandleader", "Hellhound", "ElementalFire",
 	"ElementalWater", "ElementalEarth", "ElementalAir", "PrismaticFiend", "ZombieDemon", "MummyDemon", "FrostDemon",
 	"VenomDemon", "BogBrute", "SkunkDemon", "FerretWitch",
 ]

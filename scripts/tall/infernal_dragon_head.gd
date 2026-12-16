@@ -18,12 +18,14 @@
 # COLOR and the UVs: scales from an integer-hash cell lattice (never the sin hash), the ventral plates and the molten
 # seams between them, ember cracks, horn and claw, eye, teeth, mouth. Colours are written as seen and turned linear once.
 #   - his colours follow the Wardrobe's skin colour (Dec 13, Ted: "add skin-color options to the Infernal Dragon"):
-#     palette_for(); his own (PALETTE "skin", the hide) and "" leave him as drawn.
+#     palette_for(); his own (PALETTE "skin", the hide) and "" leave him as drawn. The moving skins too (Dec 16: rainbow,
+#     ember; skin_cycle.gd): his shaders work the same colours out from the moment's colour (TONES_GLSL, live()).
 extends RefCounted
 
 const K = preload("res://scripts/tall/tall_kit.gd")
 const M = preload("res://scripts/tall/tall_figure_m.gd")
 const MouthRig = preload("res://scripts/mouth_rig.gd")
+const SkinCycle = preload("res://scripts/skin_cycle.gd")
 
 # Colours as seen (the shader turns them linear).
 const PALETTE := {
@@ -597,6 +599,16 @@ const LIFT_HI := 2.012
 const Z_LO := 1.915
 const WAIST := 0.07
 const HEAD_EASE := Vector2(1.94, 2.025)
+# (Dec 16, Ted: "the Infernal Dragon looks like he has Goiter or a giant Adam's Apple... can we thin its neck, front-to-back,
+# closest to where it attaches to the dragon's head?") The front of the throat swelled forward 5 cm (model) under the jaw
+# and tucked back up into it: a lump. Now the front of each ring follows THROAT (its z at the middle, by the ring's height
+# y0 on the old neck; Catmull-Rom, _cs): level up the neck, then a short concave sweep forward into the jaw's underside
+# (which it meets at y0 1.97, z ~0.16), so the jaw runs on into the throat in one curve. Above that it is inside the jaw
+# and back to the old line by y0 2.0. Only the front half of each ring moves (_throat_k); the back, the sides and the
+# skin weights are as they were. Eased in from the old front over THROAT_FROM.
+const THROAT := [[1.9, 0.1413], [1.92, 0.1392], [1.94, 0.1375], [1.95, 0.138], [1.955, 0.1398], [1.96, 0.1442], [1.965, 0.151],
+		[1.97, 0.1615], [1.975, 0.156], [1.98, 0.142], [1.99, 0.128], [2.0, 0.1245], [2.01, 0.1262]]
+const THROAT_FROM := Vector2(1.88, 1.92)
 
 
 static func _ease(x: float) -> float:
@@ -628,6 +640,16 @@ static func _neck_shift(y0: float) -> Vector3:
 	return Vector3(0.0, HEAD_OFF.y * w, HEAD_OFF.z * _ease((y0 - Z_LO) / (LIFT_HI - Z_LO)))
 
 
+# How much the front half of the ring at y0 is drawn in (or let out) so that its front follows THROAT.
+static func _throat_k(y0: float, c0: Vector3, kr: float, zk: float) -> float:
+	var w := smoothstep(THROAT_FROM.x, THROAT_FROM.y, y0) * (1.0 - smoothstep(2.0, 2.01, y0))
+	if w <= 0.0:
+		return 1.0
+	var front := (bulk(_neck_raw(y0, PI * 0.5)) - c0).z * kr * zk
+	var mid := c0.z + _neck_shift(y0).z
+	return (lerpf(mid + front, _cs(THROAT, y0), w) - mid) / maxf(front, 1e-4)
+
+
 # A point of the neck at y0, angle a: [where it is on him, where it was on the old neck (for its skin weights)].
 static func _neck_point(y0: float, a: float) -> Array:
 	var p0 := bulk(_neck_raw(y0, a))
@@ -641,6 +663,8 @@ static func _neck_point(y0: float, a: float) -> Array:
 	var zk := sqrt(1.0 + slope * slope) / sqrt(1.0 + dz0 * dz0)
 	var kr := 1.0 - WAIST * sin(PI * w)
 	var rel := p0 - c0
+	if rel.z > 0.0:
+		rel.z *= _throat_k(y0, c0, kr, zk)
 	return [c0 + _neck_shift(y0) + Vector3(rel.x * kr, rel.y, rel.z * kr * zk), p0]
 
 
@@ -920,6 +944,7 @@ static func material(two_sided := false, skin_hex := "") -> ShaderMaterial:
 	var pal := palette_for(skin_hex)
 	for k in pal:
 		params[k + "_col"] = Color(pal[k])
+	params.merge(live_params(skin_hex))
 	return K.material("infernal_dragon" + ("2" if two_sided else ""), ("shader_type spatial;\nrender_mode diffuse_burley%s;\n" % (", cull_disabled" if two_sided else "")) + _code(), params)
 
 
@@ -958,6 +983,71 @@ static func palette_for(skin_hex: String) -> Dictionary:
 	return pal
 
 
+# A moving skin on him (Dec 16, Ted: "Can the Rainbow (cycling) skin color apply to the Infernal Dragon?"). skin_cycle.gd
+# moves a skin by setting ONE colour on a body every frame, and his skin is six colours worked out from one (palette_for),
+# so for a moving skin his shaders work them out themselves: built in SkinCycle.KEY, his materials carry `skin_col` (KEY:
+# SkinCycle finds it and drives it as it does any skin's colour) and `skin_live` on, and each fragment takes his hide,
+# belly and frill from skin_col by palette_for's own sums (TONES_GLSL: keep the two in step). Horns, claws, eyes, teeth,
+# mouth and fire stay his. Any other colour is worked out by palette_for as before (skin_live off, the uniforms as given).
+static func live(skin_hex: String) -> bool:
+	return Color.html_is_valid(skin_hex) and Color(skin_hex).is_equal_approx(Color(SkinCycle.KEY))
+
+
+static func live_params(skin_hex: String) -> Dictionary:
+	return {"skin_col": Color(skin_hex), "skin_live": 1.0} if live(skin_hex) else {}
+
+
+# TONES_GLSL with his own colours (as hue, saturation, value) put in: shared by his shader and his wings'.
+static func tones_glsl() -> String:
+	var code := TONES_GLSL
+	for k in ["hide"] + SKIN_KEYS:
+		var c := Color(PALETTE[k])
+		code = code.replace("$" + k.to_upper() + "$", _v3(Vector3(c.h, c.s, c.v)))
+	return code
+
+
+const TONES_GLSL := """
+uniform vec3 skin_col = vec3(1.0);
+uniform float skin_live = 0.0;
+vec3 rgb_hsv(vec3 c) {
+	vec4 k = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
+	vec4 p = mix(vec4(c.bg, k.wz), vec4(c.gb, k.xy), step(c.b, c.g));
+	vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
+	float d = q.x - min(q.w, q.y);
+	return vec3(abs(q.z + (q.w - q.y) / (6.0 * d + 1e-10)), d / (q.x + 1e-10), q.x);
+}
+vec3 hsv_rgb(vec3 c) {
+	vec3 p = abs(fract(c.xxx + vec3(1.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0);
+	return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y);
+}
+float wrap_to(float x, float lo, float hi) { return lo + mod(x - lo, hi - lo); }
+// one of his skin colours (own: its hue, saturation, value in PALETTE) for the skin t (hsv), tv its value as palette_for
+// deepens it
+vec3 skin_tone(vec3 t, float tv, vec3 own, bool belly) {
+	vec3 h0 = $HIDE$;
+	float h = wrap_to(t.x + wrap_to(own.x - h0.x, -0.5, 0.5), 0.0, 1.0);
+	if (belly) { h = wrap_to(h + wrap_to(0.07 - h, -0.5, 0.5) * 0.35, 0.0, 1.0); }
+	return hsv_rgb(vec3(h, clamp(t.y * own.y / h0.y, 0.0, 1.0), clamp(tv * own.z / h0.z, 0.0, 1.0)));
+}
+// (Godot hands a Color given to a plain vec3 uniform over made linear: measured, Dec 16. So skin_col is turned back to
+// the colour as seen for palette_for's sums, and what they give is made linear again, as his other colours arrive.)
+vec3 to_seen(vec3 l) { return mix(l * 12.92, 1.055 * pow(max(l, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), l)); }
+vec3 to_lin(vec3 s) { return mix(s / 12.92, pow((max(s, vec3(0.0)) + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), s)); }
+void skin_tones(inout vec3 hide, inout vec3 hide_dark, inout vec3 hide_rim, inout vec3 belly, inout vec3 belly_dark, inout vec3 frill) {
+	if (skin_live < 0.5) { return; }
+	vec3 t = rgb_hsv(to_seen(skin_col));
+	float tv = t.z - 0.35 * max(t.z - 0.62, 0.0);
+	tv *= 1.0 + 0.35 * (1.0 - smoothstep(0.1, 0.3, t.y));
+	hide = to_lin(skin_tone(t, tv, $HIDE$, false));
+	hide_dark = to_lin(skin_tone(t, tv, $HIDE_DARK$, false));
+	hide_rim = to_lin(skin_tone(t, tv, $HIDE_RIM$, false));
+	belly = to_lin(skin_tone(t, tv, $BELLY$, true));
+	belly_dark = to_lin(skin_tone(t, tv, $BELLY_DARK$, true));
+	frill = to_lin(skin_tone(t, tv, $FRILL$, false));
+}
+"""
+
+
 # A material of one body's own, the same shader and values (the mouth's glow brightens on it alone).
 static func own(shared: ShaderMaterial) -> ShaderMaterial:
 	var o := ShaderMaterial.new()
@@ -975,7 +1065,7 @@ static func _code() -> String:
 	if _cache.has("code"):
 		return _cache["code"]
 	var f := eye_frame(1.0)
-	var code := SHADER.replace("$EYE_C", _v3(f[0])).replace("$EYE_F", _v3(f[1])).replace("$EYE_U", _v3(f[2])) \
+	var code := tones_glsl() + SHADER.replace("$EYE_C", _v3(f[0])).replace("$EYE_F", _v3(f[1])).replace("$EYE_U", _v3(f[2])) \
 			.replace("$EYE_N", _v3(f[3])).replace("$HINGE", _v3(HINGE))
 	_cache["code"] = code
 	return code
@@ -1080,7 +1170,11 @@ float embers(vec3 p, float amount) {
 }
 
 void fragment() {
-	vec3 c = hide_col;
+	// his skin's colours: the uniforms, or worked out from a moving skin (skin_tones, TONES_GLSL)
+	vec3 hide_c = hide_col; vec3 hide_dark_c = hide_dark_col; vec3 hide_rim_c = hide_rim_col;
+	vec3 belly_c = belly_col; vec3 belly_dark_c = belly_dark_col; vec3 frill_c = frill_col;
+	skin_tones(hide_c, hide_dark_c, hide_rim_c, belly_c, belly_dark_c, frill_c);
+	vec3 c = hide_c;
 	vec3 emit = vec3(0.0);
 	float rough = 0.6;
 	float spec = 0.45;
@@ -1092,11 +1186,11 @@ void fragment() {
 		float size = head ? 0.009 : 0.02;
 		vec3 sc = scales(rp, size);
 		float dark = clamp(0.45 * smoothstep(-0.2, -0.9, rn.z) + 0.3 * smoothstep(0.3, 0.95, rn.y), 0.0, 0.85);
-		vec3 base = mix(hide_col, hide_dark_col, dark * 0.7);
-		c = mix(hide_dark_col, base, 0.55 + 0.45 * sc.x);
-		c = mix(c, hide_rim_col, 0.35 * smoothstep(0.55, 1.0, sc.x) * (1.0 - dark));
+		vec3 base = mix(hide_c, hide_dark_c, dark * 0.7);
+		c = mix(hide_dark_c, base, 0.55 + 0.45 * sc.x);
+		c = mix(c, hide_rim_c, 0.35 * smoothstep(0.55, 1.0, sc.x) * (1.0 - dark));
 		c *= 0.85 + 0.3 * sc.z;
-		c = mix(c, hide_dark_col * 0.6, 1.0 - smoothstep(0.0, 0.1, sc.y));
+		c = mix(c, hide_dark_c * 0.6, 1.0 - smoothstep(0.0, 0.1, sc.y));
 		h += 0.0018 * sc.x * (head ? 0.6 : 1.0);
 		rough = 0.42 + 0.25 * (1.0 - sc.x);
 		// the ventral plates: down the front of his torso and neck, and under his jaw
@@ -1107,7 +1201,7 @@ void fragment() {
 		if (bm > 0.001) {
 			// (the body's rows: one continuous count down him, closer together up the neck, the change on a seam)
 			vec3 pl = head ? plates(rp.z, rp.x, 0.024) : plates_t((rp.y < 1.84 ? -rp.y / 0.04 : -46.0 - (rp.y - 1.84) / 0.026) + 4.0 * rp.x * rp.x / 0.033);
-			vec3 bc = mix(belly_dark_col, belly_col, pl.x) * (0.85 + 0.2 * n3(rp * 160.0));
+			vec3 bc = mix(belly_dark_c, belly_c, pl.x) * (0.85 + 0.2 * n3(rp * 160.0));
 			// the plates darken and lighten in a band across their faces, scuffed
 			bc *= 0.9 + 0.15 * n3(rp * vec3(30.0, 4.0, 30.0));
 			float hot = head ? 0.35 : mix(0.4, 1.0, exp(-pow((rp.y - 1.62) / 0.16, 2.0))) * mix(1.0, 0.6, smoothstep(1.78, 1.92, rp.y));
@@ -1165,21 +1259,21 @@ void fragment() {
 		float rim = max(smoothstep(0.75, 0.98, across), smoothstep(0.82, 0.99, along));
 		if (fauld > 0.5) {
 			vec3 sc = scales(vec3(rp.x * 0.8, rp.y * 0.7, rp.z), 0.03);
-			c = mix(hide_dark_col, hide_col * 1.15, 0.3 + 0.7 * sc.x);
-			c = mix(c, hide_dark_col * 0.5, 1.0 - smoothstep(0.0, 0.08, sc.y));
+			c = mix(hide_dark_c, hide_c * 1.15, 0.3 + 0.7 * sc.x);
+			c = mix(c, hide_dark_c * 0.5, 1.0 - smoothstep(0.0, 0.08, sc.y));
 			h += 0.002 * sc.x;
 			float e = (1.0 - smoothstep(0.0, 0.05, sc.y)) * smoothstep(0.55, 0.75, fbm(rp * 9.0));
 			emit += lin(ember_col) * e * 1.2 * pulse;
 			c *= mix(0.55, 1.0, smoothstep(-0.2, 0.3, rn.z));
 		} else {
 			float ridge = exp(-pow(uv2v.y / 0.18, 2.0)) * smoothstep(0.0, 0.3, along);
-			c = mix(hide_dark_col * 1.4, hide_col * 1.25, 0.25 + 0.5 * along + 0.25 * ridge);
+			c = mix(hide_dark_c * 1.4, hide_c * 1.25, 0.25 + 0.5 * along + 0.25 * ridge);
 			c *= 0.85 + 0.25 * n3(rp * 90.0);
 			// growth lines following its outline
 			float gl = 0.5 + 0.5 * sin((along * 0.6 + across * 0.4) * 70.0);
 			c *= 0.9 + 0.12 * gl;
 			h += 0.0012 * ridge + 0.0004 * gl;
-			c = mix(c, hide_rim_col * 0.8, rim * 0.6);
+			c = mix(c, hide_rim_c * 0.8, rim * 0.6);
 			emit += lin(ember_col) * smoothstep(0.92, 1.0, max(across, along)) * 0.9 * pulse;
 		}
 		rough = fauld > 0.5 ? 0.62 : 0.3;
@@ -1197,7 +1291,7 @@ void fragment() {
 			h += 0.0008 * ring;
 			c *= mix(0.75, 1.0, smoothstep(0.0, 0.2, t));
 		} else if (!claw) {
-			c = mix(c, hide_rim_col * 0.5, smoothstep(0.25, 0.0, t) * 0.4);
+			c = mix(c, hide_rim_c * 0.5, smoothstep(0.25, 0.0, t) * 0.4);
 			emit += lin(ember_col) * 0.07 * smoothstep(0.1, 0.0, t) * pulse;
 		}
 		c *= 0.9 + 0.15 * n3(rp * 300.0);
@@ -1214,7 +1308,7 @@ void fragment() {
 		float cyc = mod(TIME + 1.7, 5.3);
 		float lid = smoothstep(0.0, 0.08, cyc) * (1.0 - smoothstep(0.12, 0.22, cyc));
 		float shut = step(1.0 - 2.0 * lid, e.y);
-		c = mix(ec * 0.35, hide_dark_col, shut);
+		c = mix(ec * 0.35, hide_dark_c, shut);
 		emit += lin(ec) * (1.0 - slit) * 2.4 * (1.0 - shut);
 		rough = 0.15;
 		spec = 0.8;
@@ -1232,14 +1326,14 @@ void fragment() {
 		float f = fbm(rp * 30.0 + vec3(0.0, -TIME * 0.8, 0.0));
 		vec3 molten = mix(ember_col, ember_hot_col, smoothstep(0.3, 0.8, f) * (0.5 + 0.5 * t));
 		float crust = smoothstep(0.55, 0.75, fbm(rp * 22.0)) * (1.0 - t) * 0.8;
-		c = mix(molten * 0.5, hide_dark_col, crust);
+		c = mix(molten * 0.5, hide_dark_c, crust);
 		emit += lin(molten) * (1.0 - crust) * 2.6 * flick;
 		rough = 0.5;
 	} else {
 		// ---- the frill's membrane: thin crimson skin, veins of fire along its spines, the light through it
 		float v = vc.r;
 		float vein = 1.0 - smoothstep(0.0, 0.2, abs(fract(v * 2.5 + 0.3 * n3(rp * 60.0)) - 0.5) * 2.0);
-		c = mix(frill_col, hide_dark_col, 0.4 * (1.0 - v));
+		c = mix(frill_c, hide_dark_c, 0.4 * (1.0 - v));
 		c *= 0.85 + 0.25 * n3(rp * 120.0);
 		emit += lin(mix(ember_col, ember_hot_col, 0.3)) * (vein * 0.9 * smoothstep(0.1, 0.5, uv2v.x) + 0.15 * v) * pulse;
 		BACKLIGHT = lin(ember_col) * 0.5 * v;

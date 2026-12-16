@@ -4,7 +4,9 @@
 # throwaway key made here: it verifies with its own public half, a tampered one or another key fails), fallbacks to
 # owned pieces, quests from the date, and headless runs seeing everything unlocked. Dec 14: finished quests wait for a
 # claim (paid once, kept past midnight), the quest panel's claim button, the round-end "No XP" line, an "all" code's flag
-# surviving a reload, and the saved looks' daily backups (look_backups.gd).
+# surviving a reload, and the saved looks' daily backups (look_backups.gd). Dec 16: two starter sets a team picked at the
+# first start (one more for older progress), flat level cost, vouchers by rarity tier (loot_table.gd) with duplicates,
+# no repeats inside a voucher or from recent ones, the pity timer, every item rated.
 #   godot --headless -s res://tests/test_unlocks.gd
 extends SceneTree
 
@@ -34,8 +36,10 @@ func _run() -> void:
 	_sealing()
 	_xp()
 	_levels()
+	_starters()
 	_owned()
 	_vouchers()
+	_loot()
 	_linked()
 	_codes()
 	_quests()
@@ -122,24 +126,55 @@ func _xp() -> void:
 
 
 func _levels() -> void:
-	check(Progress.level_cost(0) == Progress.LEVEL_XP_FIRST, "the first level costs %d" % Progress.LEVEL_XP_FIRST)
-	check(Progress.level_cost(5) > Progress.level_cost(1), "levels get slower as you own more")
-	check(Progress.level_cost(1000) == Progress.LEVEL_XP_MAX, "and stop at %d" % Progress.LEVEL_XP_MAX)
-	var rounds := ceili(float(Progress.LEVEL_XP_FIRST) / (Progress.ROUND_XP + Progress.WIN_XP / 2.0))
-	check(rounds >= 2 and rounds <= 4, "the first unlock after about 3 average rounds (%d)" % rounds)
+	check(Progress.level_cost(0) == Progress.LEVEL_XP and Progress.level_cost(500) == Progress.LEVEL_XP, "every level costs %d" % Progress.LEVEL_XP)
+	var rounds := ceili(float(Progress.LEVEL_XP) / (Progress.ROUND_XP + Progress.WIN_XP / 2.0))
+	check(rounds >= 3 and rounds <= 5, "a voucher about every 4 average rounds (%d)" % rounds)
 	Progress.reset_memory()
-	Progress.add_xp(Progress.LEVEL_XP_FIRST + 10, 0)
+	Progress.add_xp(Progress.LEVEL_XP + 10, 0)
 	check(int(Progress.data()["vouchers"]) == 1 and int(Progress.data()["xp"]) == 10 and int(Progress.data()["level"]) == 1, "a full level is a voucher, the rest carries over")
-	Progress.add_xp(Progress.level_cost(1) - 10, 0)
-	check(int(Progress.data()["vouchers"]) == 2, "an unspent voucher counts toward the next level's cost")
+	Progress.add_xp(Progress.LEVEL_XP * 2 - 10, 0)
+	check(int(Progress.data()["vouchers"]) == 3, "two more levels at once: two more vouchers")
+
+
+# A fresh progress with the first two starter sets of each team picked (what the picker does).
+func _start() -> void:
+	Progress.reset_memory()
+	for role in ["angel", "demon"]:
+		Unlocks.choose_starters(role, Unlocks.STARTERS[role].slice(0, 2))
+
+
+func _starters() -> void:
+	Unlocks.force_all = false
+	Progress.reset_memory()
+	check(Unlocks.needs_starters(), "a fresh start asks for starter sets")
+	check(Unlocks.owned_starters("angel").is_empty() and Progress.data()["owned"].is_empty(), "and owns nothing yet")
+	check(not Unlocks.choose_starters("angel", ["AngelPilgrim"]), "one set isn't enough")
+	check(not Unlocks.choose_starters("angel", ["DemonScamp", "AngelPilgrim"]), "another team's set doesn't count")
+	check(Unlocks.choose_starters("angel", ["AngelPilgrim", "AngelHerald"]), "two angel sets picked")
+	check(Unlocks.needs_starters(), "still asks while the demons are unpicked")
+	check(Unlocks.choose_starters("demon", ["DemonTrickster", "DemonScamp"]), "two demon sets picked")
+	check(not Unlocks.needs_starters(), "then it's done")
+	check(Unlocks.owned_starters("angel") == ["AngelPilgrim", "AngelHerald"] and Unlocks.owned_starters("demon") == ["DemonScamp", "DemonTrickster"], "both sets of each team owned whole")
+	check(Progress.data()["home"] == {"angel": "AngelPilgrim", "demon": "DemonTrickster"}, "the first picked is home")
+	check(Unlocks.owns("angel", "crown", "halo_star") and Unlocks.owns("angel", "trail", "feather") and Unlocks.owns("demon", "trail", "green"), "each set's crown and blessing or flame come with it")
+	check(not Unlocks.owns("angel", "head", "AngelNovice") and not Unlocks.owns("angel", "crown", "halo_double"), "the unpicked sets are not")
+	# progress from v0.13.0-v0.13.8: one random set a team
+	Progress.reset_memory()
+	Progress.data()["home"] = {"angel": "AngelSentinel", "demon": "DemonBrawler"}
+	Unlocks.grant(Unlocks.starter_items("angel", "AngelSentinel") + Unlocks.starter_items("demon", "DemonBrawler"), false)
+	check(Unlocks.needs_starters(), "older progress (one set a team) is asked for one more")
+	check(Unlocks.choose_starters("angel", ["AngelNovice"]) and Unlocks.choose_starters("demon", ["DemonCultist"]) and not Unlocks.needs_starters(), "one more each is enough")
+	check(Progress.data()["home"] == {"angel": "AngelSentinel", "demon": "DemonBrawler"}, "and their home look stays")
+	Unlocks.force_all = null
+	check(not Unlocks.needs_starters(), "headless runs never see the picker")
 
 
 func _owned() -> void:
 	Unlocks.force_all = false
 	Progress.reset_memory()
-	Unlocks.ensure_started()
+	_start()
 	var home: Dictionary = Progress.data()["home"]
-	check(home.get("angel", "") in Unlocks.STARTERS["angel"] and home.get("demon", "") in Unlocks.STARTERS["demon"], "a fresh start has an angel and a demon starter set (%s, %s)" % [home.get("angel"), home.get("demon")])
+	check(home.get("angel", "") in Unlocks.STARTERS["angel"] and home.get("demon", "") in Unlocks.STARTERS["demon"], "after picking, a home set each (%s, %s)" % [home.get("angel"), home.get("demon")])
 	for role in ["angel", "demon"]:
 		var ho := Unlocks.home_outfit(role)
 		check(Unlocks.owned_outfit(ho, role) == ho, "%s: the starter set is owned whole (crown, blessing/flame, colour)" % role)
@@ -162,23 +197,21 @@ func _owned() -> void:
 
 func _vouchers() -> void:
 	Unlocks.force_all = false
-	Progress.reset_memory()
-	Unlocks.ensure_started()
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	var bad := 0
-	for n in 40:
-		var offer := Unlocks.roll_offer(rng)
-		if offer.size() != 3 or offer.any(func(i): return Unlocks.owns_id(i)) or offer.size() != _unique(offer):
-			bad += 1
-		Unlocks.grant([offer[0]], false)   # (own more each time)
-	check(bad == 0, "40 vouchers: always 3 different things, none owned")
+	_start()
 	Progress.data()["vouchers"] = 1
 	var offer := Unlocks.voucher_offer()
 	check(offer.size() == 3 and Unlocks.voucher_offer() == offer, "a voucher's choices stay the same until one is picked")
+	check(offer.all(func(i): return str(i["id"]) in Progress.data()["recent"]), "what a voucher showed goes into the recent memory")
 	var before: int = Progress.data()["owned"].size()
 	check(not Unlocks.pick("angel:crown:not_offered"), "only an offered thing can be picked")
-	check(Unlocks.pick(offer[1]["id"]) and Unlocks.owns_id(offer[1]["id"]) and Progress.data()["owned"].size() == before + 1 and int(Progress.data()["vouchers"]) == 0, "picking one grants it and spends the voucher")
+	var got: String = offer[1]["id"]
+	var had := Unlocks.copies(got)
+	check(Unlocks.pick(got) and Unlocks.owns_id(got) and int(Progress.data()["vouchers"]) == 0, "picking one grants it and spends the voucher")
+	check(Unlocks.copies(got) == had + 1 and Progress.data()["owned"].size() == before + (1 if had == 0 else 0), "and counts a copy")
+	# a duplicate: offered and kept again
+	Progress.data()["vouchers"] = 1
+	Progress.data()["offer"] = [got, "angel:skin:gold", "demon:trail:blue"]
+	check(Unlocks.pick(got) and Unlocks.copies(got) == had + 2 and Progress.data()["owned"].count(got) == 1, "a duplicate kept: two copies, owned once")
 
 
 func _unique(a: Array) -> int:
@@ -188,10 +221,51 @@ func _unique(a: Array) -> int:
 	return d.size()
 
 
+# loot_table.gd's rules, straight on its roll (the game and tools/sim_vouchers.gd use the same function).
+func _loot() -> void:
+	var LT = load("res://scripts/loot_table.gd")
+	var ids: Array = Unlocks.every_item().map(func(i): return str(i["id"]))
+	var unrated := ids.filter(func(i): return not LT.has_tier(i))
+	check(unrated.is_empty(), "every item has a rarity tier in loot_tiers.gd (%d without: %s)" % [unrated.size(), ", ".join(unrated.slice(0, 6))])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 16
+	var owned := {}
+	var recent := []
+	var dry := 0
+	var bad_same := 0
+	var bad_recent := 0
+	var worst_dry := 0
+	var back_to_back := 0
+	var last := []
+	for n in 3000:
+		var offer: Array = LT.roll(ids, owned, recent, dry, rng)
+		if offer.size() != 3 or _unique(offer) != 3:
+			bad_same += 1
+		if offer.any(func(i): return i in recent):
+			bad_recent += 1
+		if offer.any(func(i): return i in last):
+			back_to_back += 1
+		last = offer
+		LT.remember(recent, offer)
+		dry = LT.next_dry(dry, offer)
+		worst_dry = maxi(worst_dry, dry)
+		var keep: String = offer[rng.randi_range(0, 2)]
+		owned[keep] = true
+		LT.remember(recent, [keep])
+	check(bad_same == 0, "3,000 vouchers: always three different things")
+	check(bad_recent == 0 and back_to_back == 0, "nothing from the recent memory, never the same thing in the next voucher")
+	check(worst_dry < LT.PITY_AFTER, "never %d vouchers in a row without a Rare or better (longest dry run %d)" % [LT.PITY_AFTER, worst_dry])
+	var forced: Array = LT.roll(ids, {}, [], LT.PITY_AFTER - 1, rng)
+	check(forced.any(func(i): return LT.tier_of(i) >= LT.RARE), "a voucher due its pity has a Rare or better")
+	var tiny := ["angel:crown:halo", "angel:crown:halo_star", "angel:skin:gold"]
+	var t2: Array = LT.roll(tiny, {}, tiny.duplicate(), 0, rng)
+	check(t2.size() == 3 and _unique(t2) == 3, "when the memory would leave nothing, it gives way (no empty vouchers)")
+
+
 func _linked() -> void:
 	Unlocks.force_all = false
 	Progress.reset_memory()
-	Unlocks.ensure_started()
+	_start()
 	var bodies := Unlocks.catalogue("demon").filter(func(i): return i["kind"] == "body")
 	check(bodies.size() > 0, "demons have linked bodies (%d)" % bodies.size())
 	check(not Unlocks.catalogue("demon").any(func(i): return i["kind"] in ["head", "upper", "lower"] and not Characters.TALL_FIGURE.has(i["value"])), "no single piece of a body of its own is an item")
@@ -211,7 +285,7 @@ func _linked() -> void:
 func _codes() -> void:
 	Unlocks.force_all = false
 	Progress.reset_memory()
-	Unlocks.ensure_started()
+	_start()
 	var key := Crypto.new().generate_rsa(2048)   # (a throwaway key, made here and gone with this run)
 	var pub := CryptoKey.new()
 	pub.load_from_string(key.save_to_string(true), true)
@@ -240,7 +314,8 @@ func _codes() -> void:
 	check(not Unlocks.redeem_code(everything, pub)[0], "after that it says already used")
 	Progress.data()["vouchers"] = 1
 	Progress.data()["offer"] = []
-	check(Unlocks.voucher_offer().is_empty(), "owning everything: a voucher has nothing to offer (and isn't spent)")
+	var dup := Unlocks.voucher_offer()
+	check(dup.size() == 3 and dup.all(func(i): return Unlocks.owns_id(i["id"])), "owning everything: a voucher still offers three (duplicates)")
 
 
 # Dec 14 (Ted: "the player can just click a verification button... and then they'll get whatever the reward is").
@@ -289,7 +364,7 @@ func _no_xp() -> void:
 func _panel() -> void:
 	Unlocks.force_all = false
 	Progress.reset_memory()
-	Unlocks.ensure_started()
+	_start()
 	var p := QuestPanel.new()
 	root.add_child(p)
 	await process_frame

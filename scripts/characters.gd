@@ -139,7 +139,7 @@ const LISTED_HEADS := {
 		["SeasonSpring", ""], ["SeasonSummer", ""], ["SeasonAutumn", ""], ["SeasonWinter", ""], ["PrismaticSeraph", ""],
 		["SunPriestess", ""], ["LanternGuide", ""], ["Alchemist", ""], ["VeiledWarden", ""], ["SquirrelAngel", ""], ["Friskers", ""], ["Boop", ""], ["SysopSeraph", ""], ["SugarwingSeraph", ""], ["DoomHerald", ""], ["RainbowKeeper", ""], ["TheoAngel", ""],
 		["AngelNovice", ""], ["AngelSentinel", ""], ["AngelPilgrim", ""], ["AngelHerald", ""],
-		["TallKnightBare", "Plain head (man)"], ["TallMageBare", "Plain head (woman)"]],
+		["TallKnightBare", "Plain head"], ["TallMageBare", "Plain head"]],
 	"demon": [["Krampus", "Krampus"], ["DeepLure", "Deep Lure"], ["DeepLureVesper", "Vesper"], ["MagmaGolem", "Magma Golem"],
 		["Gargoyle", "Cathedral Gargoyle"], ["FallenPaladin", "Fallen Paladin"], ["ImpBandleader", "Imp Bandleader"],
 		["TallSkeletonMinion", "Skeleton Minion"], ["HellReceptionist", "Karen"], ["InfernalDragon", ""], ["Hellhound", ""],
@@ -305,9 +305,10 @@ const BARE_CROWN := ["VeiledWarden"]
 # Outfits whose matching set wears another character's crown (Ted, Dec 11: the Angler's lure "I don't think anything
 # uses it by default, but Vesper should use it").
 const SET_CROWNS := {"DeepLureVesper": "anglers_lure"}
-# Outfits whose matching set wears a skin of its own (Ted, Dec 15: the Rainbow Keeper's "skin color be a cycling rainbow
-# pattern ... her whole body is the same color and shifts all at once").
-const SET_SKINS := {"RainbowKeeper": "rainbow"}
+# Outfits whose matching set wears a skin of its own ("<head>": skin id). (Dec 15 the Rainbow Keeper's set wore "rainbow";
+# Dec 16, Ted: "move this awesome transitioning color to the general colors for now, and maybe apply it to a specific
+# angel in the future": she wears her own even tan now, and the rainbow stays a card for everyone.)
+const SET_SKINS := {}
 
 
 # The crown a character's matching set wears: its own, "none" for the bare ones, else "" (keep the team's).
@@ -671,7 +672,7 @@ const SKIN_TWINS := {
 	"own:SunPriestess": "pale", "own:LanternGuide": "peach", "own:Alchemist": "peach",
 	"own:SquirrelAngel": "tan",
 	"own:Friskers": "peach",
-	"own:DoomHerald": "peach", "own:RainbowKeeper": "pale",
+	"own:DoomHerald": "peach", "own:RainbowKeeper": "tan",   # (Dec 16: her even tan #d9a47c, between Peach and Tan)
 	"own:Boop": "peach",
 	"own:SysopSeraph": "peach",
 	"own:SugarwingSeraph": "peach", "own:TheoAngel": "peach",

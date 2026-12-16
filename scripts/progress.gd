@@ -34,12 +34,10 @@ const WEEKLY_QUEST_XP := 500
 const DAILY_QUESTS := 3
 const WEEKLY_QUESTS := 3
 const LATE_MAX := 30                # finished quests from earlier days or weeks still waiting to be claimed, at most
-# What a level costs: LEVEL_XP_FIRST, then LEVEL_XP_STEP more for each thing you've unlocked past your starting
-# looks (vouchers not yet spent count too), up to LEVEL_XP_MAX. About 130 XP a round on average: the first unlock
-# after ~3 rounds; at the top about one an evening (~30 rounds of ~4.5 minutes, plus the day's quests).
-const LEVEL_XP_FIRST := 350
-const LEVEL_XP_STEP := 150
-const LEVEL_XP_MAX := 3600
+# What a level costs: the same every time (Ted, Dec 16: with duplicates allowed, "owning more makes levels slower" no
+# longer meant anything). About 130 XP a round on average: a voucher every ~4 rounds, more with the day's quests.
+# (Until v0.13.8 it was 350, then 150 more for each thing owned, up to 3,600.) A first guess.
+const LEVEL_XP := 500
 
 # Quests: [id, text (%d = how many), event counted, daily count, weekly count]. Picked from the date (UTC), so everyone
 # has the same ones today and this week.
@@ -93,9 +91,9 @@ static func round_award(share: float, seconds: float, won: bool, catches: int, r
 					"survived": int(survived), "won": int(won)}}
 
 
-# What a level costs, `owned_extra` things owned past the starting looks.
-static func level_cost(owned_extra: int) -> int:
-	return mini(LEVEL_XP_MAX, LEVEL_XP_FIRST + LEVEL_XP_STEP * maxi(owned_extra, 0))
+# What a level costs (flat since Dec 16; the argument is kept so older callers still read the same).
+static func level_cost(_owned_extra := 0) -> int:
+	return LEVEL_XP
 
 
 # ---------------- quests ----------------
@@ -136,7 +134,8 @@ static func fresh() -> Dictionary:
 	# at the next start, and the save after that lost it for good)
 	return {"v": 1, "xp": 0, "total_xp": 0, "level": 0, "vouchers": 0, "offer": [], "owned": [], "home": {},
 			"start": 0, "codes": [], "all_items": false, "qday": -1, "qd": {}, "qd_done": [], "qd_claimed": [],
-			"qweek": -1, "qw": {}, "qw_done": [], "qw_claimed": [], "late": []}
+			"qweek": -1, "qw": {}, "qw_done": [], "qw_claimed": [], "late": [],
+			"copies": {}, "recent": [], "dry": 0}   # (loot_table.gd: copies owned, the no-repeat memory, the pity count)
 
 
 # Start over in memory (tests; and the headless and tool runs never touch the file at all).

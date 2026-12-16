@@ -9,7 +9,10 @@
 #   - a sky-blue cotton sundress printed with little white clouds: a fitted bodice with a soft scoop neckline edged in a
 #     hot-pink frill (FRILL), a rainbow stitched on the front above her waist on a clear patch of sky (a cloud at each
 #     end); (Dec 15) loose flutter sleeves opening wide off her upper arms, hems bound in pink with white pin dots
-#     (they replaced short puffed sleeves); rainbow bangles stacked at her wrists;
+#     (they replaced short puffed sleeves); rainbow bangles stacked at her wrists; (Dec 16, Ted, once her skin stopped
+#     cycling: "some other transitioning rainbow effect ... Maybe her shirt, or the wrist-bands?") the shirt's cotton
+#     fades slowly round her rainbow, one colour into the next (sky-blue among them; the clouds stay white), and the
+#     bangles turn with it, each a step apart (SHIRT_PERIOD);
 #   - a sunshine-yellow satin sash at her natural waist tied in a bow at her left hip;
 #   - a knee-length skirt of six gathered tiers, one rainbow colour each (cherry red, tangerine, sunshine, grass, azure,
 #     violet: rainbow()), each a full ruffle over the next with a row of white pin dots along its hem; on Krampus's coat
@@ -23,9 +26,10 @@
 #     (rainbow_keeper_pets.gd: rigid on the hips and chest bones, alive in their shader on their own clock);
 #   - her crown (crown(), "rainbow_halo", "Rainbow halo": rainbow_keeper_halo.gd): a ring of rainbow bands with two
 #     puffy clouds on it and a little butterfly resting on its front, slowly opening and closing its wings;
-#   - wings with soft white coverts like clouds over a bright rainbow ARC: every flight feather runs from violet under
-#     the coverts to cherry red at its tip, so the bands follow the wing's trailing edge (season_summer.gd's feather
-#     layout and joints, as Friskers' wings; her own paint, WING_SHADER);
+#   - wings that are all rainbow (Dec 16, Ted: "no white at all"; they had soft white coverts): one bright rainbow ARC
+#     across the whole wing, cherry red at every flight feather's tip to violet along the leading edge, so the bands
+#     follow the wing's trailing edge (_wing_field, WING_ALL / WING_FADE) (season_summer.gd's feather layout and joints,
+#     as Friskers' wings; her own paint, WING_SHADER);
 #   - (Dec 14, Ted) while she moves, a rainbow streams out behind her and dissipates in about a second
 #     (rainbow_trail.gd, added with her lower; its colours are this rainbow()).
 # Kept apart from the Prismatic Seraph (white pearlescent armour and surcoat, a pure-hue spectrum running along her
@@ -53,12 +57,15 @@ const ROLE := "angel"
 const CROWN := "rainbow_halo"
 const CROWN_LABEL := "Rainbow halo"
 
-# Colours as seen (the shaders turn them linear). Her skin is her head's (so nothing parts at the neck or wrists). Dec 15: the
+# Colours as seen (the shaders turn them linear). Her skin is her head's (so nothing parts at the neck or wrists): an even
+# sun-kissed tan (Dec 16). "dress" / "dress_shade" are her shirt's old sky-blue (the shader's shirt() goes through it). Dec 15: the
 # dress colours go to the shader as Vector3 (a Color sent to a vec3 uniform arrives already linear, and was turned linear
 # again: darker and deeper than these); bright and rich (Ted): a sky-blue bodice and sleeves printed with little white
 # clouds, hot-pink trims, a sunshine-yellow satin sash.
 const PALETTE := {
-	"skin": "#f5d8c4",
+	# (Dec 16, Ted: "a nice even tan, maybe somewhere between Peach and Tan": #e8bf9f and #c98e62 on the Skin tab, CIEDE2000
+	# 7.3 and 6.3 from this; her own card folds into Tan, Characters.SKIN_TWINS. Was #f5d8c4 under a cycling rainbow.)
+	"skin": "#d9a47c",
 	"dress": "#4fb0ff", "dress_shade": "#2a6fcf", "trim": "#ff4f9a", "trim_dark": "#c22468",
 	"sash": "#ffd02e", "sash_dark": "#e3870a",
 	"sock": "#fffaf6", "shoe": "#ff4392", "shoe_dark": "#a3164f", "pearl": "#fff6ee",
@@ -77,6 +84,15 @@ const P_SHOE := 7.0       # the foot: the shoe, the sock over the instep, the st
 const P_BAG := 8.0        # felt; UV over its front (-1..1)
 const P_PAINT := 9.0      # COLOR.rgb as seen (pearls, the satchel's piping)
 const P_FRILL := 10.0     # the neckline's frill and the sleeves' bands: pink cotton
+const P_BANGLE := 11.0    # a bangle: COLOR.r its place round her rainbow (0 .. 1), turning with SHIRT_PERIOD
+
+# (Dec 16, Ted: "Please make some other transitioning rainbow effect ... Maybe her shirt, or the wrist-bands?", once her
+# skin stopped cycling) her shirt (the bodice, under-sleeves and flutter sleeves: the cloud-printed cotton) fades slowly
+# round her own rainbow, one colour into the next, and her bangles turn with it, each a step apart. TIME-driven, nothing
+# sent, the same on every body. SHIRT_PERIOD seconds a turn (first guess: the rate Ted liked on the moving skin, 24 s);
+# SHIRT_LIGHT how much lighter than the skirt's tiers the shirt is (so it never reads as one more tier). 0 period: still.
+const SHIRT_PERIOD := 24.0
+const SHIRT_LIGHT := 0.16
 
 const PUFF_X0 := 0.18
 const PUFF_X1 := 0.4         # (the arm is cotton in to here, under the sleeve; bare beyond)
@@ -380,12 +396,14 @@ static func _trims_mesh() -> ArrayMesh:
 		b.grid(srows, func(p: Vector3) -> Vector3:
 			var c := F.arm_center(side, absf(p.x))
 			return Vector3(0.0, p.y - c.y, p.z - c.z), false, suvs)
-	# rainbow bangles stacked loose at her wrists (three on her right, two on her left), each a little tilted
-	var bangles := [[-1.0, 0.905, "#ed1c21", 0.0], [-1.0, 0.925, "#ffd23a", 1.3], [-1.0, 0.944, "#33a8ff", 2.4],
-			[1.0, 0.915, "#4fd06a", 0.7], [1.0, 0.937, "#9a5cf5", 1.9]]
+	# rainbow bangles stacked loose at her wrists (three on her right, two on her left), each a little tilted; each its
+	# own place round her rainbow (COLOR.r, sixths: red, sunshine, azure / grass, violet), which the shader turns slowly
+	# (Dec 16: P_BANGLE, with her shirt)
+	var bangles := [[-1.0, 0.905, 0.0, 0.0], [-1.0, 0.925, 2.0, 1.3], [-1.0, 0.944, 4.0, 2.4],
+			[1.0, 0.915, 3.0, 0.7], [1.0, 0.937, 5.0, 1.9]]
 	for bg: Array in bangles:
 		b.group()
-		b.paint(Color(str(bg[2])), P_PAINT)
+		b.paint(Color(float(bg[2]) / 6.0, 1, 1, 1), P_BANGLE)
 		var bs: float = bg[0]
 		var bpath := []
 		for k in 14:
@@ -668,6 +686,12 @@ const WING_PALETTE := {"white": "#fffcf6", "shade": "#e4dcea", "under": "#fbf6fb
 # behind it in the standing fold, never in it: the wing rides the chest, the skirt her hips and thighs)
 const WING_CLEAR := 0.035
 const WING_FOLD := 0.7
+# (Dec 16, Ted: "can I see what she would look like if there is no white at all, and the whole thing is rainbow? It could
+# be fainter towards the spine and get super rich at the tips ... or just super rich the whole way through") WING_ALL: one
+# rainbow across the whole wing (false: the Dec 15 wing, white coverts); WING_FADE 0 rich all through .. 1 pale toward her
+# back and the leading edge.
+const WING_ALL := true
+const WING_FADE := 0.6
 
 
 # Summer's three wing meshes, moved back where they hang over her skirt. The push is one smooth field over the wing's
@@ -694,6 +718,7 @@ static func _wing_meshes(side: float) -> Array:
 				continue
 			var s := f.z - (bk[c] - WING_CLEAR)
 			need[c] = maxf(need[c], s)
+	_wing_field(arrs)
 	# spread to the neighbours, then blur (a blur of the spread is never under what a cell needed)
 	var grow := PackedFloat32Array()
 	grow.resize(need.size())
@@ -726,6 +751,82 @@ static func _wing_meshes(side: float) -> Array:
 		out.append(mm)
 	_cache[key] = out
 	return out
+
+
+# (Dec 16) Where each point of the wing lies across it, into COLOR.a (Summer's 1, or 0.5 on the leading edge's feathers:
+# nothing reads it): 0 on the trailing edge (every flight feather's tip) .. 1 on the leading edge, so one rainbow can run
+# across the whole wing with its bands parallel to the trailing edge. A flight feather's point: its way to its own tip
+# against its way back to the leading edge (exactly 0 at every tip, as the arc was). A covert or leading-edge point
+# (over the flight feathers' roots): its way from the leading edge against how deep the flight feathers there reach,
+# measured off them along the leading edge, so a covert's colour matches the feathers it lies on. Arrays as built, in the
+# wing's own plane (Summer's units: x out, y up, WING_SCALE); moved straight back later, which changes none of this.
+static func _wing_field(arrs: Array) -> void:
+	var edge := PackedVector2Array()
+	for i in 61:
+		edge.append(SS._edge(float(i) / 60.0))
+	var near := func(q: Vector2) -> Vector2:   # [way from the leading edge, where along it 0..1]
+		var d := INF
+		var at := 0.0
+		for i in 60:
+			var ab := edge[i + 1] - edge[i]
+			var h := clampf((q - edge[i]).dot(ab) / ab.length_squared(), 0.0, 1.0)
+			var dd := q.distance_to(edge[i] + ab * h)
+			if dd < d:
+				d = dd
+				at = (i + h) / 60.0
+		return Vector2(d, at)
+	var info := []   # per mesh, per vertex: [kind, from the edge, along, to the tip]
+	var depth := PackedFloat32Array()
+	var wsum := PackedFloat32Array()
+	depth.resize(31)
+	wsum.resize(31)
+	for a: Array in arrs:
+		var vs: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var uv: PackedVector2Array = a[Mesh.ARRAY_TEX_UV]
+		var uv2: PackedVector2Array = a[Mesh.ARRAY_TEX_UV2]
+		var cu: PackedFloat32Array = a[Mesh.ARRAY_CUSTOM0]
+		var rows := []
+		for vi in vs.size():
+			var q := Vector2(absf(vs[vi].x), vs[vi].y) / SS.WING_SCALE
+			var e: Vector2 = near.call(q)
+			var kind := cu[vi * 4 + 3]
+			var tip := (1.0 - uv[vi].y) * uv2[vi].y
+			rows.append([kind, e.x, e.y, tip])
+			if kind < 1.5:
+				var bi := clampi(int(roundf(e.y * 30.0)), 0, 30)
+				depth[bi] += e.x + tip
+				wsum[bi] += 1.0
+		info.append(rows)
+	# (bins with no flight feather: the nearest one that has)
+	for bi in 31:
+		if wsum[bi] > 0.0:
+			depth[bi] /= wsum[bi]
+	for bi in 31:
+		if wsum[bi] == 0.0:
+			for r in 31:
+				if bi - r >= 0 and wsum[bi - r] > 0.0:
+					depth[bi] = depth[bi - r]
+					break
+				if bi + r <= 30 and wsum[bi + r] > 0.0:
+					depth[bi] = depth[bi + r]
+					break
+	for k in arrs.size():
+		var a: Array = arrs[k]
+		var cols: PackedColorArray = a[Mesh.ARRAY_COLOR]
+		var rows: Array = info[k]
+		for vi in cols.size():
+			var r: Array = rows[vi]
+			var f: float
+			if float(r[0]) < 1.5:
+				f = float(r[3]) / maxf(float(r[1]) + float(r[3]), 1e-4)
+			else:
+				var fb := clampf(float(r[2]) * 30.0, 0.0, 30.0)
+				var b0 := int(fb)
+				var dep := lerpf(depth[b0], depth[mini(b0 + 1, 30)], fb - b0)
+				f = 1.0 - float(r[1]) / maxf(dep, 1e-4)
+			var c := cols[vi]
+			cols[vi] = Color(c.r, c.g, c.b, clampf(f, 0.0, 1.0))
+		a[Mesh.ARRAY_COLOR] = cols
 
 
 # The grid: x -0.45 .. 0.45 and y 0.9 .. 1.44, every 2 cm.
@@ -784,7 +885,8 @@ static func wings(_skin := "") -> Node3D:
 	for k in WING_PALETTE:
 		var c := Color(WING_PALETTE[k])
 		pal[k + "_col"] = Vector3(c.r, c.g, c.b)
-	var mat := K.material("rainbow_keeper_wing", WING_SHADER.replace("$RAINBOW", H.RAINBOW_CODE), pal)
+	var mat := K.material("rainbow_keeper_wing", WING_SHADER.replace("$RAINBOW", H.RAINBOW_CODE)
+			.replace("$WING_ALL", "1.0" if WING_ALL else "0.0").replace("$WING_FADE", "%.3f" % WING_FADE), pal)
 	for side: float in [-1.0, 1.0]:
 		var wing := Node3D.new()
 		wing.name = "L" if side < 0 else "R"
@@ -826,6 +928,8 @@ void vertex() {
 
 float h1(float n) { n = fract(n * 0.1031); n *= n + 33.33; n *= n + n; return fract(n); }
 $RAINBOW
+const float WING_ALL = $WING_ALL;
+const float WING_FADE = $WING_FADE;
 
 void fragment() {
 	float v = UV.x;
@@ -838,35 +942,47 @@ void fragment() {
 	float span = kind < 0.5 ? mix(0.667, 1.0, vc.r) : (kind < 1.5 ? mix(0.65, 0.03, vc.r) : vc.r);
 	bool top = FRONT_FACING;
 	vec3 col = white_col;
+	float av = abs(v);
+	// (Dec 15, Ted: the wings "far too faded") a bright rainbow ARC across each open wing, its six bands parallel to the
+	// wing's trailing edge and round its fanned tip like a rainbow drawn on it (red outermost, violet inside).
+	// Dec 16 (Ted: "no white at all, and the whole thing is rainbow ... fainter towards the spine and get super rich at the
+	// tips ... or just super rich the whole way through"): with WING_ALL the arc spans the whole wing, trailing edge to
+	// leading edge (vc.a, _wing_field), coverts and leading edge too; WING_FADE how far it pales toward her back and the
+	// leading edge (0: rich all through). Without it, the Dec 15 wing: the arc on the flight feathers, white coverts.
+	// (Not the Prismatic Seraph's way: hers run along the span, red at the tips to violet at the root, with a sheen.)
+	vec3 rc = white_col;
+	float tint = 0.0;
+	if (WING_ALL > 0.5) {
+		float f = vc.a;
+		// (the red and orange a touch narrower, as at the tips before; the blues and violet wider over the coverts)
+		rc = rainbow(clamp(pow(f, 0.85) * 1.04 - 0.02, 0.0, 1.0));
+		// paler toward the leading edge and her back: f across, span along (0 at her back)
+		float pale_by = WING_FADE * smoothstep(0.25, 1.0, f) * (0.55 + 0.45 * (1.0 - smoothstep(0.0, 0.6, span)));
+		rc = mix(rc, vec3(1.0, 0.97, 1.0), pale_by * 0.6);
+		tint = 1.0;
+	} else if (kind < 1.5) {
+		// (smooth from band to band: hard bands stair-stepped from feather to feather)
+		float d = (1.0 - u) * len;
+		rc = rainbow(clamp(d / 0.28 - 0.04, 0.0, 1.0));
+		tint = 0.97 * smoothstep(0.08, 0.3, u);
+	} else if (kind < 2.5) {
+		// the coverts: soft white, the lowest ones with the faintest violet blush at their ends
+		rc = rainbow(1.0);
+		tint = smoothstep(0.6, 1.0, u) * 0.12 * (1.0 - pale);
+	}
+	col = mix(white_col, rc, tint);
+	vec3 light = WING_ALL > 0.5 ? mix(rc, vec3(1.0), 0.4) : white_col;
 	if (kind > 2.5) {
-		// the leading edge: little white feathers in offset scallops
+		// the leading edge: little feathers in offset scallops
 		vec2 sp = vec2(UV.y * 150.0, UV.x * 14.0);
 		sp.x += 0.5 * floor(sp.y);
 		float sc = length(vec2(fract(sp.x) - 0.5, (fract(sp.y) - 0.15) * 0.6));
 		float scf = smoothstep(0.25, 0.9, fwidth(sp.x));
 		col *= mix(0.9 + 0.12 * smoothstep(0.15, 0.5, sc), 0.97, scf);
 	} else {
-		float av = abs(v);
-		// (Dec 15, Ted: the wings "far too faded") a bright rainbow ARC across each open wing: every flight feather is
-		// banded by how far it is from its own tip, so the six bands run parallel to the wing's trailing edge and round
-		// its fanned tip like a rainbow drawn on it (red outermost, violet inside), under white cloud-soft coverts.
-		// (Not the Prismatic Seraph's way: hers run along the span, red at the tips to violet at the root, with a sheen.)
-		float tint = 0.0;
-		vec3 rc = white_col;
-		if (kind < 1.5) {
-			// (smooth from band to band: hard bands stair-stepped from feather to feather)
-			float d = (1.0 - u) * len;
-			rc = rainbow(clamp(d / 0.28 - 0.04, 0.0, 1.0));
-			tint = 0.97 * smoothstep(0.08, 0.3, u);
-		} else {
-			// the coverts: soft white, the lowest ones with the faintest violet blush at their ends
-			rc = rainbow(1.0);
-			tint = smoothstep(0.6, 1.0, u) * 0.12 * (1.0 - pale);
-		}
-		col = mix(white_col, rc, tint);
 		if (!top) {
 			// beneath: a little paler, still bright
-			col = mix(col, under_col, 0.2);
+			col = mix(col, WING_ALL > 0.5 ? light : under_col, 0.2);
 		}
 		// barbs sweeping out from the quill (faded where they would shimmer)
 		float bph = (u * len - av * 0.025) * 650.0;
@@ -876,7 +992,7 @@ void fragment() {
 		// the quill: a fine pale line
 		float rw = mix(0.03, 0.008, u);
 		float rl = (1.0 - smoothstep(rw, rw + 2.0 * fwidth(v), av)) * (1.0 - smoothstep(0.75, 0.95, u));
-		col = mix(col, white_col, rl * 0.6);
+		col = mix(col, light, rl * 0.6);
 		// soft shading: the covered root a cool lilac grey, the vane's edge a touch darker, each feather a hair different
 		col = mix(col, col * shade_col, (1.0 - smoothstep(0.0, 0.45, u)) * (kind > 1.5 ? 0.45 : 0.6));
 		col *= 1.0 - 0.06 * smoothstep(0.7, 1.0, av);
@@ -907,7 +1023,8 @@ static func material(skin: String, two_sided: bool, no_shadows := false) -> Shad
 static func _code() -> String:
 	if _cache.has("code"):
 		return _cache["code"]
-	var s := SHADER.replace("$RAINBOW", H.RAINBOW_CODE).replace("$PUFF_X1", "%.4f" % PUFF_X1).replace("$SOCK_Y", "%.4f" % SOCK_Y)
+	var s := SHADER.replace("$RAINBOW", H.RAINBOW_CODE).replace("$PUFF_X1", "%.4f" % PUFF_X1).replace("$SOCK_Y", "%.4f" % SOCK_Y) \
+			.replace("$SHIRT_RATE", "%.6f" % (1.0 / SHIRT_PERIOD if SHIRT_PERIOD > 0.0 else 0.0)).replace("$SHIRT_LIGHT", "%.4f" % SHIRT_LIGHT)
 	_cache["code"] = s
 	return s
 
@@ -950,6 +1067,18 @@ float n3(vec3 p) {
 float band(float d, float w) { float fw = max(fwidth(d), 1e-5); return 1.0 - smoothstep(w - fw, w + fw, abs(d)); }
 float inside(float d) { float fw = max(fwidth(d), 1e-5); return 1.0 - smoothstep(-fw, fw, d); }
 $RAINBOW
+const float SHIRT_RATE = $SHIRT_RATE;
+const float SHIRT_LIGHT = $SHIRT_LIGHT;
+// her rainbow as a loop, t in turns (0 cherry red .. 5/6 violet, which fades back into the red)
+vec3 rainbow_loop(float t) {
+	float x = fract(t) * 6.0;
+	if (x < 5.0) { return rainbow(x / 5.0); }
+	return mix(rainbow(1.0), rainbow(0.0), smoothstep(0.0, 1.0, x - 5.0));
+}
+// (Dec 16) the shirt's colour this moment, as seen: `at` turns round from cherry red, plus the time (4/6 is the azure
+// her sky-blue was), a little lighter than the tiers; its shade the colour deepened (squared: rich, never muddy)
+vec3 shirt(float at) { return mix(rainbow_loop(at + TIME * SHIRT_RATE), vec3(1.0), SHIRT_LIGHT); }
+vec3 shirt_shade(vec3 c) { return c * c * 0.88; }
 
 float neck_y(float th) { return 1.902 - 0.072 * exp(-(th / 0.78) * (th / 0.78)); }
 
@@ -1039,17 +1168,19 @@ void fragment() {
 		rim = 0.2;
 	} else if (part < 1.5) {
 		// the bodice: sky-blue cotton printed with little white clouds, a soft dart under each breast, the stitched
-		// rainbow over her waist (on a clear patch of sky); the skin above the neckline
-		vec3 dc = dress_col;
+		// rainbow over her waist (on a clear patch of sky); the skin above the neckline. (Dec 16) The cotton's colour fades
+		// slowly round her rainbow (shirt()); the clouds stay white.
+		vec3 shc = shirt(0.6667);
+		vec3 dc = shc;
 		float clear = 1.0 - (1.0 - smoothstep(0.07, 0.085, length(vec2(rp.x, (rp.y - 1.475) * 1.3)))) * step(0.0, rp.z);
 		dc = mix(dc, vec3(1.0, 0.995, 0.985), clouds(vec2(atan(rp.x, rp.z + 0.01) * 0.13, rp.y), 0.042) * 0.92 * clear);
-		c = shade(cotton(rp, dc), dress_shade_col, nv, VIEW, INV_VIEW_MATRIX);
+		c = shade(cotton(rp, dc), shirt_shade(shc), nv, VIEW, INV_VIEW_MATRIX);
 		c *= 1.0 - 0.05 * band(abs(rp.x) - 0.078, 0.0012) * step(rp.y, 1.56) * step(1.43, rp.y) * step(0.0, rp.z);
 		if (rp.z > 0.02 && rp.y < 1.6 && rp.y > 1.44) {
 			vec4 pt = patch(vec2(rp.x, rp.y - 1.462), 0.026, 0.062);
 			c = mix(c, pt.rgb * (0.9 + 0.1 * dot(c, vec3(0.33))), pt.a);
 		}
-		back = dress_col * 0.12;
+		back = shc * 0.12;
 		float th = atan(rp.x, rp.z);
 		float sk = smoothstep(neck_y(th) - 0.0015, neck_y(th) + 0.0015, rp.y);
 		if (sk > 0.0) {
@@ -1063,16 +1194,18 @@ void fragment() {
 		// the arm: cotton in under the puff, bare from the sleeve's band on
 		float ax = abs(rp.x);
 		float sl = 1.0 - smoothstep(PUFF_X1 - 0.002, PUFF_X1 + 0.002, ax);
-		c = mix(skn, shade(cotton(rp, dress_col), dress_shade_col, nv, VIEW, INV_VIEW_MATRIX), sl);
-		back = mix(skin_back(rp), dress_col * 0.12, sl);
+		vec3 shc = shirt(0.6667);
+		c = mix(skn, shade(cotton(rp, shc), shirt_shade(shc), nv, VIEW, INV_VIEW_MATRIX), sl);
+		back = mix(skin_back(rp), shc * 0.12, sl);
 		rough = mix(0.55, 0.85, sl);
 		spec = mix(0.4, 0.3, sl);
 		rim = mix(0.2, 0.12, sl);
 	} else if (part < 3.5) {
 		// a flutter sleeve: the bodice's cloud-printed sky cotton, a soft shade in each flute, its hem bound in hot pink
 		// with a row of white pin dots (as the skirt's tiers), the inside of it a shade deeper
-		vec3 dc = mix(dress_col, vec3(1.0, 0.995, 0.985), clouds(vec2(UV.x * 0.36, UV.y * 0.2), 0.042) * 0.92);
-		c = shade(cotton(rp * 1.3, dc), dress_shade_col, nv, VIEW, INV_VIEW_MATRIX);
+		vec3 shc = shirt(0.6667);
+		vec3 dc = mix(shc, vec3(1.0, 0.995, 0.985), clouds(vec2(UV.x * 0.36, UV.y * 0.2), 0.042) * 0.92);
+		c = shade(cotton(rp * 1.3, dc), shirt_shade(shc), nv, VIEW, INV_VIEW_MATRIX);
 		float flute = 0.5 + 0.5 * sin(UV.x * 6.2832 * 5.0 + 0.6 - 1.5708);
 		c *= 1.0 - 0.08 * flute * smoothstep(0.2, 0.9, UV.y);
 		float hem = smoothstep(0.9, 0.915, UV.y);
@@ -1082,7 +1215,7 @@ void fragment() {
 		bind = mix(bind, vec3(1.0, 0.99, 0.97), dt * 0.9);
 		c = mix(c, bind, hem);
 		if (!FRONT_FACING) { c *= 0.8; }
-		back = mix(dress_col, trim_col, hem) * 0.2;
+		back = mix(shc, trim_col, hem) * 0.2;
 	} else if (part < 4.5) {
 		// a tier of the skirt: its own pastel, cotton, a row of white pin dots along its hem, the inside of the turned
 		// hem a shade deeper
@@ -1166,11 +1299,20 @@ void fragment() {
 		rough = 0.35;
 		spec = 0.6;
 		rim = 0.3;
-	} else {
+	} else if (part < 10.5) {
 		// the frill and the sleeves' bands: pink cotton, a soft shade in each ruffle
 		c = shade(cotton(rp * 1.4, trim_col), trim_dark_col, nv, VIEW, INV_VIEW_MATRIX);
 		back = trim_col * 0.2;
 		rim = 0.2;
+	} else {
+		// (Dec 16) a bangle: glossy enamel in its own place round her rainbow, turning with her shirt (a step apart, so
+		// the stack always reads as a little rainbow)
+		c = rainbow_loop(vcol.r + TIME * SHIRT_RATE);
+		float facing = clamp(dot(nv, VIEW), 0.0, 1.0);
+		c *= 0.8 + 0.25 * pow(facing, 0.6);
+		rough = 0.3;
+		spec = 0.6;
+		rim = 0.3;
 	}
 	ALBEDO = pow(clamp(c, 0.0, 1.0), vec3(2.2));
 	ROUGHNESS = clamp(rough, 0.05, 1.0);

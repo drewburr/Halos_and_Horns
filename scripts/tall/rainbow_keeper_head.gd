@@ -3,7 +3,7 @@
 # here with her own colours and face), on the shared women's face (woman_face.gd). An ORIGINAL face from general traits
 # only, never anyone's likeness. Model space at rest: KayKit units, +Z her front, +X her left.
 #
-# The face: sweet and cheerful. Fair, peachy skin; big warm brown/hazel eyes (Ted, Dec 14) with a soft green-gold ring
+# The face: sweet and cheerful. An even golden tan (Dec 16; she was fair and peachy); big warm brown/hazel eyes (Ted, Dec 14) with a soft green-gold ring
 # round the pupil and bright catchlights, a pink shimmer on the lids; soft brown brows; a wide happy closed smile (the
 # corners turned well up), rosy lips, round rosy cheeks. No freckles (Friskers wears those). A soft rounded U chin.
 # The hair: long, soft, wavy light brown (Ted, Dec 14; her first head, honey-blonde with sky-blue eyes, is kept for a
@@ -43,7 +43,7 @@ static func grow(p: Vector3) -> Vector3:
 
 # Colours as seen (the shader turns them linear).
 const PALETTE := {
-	"skin": "#f5d8c4",
+	"skin": "#d9a47c",   # (Dec 16, Ted: an even sun-worshipper's tan between Peach and Tan; rainbow_keeper.gd's PALETTE too)
 	"hair": "#b48c66", "hair_dark": "#6e4c34", "hair_light": "#f4e2c8", "hair_gold": "#d2b088",
 	"eyes": "#7e5a34", "eyes_ring": "#2e1c10", "amber": "#a9a256",
 	"brows": "#6e4a30", "lashes": "#2e1c12", "lids": "#eaa6b4",

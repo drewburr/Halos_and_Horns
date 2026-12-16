@@ -713,9 +713,13 @@ class CrownTint extends Node:
 		var sk := get_parent()
 		if sk == null or skin == "":
 			return
+		var m: Material = H.material(false, skin)
+		if H.live(skin) and sk.get_node_or_null("Dragon_Body") != null:
+			# (a moving skin, Dec 16: his body's own material, which skin_cycle.gd already moves: the frill moves with him)
+			m = (sk.get_node("Dragon_Body") as MeshInstance3D).material_override
 		for n in sk.find_children("DragonHorns", "", true, false):
 			for mi in n.find_children("*", "MeshInstance3D", true, false):
-				(mi as MeshInstance3D).material_override = H.material(false, skin)
+				(mi as MeshInstance3D).material_override = m
 
 
 # A wing skin as the Wardrobe sends it (a skin id, or an outfit's own colour as its hex) -> a colour hex, or "".
@@ -917,12 +921,13 @@ static func _rib(st: SurfaceTool, pts: Array, radii: Array, m: Vector3, side: fl
 
 static func wing_materials(skin_hex := "") -> Array:
 	var pal := IDH.palette_for(skin_hex)
-	var key := "wing_mats" + str(pal["hide"])
+	var key := "wing_mats" + str(pal["hide"]) + ("live" if IDH.live(skin_hex) else "")
 	if not _cache.has(key):
 		var params := {}
 		for k in pal:
 			params[k + "_col"] = Color(pal[k])
-		var code := "shader_type spatial;\nrender_mode diffuse_burley, cull_disabled;\n" + WING_SHADER
+		params.merge(IDH.live_params(skin_hex))   # (a moving skin: the shader works his colours out, IDH.TONES_GLSL)
+		var code := "shader_type spatial;\nrender_mode diffuse_burley, cull_disabled;\n" + IDH.tones_glsl() + WING_SHADER
 		var a := K.material("infernal_dragon_wing", code, params.merged({"ribs": false}))
 		var b := K.material("infernal_dragon_wing", code, params.merged({"ribs": true}))
 		_cache[key] = [a, b]
@@ -964,6 +969,10 @@ float n2(vec2 p) { return n3(vec3(p, 0.5)); }
 vec3 lin(vec3 c) { return pow(max(c, vec3(0.0)), vec3(2.2)); }
 
 void fragment() {
+	// his skin's colours: the uniforms, or worked out from a moving skin (skin_tones, IDH.TONES_GLSL)
+	vec3 hide_c = hide_col; vec3 hide_dark_c = hide_dark_col; vec3 hide_rim_c = hide_rim_col; vec3 frill_c = frill_col;
+	vec3 belly_c = vec3(0.0); vec3 belly_dark_c = vec3(0.0);
+	skin_tones(hide_c, hide_dark_c, hide_rim_c, belly_c, belly_dark_c, frill_c);
 	vec3 c;
 	vec3 emit = vec3(0.0);
 	float rough = 0.55;
@@ -979,8 +988,8 @@ void fragment() {
 			float a = pv.x * 10.0 + 0.5 * mod(row, 2.0);
 			vec2 f = vec2(fract(a) - 0.5, fract(u) - 0.5);
 			float dome = clamp(1.0 - length(f * vec2(1.6, 1.4)), 0.0, 1.0);
-			c = mix(hide_dark_col, hide_col, 0.3 + 0.7 * dome) * (0.85 + 0.3 * h3(vec3(row, floor(a), 1.0)));
-			c = mix(c, hide_rim_col, 0.25 * smoothstep(0.5, 0.9, dome));
+			c = mix(hide_dark_c, hide_c, 0.3 + 0.7 * dome) * (0.85 + 0.3 * h3(vec3(row, floor(a), 1.0)));
+			c = mix(c, hide_rim_c, 0.25 * smoothstep(0.5, 0.9, dome));
 			float crack = smoothstep(0.62, 0.7, n3(rp * 18.0)) * (1.0 - smoothstep(0.0, 0.15, dome));
 			emit = lin(mix(ember_col, ember_hot_col, 0.3)) * crack * 1.4 * pulse;
 			rough = 0.45;
@@ -995,9 +1004,9 @@ void fragment() {
 		vein *= smoothstep(0.03, 0.18, pv.x) * smoothstep(0.0, 0.15, thin);
 		float wr = sin(pv.x * 95.0 + n2(vec2(across * 9.0, panel)) * 6.0) * 0.5 + 0.5;
 		float mott = n2(vec2(pv.x * 18.0, across * 14.0 + panel * 7.0));
-		c = frill_col * (0.7 + 0.4 * mott) * (0.96 + 0.04 * wr);
-		c = mix(c, hide_dark_col, (1.0 - smoothstep(0.0, 0.35, thin)) * 0.8);
-		c = mix(c, hide_dark_col, smoothstep(0.88, 1.0, pv.x) * 0.7);
+		c = frill_c * (0.7 + 0.4 * mott) * (0.96 + 0.04 * wr);
+		c = mix(c, hide_dark_c, (1.0 - smoothstep(0.0, 0.35, thin)) * 0.8);
+		c = mix(c, hide_dark_c, smoothstep(0.88, 1.0, pv.x) * 0.7);
 		vec3 fire = mix(ember_col, ember_hot_col, 0.25 + 0.3 * pulse);
 		c = mix(c, fire * 0.5, vein * 0.8);
 		float wave = 0.6 + 0.4 * sin(TIME * 2.2 - pv.x * 9.0 + panel * 1.7);

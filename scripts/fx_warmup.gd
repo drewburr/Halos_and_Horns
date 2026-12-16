@@ -280,7 +280,8 @@ static func shaders(camera: Camera3D) -> void:
 	dots.append(glass)
 	# (Dec 10: the Frost Demon's trail and the Water Elemental's drips, on MultiMeshes as in a game; Dec 14: the Rainbow
 	# Keeper's rainbow trail)
-	for fx_path in ["res://scripts/tall/frost_trail.gd", "res://scripts/tall/drip_fx.gd", "res://scripts/tall/rainbow_trail.gd"]:
+	for fx_path in ["res://scripts/tall/frost_trail.gd", "res://scripts/tall/drip_fx.gd", "res://scripts/tall/rainbow_trail.gd",
+			"res://scripts/foam_spray.gd"]:   # (Dec 16: the fire extinguisher's foam)
 		var w: Node3D = load(fx_path).warm_node()
 		camera.add_child(w)
 		w.position = Vector3(0, 0, -0.3)

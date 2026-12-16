@@ -98,6 +98,7 @@ func press(n: int) -> void:
 		"disco": _disco(odd)   # (Dec 13: the disco ball prop)
 		"carol": _carol()   # (Dec 13: the snow angel)
 		"pelt": _pelt()   # (Dec 13: the snow demon)
+		"foam": _foam()   # (Dec 16: the fire extinguisher)
 
 
 func _process(delta: float) -> void:
@@ -157,6 +158,7 @@ func _build() -> void:
 		"print": _build_print()
 		"disco": _build_disco()
 		"carol", "pelt": _build_snowman()
+		"foam": _build_foam()
 		"rainbow", "eyes": _build_potion()
 		"slide":
 			var loaves := []
@@ -345,7 +347,7 @@ func _hand_built() -> Array:
 		return [id]   # (rebuilt in code: its flames are marked, refined_models.gd)
 	return ["stand_mixer", "cheese_grater", "bakery_baguette", "bakery_rolling_pin", "cakie", "honey_pot", "server_rack", "pteranodon_jessique", "pteranodon_father_sky", "pokey_cactus", "medieval/target", "lamp", "pickle", "rocking_chair", "tnt_crate", "dynamite_bundle", "powder_keg",
 			"jack_o_lantern_grin", "jack_o_lantern_scary", "jack_o_lantern_goofy", "evil_pot_gnasher",
-			"party_disco_ball", "snowman_angel", "snowman_demon"]   # (Dec 13: whole parts, no islands to find)
+			"party_disco_ball", "snowman_angel", "snowman_demon", "fire_extinguisher"]   # (Dec 13: whole parts, no islands to find)
 
 
 func _height(isl: Array) -> float:
@@ -2545,3 +2547,64 @@ func _throw_snowball(i: int) -> void:
 			lump.position = to + out * f + Vector3(0.0, 0.25 * 4.0 * f * (1.0 - f), 0.0), 0.0, 1.0, 0.35)
 		lt.tween_property(lump, "scale", Vector3.ONE * 0.01, 0.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 		lt.tween_callback(lump.queue_free)
+
+
+# ---------- the fire extinguisher (fire_extinguisher.gd; Ted's wife, Dec 15: "When e is pressed some flame retardant
+# foam should shoot out of the nozzle") ----------
+# The pin slides out, the horn lifts to aim and the lever squeezes down; foam_spray.gd throws the foam from a marker at
+# the horn's mouth, so the stream follows the horn as it sweeps. Every pose comes from the time since the press
+# (FireExt.pose_at). A press while it's still spraying carries straight on from the aim (the pin is already out) and
+# the older spray stops sending foam. Looks only.
+const FireExt = preload("res://scripts/fire_extinguisher.gd")
+const FoamSpray = preload("res://scripts/foam_spray.gd")
+
+
+func _build_foam() -> void:
+	var grab := func(pre: String) -> Array:
+		var out := []
+		for c in holder.find_children(pre + "*", "MeshInstance3D", true, false):
+			if not is_ancestor_of(c):
+				out.append(c)
+		return out
+	_p["fe_pin"] = _pivot_for(grab.call("Pin"), Vector3.ZERO)
+	_p["fe_lever"] = _pivot_for(grab.call("Lever"), FireExt.LEVER_HINGE)
+	_p["fe_horn"] = _pivot_for(grab.call("Horn"), FireExt.HORN_PIVOT)
+	_p["fe_needle"] = _pivot_for(grab.call("Needle"), FireExt.GAUGE_C)
+	var m := Node3D.new()
+	m.name = "FoamMouth"
+	(_p["fe_horn"] as Node3D).add_child(m)
+	m.position = FireExt.mouth_rest() - FireExt.HORN_PIVOT
+	_p["fe_mouth"] = m
+
+
+func _foam() -> void:
+	if not _p.has("fe_mouth"):
+		return
+	var running: bool = _tw.has("foam") and (_tw["foam"] as Tween).is_valid() and float(_p.get("fe_t", 99.0)) < FireExt.SPRAY_TO
+	var t0 := FireExt.SPRAY_FROM if running else 0.0
+	var old = _p.get("fe_spray")
+	if old != null and is_instance_valid(old):
+		old.stop()
+	var tw := _tween("foam")
+	tw.tween_method(_foam_at, t0, FireExt.ANIM_TIME, FireExt.ANIM_TIME - t0)
+	var s := FoamSpray.new()
+	s.name = "FoamSpray"
+	add_child(s)
+	s.setup(_p["fe_mouth"], FireExt.SPRAY_FROM - t0, int(load("res://scripts/effects.gd").quality))
+	_p["fe_spray"] = s
+	for c in get_children():   # (one hiss at a time: the newer press's carries on)
+		if c is AudioStreamPlayer3D and c.has_meta("foam"):
+			c.queue_free()
+	var before := get_child_count()
+	_sound("foam_more" if running else "foam_spray", -9.0, FireExt.mouth_rest())
+	if get_child_count() > before:
+		get_child(-1).set_meta("foam", true)
+
+
+func _foam_at(t: float) -> void:
+	_p["fe_t"] = t
+	var p := FireExt.pose_at(t)
+	(_p["fe_pin"] as Node3D).position = Vector3(p[0], 0.0, 0.0)
+	(_p["fe_lever"] as Node3D).transform = Transform3D(Basis(Vector3.RIGHT, -p[1]), FireExt.LEVER_HINGE)
+	(_p["fe_horn"] as Node3D).transform = Transform3D(Basis(Vector3.UP, p[3]) * Basis(Vector3.RIGHT, -p[2]), FireExt.HORN_PIVOT)
+	(_p["fe_needle"] as Node3D).transform = Transform3D(Basis(FireExt.gauge_axis(), p[4]), FireExt.GAUGE_C)

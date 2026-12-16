@@ -66,7 +66,7 @@ const INDEX := {
 	"SkunkDemon": ["demon", "Skunk Diva", "horns_skunk", "Skunk Diva horns", "#2b2a33"],
 	"DoomHerald": ["angel", "Doom Herald", "doom_blade_halo", "Halo of blades", "#d6a684"],
 	"PanTrickster": ["demon", "Pan-Pipe Prankster", "horns_pan", "Ram curls", "#b65b42"],
-	"RainbowKeeper": ["angel", "Rainbow Keeper", "rainbow_halo", "Rainbow halo", "#f5d8c4"],
+	"RainbowKeeper": ["angel", "Rainbow Keeper", "rainbow_halo", "Rainbow halo", "#d9a47c"],
 	"FerretWitch": ["demon", "Ferret Witch", "horns_witch_hat", "Witch's hat", "#5a3c28"],
 	"FoxfireSwindler": ["demon", "Foxfire Swindler", "horns_foxfire", "Ringed fox horns", "#c4461c"],
 	"Friskers": ["angel", "Friskers", "pawprint_halo", "Paw-print halo", "#efcaac"],

@@ -37,6 +37,7 @@ const VERBS := {
 	"squeak": "flap and squeak",   # (Sarge the penguin: Dec 10)
 	"print": "print a page",   # ("HP" the printer: Dec 11)
 	"disco": "set it spinning / stop it", "carol": "sing a carol", "pelt": "throw snowballs",   # (Dec 13)
+	"foam": "spray foam",   # (Dec 16: the fire extinguisher)
 }
 
 # The explosives (Ted, Nov 26: "they result in the possessed demon exploding and dying as well... it could even
@@ -143,6 +144,7 @@ static func _build() -> Dictionary:
 	t["party_disco_ball"] = {"kind": "disco"}   # (Sara, Dec 13: "sparkle and reflect light and maybe spin")
 	t["snowman_angel"] = {"kind": "carol"}   # (Sara, Dec 13: notes over its head, a choir song)
 	t["snowman_demon"] = {"kind": "pelt"}    # (and the demon throws snowballs)
+	t["fire_extinguisher"] = {"kind": "foam"}   # (Dec 16, Ted's wife: foam out of the nozzle; fire_extinguisher.gd, foam_spray.gd)
 	for id: String in Armoury.ROCKETS:
 		t[id] = {"kind": "rocket"}
 	for id: String in Band.SPECS:   # (the instruments: each plays its own part of the band's song, band_music.gd)
