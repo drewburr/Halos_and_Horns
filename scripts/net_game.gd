@@ -27,6 +27,7 @@ const Bodies = preload("res://scripts/bodies.gd")
 const DoorLeaf = preload("res://scripts/door_leaf.gd")
 const PowerLinks = preload("res://scripts/power_links.gd")   # (powerables, Ted Dec 10)
 const Ladders = preload("res://scripts/ladders.gd")
+const Rides = preload("res://scripts/rides.gd")   # (the carousel carries its riders: c_state allows for it, Dec 15)
 const TeamLean = preload("res://scripts/team_lean.gd")   # (team ahead: the host works it out, Dec 13)
 const Unlocks = preload("res://scripts/unlocks.gd")   # (unlocks, v0.13.0: the host counts XP)
 const Progress = preload("res://scripts/progress.gd")   # (unlocks)
@@ -1231,6 +1232,8 @@ func c_state(pos: Vector3, yaw: float, form: String, flying: bool, sneaking := f
 		var fast := maxf(1.0, maxf(GameRules.f("angel_speed"), GameRules.f("demon_speed")))
 		fast *= TeamLean.allow_speed()   # (team ahead: Fleet Feet, and a moment after it goes)
 		var max_speed := DASH_MOVE_SPEED * maxf(1.0, GameRules.f("dash_speed")) if t < rec["dash_until"] else MAX_MOVE_SPEED * fast
+		# (riding a carousel: it carries them round on top of their own speed; rides.gd, Dec 15)
+		max_speed += Rides.carry_speed(get_tree(), pos)
 		if flat > max_speed * dt + 1.5 and main.portal_jump_ok(rec["valid_pos"], pos):
 			rec["bounce_until"] = t + 4.0   # (through a portal: it may have dropped them out high up)
 		elif flat > max_speed * dt + 1.5:

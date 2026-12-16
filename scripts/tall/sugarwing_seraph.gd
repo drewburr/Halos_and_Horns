@@ -1,21 +1,23 @@
 # The Sugarwing Seraph (angel; Dec 13): a pastry-chef angel, half of the bakery pair (her demon is
-# brimstone_saucier.gd). A tribute to a friend who runs a bakery, by theme and props only: an ORIGINAL character, never
-# anyone's likeness, nothing taken from a film, game or brand. On the shared women's figure (tall_figure.gd, F), so her
-# head, upper and lower mix with every other woman's:
-#   - her head (sugarwing_head.gd): a warm, friendly face, her hair up in a coiled bun, a dab of flour on one cheek;
-#   - a crisp white double-breasted chef's jacket: a stand collar piped in gold, the left front lapped over the right
-#     with its edge standing proud, two rows of five gold buttons, turned-back cuffs piped in gold, the forearms
-#     dusted with flour, a hem round her hips;
-#   - a cream bistro apron tied at her waist (the strings round her and a bow at her left hip, its tails hanging), down
-#     to her knees, a little winged whisk embroidered on it in gold thread, flour on it too; a piping bag (a cloth cone
-#     twisted shut, a gold star nozzle) tucked in the strings at her right hip;
+# brimstone_saucier.gd). Dec 15: reworked as a friendly, stylized nod to the tester the skin is for (a bakery chef),
+# from the picture Ted's wife sent: a game character carrying her recognisable traits, never a portrait, nothing taken
+# from a film, game or brand. On the shared women's figure (tall_figure.gd, F), so her head, upper and lower mix with
+# every other woman's:
+#   - her head (sugarwing_head.gd): a round, cheerful face with a big open smile, light brown hair drawn back into a
+#     bun with loose locks round her face, bold rainbow cat-eye glasses, little white heart earrings;
+#   - a red double-breasted chef's jacket: a black stand collar with a small gold winged-whisk emblem each side, the
+#     left front lapped over the right with its edge standing proud, two rows of four dark buttons, gold piping down
+#     the front over the bust, black bands at the cuffs, a hem round her hips, a patch pocket on her left sleeve;
+#   - white cotton gloves;
+#   - a long black bistro apron tied at her waist (the strings round her, a bow at the front, its tails hanging), past
+#     her knees, two patch pockets low on its front: a chef's knife and a whisk stand up out of her right one;
 #   - baker's-check trousers (cream with a fine sky-blue check), white kitchen clogs on cork-brown soles;
-#   - her crown ("toque_halo", crown()): a tall pleated chef's toque, its puffed top crowned by a gold halo ring that
-#     floats just above it (the hat itself is the halo's stand); fitted to any head by its hull;
-#   - wings: the Summer angel's feather kit (season_summer.gd's meshes) in cream warming to gold at the tips.
-# The apron is the lower's and hangs on F.skirt_weights (the hips, easing onto the thighs toward its hem), so it swings
-# with her stride; everything else lies on the body with F.rule().
-# brimstone_saucier.gd borrows the small geometry helpers here (lathe, ring, clog, apron_slab).
+#   - her crown ("toque_halo", crown()): a tall pleated white chef's toque, its puffed top crowned by a gold halo ring
+#     that floats just above it (the hat itself is the halo's stand); fitted to any head by its hull;
+#   - wings: the Summer angel's feather kit (season_summer.gd's meshes) in soft white.
+# The apron is the lower's and hangs on the coat panels (GK.panel_rule: the hips, easing onto the thighs toward its
+# hem), so it swings with her stride; everything else lies on the body with F.rule().
+# brimstone_saucier.gd borrows the small geometry helpers here (lathe, ring, clog, apron_slab, bow, towel, fit).
 # Model space at rest (tall_kit.gd: KayKit units, +Z her front, +X her left, the T-pose), skinned by K's Bag.
 extends RefCounted
 
@@ -34,34 +36,34 @@ const CROWN_LABEL := "Toque halo"
 # Colours as seen (the shader turns them linear once). Her skin is her head's.
 const PALETTE := {
 	"skin": "#efc6a6",
-	"jacket": "#fbf9f4", "jacket_shade": "#d8d6d2", "gold": "#e4b24c", "gold_dark": "#8e621c",
-	"apron": "#efdab0", "apron_shade": "#bfa274", "thread": "#c98d22", "string": "#e2bf72",
+	"jacket": "#c8232c", "jacket_shade": "#7c1219", "gold": "#e4b24c", "gold_dark": "#8e621c",
+	"black": "#1d1b1f", "button": "#221c1e", "glove": "#f6f5f1", "toque": "#fbf9f4",
+	"apron": "#26252a", "apron_shade": "#100f12", "thread": "#4a4850", "string": "#222126",
 	"trouser": "#f6f3ec", "check": "#6f9ccf", "clog": "#f8f6f2", "sole": "#a87a4e",
-	"flour": "#ffffff", "bag": "#efe8da", "cream": "#fff6ea",
-	"towel": "#f4f1ea", "scarf": "#5f93d0", "pen": "#4f86c6", "steel": "#c4c9d0",
+	"handle": "#1b1819", "steel": "#c9ced5",
 }
 
 const P_SKIN := 0.0
-const P_JACKET := 1.0      # the torso and sleeves (the trousers painted on the torso below HEM_Y)
-const P_TRIM := 2.0        # COLOR.a: 1 the collar, 0.8 the lapped front's edge, 0.5 a cuff, 0.3 the hem
-const P_GOLD := 3.0        # buttons, the nozzle
-const P_APRON := 4.0
+const P_JACKET := 1.0      # the torso and sleeves (the trousers painted on the torso below HEM_Y, gloves past the cuffs)
+const P_TRIM := 2.0        # COLOR.a: 1 the collar, 0.8 the lapped front's edge, 0.5 a cuff, 0.7 the sleeve's pocket
+const P_GOLD := 3.0        # COLOR.a: 1 gold, 0.5 the dark buttons
+const P_APRON := 4.0       # COLOR.a: 1 the apron, 0.5 its pockets (UV: across, down)
 const P_STRING := 5.0      # the apron strings and bow
 const P_TROUSER := 6.0     # UV.x round the leg
 const P_CLOG := 7.0        # COLOR.a: 1 the upper, 0.5 the sole
-const P_BAG := 8.0         # the piping bag's cloth; COLOR.a 0.5 the cream at its nozzle
-const P_TOWEL := 9.0       # (Dec 14) the towel over the strings (UV.y down it)
-const P_SCARF := 10.0      # the neckerchief
-const P_PEN := 11.0        # COLOR.a: 1 the pen, 0.5 the thermometer's stem, 0.3 its dial
+const P_TOOL := 11.0       # the tools in her apron pocket: COLOR.a 1 the knife's handle, 0.5 steel
+const P_GLOVE := 12.0      # her white gloves
 
 const HEM_Y := 1.095       # the jacket's hem
-const CUFF_X := 0.905      # the cuffs' inner edge (out from her middle); bare wrist from CUFF_X + CUFF_W
+const CUFF_X := 0.905      # the cuffs' inner edge (out from her middle); gloved wrist from CUFF_X + CUFF_W
 const CUFF_W := 0.045
 const PANEL_X := 0.074     # the lapped left front's edge (x, her left)
 const BTN_X := 0.046       # the buttons' columns (both sides)
-const BTN_YS := [1.79, 1.705, 1.615, 1.525, 1.44]
+const BTN_YS := [1.79, 1.68, 1.56, 1.445]
 const BELT_Y := 1.372      # the apron strings round her waist
-const APRON_HEM := 0.6
+const APRON_HEM := 0.5     # (Dec 15: long, past her knees; was 0.6)
+const POCKET_Y := [0.905, 0.75]    # the apron pockets' top and bottom
+const POCKET_TH := [0.3, 0.8]      # and their reach round her (from her front, each side)
 const APRON_TH := 1.62     # the apron's reach round her from the front (radians each way)
 const TROUSER_HEM := 0.165
 const TROUSERS := {"hem": TROUSER_HEM, "ease_top": 0.005, "ease_knee": 0.016, "hang": 0.071, "taper": 0.92, "stack": 0.0042,
@@ -192,7 +194,7 @@ static func _body_mesh() -> ArrayMesh:
 		F.arm_tube(b, side, F.ARM_X0, F.ARM_JOIN + 0.03, 0.0, 22, false)
 		F.arm_tube(b, side, CUFF_X - 0.03, 0.985, 0.0, 22, false)
 		b.group()
-		b.paint(Color(1, 1, 1, 1), P_SKIN)
+		b.paint(Color(1, 1, 1, 1), P_GLOVE)
 		F.hand(b, side)
 	_cache["body"] = F.true_normals(b, b.commit())
 	return _cache["body"]
@@ -252,36 +254,12 @@ static func _shell_mesh() -> ArrayMesh:
 		b.paint(Color(1, 1, 1, 0.6), P_JACKET)
 		b.group()
 		GK.sleeve(b, F, side, F.ARM_JOIN, CUFF_X + 0.004, 18, _sleeve_d)
-	_neckerchief(b)
 	_sleeve_pocket(b, 1.0)
 	_cache["shell"] = b.commit()
 	return _cache["shell"]
 
 
-# A sky-blue neckerchief knotted at the front of her collar, its two short ends fanned out over the jacket.
-static func _neckerchief(b) -> void:
-	b.paint(Color(1, 1, 1, 1), P_SCARF)
-	var kc := neck_at(1.868, 0.017, PI * 0.5)
-	b.group()
-	b.blob(kc, 6, 12, func(dv: Vector3) -> Vector3:
-		return Vector3(dv.x * 0.0165, dv.y * 0.012, dv.z * 0.0095))
-	for s: float in [-1.0, 1.0]:
-		var pts := []
-		for i in 9:
-			var t := float(i) / 8.0
-			var y := 1.862 - t * 0.075
-			var x := s * (0.008 + t * 0.03)
-			pts.append(F.torso_front(y, x, 0.006 + 0.004 * (1.0 - t), 1.0))
-		b.group()
-		var cnt := pts.size()
-		b.sweep(pts, Vector3.FORWARD, 8, func(i: int, j: int) -> Vector2:
-			var t := float(i) / (cnt - 1)
-			var an := TAU * j / 8.0
-			var w := lerpf(0.009, 0.019, sqrt(t)) * (1.0 - 0.85 * smoothstep(0.85, 1.0, t))
-			return Vector2(cos(an) * w, sin(an) * 0.0018), true)
-
-
-# A pen pocket on her left sleeve's upper arm (the outside when her arm hangs), a sky-blue pen and a probe thermometer in it.
+# A patch pocket on her left sleeve's upper arm (the outside when her arm hangs).
 static func _sleeve_pocket(b, side: float) -> void:
 	b.paint(Color(1, 1, 1, 0.7), P_TRIM)
 	var rows := []
@@ -298,28 +276,6 @@ static func _sleeve_pocket(b, side: float) -> void:
 	b.group()
 	var c := F.arm_center(side, 0.44)
 	b.grid(rows, func(p: Vector3) -> Vector3: return Vector3(0.0, p.y - c.y, p.z - c.z), false)
-	# the pen (sky blue, a gold clip) and the thermometer (a steel dial on a thin stem), standing out of its top edge
-	for e: Array in [[-0.14, 0.0032, 0.06, 1.0], [0.16, 0.0022, 0.075, 0.5]]:
-		var phi: float = e[0]
-		var base := F.arm_point(side, 0.405, phi, _sleeve_d(0.405, phi) + 0.0036)
-		var up := Vector3(-side, 0.0, 0.0)
-		b.paint(Color(1, 1, 1, float(e[3])), P_PEN)
-		b.group()
-		lathe(b, base - up * 0.02, up, [[0.0, 0.0], [float(e[1]), 0.0], [float(e[1]), float(e[2]) - 0.004], [float(e[1]) * 0.7, float(e[2])],
-				[0.0, float(e[2]) + 0.001]], 10)
-		if float(e[3]) > 0.75:
-			# (the pen's gold clip, down the outside of the pocket)
-			b.paint(Color(1, 1, 1, 1), P_GOLD)
-			b.group()
-			var cl := base + up * 0.03
-			var o := (base - F.arm_center(side, 0.405)).normalized()
-			b.round_tube([cl + o * 0.0045, cl + o * 0.0055 - up * 0.012, cl + o * 0.006 - up * 0.026], up, 6, func(_t: float) -> float: return 0.0011)
-		else:
-			# (the dial)
-			b.paint(Color(1, 1, 1, 0.3), P_PEN)
-			b.group()
-			var o := (base - F.arm_center(side, 0.405)).normalized()
-			lathe(b, base + up * 0.055 - o * 0.002, o, [[0.0, 0.0], [0.0115, 0.0], [0.012, 0.003], [0.0105, 0.0048], [0.0, 0.0052]], 16)
 
 
 # ================================================================ the jacket's trim: collar, lapped front, buttons, cuffs, hem
@@ -345,7 +301,8 @@ static func neck_at(y: float, d: float, a: float) -> Vector3:
 	return Vector3(cos(a) * r, y, F.neck_zc(y) + sin(a) * r * 1.05)
 
 
-# The stand collar: a band round the foot of her neck, its front edges meeting under her chin, gold piping on top.
+# The stand collar: a black band round the foot of her neck, its front edges meeting under her chin, a small gold
+# emblem painted each side (the shader).
 static func _collar(b) -> void:
 	b.group()
 	b.paint(Color(1, 1, 1, 1), P_TRIM)
@@ -367,7 +324,7 @@ static func _panel_edge(b) -> void:
 	var rows := []
 	var n := 40
 	for i in n + 1:
-		var y := lerpf(1.872, HEM_Y - 0.004, float(i) / n)
+		var y := lerpf(1.872, BELT_Y + 0.006, float(i) / n)    # (Dec 15: stops under the apron strings: it stood out through the apron)
 		# (up top it curves round toward her neck, where the collar takes over)
 		var x := PANEL_X - 0.03 * smoothstep(1.8, 1.875, y)
 		var row := []
@@ -379,7 +336,7 @@ static func _panel_edge(b) -> void:
 	b.grid(rows, func(p: Vector3) -> Vector3: return Vector3(p.x, 0.0, p.z + 0.2), false)
 
 
-# Two rows of five gold buttons: little domes with a rim.
+# Two rows of four dark buttons: little glossy domes with a rim.
 static func _buttons(b) -> void:
 	for y: float in BTN_YS:
 		for s: float in [-1.0, 1.0]:
@@ -388,11 +345,11 @@ static func _buttons(b) -> void:
 			var nrm := F.torso_normal(y, a, 1.0)
 			var c := _on_jacket(y, x, 0.0005)
 			b.group()
-			b.paint(Color(1, 1, 1, 1), P_GOLD)
+			b.paint(Color(1, 1, 1, 0.5), P_GOLD)
 			lathe(b, c, nrm, [[0.0, -0.001], [0.0085, -0.001], [0.0092, 0.0012], [0.0085, 0.0028], [0.006, 0.0042], [0.0, 0.0048]], 14)
 
 
-# A turned-back cuff near each wrist (gold piping painted along its outer edge).
+# A black band round each cuff.
 static func _cuff(b, side: float) -> void:
 	b.group()
 	b.paint(Color(1, 1, 1, 0.5), P_TRIM)
@@ -497,7 +454,7 @@ static func _apron_mesh() -> ArrayMesh:
 	b.use(GK.panel_rule(F.rule(), 1.22, 1.0, 0.75))   # (Dec 14: on the coat panels: a lifted knee carries it, not through it)
 	b.group()
 	b.paint(Color(1, 1, 1, 1), P_APRON)
-	apron_slab(b, F, BELT_Y - 0.004, APRON_HEM, APRON_TH)
+	apron_slab(b, F, BELT_Y - 0.004, APRON_HEM, APRON_TH, 36, 18)
 	# the strings: a band right round her waist over the apron's top
 	b.use(F.rule())
 	b.group()
@@ -510,13 +467,112 @@ static func _apron_mesh() -> ArrayMesh:
 			row.append(F.torso_th(BELT_Y + float(e[0]), TAU * k / segs, float(e[1]), 1.0))
 		rows.append(row)
 	b.grid(rows, func(p: Vector3) -> Vector3: return Vector3(p.x, 0.0, p.z), true)
-	bow(b, F, BELT_Y, 0.95, 1.0, APRON_HEM)
-	b.use(GK.panel_rule(F.rule(), 1.22, 1.0, 0.75))   # (the bag and towel go with the apron they hang over)
-	_piping_bag(b)
-	# (Dec 14) a kitchen towel tucked over the strings at her right side (her bow is at her left)
-	towel(b, F, BELT_Y, -1.85, APRON_HEM, P_TOWEL)
+	# (Dec 15) the bow at the front, a little to her left, its tails long
+	bow(b, F, BELT_Y, 0.12, 1.2, APRON_HEM)
+	b.use(GK.panel_rule(F.rule(), 1.22, 1.0, 0.75))   # (the pockets and tools go with the apron they're on)
+	for s: float in [-1.0, 1.0]:
+		_apron_pocket(b, s)
+	_knife(b, -0.69)
+	_whisk(b, -0.47)
 	_cache["apron"] = b.commit()
 	return _cache["apron"]
+
+
+# A point on the apron's front at height y, `th` round, `d` off it (the apron's own top and hem).
+static func _on_apron(y: float, th: float, d: float) -> Vector3:
+	return apron_pt(F, y, th, d, BELT_Y - 0.004, APRON_HEM)
+
+
+# How far a pocket's cloth stands off the apron at (u across 0..1 from her middle out, v down 0..1): sewn flat at its
+# sides and bottom, its open top standing a little off, fuller where the tools are in it (her right).
+static func _pocket_lift(s: float, u: float, v: float) -> float:
+	var edge := sqrt(maxf(1.0 - pow(absf(2.0 * u - 1.0), 6.0), 0.0)) * sqrt(maxf(1.0 - pow(v, 6.0), 0.0))
+	var full := 0.0024 + (0.0085 if s < 0.0 else 0.0) * (1.0 - v * 0.6)
+	return 0.0011 + full * edge
+
+
+# A patch pocket low on the apron's front, side s (her left +1): one sheet sewn on round its sides and bottom.
+static func _apron_pocket(b, s: float) -> void:
+	b.paint(Color(1, 1, 1, 0.5), P_APRON)
+	var rows := []
+	var uvs := []
+	var nu := 12
+	var nv := 10
+	for i in nv + 1:
+		var v := float(i) / nv
+		var y := lerpf(POCKET_Y[0], POCKET_Y[1], v)
+		var row := []
+		var uvr := []
+		for j in nu + 1:
+			var u := float(j) / nu
+			var th: float = lerpf(POCKET_TH[0], POCKET_TH[1], u) * s
+			row.append(_on_apron(y, th, _pocket_lift(s, u, v)))
+			uvr.append(Vector2(u, v))
+		rows.append(row)
+		uvs.append(uvr)
+	b.group()
+	b.grid(rows, func(p: Vector3) -> Vector3: return Vector3(p.x, 0.0, p.z + 0.02), false, uvs)
+
+
+# A chef's knife in her right pocket, its black handle standing up out of it (three steel rivets, a steel bolster where
+# it goes in), tipped a little out.
+static func _knife(b, th: float) -> void:
+	var base := _on_apron(POCKET_Y[0] - 0.035, th, 0.0035)
+	var o := Vector3(base.x, 0.0, base.z).normalized()
+	var up := (Vector3.UP + Vector3(base.x, 0.0, 0.0).normalized() * 0.16 + o * 0.05).normalized()
+	var across := up.cross(o).normalized()
+	b.paint(Color(1, 1, 1, 0.5), P_TOOL)
+	b.group()
+	# (the bolster)
+	lathe(b, base, up, [[0.0, 0.0], [0.0062, 0.0], [0.0066, 0.006], [0.0058, 0.012], [0.0, 0.0125]], 10)
+	b.paint(Color(1, 1, 1, 1), P_TOOL)
+	b.group()
+	# (the handle: flattened front to back, its broad faces out, swelling a little toward its end, rounded off)
+	var rows := []
+	var prof := [[0.011, 0.0055], [0.03, 0.0058], [0.06, 0.0064], [0.078, 0.0066], [0.088, 0.006], [0.094, 0.0042], [0.097, 0.0]]
+	for e: Array in prof:
+		var row := []
+		for j in 12:
+			var an := TAU * j / 12.0
+			var r: float = e[1]
+			row.append(base + up * float(e[0]) + o * cos(an) * r * 0.62 + across * sin(an) * r * 1.25)
+		rows.append(row)
+	b.grid(rows, func(p: Vector3) -> Vector3:
+		var f := p - base
+		return f - up * f.dot(up), true)
+	# (the rivets, through its broad faces)
+	b.paint(Color(1, 1, 1, 0.5), P_TOOL)
+	for h: float in [0.028, 0.052, 0.076]:
+		b.group()
+		var rc := base + up * h + o * 0.0035
+		lathe(b, rc, o, [[0.0, -0.0004], [0.0017, -0.0004], [0.0017, 0.0004], [0.0, 0.0009]], 8)
+
+
+# A balloon whisk in her right pocket: its steel handle down in the pocket, the wire loops standing up out of it.
+static func _whisk(b, th: float) -> void:
+	var base := _on_apron(POCKET_Y[0] - 0.05, th, 0.0045)
+	var o := Vector3(base.x, 0.0, base.z).normalized()
+	var up := (Vector3.UP - Vector3(base.x, 0.0, 0.0).normalized() * 0.1 + o * 0.06).normalized()
+	var across := up.cross(o).normalized()
+	b.paint(Color(1, 1, 1, 0.5), P_TOOL)
+	b.group()
+	lathe(b, base, up, [[0.0, 0.0], [0.0046, 0.0], [0.005, 0.03], [0.0056, 0.05], [0.0048, 0.056], [0.0, 0.058]], 10)
+	# the loops: four wires, each up one side and down the other, crossing at the top
+	var top := base + up * 0.056
+	var hb := 0.088
+	var rb := 0.0195
+	for k in 4:
+		var an := PI * k / 4.0
+		var dir := o * cos(an) + across * sin(an)
+		var pts := []
+		for i in 25:
+			var t := float(i) / 24.0
+			var a := TAU * t
+			var h := hb * (1.0 - cos(a)) * 0.5
+			var w := rb * sin(a) * (0.35 + 0.65 * pow(h / hb, 0.7))
+			pts.append(top + up * h + dir * w)
+		b.group()
+		b.round_tube(pts, up, 4, func(_t: float) -> float: return 0.00075, false)
 
 
 # A folded kitchen towel hanging over the apron strings at `th` (fig's body, strings at height y): rounded over the
@@ -595,30 +651,6 @@ static func bow(b, fig, y: float, th: float, k: float, hem: float) -> void:
 			var t := float(i) / (cnt - 1)
 			var an := TAU * j / 8.0
 			return Vector2(cos(an) * lerpf(0.0055, 0.0075, t) * k, sin(an) * 0.0014 * k), true)
-
-
-# A piping bag tucked into the strings at her right hip: a cloth cone twisted shut at the top, a gold star nozzle at
-# its point, a little cream showing in it.
-static func _piping_bag(b) -> void:
-	var th := -0.92
-	var top := F.torso_th(BELT_Y + 0.05, th, 0.03, 1.0)
-	var o := Vector3(top.x, 0.0, top.z).normalized()
-	var down := (Vector3(0, -1, 0) + o * 0.12 + Vector3(0, 0, 0.18)).normalized()
-	b.group()
-	b.paint(Color(1, 1, 1, 1), P_BAG)
-	# (the cone: [radius, along]; the twist at the top, the fullest under the strings, tapering to the nozzle)
-	var prof := [[0.0, -0.02], [0.006, -0.018], [0.008, -0.006], [0.006, 0.004], [0.016, 0.018], [0.024, 0.04], [0.025, 0.06],
-			[0.021, 0.09], [0.014, 0.12], [0.008, 0.142], [0.006, 0.15]]
-	lathe(b, top, down, prof, 16)
-	# the nozzle: a gold cone with a star point
-	b.group()
-	b.paint(Color(1, 1, 1, 1), P_GOLD)
-	var nc := top + down * 0.148
-	lathe(b, nc, down, [[0.0068, 0.0], [0.0075, 0.004], [0.0045, 0.02], [0.0032, 0.024], [0.0, 0.025]], 10)
-	# a curl of cream at its tip
-	b.group()
-	b.paint(Color(1, 1, 1, 0.5), P_BAG)
-	lathe(b, nc + down * 0.025, down, [[0.0, -0.002], [0.0035, 0.0], [0.0042, 0.004], [0.003, 0.009], [0.0, 0.011]], 8)
 
 
 # ================================================================ her crown: the toque and its halo
@@ -782,7 +814,7 @@ static func crown(hull_pts: PackedVector3Array) -> Node3D:
 	var mi := MeshInstance3D.new()
 	mi.name = "Toque"
 	mi.mesh = toque_mesh()
-	mi.material_override = K.material("sugarwing_toque", TOQUE_SHADER, {"cloth_col": Color(PALETTE["jacket"]).linear_to_srgb(),
+	mi.material_override = K.material("sugarwing_toque", TOQUE_SHADER, {"cloth_col": Color(PALETTE["toque"]).linear_to_srgb(),
 			"gold_col": Color(PALETTE["gold"]).linear_to_srgb()})
 	fit(mi, H.hull(), hull_pts)
 	n.add_child(mi)
@@ -841,10 +873,12 @@ void fragment() {
 """
 
 
-# ================================================================ wings: the Summer angel's feathers, cream to gold
+# ================================================================ wings: the Summer angel's feathers, soft white
 
 const WING_ROOT := Vector3(0.085, 1.7, -0.14)    # (the women's: friskers.gd's, choir_cherub.gd's)
-const WING_PALETTE := {"cream": "#fbf1df", "honey": "#efd39a", "gold": "#d9a440", "tip": "#b7832a", "under": "#fff7ea"}
+# (Dec 15: white, as in the picture; were cream warming to gold. The keys keep their old names: "honey" is now the soft
+# warm grey of the shading toward the tips, "gold" and "tip" the flight feathers' ends)
+const WING_PALETTE := {"cream": "#fdfcf9", "honey": "#e6e2dc", "gold": "#d9d5cf", "tip": "#c9c4bd", "under": "#ffffff"}
 
 
 static func wings(_skin := "") -> Node3D:
@@ -912,7 +946,7 @@ void fragment() {
 	vec3 col = cream;
 	float metal = 0.0;
 	if (kind > 2.5) {
-		// the leading edge: little cream feathers in offset scallops
+		// the leading edge: little white feathers in offset scallops
 		col = mix(cream, honey, 0.12);
 		vec2 sp = vec2(UV.y * 150.0, UV.x * 14.0);
 		sp.x += 0.5 * floor(sp.y);
@@ -920,13 +954,12 @@ void fragment() {
 		col *= mix(0.9 + 0.12 * smoothstep(0.15, 0.5, sc), 0.97, smoothstep(0.25, 0.9, fwidth(sp.x)));
 	} else {
 		float av = abs(v);
-		// cream, a buttery wash deepening toward the tips, then a band of gold at the ends of the flight feathers
+		// white, a soft grey wash deepening toward the tips, the flight feathers' ends a shade deeper
 		float wash = (kind > 1.5 ? 0.35 : 0.25 + 0.3 * deep) * (1.0 - pale * 0.6);
 		col = mix(cream, honey, wash * smoothstep(0.2, 0.8, u));
 		if (kind < 1.5) {
-			float g = smoothstep(0.74, 0.9, u) * (kind < 0.5 ? 1.0 : 0.8);
+			float g = smoothstep(0.74, 0.95, u) * (kind < 0.5 ? 0.6 : 0.4);
 			col = mix(col, mix(gold, tipc, smoothstep(0.92, 1.0, u) * 0.6), g);
-			metal = 0.35 * g;
 		} else {
 			col = mix(col, honey, smoothstep(0.8, 0.97, u) * 0.4);
 		}
@@ -973,10 +1006,10 @@ static func material(skin: String, two_sided := false) -> ShaderMaterial:
 const SHADER := """
 uniform vec3 skin_col;
 uniform vec3 jacket_col; uniform vec3 jacket_shade_col; uniform vec3 gold_col; uniform vec3 gold_dark_col;
+uniform vec3 black_col; uniform vec3 button_col; uniform vec3 glove_col; uniform vec3 toque_col;
 uniform vec3 apron_col; uniform vec3 apron_shade_col; uniform vec3 thread_col; uniform vec3 string_col;
 uniform vec3 trouser_col; uniform vec3 check_col; uniform vec3 clog_col; uniform vec3 sole_col;
-uniform vec3 flour_col; uniform vec3 bag_col; uniform vec3 cream_col;
-uniform vec3 towel_col; uniform vec3 scarf_col; uniform vec3 pen_col; uniform vec3 steel_col;
+uniform vec3 handle_col; uniform vec3 steel_col;
 varying vec3 rp;
 varying float part;
 varying vec4 vc;
@@ -1014,15 +1047,6 @@ float aa(float d) { float fw = max(fwidth(d), 1e-5); return 1.0 - smoothstep(-fw
 float lin(float d, float w) { float fw = max(fwidth(d), 1e-5); return 1.0 - smoothstep(w - fw, w + fw, abs(d)); }
 float seg(vec2 p, vec2 a, vec2 b) { vec2 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h); }
 
-// a dusting of flour: soft clouds with fine specks in them (faded to a plain haze where the specks would shimmer)
-float flour(vec3 p, float amount) {
-	float cloud = smoothstep(0.45, 0.8, n3(p * 38.0) * 0.7 + n3(p * 90.0) * 0.3);
-	float k = 2600.0;
-	float sp = smoothstep(0.62, 0.8, n3(p * k));
-	sp = mix(sp, 0.3, smoothstep(0.3, 1.0, length(fwidth(p)) * k));
-	return clamp(amount * (cloud * 0.55 + sp * cloud * 0.6), 0.0, 1.0);
-}
-
 // baker's check: a fine two-way stripe in the check colour over cream (faded out where it would shimmer)
 float check(vec2 q) {
 	vec2 g = abs(fract(q) - 0.5);
@@ -1031,7 +1055,7 @@ float check(vec2 q) {
 	return mix(m, 0.32, smoothstep(0.25, 0.9, length(fwidth(q))));
 }
 
-// The embroidery on the apron: a little whisk with a wing either side (q metres from its middle, y up).
+// The collar's emblem: a little whisk with a wing either side (q metres from its middle, y up; drawn at 1/3 size).
 float whisk(vec2 q) {
 	float d = seg(q, vec2(0.0, -0.05), vec2(0.0, -0.012));
 	// the wire balloon: three loops as thin ellipse outlines
@@ -1061,6 +1085,16 @@ float wing(vec2 q) {
 
 $CLOTH
 
+// white cotton gloves: a fine knit, a soft sheen
+vec3 glove(vec3 p, vec3 nv, vec3 view, out float rough, out float spec) {
+	float kn = n3(p * 2200.0);
+	kn = mix(kn, 0.5, smoothstep(0.3, 1.0, length(fwidth(p)) * 2200.0));
+	vec3 c = glove_col * (0.93 + 0.07 * kn);
+	rough = 0.82;
+	spec = 0.22;
+	return gk_cloth(c, nv, view, 0.25);
+}
+
 void fragment() {
 	vec3 c = skin_col;
 	float rough = 0.6;
@@ -1073,8 +1107,6 @@ void fragment() {
 		c = skin_col * (0.985 + 0.03 * n3(rp * 140.0));
 		rough = 0.55;
 		spec = 0.35;
-		// (flour on the backs of her hands, a little)
-		c = mix(c, flour_col, flour(rp, 0.35) * smoothstep(1.0, 1.05, ax));
 	} else if (part < 1.5) {
 		bool shell = vc.a > 0.9 && vc.a < 0.99;
 		if (rp.y < HEM_Y && ax < 0.3 && !shell && vc.a > 0.9) {
@@ -1085,30 +1117,37 @@ void fragment() {
 			rough = 0.85;
 			spec = 0.2;
 		} else if (ax > CUFF_X + CUFF_W - 0.002) {
-			c = skin_col * (0.985 + 0.03 * n3(rp * 140.0));
-			rough = 0.55;
-			spec = 0.35;
+			// past the cuff: her glove
+			c = glove(rp, nv, VIEW, rough, spec);
 		} else {
-			// crisp white cotton twill: a faint diagonal weave, cool in the shade
+			// red cotton twill: a faint diagonal weave, deeper in the shade
 			float tw = 0.5 + 0.5 * sin((rp.x + rp.y + rp.z) * 1400.0);
 			tw = mix(tw, 0.5, smoothstep(0.3, 1.0, fwidth((rp.x + rp.y + rp.z) * 1400.0) / 3.0));
-			c = jacket_col * (0.95 + 0.05 * tw);
+			c = jacket_col * (0.94 + 0.06 * tw);
 			// the lapped front: a soft shadow just right of its edge (on her right of it), down from the collar
 			if (rp.z > 0.0 && ax < 0.3) {
 				float ex = rp.x - (PANEL_X - 0.03 * smoothstep(1.8, 1.875, rp.y));
-				c = mix(c, jacket_shade_col, smoothstep(0.012, 0.0, -ex) * step(ex, 0.0) * 0.35 * step(HEM_Y, rp.y));
+				c = mix(c, jacket_shade_col, smoothstep(0.012, 0.0, -ex) * step(ex, 0.0) * 0.45 * step(HEM_Y, rp.y));
 			}
 			// (Dec 14) the seams: princess seams curving over her bust front and back, the side seams, a seam over each
-			// shoulder, the sleeve set in round the armhole; each a pressed line with a row of stitches beside it
+			// shoulder, the sleeve set in round the armhole; each a pressed line with a row of stitches beside it.
+			// (Dec 15) down the front the princess seams are piped in gold, shoulder to hem
 			if (ax < 0.3) {
 				float px = 0.105 + 0.022 * exp(-pow((rp.y - 1.645) / 0.07, 2.0)) - 0.012 * smoothstep(1.5, 1.4, rp.y) * smoothstep(1.2, 1.35, rp.y);
-				float ps = (ax - px) * step(rp.y, 1.86);
+				float ps = ax - px;
+				float below = 1.0 - smoothstep(1.855, 1.862, rp.y);
 				float ang = atan(rp.x, rp.z);
 				float sd = (abs(abs(ang) - 1.5708)) * 0.15;
-				float sh = (rp.y - (1.872 - 0.45 * max(ax - 0.07, 0.0))) * step(0.07, ax);
-				float seam = min(abs(ps) * step(0.02, abs(rp.z)), min(sd, abs(sh)));
-				c *= 1.0 - 0.18 * lin(seam, 0.0009);
-				c = mix(c, jacket_shade_col, gk_stitch(seam - 0.003, rp.y + rp.x, 0.0005, 0.005) * 0.5);
+				float sh = rp.y - (1.872 - 0.45 * max(ax - 0.07, 0.0));
+				float shm = step(0.07, ax);
+				float front = step(0.02, rp.z);
+				// (each line drawn on its own smooth distance: a jump in one makes fwidth flash a line along the jump)
+				float back_ps = below * (1.0 - front) * step(0.02, abs(rp.z));
+				c *= 1.0 - 0.18 * max(max(lin(ps, 0.0009) * back_ps, lin(sd, 0.0009)), lin(sh, 0.0009) * shm);
+				c = mix(c, jacket_shade_col, max(max(gk_stitch(abs(ps) - 0.003, rp.y + rp.x, 0.0005, 0.005) * back_ps, gk_stitch(sd - 0.003, rp.y + rp.x, 0.0005, 0.005)), gk_stitch(abs(sh) - 0.003, rp.y + rp.x, 0.0005, 0.005) * shm) * 0.5);
+				float pipe = lin(ps, 0.0011) * front * below * step(HEM_Y + 0.01, rp.y);
+				c = mix(c, gold_col * (0.85 + 0.25 * clamp(dot(nv, VIEW), 0.0, 1.0)), pipe);
+				metal = 0.45 * pipe;
 			} else {
 				// the sleeve's head: set in round the armhole
 				float arm = (ax - 0.262) * step(ax, 0.35);
@@ -1118,94 +1157,90 @@ void fragment() {
 				float ex = ax - 0.629;
 				c *= 1.0 - 0.1 * gk_crease(ex - (rp.y - 1.82) * 0.3, 0.006) * smoothstep(-0.02, 0.03, rp.z) * exp(-pow(ex / 0.05, 2.0));
 			}
-			// flour on the forearms, thickest toward the cuffs, and a puff on her front
-			float fa = smoothstep(0.62, 0.86, ax) * step(0.3, ax);
-			fa += 0.45 * exp(-pow((rp.y - 1.22) / 0.08, 2.0) - pow((rp.x + 0.04) / 0.09, 2.0)) * step(0.0, rp.z) * step(ax, 0.3);
-			c = mix(c, flour_col, flour(rp, fa) * 0.8);
-			// the hem's turn: a pressed line a finger's width up, the inside a shade cooler
+			// the hem's turn: a pressed line a finger's width up, the inside a shade deeper
 			if (shell) {
 				c = mix(c, jacket_shade_col, lin(rp.y - (HEM_Y + 0.016), 0.0008) * 0.6);
 				c = mix(c, jacket_shade_col, gk_stitch(rp.y - (HEM_Y + 0.012), rp.x + rp.z, 0.0005, 0.005) * 0.5);
 			}
+			// (Dec 15) under the apron, where a stride can push the jacket through it: the apron's own black, so nothing red
+			// flashes through the black apron
+			float under = step(rp.y, BELT_Y - 0.008) * step(abs(atan(rp.x, rp.z)), 1.5) * step(ax, 0.3);
+			c = mix(c, apron_col * 0.9, under);
+			metal *= 1.0 - under;
 			if (!FRONT_FACING) { c = mix(jacket_shade_col, c, 0.4); }
 			c = gk_cloth(c, nv, VIEW, 0.15);
-			rough = 0.72;
-			spec = 0.28;
+			rough = mix(0.7, rough, metal * 2.0);
+			spec = 0.3;
 		}
 	} else if (part < 2.5) {
-		c = jacket_col * (0.96 + 0.04 * n3(rp * 500.0));
 		rough = 0.7;
 		spec = 0.28;
 		if (vc.a > 0.9) {
-			// the collar: gold piping along its top edge
-			c = mix(c, gold_col, smoothstep(1.929, 1.933, rp.y));
-			metal = 0.4 * smoothstep(1.929, 1.933, rp.y);
+			// the collar: black, a small gold emblem (a winged whisk) on each side of the front
+			c = black_col * (0.94 + 0.08 * n3(rp * 500.0));
+			if (rp.z > 0.0) {
+				vec2 q = vec2(ax - 0.041, rp.y - 1.906) * 3.1;
+				float dw = whisk(q) - 0.0013;
+				float ins = max(aa(dw), max(aa(wing(vec2(-q.x, q.y))), aa(wing(q))));
+				c = mix(c, gold_col, ins);
+				metal = 0.5 * ins;
+				rough = mix(rough, 0.35, ins);
+			}
+			c = mix(c, black_col * 1.6, lin(rp.y - 1.934, 0.0008) * 0.5);
 		} else if (vc.a > 0.4 && vc.a < 0.6) {
-			// a cuff: gold piping at its outer edge, flour over it
-			float g = lin(ax - (CUFF_X + CUFF_W - 0.004), 0.0028);
-			c = mix(c, gold_col, g);
-			metal = 0.4 * g;
-			c = mix(c, gold_col * 0.8, gk_stitch(ax - (CUFF_X + 0.004), rp.y + rp.z, 0.0005, 0.005) * 0.6);
-			c = mix(c, flour_col, flour(rp, 0.6) * 0.8 * (1.0 - g));
+			// a cuff: a black band, stitched along both edges
+			c = black_col * (0.94 + 0.08 * n3(rp * 500.0));
+			c = mix(c, black_col * 1.9, gk_stitch(ax - (CUFF_X + 0.004), rp.y + rp.z, 0.0005, 0.005) * 0.5);
+			c = mix(c, black_col * 1.9, gk_stitch(ax - (CUFF_X + CUFF_W - 0.005), rp.y + rp.z, 0.0005, 0.005) * 0.5);
 		} else if (vc.a > 0.65 && vc.a < 0.75) {
-			// the sleeve's pen pocket: stitched round, gold-piped along its open top
+			// the sleeve's pocket: red, stitched round, its open top turned
+			c = jacket_col * (0.96 + 0.04 * n3(rp * 500.0));
 			float e = min(min(UV.x, 1.0 - UV.x) * 0.032, (1.0 - UV.y) * 0.1);
 			c = mix(c, jacket_shade_col, gk_stitch(e - 0.003, UV.x * 0.032 + UV.y * 0.1, 0.0005, 0.005) * 0.6);
-			float top = lin(UV.y * 0.1 - 0.0015, 0.0012);
-			c = mix(c, gold_col, top);
-			metal = 0.4 * top;
+			c = mix(c, jacket_shade_col, lin(UV.y * 0.1 - 0.0015, 0.001) * 0.6);
+		} else {
+			// the lapped front's edge
+			c = jacket_col * (0.96 + 0.04 * n3(rp * 500.0));
 		}
 		c = gk_cloth(c, nv, VIEW, 0.15);
 	} else if (part < 3.5) {
-		// gold: polished, a soft warm sheen; a little star struck in each button's face
-		c = gold_col * (0.9 + 0.1 * n3(rp * 2000.0));
 		float f = clamp(dot(nv, VIEW), 0.0, 1.0);
-		c = mix(gold_dark_col, c, 0.55 + 0.45 * f);
-		rough = 0.25;
-		spec = 0.6;
-		metal = 0.7;
+		if (vc.a > 0.75) {
+			// gold: polished, a soft warm sheen
+			c = gold_col * (0.9 + 0.1 * n3(rp * 2000.0));
+			c = mix(gold_dark_col, c, 0.55 + 0.45 * f);
+			rough = 0.25;
+			spec = 0.6;
+			metal = 0.7;
+		} else {
+			// the buttons: dark and glossy
+			c = button_col * (0.85 + 0.3 * f);
+			rough = 0.2;
+			spec = 0.55;
+		}
 	} else if (part < 4.5) {
-		// the apron: cream linen, darker in its hem's turn; the embroidered winged whisk; flour on it
+		// the apron: black cotton drill, its hem stitched; the pockets stitched round, their open tops in shadow
 		float wv = n3(vec3(rp.x * 900.0, rp.y * 300.0, rp.z * 900.0));
 		wv = mix(wv, 0.5, smoothstep(0.3, 1.0, length(fwidth(rp)) * 900.0));
-		c = apron_col * (0.94 + 0.08 * wv);
+		c = apron_col * (0.92 + 0.12 * wv);
 		c = mix(c, apron_shade_col, smoothstep(APRON_HEM + 0.02, APRON_HEM, rp.y) * 0.35);
-		// (Dec 14) its hem stitched, and a patch pocket across the front in two halves, stitched, its mouth in shadow
 		c = mix(c, thread_col, gk_stitch(rp.y - (APRON_HEM + 0.012), rp.x + rp.z, 0.0006, 0.006) * 0.55);
-		if (rp.z > 0.0) {
-			vec2 q = vec2(rp.x, rp.y - 0.98);
-			float dw = whisk(q) - 0.0011;
-			float dl = wing(vec2(-q.x, q.y));
-			float dr = wing(q);
-			float ins = max(aa(dw), max(aa(dl), aa(dr)));
-			// (the stitches: fine satin stitch lines across the thread, fading where they'd shimmer)
-			float stc = 0.5 + 0.5 * sin((q.x * 0.7 + q.y) * 2600.0);
-			stc = mix(stc, 0.5, smoothstep(0.3, 1.0, fwidth((q.x * 0.7 + q.y) * 2600.0) / 3.0));
-			vec3 th = thread_col * (0.85 + 0.25 * stc);
-			c = mix(c, th, ins);
-			// (the wings' outlines a shade deeper)
-			c = mix(c, thread_col * 0.7, max(lin(dl, 0.0006), lin(dr, 0.0006)) * 0.6);
-			metal = 0.3 * ins;
-			rough = mix(0.8, 0.45, ins);
-			float pk = max(ax - 0.13, max(rp.y - 0.84, 0.72 - rp.y));
-			float pin = aa(pk);
-			c = mix(c, apron_shade_col, pin * smoothstep(0.84, 0.81, rp.y) * smoothstep(0.78, 0.84, rp.y) * 0.0);
-			c *= 1.0 - 0.25 * pin * exp(-pow((rp.y - 0.836) / 0.006, 2.0));
-			c = mix(c, thread_col, (gk_stitch(pk + 0.004, rp.x + rp.y, 0.0006, 0.006) + gk_stitch(ax * step(rp.y, 0.84) * step(0.72, rp.y) + 9.0 * step(0.13, ax), rp.y, 0.0006, 0.006)) * 0.55);
-			c *= 1.0 - 0.18 * lin(pk, 0.001);
-		} else {
-			rough = 0.8;
+		if (vc.a < 0.75) {
+			// a pocket (UV: across, down): stitched round its sides and bottom, its top hemmed
+			float e = min(min(UV.x, 1.0 - UV.x) * 0.13, (1.0 - UV.y) * 0.155);
+			c = mix(c, thread_col, gk_stitch(e - 0.004, UV.x * 0.13 + UV.y * 0.155, 0.0006, 0.006) * 0.6);
+			c = mix(c, thread_col, gk_stitch(UV.y * 0.155 - 0.007, UV.x * 0.13, 0.0006, 0.006) * 0.5);
+			c *= 1.0 + 0.25 * lin(UV.y * 0.155 - 0.0012, 0.0012);
 		}
-		float fa = 0.5 * exp(-pow((rp.y - 1.05) / 0.16, 2.0)) * step(0.0, rp.z);
-		c = mix(c, flour_col, flour(rp + vec3(0.3), fa) * 0.7);
 		if (!FRONT_FACING) { c *= 0.85; }
-		c = gk_cloth(c, nv, VIEW, 0.12);
-		spec = 0.22;
+		c = gk_cloth(c, nv, VIEW, 0.22);
+		rough = 0.78;
+		spec = 0.25;
 	} else if (part < 5.5) {
-		c = string_col * (0.92 + 0.1 * n3(rp * 700.0));
-		c = gk_cloth(c, nv, VIEW, 0.2);
-		rough = 0.8;
-		spec = 0.22;
+		c = string_col * (0.92 + 0.12 * n3(rp * 700.0));
+		c = gk_cloth(c, nv, VIEW, 0.25);
+		rough = 0.75;
+		spec = 0.25;
 	} else if (part < 6.5) {
 		// (Dec 14) the check bolder (it read as plain white at any distance), seams down both sides, cloth shading
 		float m = check(vec2(UV.x * 30.0, rp.y * 55.0));
@@ -1226,55 +1261,21 @@ void fragment() {
 			rough = 0.9;
 			spec = 0.15;
 		}
-	} else if (part < 8.5) {
+	} else if (part < 11.5) {
 		if (vc.a > 0.75) {
-			c = bag_col * (0.93 + 0.08 * n3(rp * 600.0));
-			rough = 0.6;
-			spec = 0.35;
-		} else {
-			c = cream_col;
-			rough = 0.35;
-			spec = 0.4;
-		}
-	} else if (part < 9.5) {
-		// the towel: soft terry, two sky-blue bands across its end, a little flour
-		float tr = n3(rp * 1800.0);
-		tr = mix(tr, 0.5, smoothstep(0.3, 1.0, length(fwidth(rp)) * 1800.0));
-		c = towel_col * (0.88 + 0.14 * tr);
-		float bands = max(lin(UV.y - 0.8, 0.018), lin(UV.y - 0.87, 0.009));
-		c = mix(c, scarf_col, bands * 0.9);
-		c = mix(c, flour_col, flour(rp + vec3(0.7), 0.4) * 0.5);
-		c = gk_cloth(c, nv, VIEW, 0.05);
-		rough = 0.95;
-		spec = 0.15;
-	} else if (part < 10.5) {
-		// the neckerchief: sky-blue cotton twill, a soft sheen
-		float tw = 0.5 + 0.5 * sin((rp.x - rp.y) * 1600.0);
-		tw = mix(tw, 0.5, smoothstep(0.3, 1.0, fwidth((rp.x - rp.y) * 1600.0) / 3.0));
-		c = scarf_col * (0.92 + 0.08 * tw);
-		c = gk_cloth(c, nv, VIEW, 0.35);
-		rough = 0.6;
-		spec = 0.3;
-	} else {
-		if (vc.a > 0.75) {
-			c = pen_col;
-			rough = 0.2;
-			spec = 0.6;
-		} else if (vc.a > 0.4) {
-			c = steel_col;
+			// the knife's handle: black, glossy
+			c = handle_col * (0.9 + 0.2 * clamp(dot(nv, VIEW), 0.0, 1.0));
 			rough = 0.25;
-			metal = 0.8;
+			spec = 0.5;
 		} else {
-			// the dial: a white face with a red needle inside a steel rim
+			// steel: the bolster, rivets, the whisk
 			c = steel_col;
-			metal = 0.8;
-			rough = 0.3;
-			if (UV.y > 0.7) {
-				c = vec3(0.95);
-				metal = 0.0;
-				c = mix(c, vec3(0.8, 0.1, 0.1), lin(UV.x - 0.3, 0.02) * 0.9);
-			}
+			rough = 0.22;
+			spec = 0.6;
+			metal = 0.85;
 		}
+	} else {
+		c = glove(rp, nv, VIEW, rough, spec);
 	}
 	ALBEDO = L(clamp(c, 0.0, 1.0));
 	ROUGHNESS = rough;

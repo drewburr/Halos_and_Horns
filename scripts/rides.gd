@@ -5,10 +5,13 @@
 # Every copy's angle (and every figure's height) comes from the WALL CLOCK, as the band's songs and the day cycle
 # do: the same angle on every screen with nothing sent, the same in Creative, a test round and a game. The bulbs
 # chase from the same clock (ride_geo.gd's `clock` uniform, written here once a frame).
-# Standing on them: player.gd never rides moving platforms (`platform_floor_layers = 0`: other players' bodies
-# would carry you), so the collision stays still: the merry-go-round's deck is a static disc (it turns under your
-# feet, you don't go round), and the carousel is a solid drum up to its canopy (nobody walks through the figures;
-# you can't step onto its platform) under a roof you can stand on.
+# Standing on them: player.gd never rides the engine's moving platforms (`platform_floor_layers = 0`: other players'
+# bodies would carry you). The merry-go-round's collision is still: a static disc (it turns under your feet, you don't
+# go round). The carousel (Dec 15) is walked onto: its deck and all that turns with it are a body under "Spin", each
+# figure has a body of its own under its mesh (they turn, rise and fall with what you see), and `carry()` says where
+# the ride has taken a point between two moments of the wall clock; player.gd moves you by it when you stand on a body
+# with meta "ride_carry" (not while disguised: a real prop stays put, so a disguise does too). The host allows for it in
+# its speed check (`carry_speed`). Bodies are posed in _physics_process, before the players (process_physics_priority).
 # No particles, no instance uniforms: meshes are built once per look and shared (ride_geo.gd material()).
 extends Node3D
 
@@ -28,8 +31,13 @@ var period := 10.0
 var bob_period := 3.0
 var bob := 0.0
 var still := false        # a piece's "still": true (Ted, Dec 10: "a toggle for whether they are actively moving"): posed at t = 0
+var carries := false      # whoever stands on it goes round with it (the carousel: Dec 15)
 var _spin: Node3D
 var _figs: Array = []     # [node, rest y, phase]
+
+
+func _init() -> void:
+	process_physics_priority = -10   # (posed before the players move, so they stand on where it is this step)
 
 
 static func looks(kind: String) -> Array:
@@ -72,6 +80,7 @@ static func make(kind: String, look := 0) -> Node3D:
 	root.period = p["period"]
 	root.bob_period = p.get("bob_period", 3.0)
 	root.bob = p.get("bob", 0.0)
+	root.carries = p.get("carry", false)
 	var wear: float = p.get("wear", 0.0)
 	root.set_meta("wear", wear)
 	var base := MeshInstance3D.new()
@@ -97,8 +106,13 @@ static func make(kind: String, look := 0) -> Node3D:
 		fm.visibility_range_end = 140.0
 		RideGeo.dress(fm, fm.mesh, null, wear)
 		spin.add_child(fm)
+		var fig := -1
 		if f[3]:
+			fig = root._figs.size()
 			root._figs.append([fm, (f[1] as Transform3D).origin.y, float(f[2])])
+		if f.size() > 4 and not (f[4] as Array).is_empty():
+			# (its own body under the figure: it goes where the figure goes, round and up and down)
+			fm.add_child(_body("FigureBody", f[4], fig if root.carries else -2))
 		i += 1
 	if p["bulbs"] != null:
 		var bl: Array = p["bulbs"]
@@ -117,17 +131,28 @@ static func make(kind: String, look := 0) -> Node3D:
 		mmi.visibility_range_end = 160.0
 		RideGeo.dress(mmi, bl[0], null, 0.0)
 		spin.add_child(mmi)
+	root.add_child(_body("Body", p["shapes"], -2))
+	if p.has("spin_shapes"):
+		spin.add_child(_body("SpinBody", p["spin_shapes"], -1 if root.carries else -2))
+	root.add_to_group("rides")
+	root._pose(now())
+	return root
+
+
+# A body for a list of [shape, transform]. `carry`: -2 carries nobody, -1 the turning deck (and all that turns with
+# it), 0+ the figure of that number in `_figs` (turning, rising and falling). player.gd reads it (meta "ride_carry").
+static func _body(nm: String, shapes: Array, carry: int) -> StaticBody3D:
 	var body := StaticBody3D.new()
-	body.name = "Body"
+	body.name = nm
 	body.collision_layer = 1
-	root.add_child(body)
-	for s: Array in p["shapes"]:
+	if carry > -2:
+		body.set_meta("ride_carry", carry)
+	for s: Array in shapes:
 		var cs := CollisionShape3D.new()
 		cs.shape = s[0]
 		cs.transform = s[1]
 		body.add_child(cs)
-	root._pose(now())
-	return root
+	return body
 
 
 # A placed piece's "color": the merry-go-round's main wedges, the carousel's canopy stripes, valance and dome.
@@ -160,10 +185,53 @@ func _process(_delta: float) -> void:
 			m.set_shader_parameter("clock", c)
 
 
+func _physics_process(_delta: float) -> void:
+	if not still:
+		_pose(now())   # (the bodies too: where they are for this physics step)
+
+
 func _pose(t: float) -> void:
 	if _spin == null:
 		return
-	_spin.rotation.y = TAU * fposmod(t, period) / period
+	_spin.rotation.y = _angle(t)
 	for f: Array in _figs:
 		var fn: Node3D = f[0]
-		fn.position.y = float(f[1]) + bob * sin(TAU * fposmod(t, bob_period) / bob_period + float(f[2]))
+		fn.position.y = float(f[1]) + _rise(f, t)
+
+
+func _angle(t: float) -> float:
+	return TAU * fposmod(t, period) / period
+
+
+func _rise(f: Array, t: float) -> float:
+	return bob * sin(TAU * fposmod(t, bob_period) / bob_period + float(f[2]))
+
+
+# Riding (Dec 15, the carousel): where a point standing on this ride (`fig` -1 the deck and all that turns with it, 0+
+# that figure) is taken between two wall-clock moments: round the ride's upright by the angle it turned, and up or down
+# by the figure's rise. Worked out from the same clock as the ride's pose, so it is the same on every screen; nothing is
+# sent. In the ride's own space, so a turned or resized ride carries along its own (possibly oval) path.
+func carry(p: Vector3, fig: int, t0: float, t1: float) -> Vector3:
+	if still or not carries or not is_inside_tree():
+		return p
+	var xf := global_transform
+	var turn := wrapf(_angle(t1) - _angle(t0), -PI, PI)
+	var local := Basis(Vector3.UP, turn) * (xf.affine_inverse() * p)
+	if fig >= 0 and fig < _figs.size():
+		local.y += _rise(_figs[fig], t1) - _rise(_figs[fig], t0)
+	return xf * local
+
+
+# The host's speed check (net_game.c_state): how much faster than walking a player on a ride near `at` may seem to go
+# (m/s): the ride's edge speed plus a figure's rise, times its size. 0 away from every turning ride.
+static func carry_speed(tree: SceneTree, at: Vector3) -> float:
+	var best := 0.0
+	for r in tree.get_nodes_in_group("rides"):
+		if not (r is Node3D) or not r.get("carries") or r.still:
+			continue
+		var xf: Transform3D = (r as Node3D).global_transform
+		var k := maxf(xf.basis.get_scale().x, xf.basis.get_scale().z)
+		var reach: float = size(str(r.get_meta("ride", ""))).x * 0.5 * k
+		if Vector2(at.x - xf.origin.x, at.z - xf.origin.z).length() < reach + 1.5:
+			best = maxf(best, TAU * reach / r.period + TAU * r.bob * xf.basis.get_scale().y / r.bob_period)
+	return best

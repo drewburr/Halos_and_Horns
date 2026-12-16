@@ -41,7 +41,9 @@ static func colour(id: String, t: float) -> Color:
 	if id == "ember":
 		var b := 0.5 - 0.5 * cos(TAU * fposmod(t, EMBER_PERIOD) / EMBER_PERIOD)
 		return Color("#9e1c0a").lerp(Color("#ff7a1e"), b)
-	return Color.from_ok_hsl(fposmod(t, PERIOD) / PERIOD, 0.95, 0.6)
+	# (Dec 15, night, Ted: "a less saturated, slightly more subtle color transition. The rate of transition is good":
+	# saturation 0.95 -> 0.55, a touch lighter. Both first guesses.)
+	return Color.from_ok_hsl(fposmod(t, PERIOD) / PERIOD, 0.55, 0.66)
 
 
 # Seconds of today by the wall clock (PERIOD and EMBER_PERIOD divide a day, so midnight is seamless).

@@ -23,8 +23,10 @@
 #   Ted, Dec 15: "60k for the carousel" (a SHOWPIECE in test_models).
 # rides.gd turns it (one turn in PERIOD s) and lifts each animal on its pole (BOB m either way, one rise and fall
 # in BOB_PERIOD s, neighbours out of step) from the wall clock; the sleighs stay put, as real ones do. Figures are
-# built once per kind, colour and look and shared by every carousel. Collision: a solid drum up to the canopy
-# (nobody walks through the figures; the platform can't be stepped on) and the roof and cupola, which can be stood on.
+# built once per kind, colour and look and shared by every carousel. Collision (Dec 15, over `_shapes` below): you step
+# up onto the deck and walk round it, between the figures and the drum; every figure is solid on its own and moves
+# with its place and its rise and fall; stand on a horse's back, sit in a sleigh, stand on the roof. rides.gd carries
+# whoever stands on any of it round with it.
 # Looks: Heaven & Hell, Heavenly, Hellfire, Candy. "color" repaints the roof's coloured stripes and the board.
 extends RefCounted
 
@@ -147,19 +149,84 @@ static func build(look: int) -> Dictionary:
 		var kind: String = SLOTS[i][0]
 		var mesh := _figure(kind, SLOTS[i][1], look)
 		var y := DECK_TOP if kind == "sleigh" else RIDE_Y
-		figs.append([mesh, Transform3D(bas, d * SLOT_R + Vector3(0, y, 0)), PI * 0.5 * float(i), kind != "sleigh"])
+		figs.append([mesh, Transform3D(bas, d * SLOT_R + Vector3(0, y, 0)), PI * 0.5 * float(i), kind != "sleigh", fig_shapes(kind)])
 	var bulbs := _bulbs(pal[6])
 	var tris := b.triangles() + s.triangles() + int(bulbs[3]) * (bulbs[1] as Array).size()
 	for f in figs:
 		tris += int((f[0] as Mesh).get_meta("tris", 0))
 	return {"base": b.commit(), "spin": s.commit(), "figs": figs, "bulbs": bulbs.slice(0, 3), "tris": tris,
-			"period": PERIOD, "bob_period": BOB_PERIOD, "bob": BOB, "wear": 0.0, "shapes": _shapes()}
+			"period": PERIOD, "bob_period": BOB_PERIOD, "bob": BOB, "wear": 0.0, "shapes": _shapes(),
+			"spin_shapes": _spin_shapes(), "carry": true}
+
+
+# ---------------------------------------------------------------- collision (Dec 15, the map builder's note: "Is it
+# possible to make it so players can get on the carousel? Right now the game treats it like it is a big solid cylinder")
+# Still (`shapes`): the stone plinth (a 0.3 m step). Turning (`spin_shapes`, on a body that turns with the deck): the deck
+# (0.2 m more: both under player.gd's STEP_HEIGHT, so you walk straight on), the centre drum, the poles from the deck up
+# to under their figures, the ceiling (CEIL_HIT, a little above the painted one so an angel standing on a figure at the
+# top of its rise still fits), the rounding board's sixteen facets, the roof and cupola (stand on them). Every figure
+# has its own boxes (FIG_SHAPES), on a body that rides with the figure, so they follow its current place and height.
+# The pole above a figure is not solid: you stand on the saddle where a rider would sit, holding it.
+const CEIL_HIT := 4.1      # the ceiling's underside to bump into (first guess: the painted one is 4.0-4.07)
+const DRUM_HIT := 2.13     # the drum's radius to bump into (faces 2.0 out, corners 2.07, the pilasters a little more)
+const LEG_FOOT := DECK_TOP - RIDE_Y - BOB - 0.05   # a figure's lowest box reaches into the deck even at the top of its rise
+# per figure kind, boxes in the figure's own space (it faces +x, +y up, +z out): [x0, x1, y0, y1, half depth in z].
+# The first is the back you stand on (a little wider than the animal, so a jump at its flank finds the top: player.gd's
+# ledge grab feels 0.45 m past the face); the last runs from under the body down into the deck, so nothing can get
+# under a figure and be pressed into the deck as it comes down. First guesses from the meshes' own extents.
+const FIG_SHAPES := {
+	"horse": [[-0.66, 0.5, -0.28, 0.31, 0.3], [0.3, 0.93, 0.31, 0.86, 0.14], [-0.75, 0.57, LEG_FOOT, -0.28, 0.15]],
+	"zebra": [[-0.66, 0.5, -0.28, 0.31, 0.3], [0.3, 0.93, 0.31, 0.9, 0.14], [-0.75, 0.57, LEG_FOOT, -0.28, 0.15]],
+	"seahorse": [[-0.62, 0.3, -0.3, 0.33, 0.3], [0.3, 0.85, -0.4, 1.05, 0.18], [-1.0, 0.3, LEG_FOOT, -0.3, 0.14]],
+	# (its back is drawn up to 0.49; standing at 0.33 keeps an angel under the ceiling at the top of the rise)
+	"elephant": [[-0.62, 0.45, -0.35, 0.33, 0.34], [0.4, 0.81, -0.55, 0.97, 0.26], [-0.55, 0.4, LEG_FOOT, -0.35, 0.3]],
+	# a sleigh stands on the deck (its y 0 is the deck): the seat (0.44 up: walk onto it), the back, the dashboard
+	"sleigh": [[-0.55, 0.47, -0.03, 0.44, 0.44], [-0.74, -0.5, -0.03, 1.25, 0.44], [0.47, 0.86, -0.03, 1.12, 0.42]],
+}
+
+
+# An upright prism, `n` sides, `r` out to the middle of each (corners at k / n of a turn, as the drum's are). Not a
+# CylinderShape3D: Godot Physics' cylinder snagged a capsule against the drum's side, hanging in the air (the walk test).
+static func _cyl(r: float, y0: float, y1: float, at := Vector3.ZERO, n := 32) -> Array:
+	var c := ConvexPolygonShape3D.new()
+	var pts := PackedVector3Array()
+	var rc := r / cos(PI / n)
+	for k in n:
+		var d := _dir(TAU * float(k) / n) * rc
+		pts.append(Vector3(d.x, y0, d.z))
+		pts.append(Vector3(d.x, y1, d.z))
+	c.points = pts
+	return [c, Transform3D(Basis(), at)]
+
+
+static func _box_shape(b: Array) -> Array:
+	var bx := BoxShape3D.new()
+	bx.size = Vector3(float(b[1]) - float(b[0]), float(b[3]) - float(b[2]), float(b[4]) * 2.0)
+	return [bx, Transform3D(Basis(), Vector3((float(b[0]) + float(b[1])) * 0.5, (float(b[2]) + float(b[3])) * 0.5, 0.0))]
+
+
+static func fig_shapes(kind: String) -> Array:
+	var out := []
+	for b: Array in FIG_SHAPES.get(kind, []):
+		out.append(_box_shape(b))
+	return out
 
 
 static func _shapes() -> Array:
-	var drum := CylinderShape3D.new()
-	drum.radius = DRUM_R
-	drum.height = ROOF_Y
+	return [_cyl(BASE_R, 0.0, BASE_TOP)]
+
+
+static func _spin_shapes() -> Array:
+	var out := [_cyl(DECK_R + 0.02, 0.0, DECK_TOP), _cyl(DRUM_HIT, DECK_TOP - 0.05, CEIL_HIT + 0.05, Vector3.ZERO, COL_N),
+			_cyl(ROOF_R, CEIL_HIT, ROOF_Y, Vector3.ZERO, 16)]
+	for i in SLOTS.size():
+		if SLOTS[i][0] != "sleigh":
+			out.append(_cyl(0.055, DECK_TOP - 0.05, RIDE_Y - 0.3, _dir(TAU * float(i) / SLOTS.size()) * SLOT_R, 8))
+	for k in 16:
+		var f := _facet(k)
+		var bx := BoxShape3D.new()
+		bx.size = Vector3(float(f[3]) * 2.0, BOARD_TOP - BOARD_LOW, 0.06)
+		out.append([bx, Transform3D(Basis(f[1], Vector3.UP, f[2]), (f[0] as Vector3) - (f[2] as Vector3) * 0.016 + Vector3.UP * (BOARD_LOW + BOARD_TOP) * 0.5)])
 	var roof := ConvexPolygonShape3D.new()
 	var pts := PackedVector3Array()
 	for k in 16:
@@ -167,11 +234,9 @@ static func _shapes() -> Array:
 		pts.append(Vector3(cos(a) * ROOF_R, ROOF_Y, sin(a) * ROOF_R))
 		pts.append(Vector3(cos(a) * 0.5, PEAK_Y, sin(a) * 0.5))
 	roof.points = pts
-	var cup := CylinderShape3D.new()
-	cup.radius = 0.5
-	cup.height = 0.65
-	return [[drum, Transform3D(Basis(), Vector3(0, ROOF_Y * 0.5, 0))], [roof, Transform3D.IDENTITY],
-			[cup, Transform3D(Basis(), Vector3(0, PEAK_Y + 0.3, 0))]]
+	out.append([roof, Transform3D.IDENTITY])
+	out.append(_cyl(0.5, PEAK_Y - 0.025, PEAK_Y + 0.625, Vector3.ZERO, 12))
+	return out
 
 
 # A basis whose y is `n` (for parts built round their own y axis: stones, bezels).

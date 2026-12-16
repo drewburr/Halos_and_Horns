@@ -99,7 +99,7 @@ static func add(sk: Skeleton3D, role: String, palette := {}) -> void:
 # sunny button middle, the flower lying on the hair and tipped a little toward her front. Part P_FLOWER, COLOR as seen.
 const P_FLOWER := 3.0
 const FLOWER_DIR := Vector3(-0.82, 0.42, 0.12)
-const FLOWER_PETALS := ["#ff4180", "#ff8a21", "#ffd429", "#52cc5c", "#2b99ff", "#9957f5"]
+const FLOWER_PETALS := ["#ed1c21", "#ff8a21", "#ffd429", "#52cc5c", "#2b99ff", "#9957f5"]
 
 static func _flower_mesh() -> ArrayMesh:
 	if _cache.has("flower"):
@@ -783,14 +783,15 @@ static func _code() -> String:
 	return code
 
 
-# Her rainbow (colours as seen), shared by her hair's tips, her dress, wings, halo and trail: rainbow(t), t 0 pink ..
+# Her rainbow (colours as seen), shared by her hair's tips, her dress, wings, halo and trail: rainbow(t), t 0 red ..
 # 1 violet, smooth between six stops. Dec 15 (Ted: "She's the rainbow keeper after all, she needs bright, rich colors"):
-# bright, rich candy-crayon colours (was six pastels). Still her own, not the Prismatic pair's pure-hue spectrum: it
-# starts at a hot pink, not red, and every stop is a warm, sweet shade (tangerine, sunshine, grass, azure, violet).
+# bright, rich candy-crayon colours (was six pastels). Still her own, not the Prismatic pair's pure-hue spectrum:
+# every stop is a warm, sweet candy shade (cherry red, tangerine, sunshine, grass, azure, violet). Dec 15, night (Ted:
+# "look like they include pink instead of red ... make the pink an actual red-tone"): the first stop is a cherry red.
 const RAINBOW_CODE := """
 vec3 rainbow(float t) {
 	t = clamp(t, 0.0, 1.0) * 5.0;
-	vec3 s0 = vec3(1.0, 0.255, 0.5);
+	vec3 s0 = vec3(0.93, 0.11, 0.13);
 	vec3 s1 = vec3(1.0, 0.54, 0.13);
 	vec3 s2 = vec3(1.0, 0.83, 0.16);
 	vec3 s3 = vec3(0.32, 0.8, 0.36);

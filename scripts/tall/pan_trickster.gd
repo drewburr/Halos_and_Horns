@@ -5,12 +5,16 @@
 # every demon:
 #   - his head (pan_trickster_head.gd): russet demon skin, golden goat's eyes, goat ears, a
 #     goatee drawn to a point, tousled dark curls, a cheeky lopsided grin and a cocked brow;
-#   - a sleeveless martial-arts wrap top in forest green, left over right, open in a V; a harlequin collar and lapel
+#   - a sleeveless martial-arts top in forest green hanging open from the collar to the sash (Dec 15: it was a wrap,
+#     left over right, open in a V); a harlequin collar and lapel
 #     (gold and leaf-green diamonds, gold piping) and cap sleeves cut into jester's points; bare, athletic arms; cream
 #     wraps over his hands and forearms (the fingers free);
 #   - a marigold sash wrapped twice round his waist, knotted at his left hip, its two ends cut into points with a little
 #     gold bell on each;
-#   - pan pipes (seven reeds bound with red cord) on a cord round his neck, resting below the V of his top;
+#   - a very hairy chest (Dec 15, Ted's wife): thick dark curls from his collarbones over his pecs, narrowing down his
+#     breastbone into a trail to the sash, the colour of his goat legs; the skin pushed out into tufts (geometry, the
+#     tufts' height in vertex colour) and the tight curls drawn by the shader, thinning to stray curls round the edge;
+#   - pan pipes (seven reeds bound with red cord) on a cord round his neck, resting on the hair of his chest;
 #   - at his back, on the sash, a leather gag pouch with a pink whoopee cushion's neck peeking out;
 #   - shaggy chestnut goat-fur trousers to the ankle (tiers of locks), the fur flaring over a pair of cloven hooves;
 #   - a short goat's tail with a dark tuft, flicked up (demon_tail.gd: every demon has a tail);
@@ -38,6 +42,7 @@ const PALETTE := {
 	"sash": "#cf6414", "sash_dark": "#8a3a0a", "wrap": "#cdbd9c", "wrap_dark": "#8c7b58",
 	"fur": "#7a4c2c", "fur_dark": "#2e1b10", "fur_tip": "#b07a4a", "hoof": "#3a2c24",
 	"reed": "#d6b468", "reed_dark": "#8a6a30", "cord": "#c0331e", "leather": "#8a5a32", "rubber": "#ef6f93",
+	"chest": "#5a3720", "chest_dark": "#21140b", "chest_tip": "#a5744a",
 }
 
 const P_SKIN := 0.0
@@ -213,8 +218,11 @@ static func _body_mesh() -> ArrayMesh:
 		return _cache["body"]
 	var b := K.Bag.new()
 	b.use(M.rule())
-	b.paint(Color(1, 1, 1, 1), P_GI)
-	M.torso(b, 48, 1.0)
+	# the torso: M's own tube up to SEAM_Y (under the sash), his own above it, fine through the chest hair
+	b.paint(Color(0, 0, 0, 1), P_GI)
+	M.torso(b, 48, 1.0, 0.0, M.CROTCH_Y, SEAM_Y, true)
+	b.group()
+	var upper := _upper_torso(b)
 	for side: float in [-1.0, 1.0]:
 		b.group()
 		b.paint(Color(1, 1, 1, 0.6), P_GI)
@@ -225,16 +233,206 @@ static func _body_mesh() -> ArrayMesh:
 		b.group()
 		b.paint(Color(1, 1, 1, 0.3), P_GI)
 		M.hand(b, side)
-	_cache["body"] = M.true_normals(b, b.commit())
+	_cache["body"] = _hair_normals(M.true_normals(b, b.commit()), upper)
 	return _cache["body"]
+
+
+# ================================================================ the chest hair (Dec 15, Ted's wife: "a very hairy chest")
+# Thick, curly chest hair from his collarbones down his breastbone, over both pecs and down his belly into the sash, in
+# his hair's dark brown warming toward his goat legs' chestnut. Like his goatee (and Winter's beard), it is the skin
+# itself pushed out where it grows, no shell: the torso above SEAM_Y is his own tube, its rows and front columns about
+# a centimetre apart through the hair, each point pushed out along the torso's normal by hair_th(): a mat a few
+# millimetres thick heaped into round tufts (TUFT apart). Each vertex carries the hair in COLOR (r the mat, g the tuft's
+# height for soft shade between the tufts, b a wider halo of sparse curls on the skin round the mat's ragged edge);
+# SHADER draws the tight curls themselves. The front of his top is open (LAPEL) to show it off.
+const SEAM_Y := 1.3            # (hidden under the sash and any trousers' waistband: the two tubes meet there)
+const HAIR_LO := 1.386         # the mat's foot: just over the sash's top (painted hair carries on to it)
+const HAIR_W := [[1.38, 0.028], [1.43, 0.04], [1.49, 0.052], [1.545, 0.058], [1.585, 0.068], [1.625, 0.1], [1.67, 0.126], [1.73, 0.132],
+		[1.79, 0.128], [1.835, 0.11], [1.865, 0.08], [1.89, 0.045]]
+const HAIR_BASE := 0.0036      # the mat's depth under the tufts
+const HAIR_CLUMP := 0.0066     # a tuft's height over it
+const TUFT := 0.026            # the tufts' spacing (vertex rows ~1 cm: 2-3 rows a tuft)
+const HAIR_STEP := 0.0115      # the rows' and the front columns' spacing through the hair
+const HAIR_X := 0.15           # the fine front columns span |x| < this
+const HAIR_NB := 24            # the columns round his sides and back (coarser: under the cloth, smooth)
+
+
+static func hair_top(ax: float) -> float:
+	return 1.868 - 0.024 * smoothstep(0.02, 0.12, ax)
+
+
+# The hair at (y, x) on his front: [mat 0..1, halo 0..1].
+static func hair_amount(y: float, x: float) -> Array:
+	var ax := absf(x)
+	var jit := 0.011 * (K.noise2(x * 55.0 + 3.0, y * 48.0) - 0.5) + 0.005 * (K.noise2(x * 140.0 + 9.0, y * 130.0) - 0.5)
+	var w := K.curve(HAIR_W, y) + jit
+	var lap := lapel_x(y) - 0.009 - ax
+	var e := minf(minf(w - ax, hair_top(ax) + 1.3 * jit - y), minf(y - HAIR_LO, lap))
+	var mat := smoothstep(-0.003, 0.016, e)
+	# (the halo: sparse curls on the skin a few centimetres round the mat, never under the cloth)
+	var eh := minf(minf(w + 0.03 - ax, hair_top(ax) + 0.022 - y), minf(y - 1.37, lap + 0.011))
+	var halo := smoothstep(0.0, 0.03, eh) * smoothstep(0.0, 0.004, lap + 0.011)
+	return [mat, maxf(halo, mat)]
+
+
+# The tufts: round heaps packed edge to edge (jittered cells), 0 in the creases between them, 1 a tuft's top.
+static func tuft(y: float, x: float) -> float:
+	var u := x / TUFT
+	var v := y / (TUFT * 0.92)
+	var iu := floorf(u)
+	var iv := floorf(v)
+	var best := 0.0
+	for cy in [-1.0, 0.0, 1.0]:
+		for cx in [-1.0, 0.0, 1.0]:
+			var ix: float = iu + cx
+			var iy: float = iv + cy
+			var px := ix + 0.18 + 0.64 * K.hash1(ix * 17.31 + iy * 5.13 + 0.7)
+			var py := iy + 0.18 + 0.64 * K.hash1(ix * 3.71 + iy * 19.97 + 2.3)
+			var r := 0.62 + 0.2 * K.hash1(ix * 7.77 + iy * 11.31 + 4.1)
+			# (each heap a little fuller below its middle: hair lies down a touch)
+			var dq := Vector2(u - px, (v - py) * (0.85 if v < py else 1.1))
+			var d := dq.length() / r
+			if d < 1.0:
+				best = maxf(best, sqrt(1.0 - d * d))
+	return best
+
+
+# How far the hair stands off his skin at (y, x) (0 where there is none).
+static func hair_th(y: float, x: float) -> float:
+	var mat: float = hair_amount(y, x)[0]
+	if mat <= 0.0:
+		return 0.0
+	var full := 0.85 + 0.25 * g(x, 0.07) * g(y - 1.69, 0.13)
+	return mat * (HAIR_BASE + HAIR_CLUMP * tuft(y, x)) * full
+
+
+# Where a cord lies on the hair at (y, x): down among the tufts' tops (smooth: no tuft in it), on the skin elsewhere.
+static func hair_lie(y: float, x: float) -> float:
+	var mat: float = hair_amount(y, x)[0]
+	var full := 0.85 + 0.25 * g(x, 0.07) * g(y - 1.69, 0.13)
+	return mat * (HAIR_BASE + HAIR_CLUMP * 0.95) * full + 0.0026
+
+
+# His left lapel's edge x at height y (LAPEL, as SHADER's lapel_x).
+static func lapel_x(y: float) -> float:
+	var x: float = LAPEL[0][0]
+	for i in LAPEL.size() - 1:
+		if y < float(LAPEL[i][1]):
+			var k := clampf((y - float(LAPEL[i][1])) / (float(LAPEL[i + 1][1]) - float(LAPEL[i][1])), 0.0, 1.0)
+			x = lerpf(float(LAPEL[i][0]), float(LAPEL[i + 1][0]), k)
+	return x
+
+
+# The torso from SEAM_Y to its top as rings of the same count: HAIR_STEP rows through the hair (M's spacing elsewhere),
+# the front columns evenly spaced across x (|x| < HAIR_X, fewer near the neck), HAIR_NB round the sides and back.
+# Returns what _hair_normals needs: [first vertex, rows' y, rings' angles, count round].
+static func _upper_torso(b) -> Array:
+	var ys := [SEAM_Y]
+	var y := SEAM_Y
+	while y < M.TOP_Y - 0.004:
+		var step := 0.022
+		step = minf(step, lerpf(0.022, 0.0075, g(y - 1.9, 0.06)))
+		step = minf(step, lerpf(0.022, 0.011, g(y - 1.6, 0.05)))
+		if y > HAIR_LO - 0.03 and y < 1.88:
+			step = minf(step, HAIR_STEP)
+		y = minf(y + step, M.TOP_Y)
+		ys.append(y)
+	var nf := int(ceil(2.0 * HAIR_X / HAIR_STEP)) + 1
+	var n := nf + HAIR_NB
+	var rings := []
+	var angs := []
+	var hair := []
+	for yy: float in ys:
+		var hw := K.curve(M._col(M.TORSO, 1), yy)
+		var xf := minf(HAIR_X, 0.8 * hw)
+		var a_l := M.front_a(yy, xf)
+		var a_r := M.front_a(yy, -xf)
+		var ring := []
+		var ra := []
+		var rh := []
+		for j in n:
+			var a: float
+			if j < nf:
+				a = M.front_a(yy, lerpf(xf, -xf, float(j) / (nf - 1)))
+			else:
+				a = lerpf(a_r, a_l + TAU, float(j - nf + 1) / (HAIR_NB + 1))
+			var p := M.torso_point(yy, a, 1.0)
+			var nrm := M.torso_normal(yy, a, 1.0)
+			var k := M._root_dip(yy, a)
+			if k > 0.0:
+				p -= nrm * k
+			var h := Color(0, 0, 0, 1)
+			if sin(a) > 0.2:
+				var am := hair_amount(yy, p.x)
+				var front := smoothstep(0.2, 0.5, sin(a))
+				var th := hair_th(yy, p.x) * front
+				p += nrm * th
+				h = Color(float(am[0]) * front, tuft(yy, p.x), float(am[1]) * front, 1.0)
+			ring.append(p)
+			ra.append(a)
+			rh.append(h)
+		rings.append(ring)
+		angs.append(ra)
+		hair.append(rh)
+	b.paint(Color(0, 0, 0, 1), P_GI)
+	var base: int = b.v.size()
+	b.tube(rings, false)
+	for i in rings.size():
+		for j in n:
+			b.col[base + i * n + j] = hair[i][j]
+	# (the top: closed inside his neck)
+	var top: Array = rings[-1]
+	var c := Vector3.ZERO
+	for p: Vector3 in top:
+		c += p / n
+	var m: int = b.add(c)
+	var top0: int = base + (rings.size() - 1) * n
+	for j in n:
+		b.tri(m, top0 + j, top0 + (j + 1) % n, Vector3.UP)
+	return [base, ys, angs, n]
+
+
+# The upper torso's normals: M's true ones where there is no hair (as M.true_normals does for its own tube, the neck's
+# own just under the sheath), the hair's own lumps through the mat.
+static func _hair_normals(m: ArrayMesh, upper: Array) -> ArrayMesh:
+	var arr := m.surface_get_arrays(0)
+	var nrm: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	var cols: PackedColorArray = arr[Mesh.ARRAY_COLOR]
+	var base: int = upper[0]
+	var ys: Array = upper[1]
+	var angs: Array = upper[2]
+	var n: int = upper[3]
+	for i in ys.size():
+		var yy: float = ys[i]
+		for j in n:
+			var k := base + i * n + j
+			var a: float = angs[i][j]
+			var tn := M.torso_normal(yy, a, 1.0)
+			var to_neck := smoothstep(1.905, 1.94, yy)
+			if to_neck > 0.0:
+				var p := M.torso_point(yy, a, 1.0)
+				var an := atan2((p.z - M.neck_zc(yy)) / 1.05, p.x)
+				tn = tn.lerp(M._neck_normal(yy, an), to_neck).normalized()
+			nrm[k] = tn.lerp(nrm[k], smoothstep(0.0, 0.3, cols[k].r)).normalized()
+	arr[Mesh.ARRAY_NORMAL] = nrm
+	var fmt := 0
+	var shifts := [Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT, Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT, Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT,
+			Mesh.ARRAY_FORMAT_CUSTOM3_SHIFT]
+	for c in 4:
+		if arr[Mesh.ARRAY_CUSTOM0 + c] != null:
+			fmt |= Mesh.ARRAY_CUSTOM_RGBA_FLOAT << int(shifts[c])
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, fmt)
+	return out
 
 
 # ================================================================ the gear
 
-# The outer (left) lapel's edge on his front, [x, y] from his left neck down across him to his right hip (the right
-# lapel's is its mirror, down to where the left one covers it). SHADER's skin V is the same polyline.
-const LAPEL := [[0.0813, 1.895], [0.06, 1.81], [0.026, 1.69], [-0.012, 1.58], [-0.056, 1.46], [-0.098, 1.33],
-		[-0.128, 1.21]]
+# His left lapel's edge on his front, [x, y] from his left neck down to the sash (the right lapel's is its mirror).
+# SHADER's bare front is between the two (lapel_x). Dec 15 (Ted's wife: "a very hairy chest"): the wrap top no longer
+# crosses over; it hangs open from the collar to the sash, out over his pecs, so the chest hair shows.
+const LAPEL := [[0.0813, 1.895], [0.1, 1.84], [0.122, 1.77], [0.134, 1.7], [0.13, 1.63], [0.115, 1.56], [0.097, 1.49],
+		[0.083, 1.43], [0.074, 1.355]]
 const LAPEL_W := 0.034
 const LAPEL_H := 0.0052
 
@@ -283,8 +481,8 @@ static func _gear_mesh() -> ArrayMesh:
 	return _cache["gear"]
 
 
-# The trim's one edge path: up the right lapel from where the left one covers it, round the back of his neck as the
-# collar, and down the left lapel to his right hip: points on the cloth and their outward normals.
+# The trim's one edge path: up the right lapel from under the sash, round the back of his neck as the collar, and down
+# the left lapel into the sash again: points on the cloth and their outward normals.
 static func _lapel_path() -> Array:
 	var pts := []
 	var nrm := []
@@ -293,14 +491,9 @@ static func _lapel_path() -> Array:
 	var ctrl := []
 	for e in LAPEL:
 		ctrl.append(Vector3(float(e[0]), float(e[1]), 0.0))
-	var line := K.spline(ctrl, 64)
-	# up the right lapel (the left's mirror), from under the left one to his neck
-	var right := []
-	for i in line.size():
-		var q: Vector3 = line[i]
-		if q.y < 1.53:
-			break
-		right.append(q)
+	var line := K.spline(ctrl, 46)
+	# up the right lapel (the left's mirror) to his neck
+	var right := line.duplicate()
 	right.reverse()
 	for i in right.size() - 1:
 		var q: Vector3 = right[i]
@@ -429,8 +622,8 @@ const PIPE_LEN := [0.098, 0.088, 0.079, 0.071, 0.063, 0.056, 0.05]
 
 
 static func _pipe_d(y: float, x: float) -> float:
-	# (clear of the lapel band where it crosses under them)
-	return 0.0072 + PIPE_R + LAPEL_H
+	# (resting on the chest hair: the reeds' backs on the tufts' tops)
+	return HAIR_BASE + HAIR_CLUMP * 1.15 + PIPE_R + 0.0012
 
 
 static func _pipes(b) -> void:
@@ -471,22 +664,24 @@ static func _pipes(b) -> void:
 	var lx: float = xs[n - 1] + PIPE_R + 0.002
 	var rx: float = xs[0] - PIPE_R - 0.002
 	var yb0 := PIPE_TOP - 0.011
-	var left := [M.torso_front(yb0, lx, _pipe_d(yb0, lx), 1.0), M.torso_front(1.63, 0.062, 0.0105, 1.0),
-			M.torso_front(1.72, 0.07, 0.0095, 1.0), M.torso_front(1.81, 0.078, 0.0095, 1.0), neck_at(1.878, 0.011, 0.95),
+	var left := [M.torso_front(yb0, lx, _pipe_d(yb0, lx), 1.0), M.torso_front(1.63, 0.062, hair_lie(1.63, 0.062), 1.0),
+			M.torso_front(1.72, 0.07, hair_lie(1.72, 0.07), 1.0), M.torso_front(1.81, 0.078, hair_lie(1.81, 0.078), 1.0),
+			neck_at(1.878, 0.011, 0.95),
 			neck_at(1.885, 0.0105, 1.7), neck_at(1.882, 0.0105, 2.45)]
 	for p in left:
 		pts.append(p)
 	pts.append(neck_at(1.88, 0.0105, PI))
-	var right := [M.torso_front(yb0, rx, _pipe_d(yb0, rx), 1.0), M.torso_front(1.63, -0.062, 0.0105, 1.0),
-			M.torso_front(1.72, -0.07, 0.0095, 1.0), M.torso_front(1.81, -0.078, 0.0095, 1.0), neck_at(1.878, 0.011, -0.95),
+	var right := [M.torso_front(yb0, rx, _pipe_d(yb0, rx), 1.0), M.torso_front(1.63, -0.062, hair_lie(1.63, -0.062), 1.0),
+			M.torso_front(1.72, -0.07, hair_lie(1.72, -0.07), 1.0), M.torso_front(1.81, -0.078, hair_lie(1.81, -0.078), 1.0),
+			neck_at(1.878, 0.011, -0.95),
 			neck_at(1.885, 0.0105, -1.7), neck_at(1.882, 0.0105, -2.45)]
 	right.reverse()
 	for p in right:
 		pts.append(p)
-	var path2 := K.spline(pts, 80)
+	var path2 := K.spline(pts, 52)
 	b.group()
 	b.paint(Color(1, 1, 1, 0.5), P_CORD)
-	b.round_tube(path2, Vector3.FORWARD, 6, func(_t: float) -> float: return 0.0024)
+	b.round_tube(path2, Vector3.FORWARD, 5, func(_t: float) -> float: return 0.0024)
 
 
 # The gag pouch: a little leather drawstring bag hung from the sash at his back, left of his tail; a pink whoopee
@@ -587,13 +782,13 @@ static func _legs_mesh() -> ArrayMesh:
 	# the hips: the fur carried up round his seat and his hips into the sash (at his natural waist)
 	b.paint(Color(1, 1, 1, 0.6), P_FUR)
 	var hrows := []
-	for yy: float in [1.265, 1.25, 1.23, 1.21, 1.19, 1.17, 1.15, 1.13, 1.11, 1.09, 1.07, 1.05, 1.03, 1.01, 0.99, 0.975, 0.962]:
+	for yy: float in [1.232, 1.21, 1.19, 1.17, 1.15, 1.13, 1.11, 1.09, 1.07, 1.05, 1.03, 1.01, 0.99, 0.975, 0.962]:
 		hrows.append(yy)
 	var hr := []
 	for yy: float in hrows:
 		var ring := []
-		for j in 56:
-			var a := TAU * j / 56.0 - PI * 0.5
+		for j in 48:
+			var a := TAU * j / 48.0 - PI * 0.5
 			var lk := K.noise2(a * 5.0, yy * 9.0) - 0.5
 			var d := 0.0045 + 0.007 * smoothstep(1.26, 1.2, yy) + 0.003 * lk * smoothstep(1.26, 1.22, yy)
 			ring.append(M.torso_out(yy, a, d, 1.0))
@@ -850,6 +1045,7 @@ uniform vec3 gi_col; uniform vec3 gi_dark_col; uniform vec3 gold_col; uniform ve
 uniform vec3 sash_col; uniform vec3 sash_dark_col; uniform vec3 wrap_col; uniform vec3 wrap_dark_col;
 uniform vec3 fur_col; uniform vec3 fur_dark_col; uniform vec3 fur_tip_col; uniform vec3 hoof_col;
 uniform vec3 reed_col; uniform vec3 reed_dark_col; uniform vec3 cord_col; uniform vec3 leather_col; uniform vec3 rubber_col;
+uniform vec3 chest_col; uniform vec3 chest_dark_col; uniform vec3 chest_tip_col;
 varying vec3 rp;
 varying float part;
 varying vec4 vc;
@@ -891,6 +1087,66 @@ vec3 harlequin(vec2 q, float w, out float pipe) {
 	return mix(c, gold_dark_col * 1.4, clamp(pipe, 0.0, 1.0));
 }
 
+// One layer of curls: each jittered cell a loop winding in over most of a turn (a C to a 6, never a closed ring),
+// kept where the cell's own number is under the density. x stroke, y its tone.
+vec2 curl_layer(vec2 u, float dens, int sd0) {
+	vec2 iu = floor(u);
+	float stroke = 0.0;
+	float tone = 0.5;
+	for (int yy = -1; yy <= 1; yy++) {
+		for (int xx = -1; xx <= 1; xx++) {
+			ivec2 cc = ivec2(iu) + ivec2(xx, yy);
+			if (hi(ivec3(cc, sd0)) > dens + 0.04) {
+				continue;
+			}
+			vec2 jp = vec2(cc) + 0.2 + 0.6 * vec2(hi(ivec3(cc, sd0 + 1)), hi(ivec3(cc, sd0 + 2)));
+			float sd = hi(ivec3(cc, sd0 + 3));
+			vec2 dq = u - jp;
+			// (half of them wind the other way)
+			float ang = atan(dq.y, dq.x) / 6.2832 * (sd > 0.5 ? 1.0 : -1.0);
+			float t = fract(ang + sd * 7.0);
+			float span = 0.62 + 0.3 * hi(ivec3(cc, sd0 + 4));
+			float r = (0.52 + 0.16 * sd) * (1.0 - 0.45 * t);
+			float w = 0.15 * (1.0 - 0.4 * t);
+			float s = (1.0 - smoothstep(w * 0.4, w, abs(length(dq) - r)))
+					* smoothstep(0.0, 0.07, t) * (1.0 - smoothstep(span - 0.08, span, t));
+			if (s > stroke) {
+				stroke = s;
+				tone = sd;
+			}
+		}
+	}
+	return vec2(stroke, tone);
+}
+
+// his chest hair (pan_trickster.gd's hair_amount and tuft, in COLOR): tight curls, two layers of them crossing, each
+// a loop winding in over most of a turn, packed solid where the mat is, thinning to scattered curls on the skin round
+// it (the halo); darker down in the creases between the tufts. Far off the curls blend into their average.
+vec4 chest_hair(vec3 p, float mat, float tuft, float halo, out float rough) {
+	vec2 u = vec2(p.x, p.y) / 0.0042;
+	vec2 wv = vec2(n3(vec3(u * 0.3, 3.0)), n3(vec3(u * 0.3, 9.0)));
+	u += 0.9 * wv - 0.45;
+	float dens = max(mat, halo * 0.7);
+	vec2 a = curl_layer(u, dens, 14);
+	// (the second layer smaller, turned and shifted: no lattice shows through)
+	vec2 u2 = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * u * 1.37 + vec2(3.3, 7.1);
+	vec2 b2 = curl_layer(u2, dens * 0.85, 24);
+	float stroke = max(a.x, b2.x * 0.9);
+	float tone = a.x >= b2.x * 0.9 ? a.y : b2.y;
+	float far_c = smoothstep(0.3, 0.9, fwidth(u.x));
+	stroke = mix(stroke, 0.35, far_c);
+	tone = mix(tone, 0.5, far_c);
+	float pelt = smoothstep(0.3, 0.8, mat);
+	float cov = max(pelt, stroke * smoothstep(0.0, 0.2, dens));
+	cov = mix(cov, max(pelt, 0.5 * dens), far_c);
+	vec3 deep = mix(chest_dark_col, chest_col, 0.15 + 0.7 * tuft);
+	vec3 lit = mix(chest_col, chest_tip_col, 0.15 + 0.45 * tuft) * (0.8 + 0.4 * tone);
+	vec3 col = mix(deep, lit, stroke);
+	col *= 0.9 + 0.2 * n3(p * 900.0);
+	rough = mix(0.82, 0.6, stroke);
+	return vec4(col, cov);
+}
+
 void fragment() {
 	vec3 c = skin_col;
 	float rough = 0.55;
@@ -902,15 +1158,23 @@ void fragment() {
 		c = skin(rp);
 	} else if (part < 1.5) {
 		if (vc.a > 0.9) {
-			// ---- the torso: forest-green canvas; the V of his chest bare; the hips under the fur
+			// ---- the torso: forest-green canvas, open down his front to the sash; the chest hair there; the hips under
+			// the fur
 			c = gi_col * (0.93 + 0.1 * weave(rp)) * (0.94 + 0.08 * n3(rp * 30.0));
 			rough = 0.85;
 			spec = 0.25;
-			bool bare = rp.y > 1.912 || (rp.z > 0.0 && ax < lapel_x(rp.y) - 0.003 && rp.y > 1.55);
+			bool bare = rp.y > 1.912 || (rp.z > 0.0 && ax < lapel_x(rp.y) - 0.003 && rp.y > 1.37);
 			if (bare) {
 				c = skin(rp);
 				rough = 0.55;
 				spec = 0.35;
+				if (vc.b > 0.0) {
+					float hr;
+					vec4 h = chest_hair(rp, vc.r, vc.g, vc.b, hr);
+					c = mix(c * (1.0 - 0.12 * vc.b), h.rgb, h.a);
+					rough = mix(rough, hr, h.a);
+					spec = mix(spec, 0.22, h.a);
+				}
 			}
 			if (rp.y < 1.21) {
 				c = fur_col * (0.8 + 0.3 * n3(rp * vec3(300.0, 60.0, 300.0)));

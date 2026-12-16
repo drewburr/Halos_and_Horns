@@ -1,10 +1,11 @@
 # The Brimstone Saucier (demon; Dec 13): a demon chef, half of the bakery pair (his angel is sugarwing_seraph.gd). A
-# tribute to a friend who runs a bakery, by theme and props only: an ORIGINAL character, never anyone's likeness,
-# nothing taken from a film, game or brand. Goofy-menacing: he will absolutely feed you, and you will absolutely regret
-# asking what is in it. On the shared men's figure (tall_figure_m.gd, M), so his head, upper and lower mix with every
-# other man's; drawn at 60% like every demon:
-#   - his head (brimstone_head.gd): deep ember-red skin, molten eyes, pointed ears, a wide pleased grin under slanted
-#     black brows, a scruffy black goatee;
+# tribute to a friend who runs a bakery, by theme and props; his head (rebuilt Dec 15, asked for by a tester) carries a
+# few features from a reference photo as a stylized game face, never a portrait; nothing taken from a film, game or
+# brand. Goofy-menacing: he will absolutely feed you, and you will absolutely regret asking what is in it. On the shared
+# men's figure (tall_figure_m.gd, M), so his head, upper and lower mix with every other man's; drawn at 60% like every
+# demon:
+#   - his head (brimstone_head.gd): fair, freckled skin, molten amber eyes behind black rectangular glasses, small
+#     pointed ears, long straight ginger hair worn back, a very full, long ginger beard;
 #   - a charred black double-breasted chef's jacket: a stand collar, the lapped front's edge and the cuffs piped in
 #     ember red, two rows of dull black buttons ringed in red, scorch marks here and there with the faintest steady
 #     ember glow in their edges (no flicker);
@@ -36,7 +37,7 @@ const ROLE := "demon"
 const CROWN := "horns_toque"
 const CROWN_LABEL := "Toque horns"
 const PALETTE := {
-	"skin": "#a33a2e",
+	"skin": "#e9b99c",
 	"jacket": "#1f1b1b", "jacket_hi": "#3b3331", "piping": "#d8391a", "ember": "#ff6a1a", "ash": "#7c7672",
 	"apron": "#584a3e", "apron_dark": "#2a211b", "char": "#0f0b0a", "string": "#3e332b",
 	"steel": "#b9bec6", "steel_dark": "#5a5e66", "wood": "#4a2a18",
@@ -81,7 +82,7 @@ const MITT_SIDE := 1.0     # the oven mitt on his left hand
 
 static var _cache := {}
 
-# Sara, Dec 13: "All demons should have tails." His own red skin, out from under the jacket's hem at the small of his
+# Sara, Dec 13: "All demons should have tails." His own skin, out from under the jacket's hem at the small of his
 # back, a lazy S down behind his knees, a charred spade.
 const DEMON_TAIL := {
 	"pts": [Vector3(0, 1.17, -0.1), Vector3(0, 1.14, -0.18), Vector3(0.02, 1.06, -0.25), Vector3(0.06, 0.95, -0.29),
@@ -90,8 +91,8 @@ const DEMON_TAIL := {
 	"sides": 8,
 	"n": 40,
 	"part": DT.P_GLOSS,
-	"col": "#a33a2e",
-	"col2": "#8a2c22",
+	"col": "#e9b99c",
+	"col2": "#cf9a7e",
 	"tip": ["spade", 1.5, "#1a1210", DT.P_ROUGH],
 	"swish": 1.0,
 	"stiff": 1.0,

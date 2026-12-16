@@ -34,6 +34,7 @@ const PowerUps = preload("res://scripts/powerups.gd")
 const Skills = preload("res://scripts/skills.gd")
 const TeamLean = preload("res://scripts/team_lean.gd")   # (team ahead: the team behind's helps, Dec 13)
 const DoorLeaf = preload("res://scripts/door_leaf.gd")
+const Rides = preload("res://scripts/rides.gd")   # (riding the carousel: Dec 15, _ride_along)
 
 const ANGEL_SPEED := 6.0
 const DEMON_SPEED := 6.5
@@ -533,6 +534,7 @@ func _physics_process(delta: float) -> void:
 	if vanish_time > 0.0:
 		vanish_time -= delta
 	_ghostly(vanish_time > 0.0)
+	_ride_along()
 	var on_floor := is_on_floor()
 
 	var controls_active := input_enabled and not frozen and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
@@ -712,6 +714,7 @@ func _physics_process(delta: float) -> void:
 	if floored and not flying and is_on_wall() and Vector2(before_slide.x, before_slide.z).length() > 0.5:
 		_try_step_up(before_slide, delta)
 	_fit_to_gaps(delta, global_position - pos_before)
+	_ride_check()
 	# (stepping up pops us up a little: the camera and body catch up smoothly)
 	if _step_lift < 0.0:
 		_step_lift = minf(_step_lift + delta * 3.0, 0.0)
@@ -1785,6 +1788,71 @@ func _try_step_up(wanted: Vector3, delta: float) -> void:
 	velocity.x = wanted.x
 	velocity.z = wanted.z
 	_step_lift = maxf(_step_lift - rise, -STEP_HEIGHT)
+
+
+# Riding the carousel (Dec 15, the map builder's note: "make it so players can get on the carousel"). Standing on a
+# ride's body with meta "ride_carry" (its deck and all that turns with it, or a figure), you go round with it: before
+# each step's own move we're moved as far as the ride turned (and the figure rose or fell) since the last step
+# (rides.gd carry(), from the wall clock: no network traffic; the host allows for it in its speed check). A pull-up
+# onto a figure is carried too, so it lands where the figure has got to. Jumping off it keeps its speed.
+# Never while disguised: a real prop on the deck stays put as it turns, so a disguise does too.
+var _ride_on: Array = []   # [ride, figure (-1 the deck)] we stood on after the last step
+var _ride_t := 0.0
+
+
+func _ride_along() -> void:
+	var t := Rides.now()
+	if possessed_type == "" and not flying:
+		var on: Array = _ride_on
+		if _mantle_time > 0.0:
+			on = _ride_at(_mantle_to + Vector3.UP * 0.3, 0.6)
+			if not on.is_empty():
+				var shift: Vector3 = on[0].carry(_mantle_to, int(on[1]), _ride_t, t) - _mantle_to
+				if shift.length() < 0.5:
+					_mantle_to += shift
+					_mantle_from += shift
+		elif not on.is_empty() and is_instance_valid(on[0]):
+			var to: Vector3 = on[0].carry(global_position, int(on[1]), _ride_t, t)
+			if to.distance_to(global_position) < 0.5:   # (after a long hitch, don't jump)
+				global_position = to
+	_ride_t = t
+
+
+# After this step's move: what ride (if any) we now stand on; stepped off into the air, keep its speed.
+func _ride_check() -> void:
+	var was := _ride_on
+	_ride_on = []
+	if not get_tree().has_group("rides"):
+		return
+	if is_on_floor():
+		_ride_on = _ride_at(global_position + Vector3.UP * 0.2, 0.5)
+		if _ride_on.is_empty():
+			for i in get_slide_collision_count():
+				var c := get_slide_collision(i)
+				if c.get_normal().y > 0.7 and _ride_of(c.get_collider()) != []:
+					_ride_on = _ride_of(c.get_collider())
+					break
+	elif not was.is_empty() and is_instance_valid(was[0]) and possessed_type == "" and not flying and velocity.y > 0.5:
+		# (jumped off it: the ride's own speed comes along, as it would)
+		var ahead: Vector3 = was[0].carry(global_position, int(was[1]), _ride_t, _ride_t + 0.1) - global_position
+		velocity.x += ahead.x / 0.1
+		velocity.z += ahead.z / 0.1
+
+
+func _ride_at(from: Vector3, down: float) -> Array:
+	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * down)
+	q.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return [] if hit.is_empty() else _ride_of(hit["collider"])
+
+
+func _ride_of(c) -> Array:
+	if not (c is Node) or not (c as Node).has_meta("ride_carry"):
+		return []
+	var n: Node = c
+	while n != null and not n.has_method("carry"):
+		n = n.get_parent()
+	return [] if n == null else [n, int((c as Node).get_meta("ride_carry"))]
 
 
 # Slipped on ice: down for a moment (either team), then back up.

@@ -3,7 +3,7 @@
 extends RefCounted
 
 const HASHES := {
-	"crowns": "88a6081f5ac310a5ace40c4337b73cf9b6ad563a",
+	"crowns": "6ae0c00fe8111fc35644a61fde153690457a9a74",
 	"res://scripts/tall/knight.gd": "2639f2bcd69e33179d58d4591cd73388613af7a8",
 	"res://scripts/tall/knight_bare.gd": "f6a76edebc80c67338218c2927924bf0273c50ba",
 	"res://scripts/tall/knight_amari.gd": "214e3c2ee72b73e4c6dbc3ec2927dcdb7ea1f7c5",
@@ -66,8 +66,8 @@ const HASHES := {
 	"res://scripts/tall/squirrel_angel.gd": "50f08ec34933947c48a1149ef607a24e57db8048",
 	"res://scripts/tall/skunk_demon.gd": "5bd96851c910b0e801f1e53330b39e6040c001fe",
 	"res://scripts/tall/doom_herald.gd": "c28ddff9f450b6a0b2421bdb561eff5d18c78b0f",
-	"res://scripts/tall/pan_trickster.gd": "11616b279288b7fa963053fdec33ee05edadf148",
-	"res://scripts/tall/rainbow_keeper.gd": "bea9e3572c499d1b4d46db8b0acf4588d383f216",
+	"res://scripts/tall/pan_trickster.gd": "6bdbafe9cadbf8d81f2b8ba09b2cb3868b407830",
+	"res://scripts/tall/rainbow_keeper.gd": "08a2c3a4edb7a2ca2009c4cccf69f9a348516062",
 	"res://scripts/tall/ferret_witch.gd": "9e2dcb5adc2e575bdee8fe505bf456df060c6f86",
 	"res://scripts/tall/vixen.gd": "331712dd93f70492a19f9a3a855a3864bcc2b8da",
 	"res://scripts/tall/friskers.gd": "99cbf85ba67bcd3b4665142d777f533a334079ba",
@@ -75,8 +75,10 @@ const HASHES := {
 	"res://scripts/tall/jess.gd": "aebda1d10b0584b3d040c32de65e4dc5bbbd091d",
 	"res://scripts/tall/sysop_seraph.gd": "da53d23846779d45408118de6ecaf437dd002568",
 	"res://scripts/tall/gloat_imp.gd": "538fc3a31744ba4102d1d2da829bd614d263ae8e",
-	"res://scripts/tall/sugarwing_seraph.gd": "3f640ee798441da6a78c07e6043c9f1fecbfb0cd",
-	"res://scripts/tall/brimstone_saucier.gd": "382787635f45a43e853e73040d22a243af459295",
+	"res://scripts/tall/sugarwing_seraph.gd": "283e52bbf7ad6327600b32acddada9873a9a607f",
+	"res://scripts/tall/brimstone_saucier.gd": "45ee4bb48ae7f9ce6395c81a279156269e9acf79",
+	"res://scripts/tall/theo_angel.gd": "1d2af2956a3f7b0aaf448b9120e89d524f217fe9",
+	"res://scripts/tall/theo_demon.gd": "3c87dc21fae96af63606f02c64dc7d1f3565df94",
 	"res://scripts/tall/starter/angel_novice.gd": "d9fbd0dde098c4f8c8650368a10b64e472b0e323",
 	"res://scripts/tall/starter/angel_sentinel.gd": "26713a1376afa09da0e39c88abb959a1fb2fabce",
 	"res://scripts/tall/starter/angel_pilgrim.gd": "18f4616a482493becc0e7896453eaa202de64233",

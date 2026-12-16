@@ -516,5 +516,43 @@ func _run() -> void:
 			await frames(2)
 	check(n_open > 0 and shut_in.is_empty(), "a crouched demon gets out of every open window (%d tried; stuck: %s)" % [n_open, ", ".join(shut_in)])
 
+	# ---- The carousel can be got onto (Dec 15, the map builder's note: it was "a big solid cylinder") ----
+	var Cr = load("res://scripts/carousel.gd")
+	var RidesS = load("res://scripts/rides.gd")
+	var car = load("res://scripts/hollow_buildings.gd").make("carousel", 0)
+	car.position = Vector3(300, 0, 300)
+	root.add_child(car)
+	await frames(3)
+	var space := root.get_world_3d().direct_space_state
+	var free_at := func(shape: Shape3D, feet: Vector3, h: float) -> bool:
+		var q := PhysicsShapeQueryParameters3D.new()
+		q.shape = shape
+		q.transform = Transform3D(Basis(), feet + Vector3.UP * (h * 0.5))
+		return space.intersect_shape(q, 1).is_empty()
+	var angel_cap := CapsuleShape3D.new()
+	angel_cap.radius = Bodies.BODY_RADIUS
+	angel_cap.height = Bodies.BODY_HEIGHT
+	demon_cap.height = tall
+	var lane: Vector3 = car.position + Vector3(2.65, 0, 0).rotated(Vector3.UP, 0.4)   # (the inner lane: between the drum and the figures)
+	var deck_q := PhysicsRayQueryParameters3D.create(lane + Vector3.UP * 3.0, lane + Vector3.DOWN)
+	var deck_hit := space.intersect_ray(deck_q)
+	check(not deck_hit.is_empty() and absf((deck_hit["position"] as Vector3).y - Cr.DECK_TOP) < 0.01 and free_at.call(angel_cap, lane + Vector3.UP * (Cr.DECK_TOP + 0.01), angel_cap.height)
+			and not free_at.call(angel_cap, lane + Vector3.UP * (Cr.DECK_TOP - 0.05), angel_cap.height),
+			"an angel's capsule stands on the carousel's deck, between the drum and the figures")
+	var fig: Node3D = car.get_node("Spin/Figure0")
+	var back: Vector3 = fig.global_transform * Vector3(-0.3, 0.0, 0.0)
+	var back_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(back + Vector3.UP * 1.5, back))
+	check(not back_hit.is_empty() and (back_hit["collider"] as Node).has_meta("ride_carry") and free_at.call(demon_cap, (back_hit["position"] as Vector3) + Vector3.UP * 0.01, tall),
+			"...a horse is solid on its own (it rises and falls with the figure), and a demon fits standing on its back")
+	var t0: float = RidesS.now()
+	var went: Vector3 = car.carry(lane, -1, t0, t0 + 1.0)
+	check(absf(went.distance_to(lane) - 2.0 * 2.65 * sin(PI / Cr.PERIOD)) < 0.01 and absf(went.y - lane.y) < 0.001,
+			"...whoever stands on the deck goes round with it (%.3f m a second)" % went.distance_to(lane))
+	check(RidesS.carry_speed(self, car.position + Vector3(3, 0, 0)) > 1.0 and RidesS.carry_speed(self, car.position + Vector3(30, 0, 0)) == 0.0,
+			"...and the host's speed check allows for it beside the ride, not away from it")
+	RidesS.set_still(car, true)
+	check(car.carry(lane, -1, t0, t0 + 1.0) == lane, "...a ride set still carries nobody")
+	car.queue_free()
+
 	print("\n%s: %d failure(s)" % ["ALL PASSED" if failures == 0 else "SOME FAILED", failures])
 	quit(1 if failures > 0 else 0)

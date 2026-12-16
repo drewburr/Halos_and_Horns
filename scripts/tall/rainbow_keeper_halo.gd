@@ -1,5 +1,5 @@
 # The Rainbow Keeper's crown (Dec 13; rainbow_keeper.gd's CROWN "rainbow_halo", "Rainbow halo"): a halo made of a
-# rainbow. A soft round band floating over her head, striped in her six rainbow colours across its width (hot pink round
+# rainbow. A soft round band floating over her head, striped in her six rainbow colours across its width (red round
 # the outside, through tangerine, sunshine, grass and azure, to violet round the inside, as a rainbow is; bright since
 # Dec 15), glowing a little; two puffy white clouds resting on it at her sides, and a little butterfly sitting on its front, slowly opening and closing its
 # wings (rainbow wings, white spots, a soft dark edge). ORIGINAL; kept apart from Friskers' paw-print halo and bluebird

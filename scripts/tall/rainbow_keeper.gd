@@ -11,7 +11,7 @@
 #     end); (Dec 15) loose flutter sleeves opening wide off her upper arms, hems bound in pink with white pin dots
 #     (they replaced short puffed sleeves); rainbow bangles stacked at her wrists;
 #   - a sunshine-yellow satin sash at her natural waist tied in a bow at her left hip;
-#   - a knee-length skirt of six gathered tiers, one rainbow colour each (hot pink, tangerine, sunshine, grass, azure,
+#   - a knee-length skirt of six gathered tiers, one rainbow colour each (cherry red, tangerine, sunshine, grass, azure,
 #     violet: rainbow()), each a full ruffle over the next with a row of white pin dots along its hem; on Krampus's coat
 #     panels (krampus.gd CoatPanels) so it swings off her thighs and the knee never comes through;
 #   - (Dec 15) the tiers and the sleeves ripple softly toward their hems in the vertex shader (a slow wave round them,
@@ -24,7 +24,7 @@
 #   - her crown (crown(), "rainbow_halo", "Rainbow halo": rainbow_keeper_halo.gd): a ring of rainbow bands with two
 #     puffy clouds on it and a little butterfly resting on its front, slowly opening and closing its wings;
 #   - wings with soft white coverts like clouds over a bright rainbow ARC: every flight feather runs from violet under
-#     the coverts to hot pink at its tip, so the bands follow the wing's trailing edge (season_summer.gd's feather
+#     the coverts to cherry red at its tip, so the bands follow the wing's trailing edge (season_summer.gd's feather
 #     layout and joints, as Friskers' wings; her own paint, WING_SHADER);
 #   - (Dec 14, Ted) while she moves, a rainbow streams out behind her and dissipates in about a second
 #     (rainbow_trail.gd, added with her lower; its colours are this rainbow()).
@@ -381,7 +381,7 @@ static func _trims_mesh() -> ArrayMesh:
 			var c := F.arm_center(side, absf(p.x))
 			return Vector3(0.0, p.y - c.y, p.z - c.z), false, suvs)
 	# rainbow bangles stacked loose at her wrists (three on her right, two on her left), each a little tilted
-	var bangles := [[-1.0, 0.905, "#ff4f8a", 0.0], [-1.0, 0.925, "#ffd23a", 1.3], [-1.0, 0.944, "#33a8ff", 2.4],
+	var bangles := [[-1.0, 0.905, "#ed1c21", 0.0], [-1.0, 0.925, "#ffd23a", 1.3], [-1.0, 0.944, "#33a8ff", 2.4],
 			[1.0, 0.915, "#4fd06a", 0.7], [1.0, 0.937, "#9a5cf5", 1.9]]
 	for bg: Array in bangles:
 		b.group()
@@ -849,7 +849,7 @@ void fragment() {
 		float av = abs(v);
 		// (Dec 15, Ted: the wings "far too faded") a bright rainbow ARC across each open wing: every flight feather is
 		// banded by how far it is from its own tip, so the six bands run parallel to the wing's trailing edge and round
-		// its fanned tip like a rainbow drawn on it (hot pink outermost, violet inside), under white cloud-soft coverts.
+		// its fanned tip like a rainbow drawn on it (red outermost, violet inside), under white cloud-soft coverts.
 		// (Not the Prismatic Seraph's way: hers run along the span, red at the tips to violet at the root, with a sheen.)
 		float tint = 0.0;
 		vec3 rc = white_col;
