@@ -3,7 +3,7 @@
 # (the men's head on man_face.gd, MF: Mother Nature's structure with a squared jaw), with the Pearly-gates Bouncer's
 # closed mouth (pearly_bouncer_head.gd's mline / lip curves) made a gentle, even smile:
 #   - a man in his forties: warm light skin, a squared jaw, a soft U chin; fine crinkles at the eyes' outer corners;
-#   - kind blue-grey eyes under straight brown brows; the lower lids lifted a little by the smile;
+#   - kind, vibrant blue eyes (Dec 16: were blue-grey) under straight brown brows; the lower lids lifted a little by the smile;
 #   - a gentle closed smile, both corners drawn up a touch, the cheeks lifted into soft smile lines;
 #   - short dark-brown hair: a thin shell over the scalp, a little fuller on top, a natural hairline a touch higher at
 #     the temples, the sides and the nape cut short and greying (salt and pepper there, dark on top). Shell and skin
@@ -36,7 +36,7 @@ const PALETTE := {
 	"hair": "#211913", "hair_dark": "#0d0a08", "hair_light": "#a49c94",
 	"grey": "#8f8880",
 	"beard": "#594838", "beard_grey": "#8e857b",
-	"eyes": "#5c7e98", "eyes_ring": "#1f2c38",
+	"eyes": "#2a7fd8", "eyes_ring": "#0e2f66",
 	"brows": "#3a2a20", "lashes": "#120c09", "lids": "#8e5e48",
 	"lips": "#a8695c", "lips_low": "#b97a6b", "blush": "#cf8670",
 	"teeth": "#f5f0e6", "mouth": "#4a1c16",

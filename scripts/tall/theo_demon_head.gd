@@ -3,7 +3,7 @@
 # short grey beard, a big grin), never a portrait. Started from brimstone_head.gd (sysop_head.gd's men's head, itself
 # amari_head.gd's through rowan_head.gd and boop_head.gd: the same skull, jaw, HEAD_C / HEAD_R, so crowns and halos fit
 # the same), with:
-#   - a demon's grey-green skin, eyes that glow green (steady, no pulse), an imp's pointed ears;
+#   - a demon's grey-green skin, eyes that glow a vibrant blue (steady, no pulse; Dec 16: were green), an imp's pointed ears;
 #   - greying hair swept straight back off the brow, fuller on top, silver at the temples (salt and pepper);
 #   - a big wicked grin: the lips drawn back off two rows of teeth (painted in the opening, set back), the upper canines
 #     a little long; heavy grey brows slanted down toward his nose;
@@ -31,7 +31,7 @@ const PALETTE := {
 	"skin": "#526330",
 	"tan": "#455729",
 	"hair": "#5c5955", "hair_dark": "#1e1c1a", "hair_light": "#8a8682",
-	"eyes": "#6dff4a", "eyes_ring": "#1f8a14", "hazel": "#e4ffb0",
+	"eyes": "#3a9cff", "eyes_ring": "#0c3f9e", "hazel": "#d6efff",
 	"brows": "#3c3936", "lashes": "#151311", "lids": "#303d24",
 	"lips": "#46362c", "lips_low": "#523f33", "blush": "#5a573a",
 	"mouth": "#140c0a", "stubble": "#4a4844", "beard": "#5f5c58",
@@ -933,7 +933,7 @@ vec4 eye(vec2 q, float side, out float wet, out float glow) {
 	vec3 col = vec3(0.0);
 	float cov = 0.0;
 	if (din < 0.004) {
-		// the whole eye glows green (steady: no pulse): a hot pale core where the iris would be, a deeper green out to
+		// the whole eye glows blue (steady: no pulse): a hot pale core where the iris would be, a deeper green out to
 		// the corners, a thin dark slit for a pupil, a little shade under the upper lid
 		vec2 ic = vec2(0.0004 * side, 0.0008);
 		vec2 iq = (q - ic) / vec2(0.0118, 0.0112);

@@ -17,6 +17,12 @@
 #   - his black cat (theo_angel_cat.gd): sitting on his right shoulder's pauldron (where the picture has it), amber
 #     eyes, a tiny gold halo of its own; rigid on the chest bone and alive in its own shader on its own clock;
 #   - no crown of his own: the picture's plain gold halo is the team's default.
+# Dec 16, reworked from the new pictures (he loves building redstone circuits; his favourite colour is green): the same
+# shapes, repainted. The coat a green wool with gold trim and a cream lining, the copper stars gone for redstone-red
+# circuit lines (right-angle traces with square pads, glowing softly, a slow signal swelling through them: `circuit()`);
+# the breastplate and pauldrons brown leather (lines tooled into the breastplate), leather bracers under the sleeves,
+# dark-brown trousers, brown boots; the stones at the throat and on the tabard's point redstone, glowing; vibrant blue
+# eyes; the cat's eyes yellow-green. (Nothing taken from any game's textures or logos: just circuits and pixels.)
 # Model space at rest (tall_kit.gd: KayKit units, +Z his front, +X his left, the T-pose), skinned by K's Bag; one shader
 # (SHADER) paints everything but his head, his wings and the cat from the rest position, part id, COLOR and UVs.
 extends RefCounted
@@ -35,14 +41,17 @@ const CROWN_LABEL := ""
 # Colours as seen (matched to the picture by eye; the shader turns them linear once).
 const PALETTE := {
 	"skin": "#d9b293",
-	"coat": "#3d322c", "coat_dark": "#1f1915", "coat_hi": "#6a584b",
-	"copper": "#c27a3e", "copper_dark": "#5a3016", "copper_hi": "#f6c995",
-	"lining": "#1f7d40", "lining_dark": "#0b3a1b", "lining_hi": "#5fd08a",
-	"steel": "#545150", "steel_dark": "#1b1a1b", "steel_hi": "#b9b4ae",
-	"cloth": "#2a221e",
+	# (Dec 16, the rework from the new pictures: a green tunic-coat, gold trim, a cream lining, brown leather where the
+	# steel was, redstone-red circuit lines and stones)
+	"coat": "#1f5c26", "coat_dark": "#0b2a10", "coat_hi": "#4c9a52",
+	"copper": "#cfa548", "copper_dark": "#5e4515", "copper_hi": "#fbe7a8",
+	"lining": "#ece4d0", "lining_dark": "#a89c82", "lining_hi": "#ffffff",
+	"steel": "#7a4a2a", "steel_dark": "#2e1a0e", "steel_hi": "#c89a70",
+	"cloth": "#3a2a1f",
 	"leather": "#6b3c21", "leather_dark": "#32190b",
-	"boot": "#2f2119", "sole": "#15110e",
-	"gem": "#e0862a",
+	"boot": "#5b3a22", "sole": "#1c140e",
+	"gem": "#ff3a22",
+	"red": "#ff2f1c", "red_deep": "#7a0c06",
 }
 
 # Part ids (CUSTOM0.w, SHADER).
@@ -1116,6 +1125,7 @@ uniform vec3 lining_col; uniform vec3 lining_dark_col; uniform vec3 lining_hi_co
 uniform vec3 steel_col; uniform vec3 steel_dark_col; uniform vec3 steel_hi_col;
 uniform vec3 cloth_col; uniform vec3 leather_col; uniform vec3 leather_dark_col;
 uniform vec3 boot_col; uniform vec3 sole_col; uniform vec3 gem_col;
+uniform vec3 red_col; uniform vec3 red_deep_col;
 varying vec3 rp;
 varying float part;
 varying vec4 vcol;
@@ -1163,20 +1173,26 @@ vec3 wool(vec3 base, vec3 p) {
 	return base * (0.95 + 0.03 * tw + 0.05 * blot);
 }
 
-// a little four-point star in each cell (about one cell in three): 1 on it. q in metres.
-float stars(vec2 q, float cell, float dens) {
+// redstone circuit lines (Dec 16): right-angle lines joining the middles of a grid's cells (`cell` metres; each link
+// there or not by the cell's hash), a square pad where a line ends or three or more meet. 1 on a line or a pad.
+float circuit(vec2 q, float cell, float seed) {
 	vec2 g = q / cell;
 	vec2 i = floor(g);
 	vec2 f = fract(g) - 0.5;
-	float h = h3(vec3(i, 3.7));
-	if (h > dens) { return 0.0; }
-	vec2 o = (vec2(h3(vec3(i, 7.1)), h3(vec3(i, 1.3))) - 0.5) * 0.45;
-	float sz = 0.0035 + 0.003 * h3(vec3(i, 9.9));
-	vec2 d = abs(f - o) * cell / sz;
-	float s = sqrt(d.x) + sqrt(d.y);       // (an astroid: four points)
-	float fw = max(fwidth(s), 1e-4);
-	float st = 1.0 - smoothstep(1.0 - fw, 1.0 + fw, s);
-	return st * (1.0 - smoothstep(0.4, 1.2, fwidth(g.x) * 6.0));
+	float rt = step(h3(vec3(i, seed)), 0.36);
+	float lt = step(h3(vec3(i - vec2(1.0, 0.0), seed)), 0.36);
+	float up = step(h3(vec3(i, seed + 17.0)), 0.3);
+	float dn = step(h3(vec3(i - vec2(0.0, 1.0), seed + 17.0)), 0.3);
+	float d = 9.0;
+	if (rt > 0.5) { d = min(d, seg_d(f, vec2(0.0), vec2(0.6, 0.0))); }
+	if (lt > 0.5) { d = min(d, seg_d(f, vec2(0.0), vec2(-0.6, 0.0))); }
+	if (up > 0.5) { d = min(d, seg_d(f, vec2(0.0), vec2(0.0, 0.6))); }
+	if (dn > 0.5) { d = min(d, seg_d(f, vec2(0.0), vec2(0.0, -0.6))); }
+	float deg = rt + lt + up + dn;
+	if (deg > 0.5 && (deg < 1.5 || deg > 2.5)) { d = min(d, max(abs(f.x), abs(f.y)) - 0.1); }
+	float fw = max(fwidth(g.x) + fwidth(g.y), 1e-4);
+	float ln = 1.0 - smoothstep(0.055 - fw, 0.055 + fw, d);
+	return mix(ln, 0.07, smoothstep(0.12, 0.4, fw));
 }
 
 // a running key (a square spiral hooked onto a line along the band's foot): q.x along in band heights, q.y 0..1 across
@@ -1211,7 +1227,9 @@ void fragment() {
 	float a = vcol.a;
 	float facing = clamp(dot(nv, VIEW), 0.0, 1.0);
 	float fres = pow(1.0 - facing, 2.0);
-	float cop = 0.0;           // copper thread on cloth
+	float cop = 0.0;           // copper (gold) thread on cloth
+	float rs = 0.0;            // redstone: the glowing red circuit lines
+	vec3 emit = vec3(0.0);
 	if (part < 0.5) {
 		c = skin_col * (0.97 + 0.05 * n3(rp * 120.0));
 		rough = 0.55;
@@ -1227,7 +1245,7 @@ void fragment() {
 			spec = 0.45;
 			back = lining_col * 0.12;
 		} else {
-			// the coat: charcoal-brown wool, a little lighter facing the light, copper stars scattered over it
+			// the coat: green wool, a little lighter facing the light, redstone circuit lines over it
 			vec3 wn = (INV_VIEW_MATRIX * vec4(nv, 0.0)).xyz;
 			c = wool(coat_col, rp);
 			c = mix(coat_dark_col, c, 0.6 + 0.4 * pow(facing, 0.5));
@@ -1237,18 +1255,18 @@ void fragment() {
 				// the body: copper-bordered bands down both front edges with stars in them; a seam down the back
 				float L = UV2.x;
 				float e = min(UV.x, L - UV.x);
-				cop = bordered(e, 0.036, stars(vec2(e * 1.6, UV.y), 0.03, 0.55) * step(0.008, e));
-				cop = max(cop, stars(vec2(UV.x, UV.y), 0.06, 0.3) * step(0.04, e));
+				cop = bordered(e, 0.036, 0.0);
+				rs = circuit(vec2(UV.x, UV.y), 0.032, 1.0) * step(0.046, e);
 				c *= 1.0 - 0.1 * band(rp.x, 0.0006) * step(rp.z, -0.02);
 			} else if (a > 0.75) {
 				// the skirt: the front bands carried on down, a key band round the hem, stars; soft folds
 				float L = UV2.x;
 				float e = min(UV.x, L - UV.x);
 				float hh = rp.y - hem_y;
-				float fb = bordered(e, 0.036, stars(vec2(e * 1.6, UV.y), 0.03, 0.55) * step(0.008, e));
+				float fb = bordered(e, 0.036, 0.0);
 				float hb = bordered(hh, 0.07, key(vec2(UV.x / 0.05, (hh - 0.012) / 0.05)) * step(0.012, hh) * step(hh, 0.062));
 				cop = max(fb * step(0.07, hh), hb);
-				cop = max(cop, stars(vec2(UV.x, rp.y), 0.06, 0.3) * step(0.04, e) * step(0.075, hh));
+				rs = circuit(vec2(UV.x, rp.y), 0.038, 2.0) * step(0.046, e) * step(0.08, hh);
 				c *= 1.0 - 0.06 * smoothstep(0.3, 1.0, sin(UV.x * 40.0 + 1.3)) * smoothstep(1.3, 0.5, rp.y);
 				c *= 1.0 - 0.12 * band(abs(UV.x - L * 0.5), 0.0007) * smoothstep(0.9, 0.85, rp.y);
 			} else if (a > 0.55) {
@@ -1262,13 +1280,13 @@ void fragment() {
 				c *= 1.0 - 0.12 * f * smoothstep(-0.02, 0.03, rp.z) * exp(-pow(ex / 0.05, 2.0));
 				float ce = sleeve_end - ax;
 				cop = bordered(ce, 0.064, key(vec2(UV.x * 9.0, (ce - 0.011) / 0.046)) * step(0.011, ce) * step(ce, 0.057));
-				cop = max(cop, stars(vec2(UV.x * 0.32, ax), 0.06, 0.28) * step(0.07, ce));
+				rs = circuit(vec2(UV.x * 0.32, ax), 0.032, 3.0) * step(0.07, ce);
 				// a copper band round the upper arm, under the pauldron's last lame
 				float ua = ax - 0.47;
 				cop = max(cop, band(ua, 0.0024) + band(ua - 0.01, 0.0009));
 			} else {
 				// the collar's outside: a copper line round it under the roll
-				cop = band(UV.y - 0.8, 0.02) + stars(vec2(UV.x * 0.5, UV.y * 0.08), 0.03, 0.5) * step(UV.y, 0.7) * step(0.15, UV.y);
+				cop = band(UV.y - 0.8, 0.02);
 			}
 			cop = clamp(cop, 0.0, 1.0);
 			rough = 0.84;
@@ -1288,10 +1306,11 @@ void fragment() {
 		rough = 0.3;
 		spec = 0.6;
 	} else if (part < 4.5) {
+		// (Dec 16: brown leather now, boiled hard and waxed: the same shapes, the faked room light, no metal)
 		c = steelc(nv, VIEW, INV_VIEW_MATRIX);
-		metal = 0.45;
-		rough = 0.34;
-		spec = 0.55;
+		metal = 0.05;
+		rough = 0.46;
+		spec = 0.42;
 		float hm = 0.9 + 0.1 * n3(rp * 160.0);
 		c *= hm;
 		if (a > 0.9) {
@@ -1308,6 +1327,8 @@ void fragment() {
 			// the chest's lower edge, an arch over the lames, copper-edged
 			float arch = rp.y - (1.585 + 0.05 * smoothstep(0.0, 0.12, ax));
 			c = mix(c, copperc(nv, VIEW, INV_VIEW_MATRIX), band(arch, 0.0025) * 0.85);
+			// redstone lines tooled into the leather above the lames
+			rs = circuit(vec2(rp.x + 0.5, rp.y), 0.03, 4.0) * step(0.0, arch) * step(0.012, ax) * step(rp.y, 1.86);
 		} else if (a > 0.7) {
 			// a pauldron's cap: a fine engraved line inside its rim
 			float e = min(min(UV.x, 1.0 - UV.x), 1.0 - UV.y);
@@ -1316,12 +1337,19 @@ void fragment() {
 			c *= 0.88;
 		}
 	} else if (part < 5.5) {
-		// dark wool: the trousers (a crease down each front), the under-sleeve
+		// dark wool: the trousers (a crease down each front), the under-sleeve (Dec 16: a leather bracer, two straps)
 		c = wool(cloth_col, rp * 1.2);
 		c = mix(cloth_col * 0.55, c, 0.6 + 0.4 * facing);
 		if (a > 0.9) {
 			float lx = abs(rp.x) - 0.145;
 			c *= 1.0 + 0.08 * band(lx, 0.0015) * step(0.0, rp.z) * step(rp.y, 1.0);
+		} else {
+			float ax = abs(rp.x);
+			c = mix(leather_col, leather_dark_col, 0.25) * (0.9 + 0.16 * n3(rp * 500.0));
+			c = mix(c, c * 1.5, fres * 0.4);
+			float sx = min(abs(ax - sleeve_end - 0.035), abs(ax - sleeve_end - 0.1));
+			c = mix(c, leather_dark_col * 0.7, band(sx, 0.007));
+			c = mix(c, copperc(nv, VIEW, INV_VIEW_MATRIX), band(sx, 0.0014) * 0.6);
 		}
 		rough = 0.86;
 		back = vec3(0.03);
@@ -1357,7 +1385,8 @@ void fragment() {
 		spec = 0.4;
 		rim = 0.15;
 	} else if (part > 8.5) {
-		// the tabard: dark wool, copper lines just inside its edges, a key band and a diamond over its point, stars
+		// the tabard: dark green wool, gold lines just inside its edges, a key band and a redstone diamond over its
+		// point, redstone lines
 		c = wool(coat_dark_col * 1.25, rp);
 		c = mix(coat_dark_col, c, 0.6 + 0.4 * pow(facing, 0.5));
 		float w = UV2.y;
@@ -1370,18 +1399,20 @@ void fragment() {
 		cop = max(cop, band(kb - 0.002, 0.0012) + band(kb - 0.042, 0.0012) * step(0.016, ex));
 		vec2 dq = vec2(UV.x, ab - 0.03);
 		float dm = abs(dq.x) / 0.022 + abs(dq.y) / 0.024;
-		cop = max(cop, band(dm - 0.75, 0.06) + (1.0 - smoothstep(0.3, 0.38, dm)));
-		cop = max(cop, stars(vec2(UV.x, UV.y), 0.05, 0.4) * step(0.022, ex) * step(0.12, ab));
+		cop = max(cop, band(dm - 0.75, 0.06));
+		rs = max(1.0 - smoothstep(0.42, 0.5, dm), circuit(vec2(UV.x, UV.y), 0.03, 5.0) * step(0.022, ex) * step(0.12, ab));
+		rs *= step(0.0, ex);
 		cop = clamp(cop, 0.0, 1.0) * step(0.0, ex);
 		rough = 0.84;
 		spec = 0.28;
 		back = vec3(0.04);
 		rim = 0.16;
 	} else {
-		// the amber stone: warm and deep, its facets catching the light (steady: no flashing)
+		// the redstone: deep red, its facets catching the light, a soft glow of its own (steady: no flashing)
 		vec3 rv = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, nv), 0.0)).xyz;
 		float sky = smoothstep(-0.2, 0.9, rv.y);
 		c = mix(gem_col * 0.45, gem_col * 1.15, 0.4 + 0.6 * facing) + vec3(1.0, 0.9, 0.7) * pow(sky, 8.0) * 0.4;
+		emit += pow(gem_col, vec3(2.2)) * 0.45;
 		rough = 0.12;
 		spec = 0.7;
 	}
@@ -1392,6 +1423,15 @@ void fragment() {
 		rough = mix(rough, 0.35, cop);
 		spec = mix(spec, 0.55, cop);
 	}
+	if (rs > 0.0) {
+		// redstone: grainy red dust, a slow signal running through it (a gentle swell well under 1 Hz, never a flash)
+		float dust = n3(rp * 900.0);
+		float sig = 0.8 + 0.2 * sin(rp.y * 9.0 + rp.x * 5.0 - TIME * 1.3);
+		c = mix(c, mix(red_deep_col, red_col, 0.5 + 0.5 * dust), rs);
+		emit += pow(red_col, vec3(2.2)) * rs * 0.7 * sig * (0.85 + 0.3 * dust);
+		rough = mix(rough, 0.5, rs);
+		metal = mix(metal, 0.0, rs);
+	}
 	ALBEDO = pow(clamp(c, 0.0, 1.0), vec3(2.2));
 	ROUGHNESS = clamp(rough, 0.05, 1.0);
 	SPECULAR = clamp(spec, 0.0, 1.0);
@@ -1399,5 +1439,6 @@ void fragment() {
 	BACKLIGHT = pow(clamp(back, 0.0, 1.0), vec3(2.2));
 	RIM = rim;
 	RIM_TINT = 0.4;
+	EMISSION = emit;
 }
 """

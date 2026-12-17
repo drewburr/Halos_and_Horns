@@ -42,14 +42,10 @@ const PALETTE := {
 	"shell": "#141218", "cushion": "#2c2832",
 }
 
-# (Dec 14, Ted: "Trash-Talk Imp's hair should be shorter, but still well-kept, and it should also be just slightly a
-# shade more brown"): his hair, brows, chin strap and goatee a touch browner than the angel's blonde (sysop_head.gd's
-# PALETTE: each about 4 degrees toward orange, a little richer and 8% darker). The shorter crop is sysop_head.gd's
-# SMUG_HAIR (the "smug" variant only).
-const IMP_HAIR := {
-	"hair": "#c49c56", "hair_dark": "#785324", "hair_light": "#e7cf9e",
-	"brows": "#9c7139", "stubble": "#866339", "beard": "#9c6d32",
-}
+# (Dec 14, Ted: "Trash-Talk Imp's hair should be shorter, but still well-kept") The shorter crop is sysop_head.gd's
+# SMUG_HAIR (the "smug" variant only). (Dec 16: his hair had been a shade browner than the angel's; now the same dirty
+# blond as the angel's: hair, brows, stubble and beard all come from sysop_head.gd's PALETTE, only the skin, lids, lips
+# and eyes are the imp's.)
 
 const P_SKIN := 0.0
 const P_JERSEY := 1.0     # COLOR.a: 1 the torso, 0.6 an arm, 0.3 a sleeve's hem, 0.5 the collar, 0.2 the jersey's hem
@@ -92,7 +88,6 @@ static func add(sk: Skeleton3D, slot: String, role: String, skin_hex: String) ->
 	match slot:
 		"head":
 			var pal := H.IMP.duplicate()
-			pal.merge(IMP_HAIR, true)
 			if skin_hex != "":
 				pal["skin"] = skin_hex
 			H.add(sk, role, pal, "smug")

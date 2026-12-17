@@ -434,7 +434,7 @@ static func _base_r(d: Vector3) -> Vector3:
 # (Dec 14, Ted: "Trash-Talk Imp's hair should be shorter, but still well-kept") The "smug" variant's (gloat_imp.gd's) crop:
 # the taper at the sides and nape and the top each kept to this share of the angel's depth off the scalp, and his
 # swept-back locks lie lower (SMUG_LOCKS). The same shell, hairline and waves, so it is as tidy as the angel's, only
-# closer cut. The angel ("kind") is unchanged. (His colour is gloat_imp.gd's IMP_HAIR.)
+# closer cut. The angel ("kind") is unchanged. (Since Dec 16 his colour is the angel's too.)
 const SMUG_HAIR := Vector2(0.9, 0.65)    # (Dec 16: was 0.8, 0.5; with HAIR_PUFF, still shorter than the angel's)
 # (Dec 16, Ted: "slightly puffier hair" for both) the hair's depth off the skull, times this: x the taper at the sides and
 # nape, y the long top (both heads; the smug crop's SMUG_HAIR on top of it)

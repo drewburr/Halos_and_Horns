@@ -1,4 +1,4 @@
-# Demon Theo's black cat (theo_demon.gd): a small black cat with amber eyes, sitting up on the flat block of armour
+# Demon Theo's black cat (theo_demon.gd): a small all-black cat with yellow-green eyes (Dec 16: were amber), sitting up on the flat block of armour
 # over his right shoulder by his neck, tail curled round its front paws. An ordinary house cat (no demon about it but
 # the company it keeps).
 #   - Body, neck and head are ONE smooth surface: an SDF (smooth-unioned ellipsoids: a pear-shaped sitting body, the
@@ -6,7 +6,7 @@
 #     point in its chest (the outermost crossing each way). Ears (pointed, a dusky inside), front legs and paws, the hind
 #     paws' toes and the tail are their own small shapes.
 #   - The shader draws short black fur (fine streaks, a cool blue-grey sheen where it turns from the light, a soft fuzz
-#     at the silhouette), amber eyes with slit pupils and a small glint, a dark nose and mouth, dusky ear insides.
+#     at the silhouette), yellow-green eyes with slit pupils and a small glint, a dark nose and mouth, dusky ear insides.
 #   - Alive in its shader, from TIME on its own clock: it breathes, turns its head to look about (slow turns and long
 #     holds) and cocks it, blinks, flicks an ear now and then, and swishes the end of its tail lazily. Every motion is
 #     movement, not light: nothing flashes. The head turn twists the neck above the shoulders only (one field by rest
@@ -25,7 +25,7 @@ const YAW := 0.25             # turned this much toward his middle (radians abou
 # Written as seen (sRGB); sent as plain vectors and turned linear once in the shader.
 const PALETTE := {
 	"fur": "#141416", "fur_hi": "#3a3d46", "skin": "#3b2b2e", "nose": "#2a2022",
-	"iris": "#f0a020", "iris_hi": "#ffd66a", "iris_rim": "#7a4206", "pupil": "#050404",
+	"iris": "#b4d81e", "iris_hi": "#eef56a", "iris_rim": "#46680a", "pupil": "#050404",
 }
 
 const P_FUR := 0.0       # the body and head surface
@@ -363,7 +363,7 @@ void fragment() {
 		rough = 0.62;
 		spec = 0.35;
 	} else {
-		// an eye: amber, paler round a slit pupil, a dark rim, a glint; the lid comes down over it in a blink
+		// an eye: yellow-green, paler round a slit pupil, a dark rim, a glint; the lid comes down over it in a blink
 		float side = lp.x > 0.0 ? 1.0 : -1.0;
 		vec3 q = lp - vec3(EYE.x * side, EYE.y, EYE.z);
 		vec2 e = vec2(q.x * side, q.y);

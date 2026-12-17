@@ -1,8 +1,8 @@
-# Demon Theo's crown, "horns_theo" (theo_demon.gd): a pair of dark curved horns. Each grows from the top of his head
+# Demon Theo's crown, "horns_theo" (theo_demon.gd): a pair of curved horns, a devil's red (Dec 16: were near black). Each grows from the top of his head
 # at the side, out through his swept-back hair, sweeps up and out and then turns up and a little in, the tips pointing
 # skyward over his brow. Built of segments like stacked plates (his blocky armour's theme): square-ish in section, each
 # segment swelling a little and pinched where it meets the next, so the ridges stand proud; the grooves between them glow
-# green, and fine straight-edged cracks in the dark horn glow green too (steady, with a very slow, gentle swell: nothing
+# redstone red, and fine straight-edged cracks in the red horn glow too (steady, with a very slow, gentle swell: nothing
 # flashes). Built on his own head (theo_demon_head.gd: the roots sunk into his hair) and fitted to any other head the
 # hull describes (scaled to its width, set on its top), as pan_trickster_horns.gd's are. Model space, then the head
 # bone's space (the crown rides a BoneAttachment3D).
@@ -151,22 +151,21 @@ void fragment() {
 	float t = u2.x;
 	float segs = 9.0;
 	float f = fract(t * segs);
-	// the joints between the segments: a glowing green groove (narrower toward the tip)
+	// the joints between the segments: a glowing red groove (narrower toward the tip)
 	float jd = min(f, 1.0 - f) / segs;
 	float jw = mix(0.006, 0.0025, t);
 	float joint = 1.0 - smoothstep(jw * 0.4, jw, jd);
 	float far_j = smoothstep(0.3, 1.0, fwidth(t * segs) * 2.0);
-	// dark horn: charcoal with a faint green-grey cast, each segment's ridge (its middle) a little lighter and smoother,
-	// fine growth lines across
+	// red horn: a deep crimson, each segment's ridge (its middle) lighter and smoother, fine growth lines across
 	float g = n3(lp * 90.0);
-	vec3 c = mix(vec3(0.045, 0.05, 0.045), vec3(0.13, 0.15, 0.13), 0.35 + 0.4 * g);
+	vec3 c = mix(vec3(0.3, 0.035, 0.03), vec3(0.62, 0.1, 0.07), 0.35 + 0.4 * g);
 	float ridge = pow(sin(3.14159 * f), 2.0);
 	c *= 0.8 + 0.35 * mix(ridge, 0.5, far_j);
 	float lines = 0.5 + 0.5 * sin(t * 520.0 + 3.0 * n3(lp * 40.0));
 	lines = mix(lines, 0.5, smoothstep(0.3, 1.0, fwidth(t * 520.0)));
 	c *= 0.92 + 0.12 * lines;
 	c = mix(c, c * 0.6, smoothstep(0.15, 0.0, t));
-	// the cracks: a few cells cracked open along each segment, straight edges glowing green
+	// the cracks: a few cells cracked open along each segment, straight edges glowing red-orange
 	vec2 cq = vec2(uvr.x * 7.0, t * 46.0);
 	vec2 cl = cells(cq, sd > 0.5 ? 11.0 : 23.0);
 	float open = step(0.45, cl.y) * (1.0 - smoothstep(0.85, 0.98, t));
@@ -176,11 +175,11 @@ void fragment() {
 	float lit = max(joint * mix(1.0, 0.6, far_j), crack);
 	// a very slow, gentle swell in the glow (one breath every ~9 s, never dark, never bright: no flashing)
 	float swell = 0.88 + 0.12 * sin(TIME * 0.7 + t * 3.0 + sd * 2.0);
-	vec3 green = vec3(0.36, 1.0, 0.22);
-	c = mix(c, green * 0.6, lit * 0.85);
+	vec3 green = vec3(1.0, 0.36, 0.16);    // (the glow: redstone red-orange since Dec 16)
+	c = mix(c, green * 0.7, lit * 0.85);
 	ALBEDO = pow(clamp(c, 0.0, 1.0), vec3(2.2));
 	ROUGHNESS = mix(mix(0.5, 0.3, ridge), 0.6, lit);
 	SPECULAR = 0.45;
-	EMISSION = pow(green, vec3(2.2)) * lit * 1.6 * swell;
+	EMISSION = pow(green, vec3(2.2)) * lit * 1.3 * swell;
 }
 """

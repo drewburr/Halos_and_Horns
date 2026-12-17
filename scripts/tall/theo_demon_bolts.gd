@@ -1,11 +1,11 @@
-# Demon Theo's lightning (theo_demon.gd): thin jagged green bolts crawling round his forearms and over his fists.
+# Demon Theo's lightning (theo_demon.gd): thin jagged redstone-red bolts (Dec 16: were green) crawling round his forearms and over his fists.
 # Calm on purpose (nothing may flash or strobe): each bolt is a fixed jagged line (laid out once from a fixed-seed
 # RandomNumberGenerator, so it is the same on every screen) that the shader GROWS along its length over a second or two,
 # holds, then draws back from its root, and rests a while before the next; its brightness never changes, only how much of
 # it is drawn, and each bolt keeps its own slow clock (6.5-10.5 s a cycle), so there are always a few out, never all at
 # once. A fork grows from its bolt once the bolt has reached it. The bolts sway a hair (well under 1 Hz).
 # Skinned to his arms with the body's own weights, so they ride his forearms and hands. Unshaded, a hot pale core
-# fading to green at the edge; alpha-scissored, no blending (no sorting trouble). About 1,800 triangles.
+# fading to red at the edge; alpha-scissored, no blending (no sorting trouble). About 1,800 triangles.
 extends RefCounted
 
 const K = preload("res://scripts/tall/tall_kit.gd")
@@ -132,10 +132,10 @@ void fragment() {
 	float tail = back * 1.3;
 	float on = step(along, head) * step(tail, along);
 	if (on < 0.5) { discard; }
-	// a soft hot core: pale where the tube faces the eye, green at its edge
+	// a soft hot core: pale where the tube faces the eye, red at its edge
 	float f = clamp(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0);
-	vec3 green = vec3(0.38, 1.0, 0.24);
-	vec3 core = vec3(0.86, 1.0, 0.78);
+	vec3 green = vec3(1.0, 0.2, 0.1);
+	vec3 core = vec3(1.0, 0.8, 0.66);
 	vec3 c = mix(green, core, smoothstep(0.55, 0.95, f));
 	ALBEDO = pow(c, vec3(2.2)) * 1.6;
 }

@@ -1,4 +1,4 @@
-# Angel Theo's cat (Dec 15): the black cat with amber eyes that sits on his shoulder in the picture, a tiny gold halo
+# Angel Theo's cat (Dec 15): the all-black cat with yellow-green eyes (Dec 16: were amber) that sits on his shoulder in the picture, a tiny gold halo
 # of its own over its head. Sitting up, its front paws together, its tail curled round its feet. Built in its own frame
 # (metres, its feet's middle at the origin, +Z the way it faces, +Y up) and put on his shoulder rigid on the chest bone
 # (lantern_guide_eagle.gd's way: a BoneAttachment3D, the mesh committed rigid); alive in its shader on its own clock
@@ -16,7 +16,7 @@ const SHIFT := Vector3(0.0, 0.004, -0.004)
 # Colours as seen (first guesses from the picture; the shader turns them linear once).
 const PALETTE := {
 	"fur": "#161417", "fur_hi": "#4a4652", "inner_ear": "#4a3438", "nose": "#2c2427",
-	"iris": "#f0a22a", "iris_out": "#b8661a", "iris_in": "#ffd36a", "pupil": "#060505",
+	"iris": "#b4d81e", "iris_out": "#5c8a0e", "iris_in": "#eef56a", "pupil": "#060505",
 	"gold": "#e6bd5c", "gold_hi": "#fff0b8",
 }
 
@@ -304,7 +304,7 @@ void fragment() {
 	float metal = 0.0;
 	vec3 em = vec3(0.0);
 	if (part > 0.5 && part < 1.5) {
-		// the face: its amber eyes (a slit pupil, a bright ring round it, a steady catch-light), a dark nose
+		// the face: its yellow-green eyes (a slit pupil, a bright ring round it, a steady catch-light), a dark nose
 		float ax = abs(lp.x);
 		float blink = pose.w > 0.5 ? pose.z : blink_at(t);
 		vec2 e = vec2(ax - EYE.x, lp.y - EYE.y);
