@@ -29,6 +29,7 @@ const PowerLinks = preload("res://scripts/power_links.gd")   # (powerables, Ted 
 const Ladders = preload("res://scripts/ladders.gd")
 const Rides = preload("res://scripts/rides.gd")   # (the carousel carries its riders: c_state allows for it, Dec 15)
 const TeamLean = preload("res://scripts/team_lean.gd")   # (team ahead: the host works it out, Dec 13)
+const SetBonuses = preload("res://scripts/set_bonuses.gd")   # (full-set team bonuses: the host works them out, Dec 17)
 const Unlocks = preload("res://scripts/unlocks.gd")   # (unlocks, v0.13.0: the host counts XP)
 const Progress = preload("res://scripts/progress.gd")   # (unlocks)
 const VoucherPanel = preload("res://scripts/voucher_panel.gd")   # (unlocks)
@@ -459,6 +460,9 @@ func start_round() -> void:
 	phase = "hiding"
 	phase_time = 3.0 if test_round else hide_time   # (a test round from Creative skips the wait)
 	looks = _looks()   # (before the host's own copies of everyone are made: built once, in the right look)
+	# (full-set team bonuses: from who starts on which team, for the whole round; sent with the round start)
+	SetBonuses.set_active(SetBonuses.compute(ids.map(func(i): return [peers[i]["role"], peers[i].get("outfits", _clean_outfits({}))[peers[i]["role"]]])))
+	print("[host] set bonuses: %s" % (", ".join(SetBonuses.active) if not SetBonuses.active.is_empty() else "none"))
 	for id in ids:
 		_send_round_start(id)
 	for id in ids:
@@ -523,6 +527,7 @@ func _send_round_start(id: int) -> void:
 	send_map(id)   # (the map goes first: same channel, so it always arrives before the round)
 	if id != 1:
 		s_rules.rpc_id(id, GameRules.current)   # (and the rules: the same channel, so before the round too)
+		s_set_bonuses.rpc_id(id, SetBonuses.active)   # (and the round's set bonuses, by set id only: never who)
 	if id == 1:
 		my_eid = rec["eid"]
 		main.online_round_start(round_seed, rec["role"], rec["pos"], phase, phase_time)
@@ -629,6 +634,57 @@ func s_power(link: int, count: int, at: Vector3) -> void:
 @rpc("authority", "call_remote", "reliable")
 func s_powers(list: Array) -> void:
 	PowerLinks.apply_states(list)
+
+
+# The round's full-set team bonuses (set_bonuses.gd): which sets are in play, nothing about who wears them.
+@rpc("authority", "call_remote", "reliable")
+func s_set_bonuses(list: Array) -> void:
+	SetBonuses.set_active(list)
+	print("[net] set bonuses: %s" % (", ".join(SetBonuses.active) if not SetBonuses.active.is_empty() else "none"))
+
+
+# The Stained-glass Saint's wearer only: rough places of invisible demons near us (no ids), a few times a second.
+@rpc("authority", "call_remote", "unreliable")
+func s_shimmer(points: PackedVector3Array) -> void:
+	if main.player.role != "angel" or points.size() > SetBonuses.MAX_SHIMMER:
+		return
+	for pt in points:
+		if not pt.is_finite():
+			return
+	SetBonuses.show_shimmer(main.fx_parent(), points)
+
+
+# Host: the two set bonuses that act from where their wearer stands (the Saint's shimmer, the Lantern Guide's
+# light that minions fade in). Every SAINT_SEND_EVERY seconds.
+var _bonus_accum := 0.0
+var _bonus_rng := RandomNumberGenerator.new()   # (its own: the global one shifts seeded test layouts)
+
+
+func _set_bonus_tick(delta: float) -> void:
+	_bonus_accum += delta
+	if _bonus_accum < SetBonuses.SAINT_SEND_EVERY or SetBonuses.active.is_empty():
+		return
+	_bonus_accum = 0.0
+	var people := []
+	var hidden := []
+	for id in peers:
+		var rec: Dictionary = peers[id]
+		if not rec["in_round"] or rec["role"] == "":
+			continue
+		people.append([id, rec["role"], rec.get("outfits", _clean_outfits({}))[rec["role"]], rec["pos"], true])
+		if rec["role"] == "demon" and _is_vanished(id):
+			hidden.append([rec["pos"], str(rec.get("form", "")) == ""])
+	var plan := SetBonuses.shimmer_plan(people, hidden, _bonus_rng)
+	for viewer in plan:
+		if viewer == 1:
+			SetBonuses.show_shimmer(main.fx_parent(), plan[viewer])
+		elif peers.has(viewer):
+			s_shimmer.rpc_id(viewer, plan[viewer])
+	var spots := SetBonuses.lantern_spots(people)
+	if not spots.is_empty():
+		for owner in minions.keys():
+			if SetBonuses.near_lantern(spots, minions[owner]["pos"]):
+				_minion_gone(owner, true)
 
 
 # The host's game rules (gravity, stamina, damage...): every game plays by them this round.
@@ -1034,6 +1090,7 @@ func _host_tick(delta: float) -> void:
 	for owner in minions.keys():
 		if now() > minions[owner]["until"]:
 			_minion_gone(owner, true)
+	_set_bonus_tick(delta)
 	if TeamLean.host_tick(self, delta):   # (team ahead: one number and the helps' names, a few times a minute)
 		for id in _client_ids():
 			s_lean.rpc_id(id, TeamLean.lean, TeamLean.helped, TeamLean.helps)
@@ -1231,7 +1288,7 @@ func c_state(pos: Vector3, yaw: float, form: String, flying: bool, sneaking := f
 		# (Custom rules can make everyone faster: the allowance grows with them)
 		var fast := maxf(1.0, maxf(GameRules.f("angel_speed"), GameRules.f("demon_speed")))
 		fast *= TeamLean.allow_speed()   # (team ahead: Fleet Feet, and a moment after it goes)
-		var max_speed := DASH_MOVE_SPEED * maxf(1.0, GameRules.f("dash_speed")) if t < rec["dash_until"] else MAX_MOVE_SPEED * fast
+		var max_speed := DASH_MOVE_SPEED * maxf(1.0, Skills.dash_speed_mult()) if t < rec["dash_until"] else MAX_MOVE_SPEED * fast
 		# (riding a carousel: it carries them round on top of their own speed; rides.gd, Dec 15)
 		max_speed += Rides.carry_speed(get_tree(), pos)
 		if flat > max_speed * dt + 1.5 and main.portal_jump_ok(rec["valid_pos"], pos):
@@ -1921,7 +1978,7 @@ func c_bouncy_used(id: int) -> void:
 func heal_player(id: int) -> void:
 	if not peers.has(id) or peers[id]["role"] != "demon":
 		return
-	var hp: float = minf(peers[id]["hp"] + PowerUps.HEAL_AMOUNT * GameRules.f("heal_amount"), PowerUps.MAX_HEALTH)
+	var hp: float = minf(peers[id]["hp"] + PowerUps.heal_amount(), PowerUps.MAX_HEALTH)
 	peers[id]["hp"] = hp
 	print("[host] %s healed up to %d%%" % [peers[id]["name"], int(round(hp * 100.0))])
 	if id == 1:

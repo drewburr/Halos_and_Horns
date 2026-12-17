@@ -1,0 +1,217 @@
+# Full-set team bonuses (set_bonuses.gd; Ted, Dec 17):
+#   godot --headless -s res://tests/test_set_bonuses.gd
+# Every listed set is a full set of its own team; the same set worn twice gives its bonus once, different sets combine;
+# the rule off (or a set that isn't whole, or worn on the wrong team) gives nothing; bonuses that weaken the other
+# team's skills land on those skills; the network list is cleaned; the Stained-glass Saint's shimmer goes to its
+# wearer alone, only for invisible demons in their own form within range, and fades; the Lantern Guide's light.
+extends SceneTree
+
+const Characters = preload("res://scripts/characters.gd")
+const SetAuras = preload("res://scripts/set_auras.gd")
+const SetBonuses = preload("res://scripts/set_bonuses.gd")
+const Skills = preload("res://scripts/skills.gd")
+const PowerUps = preload("res://scripts/powerups.gd")
+const GameRules = preload("res://scripts/game_rules.gd")
+
+var failures := 0
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func check(cond: bool, what: String) -> void:
+	print(("PASS  " if cond else "FAIL  ") + what)
+	if not cond:
+		failures += 1
+
+
+func near(a: float, b: float) -> bool:
+	return absf(a - b) < 0.0001
+
+
+func set_of(t: String, role: String) -> Dictionary:
+	for e in Characters.matching_sets(role):
+		if Characters.body_piece(str(e[1]["head"])) == t:
+			return (e[1] as Dictionary).duplicate()
+	return {}
+
+
+# Each bonus key and the number it changes (with the standard rules and no bonuses: the constant as tuned).
+func values() -> Dictionary:
+	return {
+		"cd_cherub": Skills.cooldown("cherub"), "cd_fire": Skills.cooldown("fire"), "cd_minion": Skills.cooldown("minion"),
+		"fire_time": Skills.fire_lifetime(), "neutralize_range": Skills.neutralize_range(),
+		"dash_travel": Skills.dash_speed_mult(), "dash_reach": Skills.dash_hit_reach(), "dash_damage": float(Skills.dash_damage()),
+		"melee_damage": float(Skills.melee_damage()), "word_stun": Skills.word_stun(), "word_range": Skills.word_range(),
+		"vacuum_time": Skills.vacuum_time(), "vacuum_lock": Skills.vacuum_lockout(), "teleport_range": Skills.teleport_range(),
+		"fear_time": Skills.fear_time(), "stomp_damage": float(Skills.stomp_damage(0.0, Skills.STOMP_BASE_HEIGHT)),
+		"burst_radius": PowerUps.burst_radius(), "heal_amount": PowerUps.heal_amount(), "vanish_time": PowerUps.vanish_time(),
+		"pu_sense": PowerUps.duration("sense"), "pu_quick_run": PowerUps.duration("quick_run"),
+		"pu_quick_throw": PowerUps.duration("quick_throw"), "pu_quick_skills": PowerUps.duration("quick_skills"),
+		"pu_fast_hatred": PowerUps.duration("fast_hatred"),
+	}
+
+
+func _run() -> void:
+	GameRules.current = GameRules.standard()
+	check(GameRules.on("set_bonuses"), "the rule is on as standard")
+	# ---- the list itself ----
+	var teams := {"angel": 0, "demon": 0}
+	for id in SetBonuses.BONUSES:
+		var b: Dictionary = SetBonuses.BONUSES[id]
+		teams[b["team"]] += 1
+		var o := set_of(id, b["team"])
+		check(SetAuras.full_set(o, b["team"]) == id, "%s's matching set is a full set of the %ss" % [id, b["team"]])
+		check(SetBonuses.set_of(o, b["team"]) == id, "...and gives %s's bonus" % id)
+		check(SetAuras.AURAS.has(id), "...and has an aura (the same sets)")
+	check(teams["angel"] == 12 and teams["demon"] == 12, "Ted's 24 sets: 12 angels, 12 demons (%d, %d)" % [teams["angel"], teams["demon"]])
+
+	var base := values()
+	check(near(base["cd_fire"], 2.0) and near(base["dash_damage"], 20.0) and near(base["vanish_time"], 6.5),
+			"no bonuses in play: the numbers as tuned")
+
+	# ---- the same set twice: once ----
+	var dragon := set_of("InfernalDragon", "demon")
+	var two := SetBonuses.compute([["demon", dragon], ["demon", dragon.duplicate()], ["angel", Characters.default_outfit("angel")]])
+	check(two == ["InfernalDragon"], "two Infernal Dragons give one bonus (%s)" % str(two))
+	SetBonuses.set_active(two)
+	check(near(Skills.cooldown("fire"), base["cd_fire"] * 0.75), "Hellfire cooldown x0.75, not x0.5625 (%.3f)" % Skills.cooldown("fire"))
+	check(near(Skills.cooldown("minion"), base["cd_minion"]) and near(Skills.cooldown("cherub"), base["cd_cherub"]), "...and nothing else changed")
+	SetBonuses.set_active(["InfernalDragon", "InfernalDragon"])
+	check(SetBonuses.active == ["InfernalDragon"] and near(SetBonuses.mult("cd_fire"), 0.75), "a doubled id from the network still counts once")
+
+	# ---- different sets combine ----
+	var mixed := SetBonuses.compute([["demon", dragon], ["demon", set_of("LanternGhost", "demon")], ["angel", set_of("PrismaticSeraph", "angel")]])
+	SetBonuses.set_active(mixed)
+	check(mixed.size() == 3, "three sets, three bonuses (%s)" % str(mixed))
+	check(near(Skills.cooldown("fire"), base["cd_fire"] * 0.75) and near(Skills.cooldown("minion"), base["cd_minion"] * 0.5)
+			and near(Skills.cooldown("cherub"), base["cd_cherub"] * 0.75), "Hellfire x0.75, Minion x0.5, Alarm Cherub x0.75 together")
+
+	# ---- what isn't a full set, or isn't on its team ----
+	check(SetBonuses.compute([["angel", dragon]]).is_empty(), "a demon set worn on the angels gives nothing")
+	var no_flame := dragon.duplicate()
+	no_flame["trail"] = "magma"
+	check(SetBonuses.compute([["demon", no_flame]]).is_empty(), "the Dragon set with another flame gives nothing")
+	var other_crown := dragon.duplicate()
+	other_crown["crown"] = "horns_magma"
+	check(SetBonuses.compute([["demon", other_crown]]).is_empty(), "the Dragon set with another crown gives nothing")
+	var tan := dragon.duplicate()
+	tan["skin"] = "tan"
+	check(SetBonuses.compute([["demon", tan]]) == ["InfernalDragon"], "the skin colour doesn't matter")
+	check(SetBonuses.compute([["demon", Characters.default_outfit("demon")]]).is_empty(), "the default outfit gives nothing")
+
+	# ---- the rule off ----
+	GameRules.current["set_bonuses"] = false
+	check(SetBonuses.compute([["demon", dragon]]).is_empty(), "rule off: the host's list is empty")
+	SetBonuses.active = ["InfernalDragon", "ElementalWater"]   # (a stale list must not count either)
+	check(near(Skills.cooldown("fire"), base["cd_fire"]) and near(Skills.dash_damage(), base["dash_damage"]),
+			"rule off: nothing changes even with a list in play")
+	check(not SetBonuses.has("InfernalDragon"), "rule off: no set counts as in play")
+	GameRules.current = GameRules.standard()
+	check(GameRules.clean({"set_bonuses": false})["set_bonuses"] == false and GameRules.clean({})["set_bonuses"] == true,
+			"the rule goes through clean() (off kept, missing = on)")
+
+	# ---- bonuses on the other team's skills ----
+	SetBonuses.set_active(SetBonuses.compute([["demon", set_of("ElementalWater", "demon")]]))
+	check(Skills.dash_damage() == 10, "Water Elemental: the angels' Flying Dash punch does 10, not 20 (%d)" % Skills.dash_damage())
+	SetBonuses.set_active(["FrostDemon"])
+	check(near(Skills.vacuum_time(), base["vacuum_time"] * 0.5) and near(Skills.vacuum_lockout(), 0.0),
+			"Frost Demon: the angels' Vacuum Orb sucks half as long, no lock afterwards")
+	SetBonuses.set_active(["RisingPhoenix"])
+	check(near(Skills.fire_lifetime(), base["fire_time"] * 0.75), "Rising Phoenix: the demons' Hellfire burns 75% as long")
+	SetBonuses.set_active(["TheoDemon"])
+	check(near(Skills.word_range(), base["word_range"] * 0.75), "The Griefer: the angels' Holy Word reaches 75% as far")
+	SetBonuses.set_active(["DeepLure"])
+	check(Skills.stomp_damage(0.0, Skills.STOMP_BASE_HEIGHT) == roundi(base["stomp_damage"] * 0.75), "Deep Lure: Cloud Stomp does 75%")
+	var vesper := set_of("DeepLure", "demon")
+	vesper["head"] = "DeepLureVesper"
+	vesper["crown"] = Characters.set_crown("DeepLureVesper")
+	check(SetBonuses.compute([["demon", vesper]]) == ["DeepLure"], "Vesper's head on the Deep Lure set counts as Deep Lure's")
+
+	# ---- every bonus moves its numbers, the right way ----
+	for id in SetBonuses.BONUSES:
+		var b: Dictionary = SetBonuses.BONUSES[id]
+		SetBonuses.set_active([id])
+		var now := values()
+		for k in b.get("mult", {}):
+			var want: float = base[k] * float(b["mult"][k])
+			check(now.has(k) and (near(now[k], want) or near(now[k], roundf(want))),
+					"%s: %s %.3f -> %.3f (x%s)" % [id, k, base[k], now.get(k, -1.0), str(b["mult"][k])])
+		for k in b.get("plus", {}):
+			check(now.has(k) and near(now[k], base[k] + float(b["plus"][k])), "%s: %s %.2f -> %.2f (+%s)" % [id, k, base[k], now.get(k, -1.0), str(b["plus"][k])])
+		var changed := 0
+		for k in base:
+			if not near(base[k], now[k]):
+				changed += 1
+		check(changed == b.get("mult", {}).size() + b.get("plus", {}).size(), "%s changes only its own numbers (%d)" % [id, changed])
+		check(SetBonuses.lines().size() == 1 and SetBonuses.lines()[0].contains(str(Characters.tall_info(id)[1])),
+				"%s's HUD line names the set: %s" % [id, SetBonuses.lines()[0]])
+
+	# ---- the network list ----
+	check(SetBonuses.clean(["Bogus", 5, "BogBrute", null, "BogBrute", "InfernalDragon"]) == ["InfernalDragon", "BogBrute"],
+			"clean(): known ids only, once each, in order")
+	check(SetBonuses.clean("InfernalDragon").is_empty() and SetBonuses.clean(null).is_empty(), "clean(): junk is an empty list")
+
+	# ---- the Stained-glass Saint: its wearer alone ----
+	var saint := set_of("GlassSaint", "angel")
+	var plain := Characters.default_outfit("angel")
+	var people := [[1, "angel", saint, Vector3.ZERO, true], [2, "angel", plain, Vector3.ZERO, true],
+			[3, "demon", dragon, Vector3(3, 0, 0), true], [4, "angel", saint, Vector3(100, 0, 0), true]]
+	var hidden := [[Vector3(3, 0, 0), true], [Vector3(0, 0, 5), false], [Vector3(30, 0, 0), true]]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	SetBonuses.set_active(SetBonuses.compute(people.map(func(p): return [p[1], p[2]])))
+	check(SetBonuses.active.has("GlassSaint") and SetBonuses.active.has("InfernalDragon"), "the Saint and the Dragon are in play")
+	var plan := SetBonuses.shimmer_plan(people, hidden, rng)
+	check(plan.keys() == [1], "only the Saint's wearer near an invisible demon gets a shimmer (%s)" % str(plan.keys()))
+	if plan.has(1):
+		var pts: PackedVector3Array = plan[1]
+		check(pts.size() == 1, "one shimmer: the disguised one and the one 30 m off are left out (%d)" % pts.size())
+		check(pts.size() == 1 and pts[0].distance_to(Vector3(3, 0, 0)) <= SetBonuses.SAINT_JITTER * 1.5 and pts[0] != Vector3(3, 0, 0),
+				"a rough place near it, never the exact spot")
+	check(not plan.has(2) and not plan.has(3), "a plain angel and the demons get nothing")
+	people[1] = [2, "angel", saint, Vector3.ZERO, true]
+	check(SetBonuses.shimmer_plan(people, hidden, rng).keys().size() == 2, "a second Saint wearer gets their own")
+	check(SetBonuses.shimmer_plan(people, [], rng).is_empty(), "nobody invisible: nothing sent")
+	GameRules.current["set_bonuses"] = false
+	check(SetBonuses.shimmer_plan(people, hidden, rng).is_empty(), "rule off: no shimmer for anyone")
+	GameRules.current = GameRules.standard()
+	SetBonuses.set_active(["InfernalDragon"])
+	check(SetBonuses.shimmer_plan(people, hidden, rng).is_empty(), "the Saint not in this round's list: no shimmer")
+	var demon_saint := people.duplicate()
+	demon_saint[0] = [1, "demon", saint, Vector3.ZERO, true]
+	SetBonuses.set_active(["GlassSaint"])
+	check(not SetBonuses.shimmer_plan(demon_saint, hidden, rng).has(1), "a demon never gets one")
+
+	# the wearer's screen: the shimmer shows, then fades away without updates
+	var root3 := Node3D.new()
+	get_root().add_child(root3)
+	SetBonuses.show_shimmer(root3, PackedVector3Array([Vector3(3, 0, 0)]))
+	var node: Node3D = SetBonuses._shimmer
+	check(is_instance_valid(node) and node.call("shown") == 1, "the wearer's game shows one shimmer")
+	for i in 10:
+		node.call("step", 0.1)
+	var mi := node.get_child(0) as MeshInstance3D
+	check(mi != null and mi.visible and mi.global_position.distance_to(Vector3(3, 0, 0)) < 0.01, "...where the host said, visible")
+	for i in 30:
+		node.call("step", 0.1)
+	check(node.call("shown") == 0, "...and gone once the updates stop")
+	SetBonuses.set_active([])
+	check(not is_instance_valid(SetBonuses._shimmer) or SetBonuses._shimmer.is_queued_for_deletion(), "a new round clears it")
+
+	# ---- the Lantern Guide ----
+	var guide := set_of("LanternGuide", "angel")
+	var lp := [[1, "angel", guide, Vector3(10, 0, 0), true], [2, "angel", plain, Vector3.ZERO, true], [3, "demon", dragon, Vector3(50, 0, 0), true]]
+	SetBonuses.set_active(SetBonuses.compute(lp.map(func(p): return [p[1], p[2]])))
+	var spots := SetBonuses.lantern_spots(lp)
+	check(spots == [Vector3(10, 0, 0)], "the Lantern Guide's wearer is the only light (%s)" % str(spots))
+	check(SetBonuses.near_lantern(spots, Vector3(14, 0, 0)) and not SetBonuses.near_lantern(spots, Vector3(0, 0, 0)),
+			"a minion 4 m from the guide fades, one 10 m off doesn't")
+	SetBonuses.set_active(["InfernalDragon"])
+	check(SetBonuses.lantern_spots(lp).is_empty(), "the guide not in this round's list: no light")
+
+	SetBonuses.set_active([])
+	root3.free()
+	print("%d failure(s)" % failures)
+	quit(1 if failures > 0 else 0)

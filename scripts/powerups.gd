@@ -19,6 +19,7 @@ extends Node
 const Skills = preload("res://scripts/skills.gd")
 const Sfx = preload("res://scripts/sfx.gd")
 const GameRules = preload("res://scripts/game_rules.gd")   # (each power-up can be switched off: Ted, Nov 26)
+const SetBonuses = preload("res://scripts/set_bonuses.gd")   # (full-set team bonuses: Dec 17)
 
 const ANGEL_KINDS := ["sense", "quick_throw", "quick_skills", "quick_run"]
 const DEMON_KINDS := ["fast_hatred", "fire_burst", "heal", "heal", "vanish"]   # (healing turns up twice as often)
@@ -33,11 +34,21 @@ static func surge_mult() -> float:
 
 
 static func burst_radius() -> float:
-	return FIRE_BURST_RADIUS * GameRules.f("burst_radius") * GameRules.f("blast")
+	return FIRE_BURST_RADIUS * GameRules.f("burst_radius") * GameRules.f("blast") * SetBonuses.mult("burst_radius")
 
 
 static func duration(kind: String) -> float:
-	return DURATION.get(kind, 0.0) * GameRules.f("pu_time")
+	return SetBonuses.duration(kind, DURATION.get(kind, 0.0) * GameRules.f("pu_time"))
+
+
+# Invisibility: how long the angels lose track of the demon.
+static func vanish_time() -> float:
+	return Skills.VANISH_TIME * GameRules.f("vanish_time") + SetBonuses.plus("vanish_time")
+
+
+# Unholy Mending: how much of a demon's starting health it gives back.
+static func heal_amount() -> float:
+	return HEAL_AMOUNT * GameRules.f("heal_amount") * SetBonuses.mult("heal_amount")
 
 
 const DURATION := {"sense": 15.0, "quick_throw": 12.0, "quick_skills": 15.0, "quick_run": 15.0, "fast_hatred": 15.0}

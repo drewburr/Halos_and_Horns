@@ -37,6 +37,8 @@ const RULES := {
 	"lean_helps": ["general", "Team ahead", "...most helps at once", 0, 3, 1, 3, "n", "The most helps the team that's behind can have at once (0: none, just the sky and the 'ahead' line)."],
 	"lean_boost": ["general", "Team ahead", "...help strength", 0.25, 3.0, 0.25, 1.0, "x", "How big each help is (x1: +10% running stamina refill, 10% shorter skill cooldowns, +5% speed, +15% Blessing or Hatred refill)."],
 	"lean_sky": ["general", "Team ahead", "Sky shows who's ahead", 0, 0, 0, true, "check", "The sky slowly warms to gold while the angels are ahead, or dims to an ember haze while the demons are."],
+	# (Ted, Dec 17: full sets give their team a small bonus, on as standard: set_bonuses.gd)
+	"set_bonuses": ["general", "Set bonuses", "Full sets give team bonuses", 0, 0, 0, true, "check", "A player wearing a whole matching set with its own crown and blessing or flame (the sets that show an aura) gives their team that set's small bonus for the round, or weakens one of the other team's skills. The same set worn twice counts once; different sets add up. The round's bonuses are listed by set name as it starts."],
 	# ---------------- Demons ----------------
 	"demon_health": ["demons", "Body", "Starting health", 0.5, 3.0, 0.1, 1.0, "x", "How much a demon can take before it's caught (x2: twice the hits)."],
 	"demon_size": ["demons", "Body", "Size", 0.6, 1.6, 0.05, 1.1, "x", "How big a demon is out of disguise (x1.1, the standard: 66% of an angel; above about 1.18 a demon no longer fits the gaps only demons can use). Disguises keep the prop's size."],

@@ -792,7 +792,7 @@ func _hold_key_down(id: String) -> bool:
 # Gravity waits until it's over. What's left afterwards is momentum.
 func _dash_step(delta: float) -> void:
 	_dash_time -= delta
-	velocity = _dash_dir * tuning["dash_speed"] * GameRules.f("dash_speed")
+	velocity = _dash_dir * tuning["dash_speed"] * Skills.dash_speed_mult()
 	if _dash_time > 0.0:
 		return
 	var carry: float = tuning["dash_carry"]
@@ -1621,7 +1621,7 @@ func use_skill(slot: int) -> bool:
 			_leaping = false
 			_fall_speed = 0.0
 			dir = _dash_dir
-			point = global_position + _dash_dir * tuning["dash_speed"] * GameRules.f("dash_speed") * tuning["dash_time"]
+			point = global_position + _dash_dir * tuning["dash_speed"] * Skills.dash_speed_mult() * tuning["dash_time"]
 		"vacuum":
 			point = origin + dir
 		"leap":
@@ -1686,7 +1686,7 @@ signal powerup_taken(kind)
 
 func apply_powerup(kind: String) -> void:
 	if kind == "vanish":
-		vanish_time = Skills.VANISH_TIME * GameRules.f("vanish_time")
+		vanish_time = PowerUps.vanish_time()
 	if kind == "quick_skills":
 		skill_cd.clear()   # all your skills ready right now, so none of the power-up is wasted on a cooldown
 	powerups[kind] = PowerUps.duration(kind)

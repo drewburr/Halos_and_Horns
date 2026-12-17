@@ -6,6 +6,7 @@ extends RefCounted
 
 const GameRules = preload("res://scripts/game_rules.gd")   # (Custom rules scale most of these: Nov 27)
 const TeamLean = preload("res://scripts/team_lean.gd")   # (team ahead: Dec 13)
+const SetBonuses = preload("res://scripts/set_bonuses.gd")   # (full-set team bonuses: Dec 17)
 
 const SKILLS := {
 	# ---- angels ----
@@ -153,7 +154,7 @@ static func stomp_damage(dist: float, drop: float) -> int:
 		return 0
 	var near := 1.0 - dist / radius
 	var high := 1.0 + clampf((drop - STOMP_BASE_HEIGHT) / (STOMP_FULL_HEIGHT - STOMP_BASE_HEIGHT), 0.0, 1.0) * GameRules.f("stomp_damage_grow")
-	return roundi(maxi(STOMP_MIN_DAMAGE, roundi(STOMP_DAMAGE * near * high)) * GameRules.f("stomp_damage"))
+	return roundi(maxi(STOMP_MIN_DAMAGE, roundi(STOMP_DAMAGE * near * high)) * GameRules.f("stomp_damage") * SetBonuses.mult("stomp_damage"))
 
 
 # The numbers the Custom rules change (each is the constant above as standard).
@@ -198,7 +199,39 @@ static func stomp_stun() -> float:
 
 
 static func dash_damage() -> int:
-	return roundi(DASH_DAMAGE * GameRules.f("dash_damage"))
+	return roundi(DASH_DAMAGE * GameRules.f("dash_damage") * SetBonuses.mult("dash_damage"))
+
+
+# How fast (and so how far) the Flying Dash goes, x standard.
+static func dash_speed_mult() -> float:
+	return GameRules.f("dash_speed") * SetBonuses.mult("dash_travel")
+
+
+# How near the dasher's chest must pass a demon's middle to punch it.
+static func dash_hit_reach() -> float:
+	return DASH_HIT_REACH * SetBonuses.mult("dash_reach")
+
+
+static func melee_damage() -> int:
+	return roundi(MELEE_DAMAGE * GameRules.f("melee_damage") * SetBonuses.mult("melee_damage"))
+
+
+static func word_range() -> float:
+	return WORD_RANGE * GameRules.f("word_range") * SetBonuses.mult("word_range")
+
+
+static func word_stun() -> float:
+	return WORD_STUN * GameRules.f("word_stun") * SetBonuses.mult("word_stun")
+
+
+# How long a Hellfire pool burns (before a splash pool's own rule).
+static func fire_lifetime() -> float:
+	return FIRE_LIFETIME * GameRules.f("fire_time") * SetBonuses.mult("fire_time")
+
+
+# How long a vacuumed demon stays locked after the vortex lets go.
+static func vacuum_lockout() -> float:
+	return VACUUM_LOCKOUT * GameRules.f("vacuum_lock") * SetBonuses.mult("vacuum_lock")
 
 
 static func dash_push() -> float:
@@ -220,7 +253,7 @@ static func fire_blessing_burn() -> float:
 
 
 static func vacuum_time() -> float:
-	return VACUUM_TIME * GameRules.f("vacuum_time")
+	return VACUUM_TIME * GameRules.f("vacuum_time") * SetBonuses.mult("vacuum_time")
 
 
 # Share of the way to the middle one yank pulls a demon, 'power' 0 (just opened) .. 1 (the end).
@@ -229,7 +262,7 @@ static func vacuum_pull(power: float) -> float:
 
 
 static func neutralize_range() -> float:
-	return NEUTRALIZE_RANGE * GameRules.f("neutralize_range")
+	return NEUTRALIZE_RANGE * GameRules.f("neutralize_range") * SetBonuses.mult("neutralize_range")
 
 
 static func exhaust_time() -> float:
@@ -247,7 +280,7 @@ static func in_neutralize_beam(from: Vector3, aim: Vector3, mid: Vector3) -> boo
 
 
 static func teleport_range() -> float:
-	return TELEPORT_RANGE * GameRules.f("teleport_range")
+	return TELEPORT_RANGE * GameRules.f("teleport_range") * SetBonuses.mult("teleport_range")
 
 
 static func cherub_radius() -> float:
@@ -267,7 +300,7 @@ static func fear_radius() -> float:
 
 
 static func fear_time() -> float:
-	return FEAR_TIME * GameRules.f("fear_time")
+	return FEAR_TIME * GameRules.f("fear_time") * SetBonuses.mult("fear_time")
 
 
 static func fire_linger() -> float:
@@ -304,7 +337,7 @@ static func cooldown(id: String, lenient := false) -> float:
 	if not SKILLS.has(id):
 		return 0.0
 	var team: String = SKILLS[id].get("team", "")
-	return SKILLS[id]["cooldown"] * GameRules.cooldown_mult(id) * (TeamLean.allow_cooldown(team) if lenient else TeamLean.cooldown_mult(team))
+	return SKILLS[id]["cooldown"] * GameRules.cooldown_mult(id) * SetBonuses.cooldown_mult(id) * (TeamLean.allow_cooldown(team) if lenient else TeamLean.cooldown_mult(team))
 
 
 static func for_team(team: String) -> Array:

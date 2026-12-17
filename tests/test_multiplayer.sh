@@ -38,9 +38,9 @@ fi
 for n in Ava Ben Cal Dee; do
 	extra=""
 	[ "$n" = "Dee" ] && extra="--cheat=teleport,fly --skills=teleport,fly"
-	[ "$n" = "Ava" ] && extra="--skills=cherub,vacuum --say=hello_everyone --cheat=claim"
+	[ "$n" = "Ava" ] && extra="--skills=cherub,vacuum --say=hello_everyone --cheat=claim --wear-set=GlassSaint"
 	[ "$n" = "Cal" ] && extra="--skills=dash,leap"
-	[ "$n" = "Ben" ] && extra="--skills=fire,minion --sayteam=demons_only_secret --kaboom"
+	[ "$n" = "Ben" ] && extra="--skills=fire,minion --sayteam=demons_only_secret --kaboom --wear-set=InfernalDragon"
 	timeout 240 "$GODOT" --headless -- --join=$JOIN $NET --name=$n --autobot --quit-after-round $extra > "$OUT/$n.log" 2>&1 &
 	PIDS+=($!)
 	sleep 0.5
@@ -79,6 +79,10 @@ check "an angel used Holy Leap" "grep -q 'used leap' '$OUT/Cal.log'"
 if sed '/round over/q' "$OUT/Cal.log" | grep -q 'used stomp'; then
 	check "...and the host handled the Cloud Stomp" "grep -q 'cloud stomp hit' '$OUT/host.log'"
 fi
+check "set bonuses: the host found Ava's Saint set and Ben's Dragon set (once each)" "grep -q 'set bonuses: GlassSaint, InfernalDragon$' '$OUT/host.log'"
+for n in Ava Ben Cal Dee; do
+	check "...and $n's game got the same list" "grep -q '\[net\] set bonuses: GlassSaint, InfernalDragon$' '$OUT/$n.log'"
+done
 check "everyone gets everyone's outfits" "grep -q 'outfits for [1-9]' '$OUT/Ava.log'"
 check "the roster shows chosen skills" "grep -q 'Ava(angel,[0-9]*ms,Alarm Cherub+Vacuum Orb)' '$OUT/Ben.log'"
 check "out-of-bounds teleport was blocked" "grep -q 'blocked Dee: out of bounds' '$OUT/host.log'"

@@ -26,6 +26,7 @@ const Cherub = preload("res://scripts/cherub.gd")
 const Fire = preload("res://scripts/fire.gd")
 const Minion = preload("res://scripts/minion.gd")
 const PowerUps = preload("res://scripts/powerups.gd")
+const SetBonuses = preload("res://scripts/set_bonuses.gd")   # (full-set team bonuses: Dec 17)
 const Keybinds = preload("res://scripts/keybinds.gd")
 const PropAnims = preload("res://scripts/prop_anims.gd")
 const PropAnimSounds = preload("res://scripts/prop_anim_sounds.gd")
@@ -3305,6 +3306,7 @@ func _apply_round_environment() -> void:
 
 func start_round() -> void:
 	_reset_round_props(randi())
+	SetBonuses.set_active(SetBonuses.compute([[role, outfits[role]]]))   # (practice: only our own outfit wears a set)
 	_apply_round_environment()
 	Sfx.heal_bus(true)
 	bots_left = 0
@@ -3435,7 +3437,7 @@ func _tick_dashes() -> void:
 			if d == user or not is_instance_valid(d) or not d.has_method("take_hit"):
 				continue
 			var mid: Vector3 = d.global_position + Vector3.UP * 0.5
-			if chest.distance_to(mid) > Skills.DASH_HIT_REACH:
+			if chest.distance_to(mid) > Skills.dash_hit_reach():
 				continue
 			if d.take_hit(Skills.dash_damage(), user):   # (its own Custom rule since Dec 13; was melee's)
 				if user.has_method("confirm_hit"):
@@ -3609,6 +3611,7 @@ func _process(delta: float) -> void:
 	_update_chat(delta)
 	_update_hud(delta)
 	TeamLean.main_tick(self, delta)   # (team ahead: practice works it out; the sky and a HUD line follow it)
+	SetBonuses.main_tick(self, delta)   # (full-set team bonuses: the round's list as it starts, the Saint's shimmer)
 	_update_room_watermark()
 
 
@@ -4175,7 +4178,7 @@ func authority_skill(user: Node3D, user_key: int, id: String, origin: Vector3, d
 			var flight := _fly_until_hit(from, vel, Skills.FIRE_GRAVITY, [user])
 			var spot := ground_below(flight[0] - vel.normalized() * 0.3)
 			var fr := Skills.FIRE_RADIUS * GameRules.f("fire_radius")
-			var fl := Skills.FIRE_LIFETIME * GameRules.f("fire_time")
+			var fl := Skills.fire_lifetime()
 			broadcast_fx("fire", [_fire_counter, from, vel, spot, flight[1], fr, fl])
 			_auth_fires[_fire_counter] = {"owner": user_key, "pos": spot, "lit_at": _now() + flight[1],
 				"until": _now() + flight[1] + fl, "r": fr}
@@ -4202,7 +4205,7 @@ func authority_skill(user: Node3D, user_key: int, id: String, origin: Vector3, d
 		"word":
 			# Holy Word: a shout down the crosshair. Fliers it catches high enough up are struck out of the sky.
 			var aim := dir.normalized()
-			var reach := Skills.WORD_RANGE * GameRules.f("word_range")
+			var reach := Skills.word_range()
 			var q := PhysicsRayQueryParameters3D.create(origin, origin + aim * reach)
 			q.collision_mask = WORLD_LAYER
 			if user is CollisionObject3D:
@@ -4225,10 +4228,10 @@ func authority_skill(user: Node3D, user_key: int, id: String, origin: Vector3, d
 					continue
 				n += 1
 				if d == player:
-					player.strike_down(Skills.WORD_STUN * GameRules.f("word_stun"))
+					player.strike_down(Skills.word_stun())
 					online_struck()
 				elif net:
-					net.strike_down(e[0], Skills.WORD_STUN * GameRules.f("word_stun"))
+					net.strike_down(e[0], Skills.word_stun())
 				broadcast_fx("struck", [d.global_position])
 			if n > 0 and user.has_method("confirm_hit"):
 				user.confirm_hit()
@@ -4296,7 +4299,7 @@ func authority_skill(user: Node3D, user_key: int, id: String, origin: Vector3, d
 
 func authority_melee(user: Node3D, _user_key: int, origin: Vector3, dir: Vector3) -> void:
 	var d = _close_demon(user, dir, Skills.MELEE_RANGE)
-	if d and d.take_hit(roundi(Skills.MELEE_DAMAGE * GameRules.f("melee_damage")), user):
+	if d and d.take_hit(Skills.melee_damage(), user):
 		user.confirm_hit()
 		# (a swing shoves a disguised demon as far as it would the prop: lighter things go further; Ted, Nov 27)
 		bump(d, Vector3(dir.x, 0.0, dir.z).normalized() * PROP_SWAT, null)
@@ -4601,7 +4604,7 @@ func _fire_splash(owner: int, spot: Vector3) -> void:
 		var vel := (to - from) / hop + Vector3.UP * 0.5 * Skills.FIRE_GRAVITY * hop
 		_fire_counter += 1
 		var fr := Skills.FIRE_RADIUS * GameRules.f("fire_radius") * GameRules.f("splash_size")
-		var fl := Skills.FIRE_LIFETIME * GameRules.f("fire_time") * GameRules.f("splash_time")
+		var fl := Skills.fire_lifetime() * GameRules.f("splash_time")
 		broadcast_fx("fire", [_fire_counter, from, vel, to, hop, fr, fl])
 		_auth_fires[_fire_counter] = {"owner": owner, "pos": to, "lit_at": _now() + hop,
 			"until": _now() + hop + fl, "r": fr}
@@ -4642,7 +4645,7 @@ func _vacuum_pulse(center: Vector3, seen: Dictionary, n: int, id: int, was: bool
 			var first := not seen.has(d)
 			seen[d] = true
 			_affect_demon(d, to, (Skills.VACUUM_HATRED_DRAIN if first else Skills.VACUUM_PULSE_DRAIN) * GameRules.f("vacuum_drain"),
-				Skills.vacuum_time() - t + Skills.VACUUM_LOCKOUT * GameRules.f("vacuum_lock"), "VACUUMED!")
+				Skills.vacuum_time() - t + Skills.vacuum_lockout(), "VACUUMED!")
 		i += 1
 	_vacuum_minions(center, reach)
 	if n > 0 and caught != was:
@@ -4859,7 +4862,7 @@ func give_powerup(user_key: int, kind: String, where: Vector3) -> void:
 			net.heal_player(user_key)
 		return
 	if kind == "vanish" and net and net.is_host:
-		net.set_vanished(user_key, Skills.VANISH_TIME * GameRules.f("vanish_time"))   # the angels stop hearing about them
+		net.set_vanished(user_key, PowerUps.vanish_time())   # the angels stop hearing about them
 	if mode == "practice":
 		player.apply_powerup(kind)
 	elif net:
@@ -5971,6 +5974,11 @@ func _handle_command_line() -> void:
 		autobot.main = self
 		autobot.options = args
 		add_child(autobot)
+	if args.has("wear-set"):   # tests: wear a character's whole matching set on its team (e.g. --wear-set=InfernalDragon)
+		for r in ["angel", "demon"]:
+			for e in Characters.matching_sets(r):
+				if Characters.body_piece(str(e[1]["head"])) == args["wear-set"]:
+					outfits[r] = (e[1] as Dictionary).duplicate()
 	if args.has("sure-drops"):   # tests: every redeemed demon drops an angel power-up
 		powerups.catch_drop = 1.0
 	if args.has("buildbot"):   # tests/test_building.sh
