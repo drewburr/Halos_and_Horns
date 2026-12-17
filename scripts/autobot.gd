@@ -81,7 +81,7 @@ func _physics_process(delta: float) -> void:
 		_quitting = true
 		if main.net and main.net.is_host:
 			log_line("host blocked: " + str(main.net.cheat_log))
-		get_tree().create_timer(2.0).timeout.connect(func(): get_tree().quit())
+		get_tree().create_timer(2.0).timeout.connect(main.close_game)
 	# Log every side switch, even one that happens as the round ends.
 	if main.mode == "online" and main.state != main.State.LOBBY and main.role != _last_role:
 		_last_role = main.role

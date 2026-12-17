@@ -290,7 +290,11 @@ func _on_downloaded(result: int, code: int, _headers: PackedStringArray, _body: 
 		_show("restarting", "Updated", "Version %s is installed. Close the game and start it again." % latest)
 		return
 	_show("restarting", "Restarting...")
-	get_tree().quit()
+	var main := get_tree().get_first_node_in_group("main_game")
+	if main != null:
+		main.close_game()   # (winds the game's threads down first: a plain quit() could hang for good, Dec 17)
+	else:
+		get_tree().quit()
 
 
 # Start the new version the way this one was started. Godot doesn't hand back

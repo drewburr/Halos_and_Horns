@@ -1,0 +1,123 @@
+# Closing the game never hangs on its own threads (Dec 17, RL: the update screen's "Restarting..." froze and only
+# Task Manager closed it). A body part way built on the builder's thread loads models and asks the RenderingServer
+# things that only the main loop answers; quit() used to wait for it blind, with the main loop gone, and neither side
+# ever moved. Now main.close_game winds the builder and the background tasks down while frames still run, and every
+# way out of the game goes through it; a blind wait that is left (BgTasks.finish_all, BodyBuilder.stop) at least
+# answers RenderingServer calls (BgTasks.serve_until).
+#   godot --headless -s res://tests/test_quit.gd
+extends SceneTree
+
+const BgTasks = preload("res://scripts/bg_tasks.gd")
+const BodyBuilder = preload("res://scripts/body_builder.gd")
+const Characters = preload("res://scripts/characters.gd")
+const PieceCache = preload("res://scripts/piece_cache.gd")
+const Bodies = preload("res://scripts/bodies.gd")
+
+var failures := 0
+var _sh: Shader
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func check(cond: bool, what: String) -> void:
+	print(("PASS  " if cond else "FAIL  ") + what)
+	if not cond:
+		failures += 1
+
+
+# Asks the RenderingServer something (an answer from the main thread), as a body's build does.
+func _ask(times: int) -> void:
+	for i in times:
+		_sh.get_shader_uniform_list()
+
+
+# A hang must fail the test, not stall it for good.
+func _watchdog(limit_ms: int) -> void:
+	var t := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t < limit_ms:
+		OS.delay_msec(50)
+		if failures < 0:
+			return
+	print("FAIL  hung for %d s: a wait on another thread that the main thread never answers" % (limit_ms / 1000))
+	OS.crash("test_quit hung")
+
+
+func _run() -> void:
+	var dog := Thread.new()
+	dog.start(_watchdog.bind(90000))
+	_sh = Shader.new()
+	_sh.code = "shader_type spatial;\nuniform float a;\nvoid fragment() { ALBEDO = vec3(a); }\n"
+
+	# a waiting blind would never end here (the thread waits for the main thread): served, it is done at once
+	var th := Thread.new()
+	th.start(_ask.bind(20))
+	var t := Time.get_ticks_msec()
+	BgTasks.serve_until(th.is_alive)
+	th.wait_to_finish()
+	check(Time.get_ticks_msec() - t < 3000, "a thread asking the RenderingServer is answered while the main thread waits (%d ms)" % (Time.get_ticks_msec() - t))
+
+	# the background tasks, waited for when the game closes
+	for i in 3:
+		BgTasks.add(_ask.bind(10), "test_quit")
+	t = Time.get_ticks_msec()
+	BgTasks.finish_all()
+	BgTasks.stopping = false
+	check(Time.get_ticks_msec() - t < 3000, "BgTasks.finish_all answers its tasks' RenderingServer calls (%d ms)" % (Time.get_ticks_msec() - t))
+
+	# the body builder's worker wound down half way through a body, frames still running (main.close_game)
+	PieceCache.dir = "user://body_cache_test_quit/"   # (never the game's own: wiped, so the body loads and builds its pieces)
+	_wipe()
+	Characters.check_tall()
+	BodyBuilder.sync = false
+	for team in ["angel", "demon"]:
+		BodyBuilder.prebuild(team, Characters.default_outfit(team), Bodies.BODY_HEIGHT)
+	t = Time.get_ticks_msec()
+	while str(BodyBuilder._building) == "" and Time.get_ticks_msec() - t < 20000:
+		OS.delay_msec(1)
+	check(str(BodyBuilder._building) != "", "the worker is building a body")
+	BodyBuilder.wind_down()
+	t = Time.get_ticks_msec()
+	while BodyBuilder.working() and Time.get_ticks_msec() - t < 30000:
+		await process_frame
+	check(not BodyBuilder.working(), "wound down with frames running, the worker stops after its body (%d ms)" % (Time.get_ticks_msec() - t))
+	t = Time.get_ticks_msec()
+	BodyBuilder.stop()
+	check(Time.get_ticks_msec() - t < 2000, "then stopping it is at once (%d ms)" % (Time.get_ticks_msec() - t))
+
+	# every way out of the game goes through main.close_game
+	var plain := []
+	for f in DirAccess.get_files_at("res://scripts"):
+		if not f.ends_with(".gd"):
+			continue
+		var lines := FileAccess.get_file_as_string("res://scripts/" + f).split("\n")
+		var fn := ""
+		for i in lines.size():
+			var l := lines[i].strip_edges()
+			if lines[i].begins_with("func ") or lines[i].begins_with("static func "):
+				fn = lines[i]
+			if l.begins_with("#") or not l.contains(".quit("):
+				continue
+			if (f == "main.gd" and fn.begins_with("func close_game")) or (f == "updater.gd" and lines[i - 1].strip_edges() == "else:"):
+				continue
+			plain.append("%s:%d" % [f, i + 1])
+	check(plain.is_empty(), "no plain quit() outside main.close_game%s" % ("" if plain.is_empty() else ": " + ", ".join(plain)))
+	var main_src := FileAccess.get_file_as_string("res://scripts/main.gd").replace("\r\n", "\n")
+	check(main_src.contains("set_auto_accept_quit(false)") and main_src.contains("if what == NOTIFICATION_WM_CLOSE_REQUEST:\n\t\tclose_game()"),
+			"the window's X goes through main.close_game")
+	Characters.release()
+	_wipe()
+	failures = -failures - 1   # (lets the watchdog go)
+	dog.wait_to_finish()
+	failures = -failures - 1
+	print("test_quit: %s" % ("all passed" if failures == 0 else "%d FAILED" % failures))
+	quit(1 if failures > 0 else 0)
+
+
+func _wipe() -> void:
+	PieceCache.forget()
+	var d := DirAccess.open(PieceCache.dir)
+	if d != null:
+		for f in d.get_files():
+			d.remove(f)

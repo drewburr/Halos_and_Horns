@@ -36,6 +36,7 @@ const MapData = preload("res://scripts/map_data.gd")
 const Editor = preload("res://scripts/editor.gd")
 const SenseCherub = preload("res://scripts/sense_cherub.gd")
 const Bodies = preload("res://scripts/bodies.gd")
+const BgTasks = preload("res://scripts/bg_tasks.gd")
 const Graphics = preload("res://scripts/graphics.gd")
 const Lamp = preload("res://scripts/lamp.gd")
 const Portal = preload("res://scripts/portal.gd")
@@ -297,6 +298,7 @@ const TUNING_SLIDERS := [
 
 func _ready() -> void:
 	add_to_group("main_game")   # (projectiles report demon hits here)
+	get_tree().set_auto_accept_quit(false)   # (the window's X goes through close_game)
 	if DisplayServer.get_name() == "headless":
 		SETTINGS_PATH = "user://settings_headless.cfg"
 		if FileAccess.file_exists(SETTINGS_PATH):
@@ -1900,9 +1902,7 @@ func _build_menu() -> void:
 		tb.pressed.connect(func(): _step_ui_scale(dir))
 		text_row.add_child(tb)
 	_button(box, "Settings & controls", _open_controls)
-	_button(box, "Quit", func():
-		_save_settings()
-		get_tree().quit())
+	_button(box, "Quit", close_game)
 	menu_status = Label.new()
 	menu_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	menu_status.add_theme_color_override("font_color", Color(1.0, 0.7, 0.5))
@@ -2821,10 +2821,41 @@ func _exit_tree() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_ENTER_TREE:
 		preload("res://scripts/cache_guard.gd").on_start()   # (the pipeline cache's size cap; old cache files)
-	if what == NOTIFICATION_WM_CLOSE_REQUEST and editor != null:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		close_game()
+
+
+# Closing the game: Quit, the window's X, the updater restarting it. What you chose is kept, and the body builder and
+# the background tasks are wound down BEFORE the game quits, while frames still run (Dec 17, RL: the update screen's
+# "Restarting..." froze and only Task Manager closed it). A body part way built on the builder's thread loads models
+# and asks the RenderingServer things that only the main loop answers; quit() used to wait for it with the main loop
+# already gone, and neither side ever moved. The window goes down at once (a body being built can take seconds to finish);
+# anything still at it after 30 s: the game ends itself (settings saved).
+var _closing := false
+
+
+func close_game() -> void:
+	if _closing:
+		get_tree().quit()   # (asked twice: go now)
+		return
+	_closing = true
+	if editor != null:
 		editor.let_go()   # (the lock on a shared map we had open in Creative)
-	if what == NOTIFICATION_WM_CLOSE_REQUEST and _settings_loaded:
+	if _settings_loaded:
 		_save_settings()
+	BgTasks.stopping = true
+	Bodies.BodyBuilder.wind_down()
+	if Bodies.BodyBuilder.working() or BgTasks.pending() > 0 or FxWarmup.loading:
+		AudioServer.set_bus_mute(0, true)
+		get_window().mode = Window.MODE_MINIMIZED   # (the main window can't be hidden)
+	var t := Time.get_ticks_msec()
+	while Bodies.BodyBuilder.working() or BgTasks.pending() > 0 or FxWarmup.loading:
+		if Time.get_ticks_msec() - t > 30000:
+			push_warning("closing: still busy after 30 s (body builder %s, %d background tasks): ending the game" % [Bodies.BodyBuilder.working(), BgTasks.pending()])
+			OS.kill(OS.get_process_id())
+			return
+		await get_tree().process_frame
+	get_tree().quit()
 
 
 func _save_settings() -> void:

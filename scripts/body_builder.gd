@@ -199,6 +199,22 @@ static func busy() -> int:
 
 
 # Stops the worker (waits for the body it is on). The game calls this as it closes (Characters.release).
+# Stops the worker after the body it is on, without waiting for it (main.close_game waits, while frames still run).
+static func wind_down() -> void:
+	if _thread == null:
+		return
+	_mx.lock()
+	_stop = true
+	_jobs.clear()
+	_mx.unlock()
+	_sem.post()
+
+
+# Is the worker still at work (a body part way built)?
+static func working() -> bool:
+	return _thread != null and _thread.is_started() and _thread.is_alive()
+
+
 static func stop() -> void:
 	if _thread == null:
 		return
@@ -208,6 +224,7 @@ static func stop() -> void:
 	_mx.unlock()
 	_sem.post()
 	if _thread.is_started():
+		preload("res://scripts/bg_tasks.gd").serve_until(_thread.is_alive)   # (not a blind wait: it hung quitting, Dec 17)
 		_thread.wait_to_finish()
 	_thread = null
 	_mx.lock()

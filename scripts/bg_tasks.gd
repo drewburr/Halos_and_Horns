@@ -43,6 +43,7 @@ static func finish_all() -> void:
 		if ids.is_empty():
 			return
 		for id in ids:
+			serve_until(func() -> bool: return not WorkerThreadPool.is_task_completed(id))   # (not a blind wait: below)
 			WorkerThreadPool.wait_for_task_completion(id)
 
 
@@ -55,3 +56,16 @@ static func pending() -> int:
 			n += 1
 	_lock.unlock()
 	return n
+
+
+# Waits on the main thread while `busy` says another thread is still at work, answering that thread's questions to the
+# RenderingServer meanwhile. (Dec 17, RL: the update screen's "Restarting..." froze for good and only Task Manager
+# closed it. A thread's RenderingServer calls that return something are answered by the main thread between frames;
+# quitting while the worker was half way through a body left the main thread here waiting for the worker, and the
+# worker waiting for the main thread: the game never closed. Any quit could do it, not only the updater's.)
+static func serve_until(busy: Callable) -> void:
+	var main := OS.get_thread_caller_id() == OS.get_main_thread_id()
+	while busy.call():
+		if main:
+			RenderingServer.force_sync()
+		OS.delay_msec(1)
