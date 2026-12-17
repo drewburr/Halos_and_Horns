@@ -45,6 +45,7 @@ const TALL := {
 	"TallSkeletonRogueBare": "res://scripts/tall/tall_skeleton_rogue_bare.gd",
 	"TallSkeletonMinion": "res://scripts/tall/tall_skeleton_minion.gd",
 	"Treetopper": "res://scripts/tall/treetopper.gd",
+	"TreetopperDerpy": "res://scripts/tall/treetopper_derpy.gd",
 	"Krampus": "res://scripts/tall/krampus.gd",
 	"Lightkeeper": "res://scripts/tall/lightkeeper.gd",
 	"LightkeeperSolenne": "res://scripts/tall/lightkeeper_solenne.gd",
@@ -113,7 +114,7 @@ const TALL := {
 const TALL_FIGURE := {
 	"TallKnight": "man", "TallKnightBare": "man", "TallKnightAmari": "man", "TallBarbarian": "man", "TallBarbarianBare": "man", "TallBarbarianRowan": "man",
 	"TallMage": "woman", "TallMageBare": "woman", "TallMageLiora": "woman", "TallRogue": "woman", "TallRogueHooded": "woman",
-	"Treetopper": "woman", "Lightkeeper": "woman", "LightkeeperSolenne": "woman", "DeepLure": "woman", "DeepLureVesper": "woman", "StormSeraph": "woman", "GlassSaint": "woman", "GuardianPaladin": "man", "FallenPaladin": "man", "HellReceptionist": "woman", "PearlyBouncer": "man", "ChoirCherub": "woman", "RisingPhoenix": "woman", "PegasusKnight": "woman", "SeasonSpring": "woman", "SeasonSummer": "man", "SeasonAutumn": "woman", "SeasonWinter": "man", "SquirrelAngel": "man", "PrismaticSeraph": "woman", "SunPriestess": "woman", "LanternGuide": "man", "Alchemist": "man", "Boop": "man", "SysopSeraph": "man", "GloatImp": "man", "SugarwingSeraph": "woman", "BrimstoneSaucier": "man", "TheoAngel": "man", "TheoDemon": "man", "VeiledWarden": "man", "PlagueDoctor": "man", "Friskers": "woman", "Jess": "woman", "SkunkDemon": "woman", "DoomHerald": "man", "PanTrickster": "man", "RainbowKeeper": "woman", "FerretWitch": "woman", "SaraAngel": "woman", "SaraDemon": "woman",
+	"Treetopper": "woman", "TreetopperDerpy": "woman", "Lightkeeper": "woman", "LightkeeperSolenne": "woman", "DeepLure": "woman", "DeepLureVesper": "woman", "StormSeraph": "woman", "GlassSaint": "woman", "GuardianPaladin": "man", "FallenPaladin": "man", "HellReceptionist": "woman", "PearlyBouncer": "man", "ChoirCherub": "woman", "RisingPhoenix": "woman", "PegasusKnight": "woman", "SeasonSpring": "woman", "SeasonSummer": "man", "SeasonAutumn": "woman", "SeasonWinter": "man", "SquirrelAngel": "man", "PrismaticSeraph": "woman", "SunPriestess": "woman", "LanternGuide": "man", "Alchemist": "man", "Boop": "man", "SysopSeraph": "man", "GloatImp": "man", "SugarwingSeraph": "woman", "BrimstoneSaucier": "man", "TheoAngel": "man", "TheoDemon": "man", "VeiledWarden": "man", "PlagueDoctor": "man", "Friskers": "woman", "Jess": "woman", "SkunkDemon": "woman", "DoomHerald": "man", "PanTrickster": "man", "RainbowKeeper": "woman", "FerretWitch": "woman", "SaraAngel": "woman", "SaraDemon": "woman",
 	"ZombieDemon": "man", "MummyDemon": "man", "FrostDemon": "man", "VenomDemon": "man", "FoxfireSwindler": "man",
 	"PrismaticFiend": "man", "LanternGhost": "man", "ImpBandleader": "man", "ElementalFire": "man", "ElementalWater": "man",
 	"ElementalEarth": "man", "ElementalAir": "man",
@@ -130,7 +131,7 @@ const BODY_LABELS := {"classic": "the classic body", "man": "the tall men's body
 # only (and when the head is the variant, its own upper and lower are drawn: the Hooded Rogue's scarf lies round a hood).
 const TALL_VARIANT := {"TallKnightBare": "TallKnight", "TallBarbarianBare": "TallBarbarian", "TallMageBare": "TallMage",
 	"TallKnightAmari": "TallKnight", "TallMageLiora": "TallMage", "TallBarbarianRowan": "TallBarbarian",
-	"DeepLureVesper": "DeepLure", "LightkeeperSolenne": "Lightkeeper",
+	"DeepLureVesper": "DeepLure", "LightkeeperSolenne": "Lightkeeper", "TreetopperDerpy": "Treetopper",
 	"TallRogueHooded": "TallRogue", "TallSkeletonWarriorBare": "TallSkeletonWarrior",
 	"TallSkeletonMageBare": "TallSkeletonMage", "TallSkeletonRogueBare": "TallSkeletonRogue"}
 # What the Wardrobe lists (Ted, Dec 8: "Can we remove all the unnecessary skins, from all slots and both teams... keep
@@ -141,7 +142,7 @@ const TALL_VARIANT := {"TallKnightBare": "TallKnight", "TallBarbarianBare": "Tal
 # from each team").
 const LISTED_HEADS := {
 	"angel": [["TallKnightAmari", "Amari"], ["TallBarbarianRowan", "Rowan"], ["TallMageLiora", "Liora"],
-		["TallMage", "Angel-Mage"], ["TallRogueHooded", "Rogue"], ["Treetopper", "Tree-topper"],
+		["TallMage", "Angel-Mage"], ["TallRogueHooded", "Rogue"], ["Treetopper", "Tree-topper"], ["TreetopperDerpy", "Cattywampus"],
 		["Lightkeeper", "Lighthouse Keeper"], ["LightkeeperSolenne", "Solenne"], ["StormSeraph", "Storm Seraph"],
 		["GlassSaint", "Stained-glass Saint"], ["GuardianPaladin", "Guardian Paladin"], ["PearlyBouncer", "Pearly-gates Bouncer"],
 		["ChoirCherub", "Choir Cherub"], ["RisingPhoenix", ""], ["PegasusKnight", ""],
@@ -317,7 +318,7 @@ static func classic_outfit(role: String) -> Dictionary:
 const BARE_CROWN := ["VeiledWarden"]
 # Outfits whose matching set wears another character's crown (Ted, Dec 11: the Angler's lure "I don't think anything
 # uses it by default, but Vesper should use it").
-const SET_CROWNS := {"DeepLureVesper": "anglers_lure"}
+const SET_CROWNS := {"DeepLureVesper": "anglers_lure", "TreetopperDerpy": "tree_star"}
 # Outfits whose matching set wears a skin of its own ("<head>": skin id). (Dec 15 the Rainbow Keeper's set wore "rainbow";
 # Dec 16, Ted: "move this awesome transitioning color to the general colors for now, and maybe apply it to a specific
 # angel in the future": she wears her own even tan now, and the rainbow stays a card for everyone.)
@@ -690,7 +691,7 @@ const SKIN_TWINS := {
 	"own:RisingPhoenix": "pale", "own:TallMageLiora": "peach", "own:TallKnightBare": "peach", "own:TallRogueHooded": "peach",
 	# Dec 9 (Ted: "Way too many similar skin-colors for angels"): every angel outfit's own tone goes to the nearest of the
 	# six plain tones (CIEDE2000 under 6.5 each), so the angels' Skin tab is six tones and seven fun colours
-	"own:TallKnightAmari": "bronze", "own:TallBarbarianRowan": "peach", "own:Treetopper": "pale",
+	"own:TallKnightAmari": "bronze", "own:TallBarbarianRowan": "peach", "own:Treetopper": "pale", "own:TreetopperDerpy": "pale",
 	"own:LightkeeperSolenne": "pale", "own:StormSeraph": "pale", "own:GlassSaint": "pale", "own:PearlyBouncer": "bronze",
 	"own:SeasonSpring": "pale", "own:SeasonSummer": "peach", "own:SeasonAutumn": "pale", "own:SeasonWinter": "pale",
 	"own:PrismaticSeraph": "pale", "own:AngelNovice": "pale", "own:AngelSentinel": "tan", "own:AngelPilgrim": "bronze",
@@ -1023,7 +1024,7 @@ static func _build(role: String, outfit: Dictionary, height: float) -> Node3D:
 	sk.add_child(head_att)
 	var hatted := head_c.begins_with("Skeleton") and not head.ends_with(":bare") and not _hat(head_c).is_empty()
 	var hull := head_hull(head_c, hatted)
-	head_att.add_child(_crown_for(outfit["crown"], role, hatted, hull))
+	head_att.add_child(tilt_crown(_crown_for(outfit["crown"], role, hatted, hull), tall_script(head_c) if TALL.has(head_c) else null))
 	var wings: Node3D = null
 	if upper_c == SaraSet.NAME:
 		wings = SaraSet.call_piece(role, "wings", [outfit["skin"]])   # (hers come with her upper body)
@@ -1052,6 +1053,14 @@ static func _mount_wings(sk: Skeleton3D, base: Node3D, wings: Node3D) -> void:
 	holder.transform = (_to_root(sk, base) * sk.get_bone_global_rest(chest)).affine_inverse()
 	att.add_child(holder)
 	holder.add_child(wings)
+
+
+# A head may wear whatever is on it crooked (Dec 17: the Cattywampus Tree-topper's, treetopper_derpy.gd crown_tilt, in
+# head-bone space): the crown, halo or horns put on that head turned by it.
+static func tilt_crown(n: Node3D, head_script) -> Node3D:
+	if head_script != null and head_script.has_method("crown_tilt"):
+		n.transform = head_script.crown_tilt() * n.transform
+	return n
 
 
 # Any crown on any head (Ted, Dec 6: Sara's classic halo on a tall body, and the tall characters' crowns on KayKit
@@ -1120,8 +1129,8 @@ static func _build_tall(rig: Node3D, base: Node3D, sk: Skeleton3D, role: String,
 	sk.add_child(head_att)
 	var hull: PackedVector3Array = PieceCache.hull(s)
 	var crown: String = outfit["crown"]
-	head_att.add_child(PieceCache.node("crown|%s|%s|%s" % [crown, role, (str(hull.size()) + str(hull)).md5_text()],
-			_crown_source(crown, role), func(): return _crown_for(crown, role, false, hull), _crown_script(crown, role)))
+	head_att.add_child(tilt_crown(PieceCache.node("crown|%s|%s|%s" % [crown, role, (str(hull.size()) + str(hull)).md5_text()],
+			_crown_source(crown, role), func(): return _crown_for(crown, role, false, hull), _crown_script(crown, role)), s))
 	# (the skin as an id, or an outfit's own colour as its hex: the skeletons' bone wings take either)
 	# (crowns, wings and every piece above are kept on disk once built: piece_cache.gd)
 	var up: Script = ps["upper"]
