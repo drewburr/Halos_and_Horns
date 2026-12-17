@@ -43,10 +43,11 @@ static func grow(p: Vector3) -> Vector3:
 
 # Colours as seen (the shader turns them linear).
 const PALETTE := {
-	"skin": "#f0c7a8",
+	"skin": "#f2dcc8",
 	"hair": "#a46bd6", "hair_dark": "#52307f", "hair_light": "#e2c8ff",
-	# (the Pegasus Maiden's face colours; the brows her own hair's)
-	"eyes": "#34b4cf", "eyes_ring": "#0f3a5a", "amber": "#c8f4ff",
+	# (the Pegasus Maiden's face colours; the brows her own hair's; Dec 17: the eyes the classic set's green-grey,
+	# sara_body.gd's, its owner's note: they were aqua #34b4cf)
+	"eyes": "#7f9c8a", "eyes_ring": "#33493f", "amber": "#d6e6cf",
 	"brows": "#654579", "lashes": "#2e2238", "lids": "#c898c8",
 	"lips": "#e88a9c", "lips_dark": "#a84a68", "blush": "#f6a2b4", "freckle": "#f2c45a",
 	"ribbon": "#5fc7ad", "ribbon_dots": "#f7f1ff",

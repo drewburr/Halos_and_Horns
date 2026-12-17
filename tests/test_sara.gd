@@ -64,10 +64,10 @@ func _run() -> void:
 	for role in ["angel", "demon"]:
 		for slot in ["crown", "head", "upper", "lower", "skin", "trail"]:
 			for o in Characters.options(slot, role):
-				if SaraSet.accepts(slot, o[0], role) or str(o[1]).contains("Sara"):
+				if SaraSet.accepts(slot, o[0], role) or str(o[1]).contains("Sara") or _named(str(o[1])):
 					leaked.append("%s/%s" % [role, slot])
 		for m in Characters.matching_sets(role):
-			if SaraSet.worn(m[1]) or str(m[0]).contains("Sara"):
+			if SaraSet.worn(m[1]) or str(m[0]).contains("Sara") or _named(str(m[0])):
 				leaked.append(role + " matching set")
 	check(leaked.is_empty(), "not the owner: no Sara option, label or matching set in any slot of either team %s" % str(leaked))
 	var kept := true
@@ -201,3 +201,11 @@ func _run() -> void:
 	Characters.release()
 	print("\n%s (%d failures)" % ["ALL PASSED" if failures == 0 else "SOME FAILED", failures])
 	quit(1 if failures > 0 else 0)
+
+
+# The set's Wardrobe names (Dec 17: "Purple Pixie" / "Violet Vixen") are as private as its old one.
+func _named(label: String) -> bool:
+	for l in SaraSet.LABELS.values():
+		if label.contains(str(l)):
+			return true
+	return false

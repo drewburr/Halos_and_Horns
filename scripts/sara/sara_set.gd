@@ -34,14 +34,18 @@ const DEMON := "res://scripts/sara/sara_demon.gd"
 const TALL_BODY := {"angel": "SaraAngel", "demon": "SaraDemon"}
 const TALL_CROWN := {"angel": "sara_tall_halo", "demon": "sara_tall_horns"}
 const TALL_PATHS := {"angel": "res://scripts/sara/tall/sara_angel_tall.gd", "demon": "res://scripts/sara/tall/sara_demon_tall.gd"}
+# What the Wardrobe calls each team's set (Dec 17, its owner's names; the ids above are unchanged).
+const LABELS := {"angel": "Purple Pixie", "demon": "Violet Vixen"}
+const CROWN_LABELS := {"angel": "Purple Pixie's halo", "demon": "Violet Vixen's horns"}
 
 
 static func has_tall(role: String) -> bool:
 	return ResourceLoader.exists(TALL_PATHS[role])
 
-# Her skin, as seen: a warm, natural tone (the angel's). The demon's is sara_demon.gd's call (`palette()["skin"]`),
-# this until it says otherwise.
-const SKIN_COLOURS := {"angel": "#f0c7a8", "demon": "#f0c7a8"}
+# Her skin, as seen: the Wardrobe's pale tone ("Fair", Characters SKINS "pale"), both teams (Dec 17, its owner's note:
+# pale as the default; it was a warm #f0c7a8, the demon a lilac-rose #e3b7cf). The demon's is sara_demon.gd's call
+# (`palette()["skin"]`), this until it says otherwise.
+const SKIN_COLOURS := {"angel": "#f2dcc8", "demon": "#f2dcc8"}
 # Trail colours (the wardrobe's swatch and, for the demon, the flying flames' tint until sara_demon.gd has its own).
 const TRAIL_COLOURS := {"sara_pixie": "#c9a3ff", "sara_hearts": "#ff5fa2"}
 
@@ -81,12 +85,12 @@ static func options(slot: String, role: String) -> Array:
 	var tall := has_tall(role)
 	match slot:
 		"head", "upper", "lower":
-			return ([[TALL_BODY[role], NAME]] if tall else []) + [[NAME, NAME + " (classic)"]]
+			return ([[TALL_BODY[role], LABELS[role]]] if tall else []) + [[NAME, LABELS[role] + " (classic)"]]
 		"crown":
-			var classic := "Sara's halo" if role == "angel" else "Sara's horns"
+			var classic: String = CROWN_LABELS[role]
 			return ([[TALL_CROWN[role], classic]] if tall else []) + [[CROWN, classic + " (classic)"]]
 		"skin":
-			return [[SKIN, NAME]]
+			return [[SKIN, LABELS[role]]]
 		"trail":
 			return [[TRAILS[role], "Pixie dust" if role == "angel" else "Hearts"]]
 	return []
@@ -106,7 +110,7 @@ static func tall_outfit(role: String) -> Dictionary:
 static func matching_sets(role: String) -> Array:
 	if not owned():
 		return []
-	return ([[NAME, tall_outfit(role)]] if has_tall(role) else []) + [[NAME + " (classic)", outfit(role)]]
+	return ([[LABELS[role], tall_outfit(role)]] if has_tall(role) else []) + [[LABELS[role] + " (classic)", outfit(role)]]
 
 
 # Does this outfit wear any of it? (OutfitThumbs won't draw such a picture in anyone else's game.)

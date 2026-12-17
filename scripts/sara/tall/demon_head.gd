@@ -24,11 +24,12 @@ const GROW := VH.GROW
 const PIVOT := VH.PIVOT
 const HEAD_C := VH.HEAD_C
 
-# Colours as seen (vesper_head.gd's keys: its shader paints her). The hair is the set's demon violet; the eyes blue-green.
+# Colours as seen (vesper_head.gd's keys: its shader paints her). The hair is the set's demon violet; the eyes the classic
+# set's green-grey (Dec 17, its owner's note: they were a vibrant blue-green #13c9b4), with a faint green glow.
 const PALETTE := {
-	"skin": "#e7bccb",
+	"skin": "#f2dcc8",
 	"hair": "#8f4fd0", "hair_dark": "#3f1f66", "hair_light": "#c79bf2", "hair_teal": "#a36ae6",
-	"eyes": "#13c9b4", "eyes_ring": "#064a55", "amber": "#a8fff0", "eye_glow": "#5cf2dc",
+	"eyes": "#7f9c8a", "eyes_ring": "#33493f", "amber": "#d6e6cf", "eye_glow": "#a8d6b4",
 	"brows": "#3a1f55",
 	"teal": "#b45cc8",
 }

@@ -2,7 +2,7 @@
 # as beauty with this skin"). The classic one (sara_angel.gd) is a fairy-warrior; this keeps that soul: her right side
 # the warrior's, her left the fairy's.
 #   figure  - the tall women's shared hourglass figure (tall_figure.gd: torso, arms, hands, legs, feet and its one
-#             skinning rule; every piece worn on the body is placed on it and skinned by that rule), skin #f0c7a8; her
+#             skinning rule; every piece worn on the body is placed on it and skinned by that rule), skin pale #f2dcc8 (Dec 17); her
 #             head is sara_head.gd's (the remodelled head, shared with her demon).
 #   upper   - a moss-green velvet corset bodice with a sweetheart neckline: gold-corded lacing over lilac down the
 #             front (and the back), gold piping, a trim of little leaves round the neckline, vines embroidered up the
@@ -28,17 +28,17 @@ extends RefCounted
 const K = preload("res://scripts/tall/tall_kit.gd")
 const F = preload("res://scripts/tall/tall_figure.gd")
 const NAME := "SaraAngel"
-const LABEL := "Sara"
+const LABEL := "Purple Pixie"
 const ROLE := "angel"
 const CROWN := "sara_tall_halo"
-const CROWN_LABEL := "Sara's halo"
+const CROWN_LABEL := "Purple Pixie's halo"
 
 const HEAD_SCRIPT := "res://scripts/sara/tall/angel_head.gd"
 const FALLBACK := "res://scripts/tall/treetopper.gd"
 
 # Colours as seen (the shaders turn them linear).
 const PALETTE := {
-	"skin": "#f0c7a8",
+	"skin": "#f2dcc8",
 	"bodice": "#468a5c", "bodice_dark": "#24553a", "bodice_light": "#9fd49a", "underlay": "#c9a8f2",
 	"gold": "#e6b955", "gold_light": "#fff1b8",
 	"leggings": "#5a3f8c", "leggings_light": "#b89ae6",

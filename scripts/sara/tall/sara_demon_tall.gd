@@ -29,17 +29,17 @@ const K = preload("res://scripts/tall/tall_kit.gd")
 const F = preload("res://scripts/tall/tall_figure.gd")
 const WingMotion = preload("res://scripts/wing_motion.gd")
 const NAME := "SaraDemon"
-const LABEL := "Sara"
+const LABEL := "Violet Vixen"
 const ROLE := "demon"
 const CROWN := "sara_tall_horns"
-const CROWN_LABEL := "Sara's horns"
+const CROWN_LABEL := "Violet Vixen's horns"
 
 const HEAD_SCRIPT := "res://scripts/sara/tall/demon_head.gd"   # (Dec 13: Vesper's face, blue-green eyes, low pigtails; was sara_head.gd)
 const STAND_IN := "res://scripts/tall/treetopper.gd"   # (a head until hers is there)
 
 # Colours as seen (the shaders turn them linear).
 const PALETTE := {
-	"skin": "#e7bccb",                                             # her demon skin: a soft lilac-rose
+	"skin": "#f2dcc8",                                             # her skin: pale (Fair), the set's default (Dec 17)
 	"satin": "#7e2a72", "satin_deep": "#30102d", "satin_hi": "#e08cc2", "lining": "#8a2f78",
 	"leather": "#4a2046", "leather_hi": "#c47db4",
 	"trousers": "#62285b", "patent": "#5a1d55", "sole": "#140b13",

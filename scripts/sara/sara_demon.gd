@@ -36,7 +36,7 @@ const ROSE_GOLD := Color(0.93, 0.64, 0.55)
 const ROSE := Color(1.0, 0.45, 0.66)
 const VIOLET := Color(0.58, 0.34, 0.92)
 const HEART := Color(0.95, 0.16, 0.42)
-const SKIN := "#e3b7cf"      # her demon skin: a soft lilac-rose (sara_body.gd reads palette())
+const SKIN := "#f2dcc8"      # her demon skin: pale, the Wardrobe's "Fair" (Dec 17; was a lilac-rose #e3b7cf) (sara_body.gd reads palette())
 const HAIR := "#8f4fd0"      # the purple of her hair, a touch deeper and cooler for the demon
 
 # Bits: the vertex colour's alpha says what a surface is (BITS_SHADER)

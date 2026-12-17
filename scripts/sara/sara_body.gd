@@ -28,7 +28,7 @@ const MOUTH_ROLES := ["demon"]
 
 # Colours as seen (the shader turns them linear). A team piece's palette() may replace any of them.
 const PALETTE := {
-	"skin": "#f0c7a8",       # (her skin: Characters passes the outfit's skin over this)
+	"skin": "#f2dcc8",       # (her skin, pale: Dec 17: Characters passes the outfit's skin over this)
 	"hair": "#a46bd6",       # violet
 	"hair_dark": "#52307f",  # in the shade and at the roots
 	"hair_light": "#e2c8ff", # the shine
