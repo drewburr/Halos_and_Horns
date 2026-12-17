@@ -14,7 +14,7 @@
 extends RefCounted
 
 const LABEL := "Marsh glow"
-const PARTS := [14, 12, 12, 8, 6]   # (52: gas, bubbles, fireflies, drips, midges; first guesses, by eye)
+const PARTS := [11, 10, 10, 8, 6]   # (45: gas, bubbles, fireflies, drips, midges; first guesses, by eye; thinned Dec 17)
 
 const HELPERS := """
 // the Swamp Gas flame's colours (effects.gd swamp_ramp): murk .. moss .. sickly glow

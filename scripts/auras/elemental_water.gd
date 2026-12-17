@@ -18,6 +18,9 @@
 #     size in m), asp (width and height, times sz), age (0..1 through this life), rnd (a random number for this life),
 #     ex (anything else, reaches the fragment as md.z), fade (how much shows, 0..1). P, t, cy are declared for the
 #     usual life loop: P = seconds a life; t = tm / P + s1; cy = floor(t); age = fract(t); rnd = hf(cy, s3).
+#   Left behind (Dec 17): a sprite with a life is drawn where the body was when it was born (set_auras.gd header).
+#     VERTEX may set trail = 0.0 (stays with the body: orbits) or ago (seconds since born); aura_speed(ago) and
+#     cur_speed are how fast the body went then / goes now (m/s).
 #   FRAGMENT: in scope p (-1..1 across the sprite, y up), age, rnd, md (md.z = ex), tm, r2 = dot(p, p). Set a (its
 #     coverage), col (its colour, linear; hexes through lin()), glow (the share that adds light, 0..1). The shader
 #     fades every sprite to nothing by the square's edge, into what it touches and past ~35 m, and never lets it
@@ -97,6 +100,7 @@ const VERTEX := """
 			ex = R;
 			rnd = pud;
 			fade = pud > 0.5 ? 1.0 : smoothstep(0.0, 0.12, age) * (1.0 - smoothstep(0.4, 1.0, age));
+			trail = 0.0;   // (the puddle is at its feet, and its rings are drawn toward the camera from there: they stay)
 		} else if (part == 3) {
 			// a tiny golden fish swimming round it in a blob of water, bobbing
 			float dir = s1 < 0.5 ? 1.0 : -1.0;

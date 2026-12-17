@@ -25,6 +25,10 @@ const KINDS := {
 	"acorn": {"label": "DJ Sqrltail_", "color": Color(1.0, 0.54, 0.12)},
 	# (Ted, Dec 15: "a shuriken, or tiny spinning (end-over-end) dagger": the Doom Herald's throwing dagger, herald_dagger.gd)
 	"herald_dagger": {"label": "Doom Herald", "color": Color(0.55, 0.49, 1.0)},
+	# (Ted, Dec 17: "Please add a new Blessing for the Rainbow Keeper... make her projectiles the multi-colored bubbles":
+	# rainbow_bubble.gd; and "please add a Rolling Pin Blessing" for the Sugarwing Seraph: rolling_pin.gd)
+	"rainbow_bubble": {"label": "Rainbow Keeper", "color": Color(0.48, 0.94, 0.78)},
+	"rolling_pin": {"label": "Sugarwing Seraph", "color": Color(0.85, 0.63, 0.4)},
 }
 
 

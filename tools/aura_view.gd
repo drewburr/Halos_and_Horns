@@ -1,9 +1,11 @@
 # Looks at a full set's aura (set_auras.gd): the matching set built as the game builds it, standing, at a few moments.
 #   tools\render_hidden.ps1 -s res://tools/aura_view.gd '--' --set=InfernalDragon --out=dragon
-#   --set     the character (Characters.body_piece of its head: InfernalDragon, StormSeraph, ...)
-#   --out     name: tools/previews/aura_<out>_sheet.png
+#   --set     the character (Characters.body_piece of its head: InfernalDragon, StormSeraph, ...); several, comma
+#             separated, or "all" (every aura): one sheet each, in one run
+#   --out     name: tools/previews/aura_<out>_sheet.png (several sets: <out>_<set>)
+#   --run     m/s: the trail laid as if the body had run (forward) up to where it stands (default 0: standing)
 #   --light   day | dusk | night (default: day then night side by side: an aura must read in both)
-#   --shots   front,three,close (default front,three,close)
+#   --shots   front,three,close,side (default front,three,close)
 #   --gap     seconds of game time between the pictures in a row (default 0.6): the sprites move with TIME
 #   --sheetscale (default 0.5)
 # Prints SHADER ERROR lines through render_hidden.ps1 if the aura's shader doesn't compile.
@@ -36,11 +38,19 @@ func _set_of(t: String) -> Array:
 func _go() -> void:
 	load("res://scripts/sara/sara_set.gd").force_owned = true
 	SetAuras.preview = true
-	var who := _arg("set", "InfernalDragon")
+	SetAuras.fake_run = Vector3(0, 0, -float(_arg("run", "0")))
+	var whos := _arg("set", "InfernalDragon").split(",")
+	if whos[0] == "all":
+		whos = PackedStringArray(SetAuras.AURAS.keys())
+	for who in whos:
+		await _one(who, whos.size() > 1)
+	quit()
+
+
+func _one(who: String, many: bool) -> void:
 	var found := _set_of(who)
 	if found.is_empty():
 		print("no matching set for ", who)
-		quit(1)
 		return
 	var role: String = found[0]
 	var outfit: Dictionary = found[1]
@@ -111,6 +121,10 @@ func _go() -> void:
 				"three":
 					cam.position = Vector3(2.4, 1.5, -2.6) * k + Vector3(0, 0.3, 0); cam.fov = 40
 					cam.look_at(Vector3(0, 0.95 * k, 0))
+				"side":
+					# (running: from the side and a little ahead, the trail streaming off behind)
+					cam.position = Vector3(4.6, 1.6, -1.2) * k + Vector3(0, 0.3, 0); cam.fov = 45
+					cam.look_at(Vector3(0, 0.8 * k, 1.4 * k))
 				"close":
 					cam.position = Vector3(0.0, 1.5, -1.7) * k + Vector3(0, 0.1, 0); cam.fov = 40
 					cam.look_at(Vector3(0, 1.2 * k, 0))
@@ -130,7 +144,11 @@ func _go() -> void:
 		big.blit_rect(imgs[i], Rect2i(0, 0, w, h), Vector2i((i % cols) * w, (i / cols) * h))
 	var sc := float(_arg("sheetscale", "0.5"))
 	big.resize(int(big.get_width() * sc), int(big.get_height() * sc), Image.INTERPOLATE_LANCZOS)
-	var out := "res://tools/previews/aura_%s_sheet.png" % _arg("out", who.to_lower())
+	var nm := _arg("out", who.to_lower())
+	if many:
+		nm = "%s_%s" % [_arg("out", "aura"), who.to_lower()]
+	var out := "res://tools/previews/aura_%s_sheet.png" % nm
 	big.save_png(out)
 	print("saved ", ProjectSettings.globalize_path(out))
-	quit()
+	vp.queue_free()
+	await process_frame

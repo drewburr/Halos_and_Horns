@@ -16,6 +16,8 @@
 #     fine orange piping down the outside seams, cargo pockets and ribbed ankle cuffs (his bare furry feet below). All
 #     drawn in the head file's shader (P_CLOTH). (The gold lame tracksuit of Dec 13 is gone.)
 #   - orange DJ headphones round his neck (black band, Dutch-orange cups, silver rims), resting on the collar;
+#   - (Dec 17) while his full-set aura shows, the equalizer bars printed on his tee bounce to its beat (EqLive, near the
+#     end: a copy of his material swapped in only then; with no aura nothing changes);
 #   - a huge fluffy tail out of the joggers' back under the shirt's hem, down and up behind him in a tall S, tufted
 #     all over (locks round a lobed shell), on helper bones of its own (Sway);
 #   - (Dec 15) his own wings, squirrel_angel_wings.gd: swept-back charcoal feathers going Dutch orange at the tips, an LED
@@ -58,6 +60,10 @@ static func add(sk: Skeleton3D, slot: String, _role: String, skin_hex: String) -
 			K.put(sk, "SquirrelAngel_Body", _upper_mesh(), m)
 			K.put(sk, "SquirrelAngel_Jacket", _jacket_mesh(), m)
 			K.put(sk, "SquirrelAngel_Gear", _gear_mesh(), m)
+			if sk.get_node_or_null("SquirrelAngelEq") == null:
+				var eq := EqLive.new()   # (his tee's bars bounce while his aura shows: see EqLive)
+				eq.name = "SquirrelAngelEq"
+				sk.add_child(eq)
 		"lower":
 			K.put(sk, "SquirrelAngel_Legs", _lower_mesh(), m)
 			K.put(sk, "SquirrelAngel_Tail", Sway.remapped(_tail_mesh(), sk, tail), m)
@@ -902,6 +908,108 @@ class Sway extends SkeletonModifier3D:
 			sk.set_bone_pose_position(bi, piv - bs * piv)
 			sk.set_bone_pose_rotation(bi, bs.get_rotation_quaternion())
 		_known = true
+
+
+# ---------------- his tee's equalizer bars, live while his aura shows ----------------
+# (Ted, Dec 17: "Would it be possible to make the equalizer bars on his shirt become animated as part of his aura?")
+# While his full-set aura shows (set_auras.gd: its SetAura node's Sprites are on; scripts/auras/squirrel_angel.gd), his
+# body piece (SquirrelAngel_Body: the tee is on it) is drawn with a copy of his material whose shader has a few lines
+# more after the bars' height (squirrel_angel_head.gd, the tee's print): the seven bars bounce like a music visualizer,
+# the bass ones on the aura's beat (0.8 Hz, the acorns' hop), the treble ones on slow noise (under ~2 bounces a second),
+# smoothly; only their height moves, never the light, and they stay under the record. It is his own shader drawing his
+# own tee, so the bars stay on his chest however he moves. With no aura nothing changes at all: the same material as
+# always (so the same look and the same Wardrobe pictures). If that line of the head file ever changes, no copy is made
+# and the bars just stay still. Heights and speeds are first guesses.
+class EqLive extends Node:
+	const LINE := "float bh = 0.012 + 0.026 * h3(vec3(bi, 7.0, 3.0));"
+	const LIVE := """
+			// (live while his aura shows: squirrel_angel.gd EqLive) bass on the beat, treble on slow noise
+			float eq_b = clamp(bi / 6.0, 0.0, 1.0);
+			float eq_f = fract((TIME - eq_b * 0.06) / 1.25);
+			float eq_k = smoothstep(0.0, 0.16, eq_f) * exp(-max(eq_f - 0.16, 0.0) * 3.2);
+			float eq_lv = 0.12 + 0.55 * eq_k * (1.0 - 0.6 * eq_b) + 0.5 * n3(vec3(bi * 1.7 + 3.0, TIME * (1.2 + 0.9 * eq_b), 4.0)) * (0.45 + 0.55 * eq_b);
+			bh = 0.008 + 0.036 * clamp(eq_lv, 0.0, 1.0);"""
+	static var _shader: Shader = null
+	static var _made := false
+	static var _live := {}     # his material -> its live copy
+	static var _names := []    # his shader's uniforms
+
+	var _body: MeshInstance3D = null
+	var _base: Material = null   # his body's own material (whatever it was when the aura was found)
+	var _aura: Node = null
+	var _tries := 0
+	var _wait := 0.0
+
+	# The live copy of material m (null if the head file's bar line isn't there). Copied value by value, never
+	# Material.duplicate() (skin_cycle.gd `_copy`: that drops the vec3 colours of copy and original).
+	static func live_of(m: Material) -> Material:
+		if not _made:
+			_made = true
+			var code: String = SH._shader_code()
+			if code.contains(LINE):
+				_shader = Shader.new()
+				_shader.code = code.replace(LINE, LINE + LIVE)
+		if _shader == null or not m is ShaderMaterial:
+			return null
+		if not _live.has(m):
+			var c := ShaderMaterial.new()
+			c.shader = _shader
+			c.render_priority = (m as ShaderMaterial).render_priority
+			_live[m] = c
+			_sync(m, c)
+		return _live[m]
+
+	static func _sync(m: ShaderMaterial, c: ShaderMaterial) -> void:
+		if _names.is_empty():
+			_names = m.shader.get_shader_uniform_list().map(func(u): return str(u["name"]))
+		for n in _names:
+			var v = m.get_shader_parameter(n)
+			if v != null and c.get_shader_parameter(n) != v:
+				c.set_shader_parameter(n, v)
+
+	func _process(delta: float) -> void:
+		if not is_instance_valid(_aura):
+			_aura = null
+			_wait -= delta
+			if _wait > 0.0:
+				return
+			_wait = 0.5
+			_aura = _find()
+			if _aura == null:
+				_tries += 1
+				if _tries > 6:
+					set_process(false)   # (no aura on this body: not a full set)
+				return
+			_body = get_parent().get_node_or_null("SquirrelAngel_Body") as MeshInstance3D
+			if _body == null:
+				set_process(false)
+				return
+			_base = _body.material_override
+			live_of(_base)   # (made now, as the body is dressed, not the moment it first shows)
+		var spr := _aura.get_node_or_null("Sprites") as Node3D
+		var on := spr != null and spr.visible
+		var live := live_of(_base)
+		if live == null:
+			return
+		if on:
+			if _body.material_override == _base:
+				_body.material_override = live
+			if _body.material_override == live:
+				_sync(_base as ShaderMaterial, live)   # (a moving skin, skin_cycle.gd, changes his colours as it goes)
+		elif _body.material_override == live:
+			_body.material_override = _base
+
+	# His aura's node: set_auras.gd puts it ("SetAura") on the body's rig, a few levels above the skeleton.
+	func _find() -> Node:
+		var n := get_parent()
+		for i in 5:
+			if n == null:
+				return null
+			var a := n.get_node_or_null("SetAura")
+			if a != null:
+				return a
+			n = n.get_parent()
+		return null
 
 
 

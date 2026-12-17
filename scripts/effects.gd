@@ -429,10 +429,10 @@ void fragment() {
 # Gas, the Bog Brute's and the Skunk Diva's): murky green clouds rolling off it with a sickly glow inside; LOOK 7
 # "frost_fire" (Frostfire, the Frost Demon's): ice-blue fire with splintered edges, snowflakes drifting down;
 # LOOK 8 "venom_fire" (Venom, the Poison Arrow Demon's): toxic green-yellow fire with dark blisters bubbling in it,
-# glowing drips falling; LOOK 9 "ghost_fire" (Ghostfire, the Lantern Ghost's): pale see-through wisps swaying
-# up; LOOK 10 "chroma_fire" (Chroma Cycle): the whole fire turning through every colour, each flame keeping the
-# colour it was born in, so the trail behind runs in bands; LOOK 11 "aurora_fire" (Aurora): flames born green
-# that turn teal, blue and violet as they rise, shimmering in curtains.
+# glossy droplets of venom dripping off it and falling (Dec 17); LOOK 9 "ghost_fire" (Ghostfire, the Lantern
+# Ghost's): pale see-through wisps swaying up; LOOK 10 "chroma_fire" (Chroma Cycle): the whole fire turning
+# through every colour, each flame keeping the colour it was born in, so the trail behind runs in bands; LOOK 11
+# "aurora_fire" (Aurora): flames born green that turn teal, blue and violet as they rise, shimmering in curtains.
 const FLY_FIRE_SHADER := """
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled, world_vertex_coords;
@@ -611,6 +611,9 @@ void fragment() {
 	float crust = 0.0;    // magma: cooled rock here
 	float hu = 0.0;       // prismatic: where on the rainbow this bit of fire is
 	float bill = 0.0;     // coin toss: a banknote, not a coin
+	float drop = 0.0;     // venom: a droplet of venom (its own colour, dcol, and glow, dglow), not fire
+	vec3 dcol = vec3(0.0);
+	float dglow = 0.0;
 	float soft = 0.35;    // how softly a shed flame's edge fades
 	if (dat.w > 0.75) {
 		// one big tongue of flame hanging from the flier: round at its root, licking out into ragged forks
@@ -708,8 +711,41 @@ void fragment() {
 				// a glint of gold, four-pointed
 				a = exp(-r2 * 9.0) * 0.35 + exp(-r2 * 40.0) + (exp(-abs(p.x) * 18.0 - abs(p.y) * 2.4) + exp(-abs(p.y) * 18.0 - abs(p.x) * 2.4)) * 0.7;
 				tw = 0.45 + 0.55 * tw * tw;
-			} else if (LOOK == 5 || LOOK == 8) {
-				// a drop falling (spray; poison), drawn out above
+			} else if (LOOK == 8) {
+				// (Dec 17, Ted: "Please add little properly-colored droplets of venom coming from the Venom flame")
+				// a droplet of venom dripping off the fire and falling: a glossy teardrop, round below and drawn up to
+				// a point above (more as it speeds up), in the venom's own toxic yellow-green (#a8e01c), darker round
+				// its rim and down its far side, brighter where the light gathers low in it, a bright highlight up its
+				// near side and a little one low on the other; a faint toxic glow round it. It doesn't twinkle: it
+				// just fades as it falls. (Sizes first guesses, by eye.)
+				drop = 1.0;
+				float st = 1.0 + 0.7 * smoothstep(0.0, 0.5, age);
+				vec2 q = vec2(p.x, p.y + 0.3);
+				float r0 = 0.4;
+				float tip = r0 * (1.1 + 0.9 * st);
+				float d = length(q) - r0;
+				if (q.y > 0.0) {
+					float w = r0 * pow(clamp(1.0 - q.y / tip, 0.0, 1.0), 1.25);
+					d = q.y < tip ? (abs(q.x) - w) / sqrt(1.0 + pow(1.25 * r0 / tip, 2.0)) : length(q - vec2(0.0, tip));
+				}
+				float aa = max(fwidth(d), 0.01);
+				float body = 1.0 - smoothstep(-aa, aa, d);
+				float inner = clamp(-d / r0, 0.0, 1.0);                                      // 0 at its rim .. 1 deep in it
+				float low = exp(-dot(q - vec2(0.08, -0.14), q - vec2(0.08, -0.14)) * 14.0);   // (light gathering low in it)
+				vec2 hq = (q - vec2(-0.15, 0.06)) * vec2(1.6, 0.9);
+				float hl = max(exp(-dot(hq, hq) * 160.0), exp(-dot(q - vec2(0.16, -0.22), q - vec2(0.16, -0.22)) * 320.0) * 0.5);
+				vec3 venom = vec3(0.4, 0.75, 0.008);                                          // (#a8e01c, linear)
+				vec3 c = mix(vec3(0.05, 0.12, 0.0), venom * 0.8, smoothstep(0.0, 0.5, inner));
+				c = mix(c, venom * 0.45, smoothstep(-0.1, 0.5, q.x + q.y * 0.4) * 0.45 * (1.0 - low));
+				c += venom * low * 0.55;
+				c = mix(c, vec3(1.9, 2.1, 1.2), hl);
+				float halo = exp(-max(d, 0.0) * 16.0) * 0.16 * (1.0 - body);
+				a = body + halo;
+				dcol = mix(venom, c, body / max(a, 0.001));
+				dglow = mix(1.0, 0.08 + 0.25 * low + 0.7 * hl, body / max(a, 0.001));
+				tw = 1.0;
+			} else if (LOOK == 5) {
+				// a drop falling (spray), drawn out above
 				float r3 = p.x * p.x + p.y * p.y * (p.y > 0.0 ? 0.3 : 1.0);
 				a = exp(-r3 * 8.0) * 0.35 + exp(-r3 * 30.0);
 				tw = 0.85 + 0.15 * tw;
@@ -911,8 +947,8 @@ void fragment() {
 		col = frost_ramp(h);
 		glow = 0.5 + 0.4 * smoothstep(0.3, 1.0, h);
 	} else if (LOOK == 8) {
-		col = venom_ramp(h);
-		glow = 0.5 + 0.4 * smoothstep(0.3, 1.0, h);
+		col = drop > 0.5 ? dcol : venom_ramp(h);
+		glow = drop > 0.5 ? dglow : 0.5 + 0.4 * smoothstep(0.3, 1.0, h);
 	} else if (LOOK == 9) {
 		col = ghost_ramp(h);
 		glow = 0.7 + 0.25 * smoothstep(0.3, 1.0, h);
@@ -1310,7 +1346,7 @@ class FlyFlames extends Node3D:
 		"bubble_spray": [2.0, 0.9, 1.0, 5.0, 0.45, 1.0, 1.5],    # bubbles drifting up; spray drops falling
 		"swamp_gas": [2.6, 2.0, 0.5, 0.0, 0.4, 1.5, 0.45],      # lazy clouds; glowing flecks
 		"frostfire": [1.2, 2.2, 1.6, 0.7, 0.8, 2.2, 0.5],       # snowflakes drifting down
-		"venom_flame": [1.1, 0.9, 2.4, 6.0, 1.0, 1.4, 0.6],     # poison drips falling
+		"venom_flame": [1.1, 0.9, 2.4, 6.0, 1.0, 2.4, 0.6],     # droplets of venom dripping off, falling (Dec 17: bigger, 1.4 was)
 		"ghostfire": [1.8, 2.0, 1.2, 0.0, 0.6, 1.6, 0.45],      # slow wisps
 		"chroma_cycle": [1.3, 1.5, 2.2, 0.0, 1.0, 2.0, 1.0],
 		"aurora_flame": [1.6, 1.6, 1.8, 0.0, 0.8, 1.6, 0.7],
@@ -1490,7 +1526,8 @@ class FlyFlames extends Node3D:
 				v.z += cos(e[0] * 7.0 + e[3] * 20.0) * wander * delta
 			e[2] = v
 			e[1] += v * delta
-			_mm.set_instance_transform(1 + nf + i, inv * Transform3D(Basis.from_scale(Vector3.ONE * (e[5] * (1.0 - 0.4 * e[0]))), e[1]))
+			# (embers shrink as they die; a droplet of venom keeps its size and only fades)
+			_mm.set_instance_transform(1 + nf + i, inv * Transform3D(Basis.from_scale(Vector3.ONE * (e[5] * (1.0 - (0.0 if look == "venom_flame" else 0.4) * e[0]))), e[1]))
 			_mm.set_instance_custom_data(1 + nf + i, Color(e[0], e[3], 0.0, 0.5))
 
 	# How long a flame lasts, an ember lasts, and how fast flames rise, for this look.

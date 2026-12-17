@@ -1,14 +1,21 @@
 # The full-set aura of the Alchemist (set_auras.gd; Ted, Dec 16: every complete set gets one): "Transmutation".
-# Built from his crown (potion_halo: a ring of bubbling, steaming bottles), his blessing (projectile.gd's potion: his six
-# potion colours, alchemist.gd POTION) and his gold (#d4a83c on Ted's navy #002766):
-#   0 potion bubbles rising round him from his feet, glassy (a bright rim, a faint tint inside, a highlight), each in one
-#     of his six potions, wobbling up and swelling a little as they thin away (no pop: a flash);
+# Built from his crown (potion_halo: a ring of bubbling, steaming bottles), his bandolier of little corked vials, his
+# blessing (projectile.gd's potion: his six potion colours, alchemist.gd POTION) and his gold (#d4a83c on Ted's navy
+# #002766):
+#   0 (Dec 17, Ted: "The bubbles aren't quite right and I want the Rainbow Keeper to have them ... Instead, can he
+#     occasionally have occasional little vials that drop and leave little colored splats?") now and then a little
+#     corked vial of one of his six potions slips from his bandolier at hip height, tumbles to the ground and breaks:
+#     a small splat of its potion spreads where it fell (lying flat: drawn squashed as the ground is seen), a few
+#     drops round it and glints of broken glass, glowing softly, and fades over a few seconds (about three vials in
+#     five seconds). The vial falls with him; the splat stays where it fell, so if he runs on it is left behind. (His
+#     bubbles went to the Rainbow Keeper's aura, rainbow_keeper.gd.)
 #   1 coloured vapour curling up off him like the steam off his bottles, each puff slowly turning from one potion's
 #     colour into the next as it rises (the transmutation);
 #   2 a ring of gold alchemical glyphs (fire, water, air, earth, sun/gold, moon/silver, salt: the old elemental signs)
-#     standing round his feet, turning slowly, each fading out and back in as another sign now and then;
+#     standing round his feet, turning slowly, each fading out and back in as another sign now and then (Ted kept
+#     these: "not the weird shapes in the background");
 #   3 gold sparks: little four-pointed glints spiralling up off the glyph ring and fading.
-# 48 sprites. Sizes, counts and speeds are first guesses, by eye. Looks only: no light, no sound, no gameplay.
+# 32 sprites (was 48). Sizes, counts and speeds are first guesses, by eye. Looks only: no light, no sound, no gameplay.
 #
 # How an aura file works. set_auras.gd builds one shader per aura from its SHADER, with this file's code pasted into
 # its LOOK 100 branch (vertex and fragment) and HELPERS before vertex(). One MultiMesh of camera-facing quads per body;
@@ -18,6 +25,9 @@
 #     size in m), asp (width and height, times sz), age (0..1 through this life), rnd (a random number for this life),
 #     ex (anything else, reaches the fragment as md.z), fade (how much shows, 0..1). P, t, cy are declared for the
 #     usual life loop: P = seconds a life; t = tm / P + s1; cy = floor(t); age = fract(t); rnd = hf(cy, s3).
+#   Left behind (Dec 17): a sprite with a life is drawn where the body was when it was born (set_auras.gd header).
+#     VERTEX may set trail = 0.0 (stays with the body: orbits) or ago (seconds since born); aura_speed(ago) and
+#     cur_speed are how fast the body went then / goes now (m/s).
 #   FRAGMENT: in scope p (-1..1 across the sprite, y up), age, rnd, md (md.z = ex), tm, r2 = dot(p, p). Set a (its
 #     coverage), col (its colour, linear; hexes through lin()), glow (the share that adds light, 0..1). The shader
 #     fades every sprite to nothing by the square's edge, into what it touches and past ~35 m, and never lets it
@@ -29,7 +39,7 @@
 extends RefCounted
 
 const LABEL := "Transmutation"
-const PARTS := [18, 8, 8, 14]
+const PARTS := [4, 8, 8, 12]   # vials and their splats, vapour, glyphs, sparks (32)
 
 const HELPERS := """
 // his six potions, as seen (alchemist.gd POTION, projectile.gd POTIONS)
@@ -60,15 +70,40 @@ float al_glyph(vec2 p, int g) {
 
 const VERTEX := """
 		if (part == 0) {
-			// a potion bubble rising round him from his feet, wobbling, swelling a little as it thins away
-			P = mix(3.2, 4.6, s2); t = tm / P + s1; cy = floor(t); age = fract(t); rnd = hf(cy, s3);
-			float an = s3 * 6.2832 + rnd * 2.0 + age * 0.6;
-			float r = 0.3 + 0.3 * hf(cy, s3 + 0.3);
-			pc = vec3(cos(an) * r + 0.04 * sin(age * 9.0 + rnd * 7.0), 0.08 + age * 1.35 * (0.8 + 0.4 * hf(cy, s3 + 0.5)),
-					sin(an) * r + 0.04 * cos(age * 8.0 + rnd * 5.0));
-			sz = (0.04 + 0.045 * hf(cy, s3 + 0.7)) * (1.0 + 0.25 * smoothstep(0.7, 1.0, age));
-			ex = floor(hf(cy, s3 + 0.9) * 5.999);   // its potion
-			fade = smoothstep(0.0, 0.1, age) * (1.0 - smoothstep(0.72, 1.0, age));
+			// a little vial of one of his potions slipping from his bandolier at hip height, tumbling to the ground and
+			// breaking into a splat that spreads, glows softly and fades. The vial falls with him (ago 0); the splat
+			// stays where it fell (ago: seconds since it landed), so it is left behind if he runs on.
+			P = mix(5.4, 7.0, s2); t = tm / P + s1; cy = floor(t); age = fract(t); rnd = hf(cy, s3);
+			float side = hf(cy, s3 + 0.1) < 0.5 ? -1.0 : 1.0;
+			vec3 at = vec3(side * (0.24 + 0.1 * hf(cy, s3 + 0.2)), 0.84 + 0.18 * hf(cy, s3 + 0.3), -0.1 - 0.06 * hf(cy, s3 + 0.4));
+			float pot = floor(hf(cy, s3 + 0.9) * 5.999);   // which of his potions
+			float tt = age * P;
+			float tf = max(tt - 0.3, 0.0);             // (it shows at his hip a moment, then slips)
+			float tg = sqrt((at.y - 0.04) / 4.9);      // how long it falls
+			float landed = tf - tg;
+			vec3 drift = vec3(side * 0.3, 0.0, -0.12);    // (out from him as it goes, so it lands clear of his boots)
+			if (landed < 0.0) {
+				pc = at + drift * tf - vec3(0.0, 4.9 * tf * tf, 0.0);
+				sz = 0.14;
+				float spin = (rnd < 0.5 ? -1.0 : 1.0) * (0.9 + 0.4 * hf(cy, s3 + 0.5));   // (turns a second, tumbling)
+				ex = pot + 0.05 + 0.9 * fract(rnd + tf * spin);   // its potion; its turn
+				fade = smoothstep(0.0, 0.3, tt);
+				ago = 0.0;
+			} else {
+				// (lying flat on the ground: squashed as the ground is seen from the camera, as glass_saint.gd's pools)
+				vec3 g0 = at + drift * tg;
+				g0.y = 0.0;
+				vec3 al_vv = normalize((MODELVIEW_MATRIX * vec4(g0, 1.0)).xyz);
+				vec3 al_vu = normalize((MODELVIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+				float el = clamp(abs(dot(al_vv, al_vu)), 0.2, 1.0);
+				sz = 0.3 + 0.12 * hf(cy, s3 + 0.6);
+				asp = vec2(1.0, el);
+				pc = g0 + vec3(0.0, sz * el * 0.5 + 0.02, 0.0);
+				age = clamp(landed / 2.5, 0.0, 1.0);   // (the splat's own clock for the fragment: 1 at 2.5 s down)
+				ex = 10.0 + pot + 0.05 + 0.9 * smoothstep(0.0, 0.18, landed);   // a splat; its potion; how far it has spread
+				fade = 1.0 - smoothstep(1.4, P - 1.0 - tg, landed);
+				ago = landed;
+			}
 		} else if (part == 1) {
 			// a puff of coloured vapour curling up off him, turning from one potion's colour to the next as it rises
 			P = mix(4.0, 5.6, s2); t = tm / P + s1; cy = floor(t); age = fract(t); rnd = hf(cy, s3);
@@ -99,19 +134,58 @@ const VERTEX := """
 """
 
 const FRAGMENT := """
-		if (part == 0) {
-			// a glassy bubble: a bright rim in its potion's colour, a faint tint inside, a white highlight
-			float rr = sqrt(r2);
-			float body = 1.0 - smoothstep(0.72, 0.8, rr);
-			float rim = exp(-pow((rr - 0.72) * 10.0, 2.0));
-			vec2 hq = p - vec2(-0.28, 0.32);
-			float hl = exp(-dot(hq, hq) * 38.0);
-			vec3 pcol = al_potion(md.z);
-			float ta = body * 0.16;
-			float ra = rim * 0.75;
-			a = ta + ra + hl * 0.8;
-			col = (pcol * (ta * 0.9 + ra * 1.5) + vec3(1.6) * hl * 0.8) / max(a, 0.001);
-			glow = 0.7;
+		if (part == 0 && md.z < 9.5) {
+			// a little corked vial, tumbling: a rounded glass body full of its glowing potion, a slim neck, a cork, a
+			// glint down the glass
+			float an = (fract(md.z) - 0.05) / 0.9 * 6.2832;
+			vec2 q = vec2(p.x * cos(an) + p.y * sin(an), -p.x * sin(an) + p.y * cos(an)) * 1.15;
+			float db = al_seg(q, vec2(0.0, -0.4), vec2(0.0, 0.06)) - 0.25;
+			float dn = al_seg(q, vec2(0.0, 0.06), vec2(0.0, 0.4)) - 0.1;
+			float dg = min(db, dn);
+			vec2 cq = abs(q - vec2(0.0, 0.52)) - vec2(0.08, 0.08);
+			float dc = length(max(cq, 0.0)) + min(max(cq.x, cq.y), 0.0) - 0.035;
+			float glass = 1.0 - smoothstep(-0.02, 0.02, dg);
+			float liq = 1.0 - smoothstep(-0.075, -0.045, db);
+			float rim = exp(-pow(dg / 0.035, 2.0));
+			float cork = 1.0 - smoothstep(-0.02, 0.02, dc);
+			float hl = exp(-pow((q.x + 0.12) / 0.04, 2.0)) * (1.0 - smoothstep(0.1, 0.22, abs(q.y + 0.14))) * glass;
+			vec3 pcol = al_potion(floor(md.z));
+			a = max(max(glass * 0.25, liq * 0.95), max(rim * 0.7, cork));
+			col = lin(vec3(0.75, 0.86, 0.95)) * 0.9;
+			col = mix(col, pcol * 1.35, liq);
+			col = mix(col, lin(vec3(0.58, 0.39, 0.22)), cork);
+			col += vec3(1.4) * hl * 0.8;
+			glow = 0.6 * liq * (1.0 - cork);
+		} else if (part == 0) {
+			// its splat on the ground: a pool of its potion with a wobbly edge, a few drops flung round it and glints of
+			// broken glass that fade first; brighter and wetter in the middle, glowing softly, the glow cooling with time
+			float spread = (fract(md.z) - 0.05) / 0.9;
+			float sp = max(spread, 0.05);
+			float n = vnoise(vec3(p * 3.2 + rnd * 17.0, rnd * 5.0));
+			float b = length(p) + (n - 0.5) * 0.24 * sp;
+			float pool = 1.0 - smoothstep(0.5 * sp - 0.03, 0.5 * sp + 0.03, b);
+			float drops = 0.0;
+			for (int i = 0; i < 5; i++) {
+				float fi = float(i);
+				float da = rnd * 6.2832 + fi * 1.26 + fract(rnd * (13.0 + fi * 7.0)) * 0.6;
+				float dr = (0.62 + 0.24 * fract(rnd * (31.0 + fi * 5.0))) * sp;
+				float ds = (0.045 + 0.05 * fract(rnd * (7.0 + fi * 3.0))) * sp;
+				drops = max(drops, 1.0 - smoothstep(ds - 0.02, ds + 0.02, length(p - dr * vec2(cos(da), sin(da)))));
+			}
+			float glint = 0.0;
+			for (int i = 0; i < 3; i++) {
+				float fi = float(i);
+				float ga = rnd * 4.0 + fi * 2.09;
+				vec2 gq = p - (0.18 + 0.22 * fract(rnd * (19.0 + fi * 11.0))) * sp * vec2(cos(ga), sin(ga));
+				glint += exp(-dot(gq, gq) * 700.0);
+			}
+			glint *= 1.0 - smoothstep(0.08, 0.4, age);
+			float wet = 1.0 - smoothstep(0.0, 0.5 * sp, b);
+			vec3 pcol = al_potion(floor(md.z - 10.0));
+			float pa = max(pool, drops) * 0.85;
+			a = min(pa + glint * 0.8, 1.0);
+			col = (pcol * mix(0.7, 1.35, wet) * pa + vec3(1.8) * glint * 0.8) / max(a, 0.001);
+			glow = mix(0.55, 0.3, age);
 		} else if (part == 1) {
 			// a soft coloured billow
 			float b = vnoise(vec3(p * 1.7 + rnd * 20.0, tm * 0.4 + rnd * 3.0)) * 0.65 + vnoise(vec3(p * 3.6 + 5.0, tm * 0.55)) * 0.35;

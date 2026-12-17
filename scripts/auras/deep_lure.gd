@@ -19,6 +19,9 @@
 #     size in m), asp (width and height, times sz), age (0..1 through this life), rnd (a random number for this life),
 #     ex (anything else, reaches the fragment as md.z), fade (how much shows, 0..1). P, t, cy are declared for the
 #     usual life loop: P = seconds a life; t = tm / P + s1; cy = floor(t); age = fract(t); rnd = hf(cy, s3).
+#   Left behind (Dec 17): a sprite with a life is drawn where the body was when it was born (set_auras.gd header).
+#     VERTEX may set trail = 0.0 (stays with the body: orbits) or ago (seconds since born); aura_speed(ago) and
+#     cur_speed are how fast the body went then / goes now (m/s).
 #   FRAGMENT: in scope p (-1..1 across the sprite, y up), age, rnd, md (md.z = ex), tm, r2 = dot(p, p). Set a (its
 #     coverage), col (its colour, linear; hexes through lin()), glow (the share that adds light, 0..1). The shader
 #     fades every sprite to nothing by the square's edge, into what it touches and past ~35 m, and never lets it
@@ -31,7 +34,7 @@ extends RefCounted
 
 const LABEL := "Abyssal glow"
 # motes, jellyfish, lure-lights, bubbles, marine snow, murk
-const PARTS := [20, 6, 2, 10, 12, 5]
+const PARTS := [15, 6, 2, 9, 9, 5]   # (Dec 17, Ted: "a bit densely produced": thinned)
 
 const HELPERS := """
 // her flame's ramp (effects.gd abyss_ramp): heat -> navy, teal, cyan, a pale cyan heart; violet at the fringes

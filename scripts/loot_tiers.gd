@@ -130,6 +130,8 @@ const TIERS := {
 	"angel:trail:lantern": 1,
 	"angel:trail:potion": 3,
 	"angel:trail:prismatic": 4,
+	"angel:trail:rainbow_bubble": 3,
+	"angel:trail:rolling_pin": 2,
 	"angel:trail:stained_glass": 3,
 	"angel:trail:storm_bolt": 3,
 	"angel:trail:unicorn_horn": 2,

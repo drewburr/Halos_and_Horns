@@ -116,8 +116,13 @@ func _run() -> void:
 	var sprites := au.get_node("Sprites") as MultiMeshInstance3D
 	au.step(0.016)
 	check(sprites.visible, "it shows on a player in body form (rounds and the lobby)")
-	check(sprites.multimesh.instance_count == 50 and sprites.material_override is ShaderMaterial and not sprites.multimesh.use_colors,
-			"one MultiMesh of 50 sprites (custom data only) and one material")
+	var want := 0
+	for c in SetAuras.spec_of("FrostDemon")["parts"]:
+		want += int(c)
+	check(sprites.multimesh.instance_count == want and sprites.material_override is ShaderMaterial and not sprites.multimesh.use_colors,
+			"one MultiMesh of its sprites (custom data only) and one material")
+	check((sprites.material_override as ShaderMaterial).shader == SetAuras.material("FrostDemon").shader,
+			"the body's own copy of the material shares the aura's one shader (only the trail differs)")
 	w.possessed_type = "crate"
 	au.step(0.016)
 	check(not sprites.visible, "never while the player is disguised as a prop")
@@ -140,11 +145,22 @@ func _run() -> void:
 	rig.visible = true
 	au.step(0.016)
 	check(sprites.visible, "back once the player is themselves again")
-	# running: the aura leans back from the way it goes
-	for i in 20:
+	# running (Ted, Dec 17: "be left behind to dissipate"): where the body was goes to the shader, newest first
+	var mat := sprites.material_override as ShaderMaterial
+	for i in 60:
 		w.position += Vector3(0.11, 0.0, 0.0)
 		au.step(1.0 / 60.0)
-	check((au as Node3D).transform.basis.y.x < -0.1, "running, it leans back from the way the body goes")
+	var hist: PackedVector4Array = mat.get_shader_parameter("hist")
+	check(hist.size() == SetAuras.HIST_N and is_equal_approx(hist[0].x, rig.global_position.x) and hist[8].x < hist[1].x - 0.4
+			and hist[8].x > -0.01, "running, it remembers where the body was (newest first)")
+	check(float(mat.get_shader_parameter("cur_speed")) > 3.0, "and how fast it runs (~6.6 m/s here)")
+	check((au as Node3D).transform.basis == Basis.IDENTITY, "the aura itself never leans or turns")
+	w.position += Vector3(30.0, 0.0, 0.0)
+	au.step(1.0 / 60.0)
+	hist = mat.get_shader_parameter("hist")
+	check(hist[SetAuras.HIST_N - 1].x == hist[0].x, "a teleport forgets the trail (no streak across the map)")
+	check(SetAuras.SHADER.contains("aura_was(ago)") and SetAuras.SHADER.contains("float aura_speed(float ago)"),
+			"the shader moves each sprite to where the body was when it was born")
 	w.free()
 	# no player round it: only in the Wardrobe's preview
 	var lone := Node3D.new()
@@ -169,5 +185,17 @@ func _run() -> void:
 	var body2 := Characters.build("demon", o4, 1.7)
 	check(body2.get_node_or_null("SetAura") == null, "and not the same outfit with another flame")
 	body2.free()
+	# ---- Dec 17: the two new blessings make full sets; the Rainbow Keeper's ribbon only with hers ----
+	for e in [["RainbowKeeper", "rainbow_bubble"], ["SugarwingSeraph", "rolling_pin"]]:
+		check(Characters.own_trail(e[0], "angel") == e[1] and SetAuras.aura_of(set_of(e[0], "angel"), "angel") == e[0],
+				"%s's own blessing %s makes her matching set a full set with an aura" % e)
+	var rk := Characters.build("angel", set_of("RainbowKeeper", "angel"), 1.7)
+	check(rk.find_children("RainbowTrail", "", true, false).size() == 1, "the Rainbow Keeper's full set lays her rainbow ribbon")
+	rk.free()
+	var rk2 := set_of("RainbowKeeper", "angel")
+	rk2["trail"] = "holy_light"
+	var rkb := Characters.build("angel", rk2, 1.7)
+	check(rkb.find_children("RainbowTrail", "", true, false).is_empty(), "and her outfit with another blessing doesn't (Ted: only with the full outfit)")
+	rkb.free()
 	print("%d failure(s)" % failures)
 	quit(1 if failures > 0 else 0)

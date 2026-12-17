@@ -3,17 +3,20 @@
 # (scripts/tall/lantern_ghost*.gd: see-through cold cyan-white ghost flesh fading into mist from the knees down, slate-teal
 # rag cloth with glowing frayed edges, broken shackles and chains, an iron lantern at its left hip) and its own flame,
 # Ghostfire (effects.gd FLY_FIRE_SHADER LOOK 9: tall thin wisps swaying, see-through, `ghost_ramp`):
-#   0  wisps of ghostfire curling up round where its legs thin away into mist (LOOK 9's wisp and ramp);
+#   0  wisps of ghostfire curling up round where its legs thin away into mist (LOOK 9's wisp and ramp); Ted, Dec 17:
+#      "The ghost fire circle could use a little bump in density": 26 of them now (were 20);
 #   1  cold lights drifting out of the lantern at its left hip, wandering slowly round it and up, fading;
-#   2  scraps of its rag cloth torn loose, fluttering up and away, their frayed edges glowing, eaten away into glow;
-#   3  a few links of broken chain floating up off its shackled wrists, turning over, frost on their rims.
+#   2  little ghost lanterns floating round it (Ted, Dec 17: "I don't like the floating things - can they be little
+#      lanterns instead": they replace the torn rag scraps and the broken chain links): small old iron lanterns, a ring
+#      handle, a peaked cap, four panes in an iron frame glowing ghostly green-white round a little flame inside,
+#      swaying and bobbing slowly as they drift round it, glowing into being and fading away.
 # Kept apart from the Air Elemental (dark violet smoke) and the Storm Seraph (storm cloud, lightning): no smoke, no
-# bolts, nothing violet; everything here is cold cyan-white, cloth and iron.
+# bolts, nothing violet; everything here is cold cyan-white, green-white and iron.
 # How an aura file works: see set_auras.gd's header and the shader's LOOK 100 branch (VERTEX / FRAGMENT pasted there).
 extends RefCounted
 
 const LABEL := "Lantern-lit wisps"
-const PARTS := [20, 12, 12, 6]   # (50: wisps, lantern lights, rag scraps, chain links; first guesses, by eye)
+const PARTS := [26, 12, 8]   # (46: wisps, lantern lights, ghost lanterns; first guesses, by eye)
 
 const HELPERS := """
 // the Ghostfire's colours (effects.gd ghost_ramp): deep teal .. cyan .. white
@@ -32,6 +35,11 @@ vec2 lg_wisp(vec2 p, float rnd, float tt, float age) {
 	float w9 = 0.5 * pow(sin(3.14159 * pow(clamp(y2, 0.0, 1.0), 0.5)), 1.2) * (1.0 - 0.3 * age);
 	float v = 1.0 - abs(p.x * 1.4 + sw + (n1 - 0.5) * 0.5 * y2) / max(w9, 0.02) - (n2 - 0.4) * 0.8 * y2 - age * 0.35;
 	return vec2(v, v * 0.6 + (1.0 - y2) * 0.3 + 0.15 - age * 0.45);
+}
+// a rounded box's distance (centre c, half size hw)
+float lg_box(vec2 q, vec2 c, vec2 hw) {
+	vec2 d = abs(q - c) - hw;
+	return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
 }
 """
 
@@ -55,25 +63,19 @@ const VERTEX := """
 			pc = vec3(cos(an) * r, y, sin(an) * r);
 			sz = 0.055 + 0.025 * hf(cy, s3 + 0.7);
 			fade = smoothstep(0.0, 0.12, age) * (1.0 - smoothstep(0.55, 1.0, age));
-		} else if (part == 2) {
-			// scraps of its rags torn loose from its shroud's hem, fluttering up and out round it
-			P = mix(4.0, 5.5, s2); t = tm / P + s1; cy = floor(t); age = fract(t); rnd = hf(cy, s3);
-			float an = s1 * 6.2832 + rnd * 1.2 + age * (0.7 + 0.4 * rnd);
-			float r = 0.3 + 0.08 * hf(cy, s3 + 0.3) + 0.28 * age;
-			pc = vec3(cos(an) * r, 0.4 + 0.25 * hf(cy, s3 + 0.5) + age * 0.6 + 0.04 * sin(age * 8.0 + rnd * 9.0), sin(an) * r);
-			sz = 0.13 + 0.05 * hf(cy, s3 + 0.7);
-			asp = vec2(0.6, 1.0);
-			ex = tm * (1.5 + 1.5 * rnd) + rnd * 20.0;   // its flutter, turning over (a quarter to half a turn a second)
-			fade = smoothstep(0.0, 0.15, age) * (1.0 - smoothstep(0.6, 1.0, age));
 		} else {
-			// links of broken chain floating up off its shackled wrists, turning over slowly
-			P = mix(5.0, 6.5, s2); t = tm / P + s1; cy = floor(t); age = fract(t); rnd = hf(cy, s3);
-			float side = s3 < 0.5 ? -1.0 : 1.0;
-			pc = vec3(side * (0.36 + 0.14 * age) + 0.04 * sin(age * 5.0 + rnd * 7.0), 0.7 + 0.1 * rnd + age * 0.55,
-					(rnd - 0.5) * 0.2 + 0.05 * cos(age * 4.0 + rnd * 5.0));
-			sz = 0.075 + 0.02 * hf(cy, s3 + 0.6);
-			ex = tm * (0.7 + 0.6 * rnd) + rnd * 30.0;   // its turn
-			fade = smoothstep(0.0, 0.2, age) * (1.0 - smoothstep(0.55, 1.0, age));
+			// a little ghost lantern floating round it, hip to shoulder high and clear of the front of its face,
+			// drifting slowly round (either way), bobbing and swaying; it glows into being and fades away (a long
+			// life: running, it's left behind to fade like the rest)
+			P = mix(5.4, 6.3, s2); t = tm / P + s1; cy = floor(t); age = fract(t); rnd = hf(cy, s3);
+			float dir = hf(cy, s3 + 0.2) < 0.5 ? -1.0 : 1.0;
+			float an = -0.75 + 4.6 * fract(s1 + 0.17 * rnd) + dir * age * (0.35 + 0.25 * hf(cy, s3 + 0.25));
+			float r = 0.5 + 0.14 * hf(cy, s3 + 0.3);
+			pc = vec3(cos(an) * r, 0.72 + 0.6 * hf(cy, s3 + 0.5) + 0.12 * age + 0.035 * sin(tm * 1.3 + rnd * 20.0), sin(an) * r);
+			sz = 0.21 + 0.04 * hf(cy, s3 + 0.7);
+			asp = vec2(0.72, 1.0);
+			ex = 0.12 * sin(tm * 1.1 + rnd * 30.0);   // its swing (about its ring, under 0.2 Hz)
+			fade = smoothstep(0.0, 0.22, age) * (1.0 - smoothstep(0.7, 1.0, age));
 		}
 """
 
@@ -90,36 +92,45 @@ const FRAGMENT := """
 			a = (exp(-r2 * 4.0) * 0.45 + hot) * pl;
 			col = mix(lin(vec3(0.31, 0.85, 0.96)) * 1.3, vec3(1.6, 2.0, 2.0), hot);
 			glow = 0.72 + 0.2 * hot;
-		} else if (part == 2) {
-			// a rag of its slate-teal cloth: torn at both ends, ragged along its sides, holes eaten into it as it goes, the
-			// ghost's glow seeping through at every frayed edge; turning over as it flutters (the far side darker)
-			float cs = cos(md.z);
-			vec2 q = lg_rot(p, (rnd - 0.5) * 1.4 + 0.25 * sin(md.z * 0.7));
-			q.x /= max(abs(cs), 0.2);
-			float jx = (vnoise(vec3(q.y * 5.0 + rnd * 7.0, rnd * 3.0, 1.0)) - 0.5) * 0.2;
-			float across = 0.4 - abs(q.x + jx);
-			float top = 0.82 - vnoise(vec3(q.x * 7.0 + rnd * 4.0, rnd * 5.0, 2.0)) * 0.4 - q.y;
-			float bot = q.y + 0.82 - vnoise(vec3(q.x * 7.0 - rnd * 4.0, rnd * 5.0, 3.0)) * 0.4;
-			float eaten = (0.95 - age * 0.6) - vnoise(vec3(q * 2.6 + rnd * 11.0, 4.0));
-			float d = min(min(across, eaten * 0.8), min(top, bot));
-			a = smoothstep(0.0, 0.03, d) * 0.95;
-			float edge = 1.0 - smoothstep(0.0, 0.055, d);
-			float fold = 0.85 + 0.15 * sin(q.y * 9.0 + rnd * 6.0);
-			vec3 cloth = mix(lin(vec3(0.15, 0.2, 0.22)), lin(vec3(0.36, 0.44, 0.47)), (cs > 0.0 ? 0.8 : 0.3) * fold) * 0.55;   // (unshaded: kept dim, or it reads lit at night)
-			col = mix(cloth, lg_ghost_ramp(1.0), edge * 0.9);
-			glow = edge * 0.85;
 		} else {
-			// a link of iron chain: a stadium ring, turning over, dark iron with frost along its rims and a cold glow
-			float cs = cos(md.z);
-			vec2 q = lg_rot(p, rnd * 6.2832 + 0.3 * sin(md.z * 0.5));
-			q.y /= max(abs(cs), 0.18);
-			float ring = length(vec2(max(abs(q.x) - 0.26, 0.0), q.y)) - 0.32;
-			float d = abs(ring) - 0.15;
-			a = 1.0 - smoothstep(-0.03, 0.02, d);
-			float rim = exp(-abs(d + 0.015) * 30.0) * (0.5 + 0.5 * smoothstep(-0.2, 0.4, q.y));
-			float shade = clamp(0.35 + 0.4 * (-ring / 0.15) * sign(q.y + 0.001) + 0.25 * cs, 0.0, 1.0);
-			col = mix(lin(vec3(0.082, 0.098, 0.11)), lin(vec3(0.29, 0.32, 0.345)), shade) + lin(vec3(0.784, 0.953, 1.0)) * rim * 0.35
-					+ lg_ghost_ramp(0.7) * rim * 0.3;
-			glow = rim * 0.55;
+			// a little old iron lantern (q: its own metres-ish, x across, y up; swinging about its ring): a ring handle on
+			// a knob, a peaked cap, a glass body in an iron frame with a cross of bars making four panes, a base plate.
+			// The panes glow ghostly green-white round a little flame inside, brightest by it and sooty in their
+			// corners; the frame's inner edges catch that light; a soft green-white glow spills round it. Edges
+			// anti-aliased to a pixel (fwidth), so it stays crisp near and doesn't crawl far off.
+			vec2 q = lg_rot(vec2(p.x * 0.72, p.y) - vec2(0.0, 0.88), md.z) + vec2(0.0, 0.88);
+			float aa = max(fwidth(q.y), 0.004);
+			float ax = abs(q.x);
+			float frame = lg_box(q, vec2(0.0, -0.08), vec2(0.27, 0.4)) - 0.02;      // the body's outline
+			float glass = lg_box(q, vec2(0.0, -0.08), vec2(0.2, 0.33)) - 0.015;     // the glass inside its frame
+			float bars = min(ax - 0.022, abs(q.y + 0.08) - 0.02);                    // the cross of bars
+			float pane = max(glass, -bars);                                           // (< 0: on a pane)
+			float yc = clamp((q.y - 0.32) / 0.22, 0.0, 1.0);
+			float cap = max((ax - mix(0.34, 0.08, yc)) / 1.5, max(0.32 - q.y, q.y - 0.54));
+			float knob = length(q - vec2(0.0, 0.59)) - 0.065;
+			float ring = abs(length(q - vec2(0.0, 0.74)) - 0.11) - 0.026;
+			float base = lg_box(q, vec2(0.0, -0.53), vec2(0.33, 0.055)) - 0.015;
+			float foot = lg_box(q, vec2(0.0, -0.61), vec2(0.18, 0.03));
+			float iron = min(min(min(frame, cap), min(knob, ring)), min(base, foot));
+			float solid = 1.0 - smoothstep(-aa, aa, iron);
+			float onpane = 1.0 - smoothstep(-aa, aa, pane);
+			// the flame inside: a small teardrop flickering slowly (its height breathing, under 1 Hz)
+			float fh = 0.13 + 0.025 * sin(tm * 2.3 + rnd * 17.0);
+			vec2 fq = vec2(q.x * (1.0 + 0.6 * max(q.y + 0.2, 0.0) / fh), q.y + 0.2);
+			float flame = exp(-(fq.x * fq.x * 70.0 + pow(max(fq.y, -fq.y * 2.2) / fh, 2.0) * 1.2));
+			float lightin = exp(-dot(q - vec2(0.0, -0.18), q - vec2(0.0, -0.18)) * 6.0);
+			float soot = smoothstep(-0.12, 0.0, glass) * 0.5;                        // (darker into each pane's corners)
+			vec3 paneCol = mix(lin(vec3(0.33, 0.72, 0.55)) * 0.9, lin(vec3(0.72, 1.0, 0.86)) * 1.5, lightin) * (1.0 - soot);
+			paneCol = mix(paneCol, vec3(1.7, 2.3, 1.9), flame);
+			// the iron: dark, a little lighter on its upper faces, its edges by the glass lit green
+			float lit = clamp(0.35 + 0.6 * (q.y + 0.6) / 1.4 - 0.3 * q.x, 0.0, 1.0);
+			vec3 ironCol = mix(lin(vec3(0.07, 0.085, 0.09)), lin(vec3(0.24, 0.27, 0.27)), lit * lit);
+			float spill = exp(-max(glass, 0.0) * 30.0) * step(-0.01, glass);
+			ironCol += lin(vec3(0.55, 1.0, 0.8)) * spill * 0.35;
+			float halo = exp(-max(frame, 0.0) * 9.0) * 0.3 * (1.0 - solid);
+			vec3 body = mix(ironCol, paneCol, onpane);
+			a = solid + halo * (1.0 - solid);
+			col = mix(lin(vec3(0.55, 1.0, 0.78)) * 1.2, body, solid / max(a, 0.001));
+			glow = mix(1.0, 0.8 * onpane + 0.25 * spill * (1.0 - onpane), solid / max(a, 0.001));
 		}
 """

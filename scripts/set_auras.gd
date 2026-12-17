@@ -18,16 +18,20 @@
 #     tell it from the demon (net_game lists it like any demon and gives it its owner's power-up aura for the same
 #     reason), so an aura missing from it would only unmask it on its owner's screen and nowhere else.
 #   - **Cheap:** ONE MultiMesh of camera-facing quads a body (54-58 at most here; Low graphics about half), every one
-#     placed and moved in the shader from TIME and its own random numbers (INSTANCE_CUSTOM), ONE material per aura (no
-#     instance uniforms), no particle systems. The script only leans the whole aura back as the body runs (one transform
-#     a frame) and switches it off and on.
+#     placed and moved in the shader from TIME and its own random numbers (INSTANCE_CUSTOM), no instance uniforms, no
+#     particle systems. The script only keeps where the body has been and switches it off and on.
+#   - **Left behind** (Ted, Dec 17: "as they ran, the particles wouldn't really stick with them, but be left behind to
+#     dissipate"): every sprite with a life (age 0..1 over P seconds) stays where the body was when it was born: the
+#     script keeps the body's world position and yaw every HIST_DT seconds for HIST_N samples (a uniform array in the
+#     body's own copy of the aura's material: the shader is shared, the copy only carries that array), and the shader
+#     moves each sprite by where the body was `ago` (= age * P) seconds back. Standing still, nothing moves at all, so a
+#     standing aura looks exactly as it was built. A part can stay with the body (`trail = 0.0`: orbits, rings) or set
+#     its own `ago`; `aura_speed(ago)` is how fast the body went then (for "only while running" / "only standing").
 #   - **Gentle:** no flashes: every sprite fades in and out over a good part of its life, twinkles are under 1 Hz and
 #     shallow, sprites never shrink below ~2 px (they dim instead) and fade out past ~35 m. Premultiplied alpha,
 #     fog_disabled (map_fx.gd's lesson: fog over a premul quad draws its square).
-#   - The demons' auras echo their own flames (effects.gd FLY_FIRE_SHADER: the same ramps and shapes): the Infernal
-#     Dragon (dragonfire: crimson tongues forked and sooty, shed scales), the Magma Golem (magma: gobs crusting over,
-#     drips, embers), the Prismatic Fiend (rainbow glints, rainbow tongues), the Frost Demon (frostfire: snowflakes,
-#     splintered ice, cold mist).
+#   - The demons' auras echo their own flames (effects.gd FLY_FIRE_SHADER: the same ramps and shapes). Since Dec 17
+#     every aura but the Magma Golem's (LOOK 2, still inline) has a file of its own in scripts/auras/.
 # Use: Characters._build calls SetAuras.dress(rig, outfit, role). Tools: SetAuras.preview = true.
 extends Node3D
 
@@ -36,10 +40,10 @@ const Effects = preload("res://scripts/effects.gd")
 # character (Characters.body_piece of the head) -> its aura. Sizes and counts are first guesses, by eye.
 const AURAS := {
 	# demons (Ted to look these four over before the rest are built)
-	"InfernalDragon": {"look": 1, "parts": [14, 34, 6], "label": "Smouldering scales"},   # tongues round his feet, scales, soot
-	"MagmaGolem": {"look": 2, "parts": [16, 28, 10], "label": "Lava sputter"},            # gobs hopping, embers, drips
-	"PrismaticFiend": {"look": 3, "parts": [42, 16], "label": "Prism orbits"},           # glints on three rings, rainbow tongues
-	"FrostDemon": {"look": 4, "parts": [28, 14, 8], "label": "Rime"},                     # snowflakes, ice shards, cold mist
+	"InfernalDragon": {"file": "res://scripts/auras/infernal_dragon.gd"},
+	"MagmaGolem": {"look": 2, "parts": [14, 20, 9], "label": "Lava sputter"},             # gobs hopping, embers, drips (thinned Dec 17)
+	"PrismaticFiend": {"file": "res://scripts/auras/prismatic_fiend.gd"},
+	"FrostDemon": {"file": "res://scripts/auras/frost_demon.gd"},
 	# Ted, Dec 16 (after the first four): "every set that has a complete set will receive this aura". The rest each have
 	# a file of their own in scripts/auras/ (PARTS, LABEL, the shader's HELPERS / VERTEX / FRAGMENT for its LOOK 100
 	# branch; every file's header says what its code can use).
@@ -54,6 +58,9 @@ const AURAS := {
 	"Alchemist": {"file": "res://scripts/auras/alchemist.gd"},
 	"VeiledWarden": {"file": "res://scripts/auras/veiled_warden.gd"},
 	"SquirrelAngel": {"file": "res://scripts/auras/squirrel_angel.gd"},
+	# (Ted, Dec 17: the Rainbow Keeper and the Sugarwing Seraph got blessings of their own, so full sets and auras)
+	"RainbowKeeper": {"file": "res://scripts/auras/rainbow_keeper.gd"},
+	"SugarwingSeraph": {"file": "res://scripts/auras/sugarwing_seraph.gd"},
 	# demons
 	"SkunkDemon": {"file": "res://scripts/auras/skunk_demon.gd"},
 	"FoxfireSwindler": {"file": "res://scripts/auras/foxfire_swindler.gd"},
@@ -65,8 +72,9 @@ const AURAS := {
 	"TheoDemon": {"file": "res://scripts/auras/theo_demon.gd"},
 }
 const ON_MINIONS := true        # (see the header: false would unmask a minion on its owner's screen only)
-const LEAN_PER_MS := 0.05       # radians the aura leans back per m/s the body runs
-const LEAN_MAX := 0.42
+const HIST_DT := 0.1            # s between the remembered places
+const HIST_N := 64              # how many (6.4 s: the longest life of any sprite here; older ones keep the oldest place)
+const JUMP := 6.0               # m in one frame: a teleport (respawn, ride, tool), not running: forget the trail
 const LOW_SHARE := 0.55         # sprites kept on Low graphics
 const BOX := AABB(Vector3(-1.4, -0.4, -1.4), Vector3(2.8, 3.0, 2.8))   # (rig metres: everything the shader can place)
 
@@ -80,9 +88,12 @@ var _mmi: MultiMeshInstance3D
 var _walker: Node = null
 var _stage := false
 var _found := false
-var _last := Vector3.INF
-var _vel := Vector3.ZERO
+var _mat: ShaderMaterial          # this body's copy (its own trail)
+var _hist := PackedVector4Array()  # [0] now, [i] (i - 1) * HIST_DT + _frac seconds ago: world position, yaw
+var _frac := 0.0
+var _speed := 0.0
 var _rng := RandomNumberGenerator.new()
+static var fake_run := Vector3.ZERO   # tools: the body's (rig-space) velocity to pretend it ran at, for a running preview
 
 
 # ---------------- who qualifies ----------------
@@ -141,6 +152,11 @@ static func dress(rig: Node3D, o: Dictionary, role: String) -> Node3D:
 	n.name = "SetAura"
 	n.aura = a
 	rig.add_child(n)
+	if a == "RainbowKeeper":
+		# (Ted, Dec 17: her ribbon of rainbow "only comes out with the full outfit": it's part of her aura now)
+		var sks := rig.find_children("*", "Skeleton3D", true, false)
+		if not sks.is_empty():
+			load("res://scripts/tall/rainbow_trail.gd").attach(sks[0])
 	return rig
 
 
@@ -259,7 +275,8 @@ func _ready() -> void:
 	_mmi = MultiMeshInstance3D.new()
 	_mmi.name = "Sprites"
 	_mmi.multimesh = mm
-	_mmi.material_override = material(aura)
+	_mat = material(aura).duplicate()
+	_mmi.material_override = _mat
 	_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	_mmi.custom_aabb = BOX
@@ -284,12 +301,9 @@ func step(delta: float) -> void:
 	if _mmi.visible != on:
 		_mmi.visible = on
 	if not on:
-		_last = Vector3.INF
-		_vel = Vector3.ZERO
-		if transform.basis != Basis.IDENTITY:
-			transform.basis = Basis.IDENTITY
+		_hist.clear()
 		return
-	_lean(delta)
+	_remember(delta)
 
 
 # Should it show now?
@@ -323,23 +337,59 @@ func _find() -> void:
 		n = n.get_parent()
 
 
-# Running, the whole aura leans back from the way the body goes (pivoting at its feet), so what rises streams behind.
-func _lean(delta: float) -> void:
+# Where the body is now and where it was (see the header: sprites with a life stay where they were born).
+func _remember(delta: float) -> void:
 	var p := get_parent() as Node3D
 	var gp := p.global_position
-	if _last != Vector3.INF and delta > 0.0:
-		var st := (gp - _last) / delta
-		_vel = _vel.lerp(Vector3(st.x, 0.0, st.z), minf(delta * 6.0, 1.0)) if st.length() < 30.0 else Vector3.ZERO
-	_last = gp
-	var sp := _vel.length()
-	var ang := minf(sp * LEAN_PER_MS, LEAN_MAX)
-	if ang < 0.004:
-		if transform.basis != Basis.IDENTITY:
-			transform.basis = Basis.IDENTITY
+	var yaw := p.global_basis.get_euler().y
+	if not _hist.is_empty():
+		yaw = _hist[0].w + wrapf(yaw - _hist[0].w, -PI, PI)   # (kept unbroken, so the shader can blend between two)
+	if fake_run != Vector3.ZERO and preview:
+		# (tools: a body standing still in the picture, its trail laid as if it had run up to here at fake_run)
+		var v: Vector3 = p.global_basis * fake_run
+		if _hist.is_empty():
+			_hist.resize(HIST_N)
+			for i in HIST_N:
+				var a := 0.0 if i == 0 else (i - 1) * HIST_DT
+				_hist[i] = Vector4(gp.x - v.x * a, gp.y, gp.z - v.z * a, yaw)
+			_speed = Vector2(v.x, v.z).length()
+			_push(gp)
 		return
-	var axis := Vector3.UP.cross(-_vel / sp).normalized()
-	var r := p.global_transform.basis.orthonormalized()
-	transform.basis = r.inverse() * Basis(axis, ang) * r
+	if _hist.is_empty() or Vector3(_hist[0].x, _hist[0].y, _hist[0].z).distance_to(gp) > JUMP:
+		_hist.resize(HIST_N)
+		_hist.fill(Vector4(gp.x, gp.y, gp.z, yaw))
+		_frac = 0.0
+		_speed = 0.0
+	else:
+		_frac += delta
+		if _frac >= HIST_DT:
+			# (a new remembered place: everything moves one step back; at most once a frame, so a long frame just
+			# stretches the newest step)
+			var last := Vector3(_hist[1].x, _hist[1].y, _hist[1].z)
+			for i in range(HIST_N - 1, 1, -1):
+				_hist[i] = _hist[i - 1]
+			_hist[1] = Vector4(gp.x, gp.y, gp.z, yaw)
+			var sp := Vector2(gp.x - last.x, gp.z - last.z).length() / maxf(_frac, 1e-3)
+			_speed = lerpf(_speed, sp, 0.5)
+			_frac = 0.0
+		_hist[0] = Vector4(gp.x, gp.y, gp.z, yaw)
+	_push(gp)
+
+
+func _push(gp: Vector3) -> void:
+	_mat.set_shader_parameter("hist", _hist)
+	_mat.set_shader_parameter("hist_frac", maxf(_frac, 1e-4))
+	_mat.set_shader_parameter("cur_speed", _speed)
+	# (drawn wherever the trail reaches: its box grows with how far back the oldest place is)
+	var far := 0.0
+	for i in range(1, HIST_N, 8):
+		far = maxf(far, Vector3(_hist[i].x, _hist[i].y, _hist[i].z).distance_to(gp))
+	far = maxf(far, Vector3(_hist[HIST_N - 1].x, _hist[HIST_N - 1].y, _hist[HIST_N - 1].z).distance_to(gp))
+	var k := (get_parent() as Node3D).global_basis.get_scale().x
+	var e := far / maxf(k, 0.05)
+	var box := BOX.grow(e) if e > 0.05 else BOX
+	if _mmi.custom_aabb != box:
+		_mmi.custom_aabb = box
 
 
 # The sprites. Each quad's INSTANCE_CUSTOM: x its phase, y and z its own random numbers, w its part / 8. Everything is
@@ -355,6 +405,9 @@ uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 uniform vec4 col_a : source_color = vec4(1.0, 0.92, 0.6, 1.0);
 uniform vec4 col_b : source_color = vec4(1.0, 0.7, 0.3, 1.0);
 uniform float shape = 0.0;
+uniform vec4 hist[64];     // where the body was (world xyz, yaw w): [0] now, [i] (i - 1) * 0.1 + hist_frac s ago
+uniform float hist_frac = 0.0001;
+uniform float cur_speed = 0.0;   // how fast it runs now (m/s, along the ground)
 const int LOOK = 0;
 varying vec2 uvv;          // -1..1 across the sprite, y up
 varying vec4 md;           // x its age 0..1, y a random number for this life, z look's own (spin, hue), w how much shows
@@ -426,6 +479,28 @@ vec2 tongue(vec2 p, float rnd, float tt, float age, float fork) {
 	return vec2(v, v * 0.75 + (1.0 - y) * 0.42 - age * 0.55 + (n2 - 0.5) * 0.15);
 }
 
+// where the body was `ago` seconds back (xyz world, w yaw)
+vec4 aura_was(float ago) {
+	if (ago <= hist_frac) {
+		return mix(hist[0], hist[1], clamp(ago / hist_frac, 0.0, 1.0));
+	}
+	float f = 1.0 + (ago - hist_frac) / 0.1;
+	if (f >= 63.0) {
+		return hist[63];
+	}
+	int i = int(f);
+	return mix(hist[i], hist[i + 1], f - float(i));
+}
+// how fast the body went `ago` seconds back (m/s along the ground)
+float aura_speed(float ago) {
+	if (ago <= hist_frac + 0.1) {
+		return cur_speed;
+	}
+	float f = clamp(1.0 + (ago - hist_frac) / 0.1, 1.0, 62.0);
+	int i = int(f);
+	return length(hist[i].xz - hist[i + 1].xz) / 0.1;
+}
+
 // @HELPERS
 
 void vertex() {
@@ -445,35 +520,9 @@ void vertex() {
 	float P = 3.0;
 	float t = 0.0;
 	float cy = 0.0;
-	if (LOOK == 1) {
-		if (part == 0) {
-			// tongues of crimson fire licking up round his feet, forked and sooty at their tips
-			P = mix(1.3, 1.9, s2); t = tm / P + s1; cy = floor(t); age = fract(t); rnd = hf(cy, s3);
-			float an = s1 * 6.2832 + (rnd - 0.5) * 0.6;
-			float r = 0.36 + 0.14 * hf(cy, s3 + 0.3);
-			sz = 0.26 + 0.2 * hf(cy, s3 + 0.6);
-			asp = vec2(0.6, 1.0);
-			pc = vec3(cos(an) * r, sz * 0.46, sin(an) * r);
-			fade = smoothstep(0.0, 0.3, age) * (1.0 - smoothstep(0.5, 1.0, age));
-		} else if (part == 1) {
-			// scales shed from his hide, rims glowing, turning over as they spiral up round him and cool
-			P = mix(3.6, 5.4, s2); t = tm / P + s1; cy = floor(t); age = fract(t); rnd = hf(cy, s3);
-			float an = s3 * 6.2832 + rnd * 1.5 + age * (1.0 + 0.6 * s2);
-			float r = 0.34 + 0.16 * rnd + 0.16 * age;
-			pc = vec3(cos(an) * r, 0.12 + 0.45 * hf(cy, s3 + 0.5) + age * 1.4, sin(an) * r);
-			sz = 0.065 + 0.035 * hf(cy, s3 + 0.9);
-			ex = tm * (0.7 + 0.9 * rnd) + rnd * 20.0;   // its tumble (under 1 turn a second)
-			fade = smoothstep(0.0, 0.15, age) * (1.0 - smoothstep(0.65, 1.0, age));
-		} else {
-			// a breath of soot rising off his shoulders and thinning away
-			P = mix(3.5, 5.0, s2); t = tm / P + s1; cy = floor(t); age = fract(t); rnd = hf(cy, s3);
-			float an = s1 * 6.2832 + rnd;
-			float r = 0.16 + 0.12 * age;
-			pc = vec3(cos(an) * r, 1.25 + 0.1 * rnd + age * 0.7, sin(an) * r);
-			sz = 0.14 + 0.22 * age;
-			fade = smoothstep(0.0, 0.3, age) * (1.0 - smoothstep(0.4, 0.9, age)) * 0.7;
-		}
-	} else if (LOOK == 2) {
+	float trail = 1.0;               // 0: stays with the body (orbits); 1: left where it was born
+	float ago = -1.0;                // seconds since it was born (default age * P)
+	if (LOOK == 2) {
 		if (part == 0) {
 			// gobs of lava sputtering up out of the ground round him and falling back, crusting over as they fly
 			P = mix(1.6, 2.4, s2); t = tm / P + s1; cy = floor(t); age = fract(t); rnd = hf(cy, s3);
@@ -506,62 +555,6 @@ void vertex() {
 			asp = vec2(1.0, 1.0 + min(5.2 * tf, 1.4));   // drawn out as it falls
 			fade = smoothstep(0.0, 0.2, age) * (1.0 - smoothstep(0.0, 0.18, 0.02 - y + 0.18)) * (1.0 - smoothstep(0.85, 1.0, age));
 		}
-	} else if (LOOK == 3) {
-		if (part == 0) {
-			// glints of every colour going round him on three tilted rings, each ring a rainbow, turning slowly
-			int ring = int(s3 * 3.0);
-			float w = ring == 0 ? 0.45 : (ring == 1 ? -0.36 : 0.28);
-			float an = s1 * 6.2832 + tm * w;
-			float r = ring == 0 ? 0.55 : (ring == 1 ? 0.6 : 0.5);
-			vec3 q = vec3(cos(an) * r, 0.0, sin(an) * r);
-			float ti = ring == 0 ? 0.42 : (ring == 1 ? -0.38 : 0.16);
-			if (ring == 1) { q = vec3(q.x * cos(ti) - q.y * sin(ti), q.x * sin(ti) + q.y * cos(ti), q.z); }
-			else { q = vec3(q.x, q.y * cos(ti) - q.z * sin(ti), q.y * sin(ti) + q.z * cos(ti)); }
-			pc = q + vec3(0.0, ring == 0 ? 1.05 : (ring == 1 ? 1.2 : 0.7), 0.0);
-			sz = 0.075 + 0.035 * s2;
-			ex = fract(s1 + tm * 0.025);   // its hue: the ring's rainbow drifting round it (40 s)
-			rnd = s2;
-			fade = 0.85 + 0.15 * sin(tm * 3.6 + s2 * 40.0);   // (a slow, shallow twinkle: 0.6 Hz)
-		} else {
-			// little rainbow tongues rising off him, red at his feet to violet over his head
-			P = mix(2.2, 3.2, s2); t = tm / P + s1; cy = floor(t); age = fract(t); rnd = hf(cy, s3);
-			float an = s3 * 6.2832 + rnd * 2.0;
-			float r = 0.28 + 0.16 * hf(cy, s3 + 0.4);
-			pc = vec3(cos(an) * r, 0.15 + age * 1.9, sin(an) * r);
-			sz = 0.16 + 0.08 * hf(cy, s3 + 0.7);
-			asp = vec2(0.55, 1.0);
-			ex = clamp(pc.y / 2.1, 0.0, 1.0);
-			fade = smoothstep(0.0, 0.25, age) * (1.0 - smoothstep(0.55, 1.0, age));
-		}
-	} else if (LOOK == 4) {
-		if (part == 0) {
-			// snowflakes drifting down round him, swaying and turning
-			P = mix(4.5, 6.5, s2); t = tm / P + s1; cy = floor(t); age = fract(t); rnd = hf(cy, s3);
-			float an = s3 * 6.2832 + rnd * 2.0 + age * 0.6;
-			float r = 0.26 + 0.34 * hf(cy, s3 + 0.3);
-			pc = vec3(cos(an) * r + sin(age * 7.0 + rnd * 9.0) * 0.07, 2.05 - age * 2.0, sin(an) * r);
-			sz = 0.06 + 0.035 * hf(cy, s3 + 0.6);
-			ex = tm * (0.4 + 0.5 * rnd) + rnd * 6.0;
-			fade = smoothstep(0.0, 0.15, age) * (1.0 - smoothstep(0.82, 1.0, age));
-		} else if (part == 1) {
-			// splinters of ice going slowly round him at his middle, turning end over end
-			float an = s1 * 6.2832 + tm * (0.3 + 0.12 * s2);
-			float r = 0.5 + 0.07 * sin(tm * 0.5 + s2 * 6.0);
-			pc = vec3(cos(an) * r, 0.55 + s3 * 0.95 + 0.06 * sin(tm * 0.7 + s1 * 9.0), sin(an) * r);
-			sz = 0.1 + 0.05 * s2;
-			ex = tm * (0.35 + 0.3 * s3) + s2 * 6.0;   // its turn
-			rnd = s2;
-			fade = 1.0;
-		} else {
-			// cold mist rolling off him along the ground, spreading and thinning
-			P = mix(3.2, 4.6, s2); t = tm / P + s1; cy = floor(t); age = fract(t); rnd = hf(cy, s3);
-			float an = s1 * 6.2832 + rnd;
-			float r = 0.22 + 0.4 * age;
-			pc = vec3(cos(an) * r, 0.1 + 0.05 * rnd, sin(an) * r);
-			sz = 0.32 + 0.3 * age;
-			asp = vec2(1.0, 0.6);
-			fade = smoothstep(0.0, 0.3, age) * (1.0 - smoothstep(0.5, 1.0, age));
-		}
 	} else if (LOOK == 100) {
 // @VERTEX
 	} else {
@@ -573,8 +566,21 @@ void vertex() {
 		sz = (shape > 0.5 ? 0.08 : 0.045) + 0.02 * hf(cy, s3 + 0.6);
 		fade = smoothstep(0.0, 0.2, age) * (1.0 - smoothstep(0.6, 1.0, age));
 	}
+	// left behind: where the body was when this sprite was born (turned as the body was turned then)
+	vec3 aura_off = vec3(0.0);
+	if (ago < 0.0) {
+		ago = age * P;
+	}
+	if (trail > 0.0 && ago > 0.0) {
+		vec4 was = aura_was(ago);
+		aura_off = (was.xyz - hist[0].xyz) * trail;
+		float dy = (was.w - hist[0].w) * trail;
+		float cd = cos(dy);
+		float sd = sin(dy);
+		pc = vec3(pc.x * cd + pc.z * sd, pc.y, -pc.x * sd + pc.z * cd);
+	}
 	// to the camera: its middle in view space, the quad standing up along the aura's own up
-	vec3 vc = (MODELVIEW_MATRIX * vec4(pc, 1.0)).xyz;
+	vec3 vc = (MODELVIEW_MATRIX * vec4(pc, 1.0)).xyz + (VIEW_MATRIX * vec4(aura_off, 0.0)).xyz;
 	float s = sz * length(MODEL_MATRIX[1].xyz);
 	float dist = max(-vc.z, 0.05);
 	float px = 2.0 * dist / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y);   // a pixel, in metres, there
@@ -600,36 +606,7 @@ void fragment() {
 	vec3 col = vec3(0.0);
 	float glow = 0.6;    // the share that adds light rather than covering
 	float r2 = dot(p, p);
-	if (LOOK == 1) {
-		if (part == 0) {
-			vec2 f = tongue(p, rnd, tm * (1.1 + 0.5 * rnd), age, 1.0);
-			a = smoothstep(0.0, 0.3, f.x);
-			col = dragon_ramp(f.y);
-			glow = 0.3 + 0.62 * smoothstep(0.5, 1.1, f.y);   // (as his flame: the crimson covers, deep red by day)
-		} else if (part == 1) {
-			// a scale: a dark plate of his hide, almond-shaped, a keel down its middle, its edge glowing like his ember
-			// seams; tilted its own way, turning over slowly (the hot underside a little brighter)
-			float cs = cos(md.z);
-			float tl = rnd * 6.2832;
-			vec2 q = vec2(p.x * cos(tl) - p.y * sin(tl), p.x * sin(tl) + p.y * cos(tl));
-			q.x /= max(abs(cs), 0.16);
-			float d = max(length(q - vec2(0.5, 0.0)), length(q + vec2(0.5, 0.0))) - 0.95;   // (two circles: a lens)
-			float rim = smoothstep(-0.2, -0.04, d);
-			float keel = exp(-abs(q.x) * 16.0) * 0.18;
-			float heat = 1.0 - age * 0.7;
-			float h = (rim * 0.75 + keel) * heat + (cs < 0.0 ? 0.24 : 0.14);
-			a = 1.0 - smoothstep(-0.03, 0.02, d);
-			col = dragon_ramp(h);
-			glow = 0.1 + 0.75 * rim * heat;
-		} else {
-			// soot: a soft dark puff, a dull ember glow in its heart while it's young
-			float b = vnoise(vec3(p * 1.8 + rnd * 20.0, tm * 0.4 + rnd * 3.0));
-			float e = length(p) * 1.4 + (b - 0.5) * 0.8;
-			a = (1.0 - smoothstep(0.25, 0.95, e)) * 0.45;
-			col = mix(vec3(0.012, 0.008, 0.008), vec3(0.05, 0.03, 0.03), b) + vec3(0.6, 0.06, 0.02) * (1.0 - smoothstep(0.0, 0.35, age)) * (1.0 - smoothstep(0.0, 0.6, e)) * 0.4;
-			glow = 0.08;
-		}
-	} else if (LOOK == 2) {
+	if (LOOK == 2) {
 		if (part == 0) {
 			// a gob of lava, its skin cooling into dark plates of crust one by one, the cracks between them glowing
 			vec2 q = vec2(p.x * 1.1, p.y * (p.y > 0.0 ? 0.85 : 1.1));
@@ -651,52 +628,6 @@ void fragment() {
 			a = exp(-r3 * 7.0) * 0.4 + exp(-r3 * 28.0);
 			col = magma_ramp(0.95 - age * 0.3);
 			glow = 0.8;
-		}
-	} else if (LOOK == 3) {
-		if (part == 0) {
-			// a four-pointed glint of one colour of the rainbow
-			a = exp(-r2 * 9.0) * 0.35 + exp(-r2 * 40.0) + (exp(-abs(p.x) * 16.0 - abs(p.y) * 2.6) + exp(-abs(p.y) * 16.0 - abs(p.x) * 2.6)) * 0.6;
-			col = prism_ramp(0.62 + exp(-r2 * 40.0) * 0.4, md.z);
-			glow = 0.9;
-		} else {
-			vec2 f = tongue(p, rnd, tm * (1.0 + 0.4 * rnd), age, 0.0);
-			a = smoothstep(0.0, 0.35, f.x);
-			col = prism_ramp(f.y + 0.08, md.z);
-			glow = 0.55 + 0.4 * smoothstep(0.3, 1.0, f.y);
-		}
-	} else if (LOOK == 4) {
-		if (part == 0) {
-			// a snowflake: six fine arms with a little bar across each, turning
-			float ang = md.z;
-			a = exp(-r2 * 30.0) * 0.6;
-			for (int i = 0; i < 3; i++) {
-				vec2 d = vec2(cos(ang + float(i) * 1.0472), sin(ang + float(i) * 1.0472));
-				float al = dot(p, d);
-				float ac = dot(p, vec2(-d.y, d.x));
-				a += exp(-abs(ac) * 24.0 - abs(al) * 2.2) * 0.8;
-				a += exp(-abs(abs(al) - 0.42) * 22.0 - abs(ac) * 8.0) * 0.35;   // (the bars)
-			}
-			a = min(a, 1.0) * (1.0 - smoothstep(0.7, 0.98, length(p)));
-			col = frost_ramp(0.85);
-			glow = 0.6;
-		} else if (part == 1) {
-			// a splinter of ice: a long thin six-sided crystal, two facets lit differently, a bright edge
-			float ang = md.z;
-			vec2 q = vec2(p.x * cos(ang) - p.y * sin(ang), p.x * sin(ang) + p.y * cos(ang));
-			float d = max(abs(q.x) * 3.2 + abs(q.y) * 0.62, abs(q.y)) ;
-			a = 1.0 - smoothstep(0.82, 0.9, d);
-			float facet = q.x > 0.0 ? 0.55 : 0.85;
-			float edge = smoothstep(0.62, 0.84, d) * 0.5 + exp(-abs(q.x) * 40.0) * 0.4;
-			col = frost_ramp(facet * 0.7 + edge * 0.5 + 0.05 * sin(tm * 2.4 + rnd * 30.0));
-			glow = 0.4 + 0.4 * edge;
-			a *= 0.85;
-		} else {
-			// cold mist: a soft pale billow
-			float b = vnoise(vec3(p * 1.6 + rnd * 20.0, tm * 0.35 + rnd * 3.0)) * 0.65 + vnoise(vec3(p * 3.8 + 7.0, tm * 0.5)) * 0.35;
-			float e = length(p) * 1.35 + (b - 0.5) * 0.8;
-			a = (1.0 - smoothstep(0.2, 0.95, e)) * 0.35;
-			col = lin(vec3(0.7, 0.82, 0.96)) * (0.5 + 0.2 * b);   // (unshaded: kept dim, or it glows white at night)
-			glow = 0.15;
 		}
 	} else if (LOOK == 100) {
 // @FRAGMENT

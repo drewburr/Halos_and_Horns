@@ -31,7 +31,7 @@
 #     follow the wing's trailing edge (_wing_field, WING_ALL / WING_FADE) (season_summer.gd's feather layout and joints,
 #     as Friskers' wings; her own paint, WING_SHADER);
 #   - (Dec 14, Ted) while she moves, a rainbow streams out behind her and dissipates in about a second
-#     (rainbow_trail.gd, added with her lower; its colours are this rainbow()).
+#     (rainbow_trail.gd, added by SetAuras.dress with her full set only since Dec 17; its colours are this rainbow()).
 # Kept apart from the Prismatic Seraph (white pearlescent armour and surcoat, a pure-hue spectrum running along her
 # wings' span with a sheen, crossed orbits) by colourful soft cotton, clouds, round shapes, candy colours that start at a
 # hot pink, and wings banded across the feathers; and from Friskers (a kitten, a bunny, a bluebird; flannel and canvas)
@@ -49,7 +49,6 @@ const SS = preload("res://scripts/tall/season_summer.gd")
 const TallRigS = preload("res://scripts/tall_rig.gd")
 const PETS = preload("res://scripts/tall/rainbow_keeper_pets.gd")
 const HALO = preload("res://scripts/tall/rainbow_keeper_halo.gd")
-const TRAIL = preload("res://scripts/tall/rainbow_trail.gd")
 
 const NAME := "RainbowKeeper"
 const LABEL := "Rainbow Keeper"
@@ -164,8 +163,9 @@ static func _add(sk: Skeleton3D, slot: String, role: String, skin_hex: String) -
 			swing.set("keep", LEG_SWING["keep"])
 			swing.set("crouched", LEG_SWING["crouched"])
 			sk.add_child(swing)
-			# (Dec 14, Ted: a dissipating rainbow where she moves: never while hidden or disguised; rainbow_trail.gd)
-			TRAIL.attach(sk)
+			# (Dec 14, Ted: a dissipating rainbow where she moves: never while hidden or disguised; rainbow_trail.gd.
+			# Dec 17, Ted: "make it so the rainbow only comes out with the full outfit": SetAuras.dress attaches it to
+			# her full set only, as part of her aura)
 
 
 static func hull() -> PackedVector3Array:

@@ -276,7 +276,8 @@ const TRAILS := {
 		["storm_bolt", "Storm Seraph", "#8cccff"], ["holy_fire", "Rising Phoenix", "#ffb840"],
 		["prismatic", "Prismatic Seraph", "#ff9be6"],
 		["unicorn_horn", "Pegasus Maiden", "#f7d6f0"], ["lantern", "Lantern Guide", "#ffcf7a"], ["warden_orb", "Veiled Warden", "#3f86ff"],
-		["potion", "Alchemist", "#a86bff"], ["acorn", "DJ Sqrltail_", "#ff8a1f"], ["herald_dagger", "Doom Herald", "#8c7dff"]],
+		["potion", "Alchemist", "#a86bff"], ["acorn", "DJ Sqrltail_", "#ff8a1f"], ["herald_dagger", "Doom Herald", "#8c7dff"],
+		["rainbow_bubble", "Rainbow Keeper", "#7af0c8"], ["rolling_pin", "Sugarwing Seraph", "#d9a066"]],
 	"demon": [["fire", "Hellfire", "#ff6a1a"], ["blue", "Blue flame", "#4aa8ff"], ["green", "Green flame", "#5aff5a"], ["purple", "Purple flame", "#c060ff"],
 		["crimson", "Crimson flame", "#e8203a"], ["gold", "Gold flame", "#ffc21a"], ["white_hot", "White-hot flame", "#fff3dc"], ["pink", "Pink flame", "#ff4fb8"],
 		["smoke", "Black smoke", "#3a3038"],
@@ -590,7 +591,7 @@ static func _lock_trail(o: Dictionary, role: String) -> Dictionary:
 # outfit (head, upper and lower its own) put it on; a single piece doesn't. Anything can still be picked after.
 const OWN_TRAILS := {"GlassSaint": "stained_glass", "StormSeraph": "storm_bolt", "RisingPhoenix": "holy_fire",
 	"PegasusKnight": "unicorn_horn", "LanternGuide": "lantern", "VeiledWarden": "warden_orb", "Alchemist": "potion", "SquirrelAngel": "acorn",
-	"DoomHerald": "herald_dagger",
+	"DoomHerald": "herald_dagger", "RainbowKeeper": "rainbow_bubble", "SugarwingSeraph": "rolling_pin",
 	"PrismaticSeraph": "prismatic", "MagmaGolem": "magma", "DeepLure": "abyss_glow", "PrismaticFiend": "prismatic_flame",
 	"FoxfireSwindler": "coin_toss", "ElementalWater": "bubble_spray", "BogBrute": "swamp_gas", "SkunkDemon": "swamp_gas",
 	"FrostDemon": "frostfire", "VenomDemon": "venom_flame", "LanternGhost": "ghostfire", "TheoDemon": "green",
