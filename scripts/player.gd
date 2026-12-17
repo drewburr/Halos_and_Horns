@@ -897,7 +897,7 @@ func _prop_visual() -> Node3D:
 
 func _update_prop_pose(delta: float, steady: bool) -> void:
 	var v := _prop_visual()
-	var moved := global_position - _last_pose_pos
+	var moved := global_position - _last_pose_pos - _ride_step
 	_last_pose_pos = global_position
 	if v == null:
 		_tumble = Basis()
@@ -1795,14 +1795,18 @@ func _try_step_up(wanted: Vector3, delta: float) -> void:
 # each step's own move we're moved as far as the ride turned (and the figure rose or fell) since the last step
 # (rides.gd carry(), from the wall clock: no network traffic; the host allows for it in its speed check). A pull-up
 # onto a figure is carried too, so it lands where the figure has got to. Jumping off it keeps its speed.
-# Never while disguised: a real prop on the deck stays put as it turns, so a disguise does too.
+# Disguised too (Sara, Dec 17: "they do not rotate with the carousel - it goes through them"): a disguise is carried
+# and turned with the deck, as the real props on the deck are (rides.gd _carry_props), so nothing tells them apart.
+# The camera stays where it was looking (the body turns, the view doesn't), and a round prop doesn't roll from it.
 var _ride_on: Array = []   # [ride, figure (-1 the deck)] we stood on after the last step
 var _ride_t := 0.0
+var _ride_step := Vector3.ZERO   # how far the deck took us this step (a round disguise must not roll from it)
 
 
 func _ride_along() -> void:
 	var t := Rides.now()
-	if possessed_type == "" and not flying:
+	_ride_step = Vector3.ZERO
+	if not flying:
 		var on: Array = _ride_on
 		if _mantle_time > 0.0:
 			on = _ride_at(_mantle_to + Vector3.UP * 0.3, 0.6)
@@ -1813,8 +1817,16 @@ func _ride_along() -> void:
 					_mantle_from += shift
 		elif not on.is_empty() and is_instance_valid(on[0]):
 			var to: Vector3 = on[0].carry(global_position, int(on[1]), _ride_t, t)
+			if possessed_type != "" and int(on[1]) < 0:
+				to = on[0].lift_to_deck(to)   # (a disguise never sinks into the deck)
 			if to.distance_to(global_position) < 0.5:   # (after a long hitch, don't jump)
+				_ride_step = to - global_position
 				global_position = to
+				if possessed_type != "":
+					var turn: float = on[0].turned(_ride_t, t)
+					rotate_y(turn)   # (the prop goes round with the deck)
+					if not pivot.top_level:
+						pivot.rotation.y = wrapf(pivot.rotation.y - turn, -PI, PI)   # (the camera does not)
 	_ride_t = t
 
 

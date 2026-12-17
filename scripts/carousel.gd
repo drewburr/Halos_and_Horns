@@ -199,6 +199,20 @@ static func _cyl(r: float, y0: float, y1: float, at := Vector3.ZERO, n := 32) ->
 	return [c, Transform3D(Basis(), at)]
 
 
+# A flat disc to stand on, as boxes (Dec 17): crossed slabs, eight of them, which together cover the whole disc. A convex
+# polygon's top face is a fan of triangles and GodotPhysics3D lets a ROUND or BOX-shaped body (a disguised demon: an apple,
+# a crate, a bench) drop through it where its middle meets a seam, so Sara's Theo "fell into the carousel as a prop". Boxes
+# don't. Each slab's corners reach 2% past the rim, no more.
+static func _disc(r: float, y0: float, y1: float) -> Array:
+	var out := []
+	var n := 8
+	for k in n:
+		var bx := BoxShape3D.new()
+		bx.size = Vector3(r * 2.0, y1 - y0, r * 2.0 * sin(PI / (2.0 * n)) * 1.02)
+		out.append([bx, Transform3D(Basis(Vector3.UP, PI * float(k) / n), Vector3(0.0, (y0 + y1) * 0.5, 0.0))])
+	return out
+
+
 static func _box_shape(b: Array) -> Array:
 	var bx := BoxShape3D.new()
 	bx.size = Vector3(float(b[1]) - float(b[0]), float(b[3]) - float(b[2]), float(b[4]) * 2.0)
@@ -213,12 +227,13 @@ static func fig_shapes(kind: String) -> Array:
 
 
 static func _shapes() -> Array:
-	return [_cyl(BASE_R, 0.0, BASE_TOP)]
+	return _disc(BASE_R, 0.0, BASE_TOP)
 
 
 static func _spin_shapes() -> Array:
-	var out := [_cyl(DECK_R + 0.02, 0.0, DECK_TOP), _cyl(DRUM_HIT, DECK_TOP - 0.05, CEIL_HIT + 0.05, Vector3.ZERO, COL_N),
-			_cyl(ROOF_R, CEIL_HIT, ROOF_Y, Vector3.ZERO, 16)]
+	var out := _disc(DECK_R + 0.02, 0.0, DECK_TOP)
+	out.append(_cyl(DRUM_HIT, DECK_TOP - 0.05, CEIL_HIT + 0.05, Vector3.ZERO, COL_N))
+	out.append(_cyl(ROOF_R, CEIL_HIT, ROOF_Y, Vector3.ZERO, 16))
 	for i in SLOTS.size():
 		if SLOTS[i][0] != "sleigh":
 			out.append(_cyl(0.055, DECK_TOP - 0.05, RIDE_Y - 0.3, _dir(TAU * float(i) / SLOTS.size()) * SLOT_R, 8))

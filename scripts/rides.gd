@@ -10,7 +10,7 @@
 # go round). The carousel (Dec 15) is walked onto: its deck and all that turns with it are a body under "Spin", each
 # figure has a body of its own under its mesh (they turn, rise and fall with what you see), and `carry()` says where
 # the ride has taken a point between two moments of the wall clock; player.gd moves you by it when you stand on a body
-# with meta "ride_carry" (not while disguised: a real prop stays put, so a disguise does too). The host allows for it in
+# with meta "ride_carry" (disguised or not: Dec 17, the loose props on the deck ride too, _carry_props, so a disguise is carried and turned like them and nothing gives it away). The host allows for it in
 # its speed check (`carry_speed`). Bodies are posed in _physics_process, before the players (process_physics_priority).
 # No particles, no instance uniforms: meshes are built once per look and shared (ride_geo.gd material()).
 extends Node3D
@@ -18,6 +18,7 @@ extends Node3D
 const RideGeo = preload("res://scripts/ride_geo.gd")
 const MerryGoRound = preload("res://scripts/merry_go_round.gd")
 const Carousel = preload("res://scripts/carousel.gd")
+const PropLib = preload("res://scripts/prop_library.gd")
 
 const KINDS := {"merry_go_round": "Merry-go-round (spins)", "carousel": "Carousel (turns; figures rise and fall)"}
 
@@ -185,9 +186,90 @@ func _process(_delta: float) -> void:
 			m.set_shader_parameter("clock", c)
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if not still:
 		_pose(now())   # (the bodies too: where they are for this physics step)
+		if carries:
+			_carry_props(delta)
+
+
+# Loose props standing on the deck go round with it (Sara, Dec 17: a disguised demon was carried round but the real
+# props weren't, and the deck went through her; and a real prop that stayed put would have given a disguise away).
+# Each rider is kept in the ride's own space at the deck's angle 0 (where the map placed it) and put at the deck's angle
+# NOW every step: from the wall clock alone, the same on every screen, no drift, nothing sent. A prop that gets knocked,
+# pulled by an orb or told where to rest (meta "moved_to", or a Knock node at work) stops riding and stays where it
+# landed: the host's rest spot is a world position and screens would disagree on which angle it was taken at.
+var _riders := {}            # prop instance id -> [prop, its origin in the ride's space, its basis (world, angle 0)]
+var _scan_in := 0.0
+var _scan_count := -1
+
+
+func _carry_props(delta: float) -> void:
+	if _spin == null or not is_inside_tree():
+		return
+	var tree := get_tree()
+	_scan_in -= delta
+	var group := tree.get_nodes_in_group("prop")
+	if _scan_in <= 0.0 or group.size() != _scan_count:
+		_scan_in = 1.0
+		_scan_count = group.size()
+		_find_riders(group)
+	if _riders.is_empty():
+		return
+	var xf := global_transform
+	var up := xf.basis.y.normalized()
+	var ang := _spin.rotation.y
+	var turn := Basis(Vector3.UP, ang)
+	for id in _riders.keys():
+		var r: Array = _riders[id]
+		var prop = r[0]
+		if not is_instance_valid(prop) or _no_longer_rides(prop):
+			_riders.erase(id)
+			continue
+		(prop as Node3D).global_transform = Transform3D(Basis(up, ang) * (r[2] as Basis), xf * (turn * (r[1] as Vector3)))
+
+
+func _no_longer_rides(prop: Node) -> bool:
+	if prop.has_meta("moved_to"):
+		return true
+	var k := prop.get_node_or_null("Knock")
+	return k != null and k.is_physics_processing()
+
+
+# Props sitting on the deck (inside its rim, outside the drum, its lowest point on the deck's top), at the pose the map
+# gave them: only ever called for ones that haven't moved, so that pose is the deck's angle 0.
+func _find_riders(group: Array) -> void:
+	var inv := global_transform.affine_inverse()
+	for n in group:
+		if not (n is StaticBody3D) or not n.has_meta("prop_index") or _riders.has(n.get_instance_id()) or _no_longer_rides(n):
+			continue
+		var b: Basis = (n as Node3D).global_transform.basis.orthonormalized()
+		var o: Vector3 = inv * (n as Node3D).global_position
+		var low := o.y - PropLib.origin_height(str(n.get_meta("prop_type", "")), b) * absf(inv.basis.y.y)
+		var rr := Vector2(o.x, o.z).length()
+		if rr < Carousel.DECK_R - 0.05 and rr > Carousel.COL_R and absf(low - Carousel.DECK_TOP) < 0.2:
+			_riders[n.get_instance_id()] = [n, o, b]
+
+
+# How far the deck turned between two moments of the wall clock (radians about the ride's upright): a disguised demon
+# riding it turns by this much too (player.gd _ride_along).
+func turned(t0: float, t1: float) -> float:
+	return wrapf(_angle(t1) - _angle(t0), -PI, PI)
+
+
+# The deck's surface: a body standing over the deck (not the drum) that has sunk below its top within a hand's breadth is
+# put back on it. The deck turns by the clock and bodies are moved with it, so this should never need to act; it is the net
+# under "never sink into it" (Sara, Dec 17: Theo fell into the carousel as a prop).
+func lift_to_deck(p: Vector3) -> Vector3:
+	if still or not carries or not is_inside_tree():
+		return p
+	var xf := global_transform
+	var local := xf.affine_inverse() * p
+	var rr := Vector2(local.x, local.z).length()
+	if rr > Carousel.DECK_R or rr < Carousel.DRUM_HIT or local.y >= Carousel.DECK_TOP or local.y < Carousel.DECK_TOP - 0.45:
+		return p
+	local.y = Carousel.DECK_TOP
+	return xf * local
 
 
 func _pose(t: float) -> void:

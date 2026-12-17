@@ -518,10 +518,16 @@ func _any_panel_open() -> bool:
 			or (wardrobe != null and wardrobe.visible)
 
 
+# Testing a map from Creative, on your own or as the host of a build-together test round: the angel's wait is only the
+# 3 s of the test, so the little game (waiting_game.gd) stays off (Ted, Dec 17: "skip the little game altogether").
+func _in_test_round() -> bool:
+	return (editor != null and editor.testing) or (mode == "online" and net != null and net.is_host and net.test_round)
+
+
 func _tick_waiting_game() -> void:
 	if waiting_game == null:
 		return
-	var on: bool = blind_rect.visible and state == State.HIDING and not (editor != null and editor.testing)
+	var on: bool = blind_rect.visible and state == State.HIDING and not _in_test_round()   # (no Whack-an-Imp in a Creative test: Ted, Dec 17)
 	if on != _blind_was:
 		_blind_was = on
 		if on:
@@ -2878,13 +2884,14 @@ func _show_menu(message: String) -> void:
 	blind_rect.visible = false
 	center_label.text = ""
 	_refresh_mouse()
-	# New players pick two starter sets a team (Ted, Dec 16): starter_picker.gd, over the menu until they do.
-	_open_starters.call_deferred()
+	# New players are dealt two random starter sets a team (Ted, Dec 17), no choice to make.
+	_deal_starters.call_deferred()
 
 
-func _open_starters() -> void:
-	if mode == "menu":
-		load("res://scripts/starter_picker.gd").open_if_needed(self)
+func _deal_starters() -> void:
+	var unl = load("res://scripts/unlocks.gd")
+	if mode == "menu" and unl.needs_starters():
+		unl.deal_starters()
 
 
 func _hide_menus() -> void:

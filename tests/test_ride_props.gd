@@ -1,0 +1,175 @@
+# Props on the carousel (Sara, Dec 17: "When a player gets on the carousel as a prop, they do not rotate with the
+# carousel - it goes through them and at one point Theo managed to fall into the carousel as a prop"). Run:
+#   godot --headless -s res://tests/test_ride_props.gd
+# The deck carries everything standing on it, and it has to carry the SAME things the same way or an angel could tell a
+# disguise from a real prop by what it does on the turning deck (the anti-cheat promise): so a demon disguised as a prop
+# is carried AND turned with the deck, exactly as the real loose props standing on it are (rides.gd _carry_props, from the
+# wall clock, nothing sent), neither sinks into the deck, a prop that is knocked stops riding, and a round disguise
+# doesn't roll just from being carried. Also: a disguise standing off the deck is left alone.
+extends SceneTree
+
+const ORG := Vector3(300, 0, 300)   # (well off the practice map)
+const Carousel = preload("res://scripts/carousel.gd")
+const Rides = preload("res://scripts/rides.gd")
+
+var main: Node
+var failures := 0
+var car: Node3D
+
+
+func _initialize() -> void:
+	seed(20261217)
+	main = load("res://main.tscn").instantiate()
+	root.add_child(main)
+	_run.call_deferred()
+
+
+func check(cond: bool, what: String) -> void:
+	print(("PASS  " if cond else "FAIL  ") + what)
+	if not cond:
+		failures += 1
+
+
+func frames(n: int) -> void:
+	for i in n:
+		await physics_frame
+
+
+# Where a point is on the deck: [radius, angle round the ride's upright, height above the ride's origin].
+func polar(p: Vector3) -> Array:
+	var l: Vector3 = car.global_transform.affine_inverse() * p
+	return [Vector2(l.x, l.z).length(), atan2(-l.z, l.x), l.y]
+
+
+func _run() -> void:
+	await frames(5)
+	main.start_practice()
+	await frames(5)
+	main.role = "demon"
+	main.start_round()
+	await frames(5)
+	main.rescue_off = true   # (off the map on purpose)
+	var player = main.player
+
+	var slab := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(120, 1, 120)
+	cs.shape = box
+	slab.add_child(cs)
+	main.world_root.add_child(slab)
+	slab.global_position = ORG + Vector3(0, -0.5, 0)
+	car = load("res://scripts/hollow_buildings.gd").make("carousel", 0)
+	main.world_root.add_child(car)
+	car.global_position = ORG
+	await frames(5)
+	check(car.carries and not car.still, "the carousel carries and turns")
+
+	# a real crate on the deck, and one well off it
+	var on_deck := Vector3(3.5, Carousel.DECK_TOP, 0) + ORG
+	var off_deck := ORG + Vector3(15, 0, 0)
+	main._spawn_prop("crate", on_deck, Vector3.ZERO)
+	main._spawn_prop("crate", off_deck, Vector3.ZERO)
+	var crate: Node3D = main.props[main.props.size() - 2]
+	var far_crate: Node3D = main.props[main.props.size() - 1]
+	await frames(90)
+	var a0: Array = polar(on_deck)
+	var a1: Array = polar(crate.global_position)
+	check(absf(a1[0] - a0[0]) < 0.02 and absf(a1[2] - a0[2]) < 0.02, "a real crate on the deck keeps its place on it (radius %.2f of %.2f, height %.2f of %.2f)" % [a1[0], a0[0], a1[2], a0[2]])
+	check(absf(wrapf(a1[1] - a0[1], -PI, PI)) > 0.3, "and goes round with it (%.2f rad so far)" % wrapf(a1[1] - a0[1], -PI, PI))
+	var crate_turn := wrapf(crate.global_transform.basis.get_euler().y - 0.0, -PI, PI)
+	check(absf(wrapf(crate_turn - car._spin.rotation.y, -PI, PI)) < 0.02, "turning to face as the deck does (crate yaw %.2f, deck %.2f)" % [crate_turn, car._spin.rotation.y])
+	check(far_crate.global_position.distance_to(off_deck) < 0.01, "a crate off the deck stays put")
+
+	# a knocked one stops riding (it stays where it landed)
+	crate.set_meta("moved_to", crate.global_position)
+	var parked: Vector3 = crate.global_position
+	await frames(60)
+	check(crate.global_position.distance_to(parked) < 0.01, "a knocked crate stays where it landed")
+
+	# ---- a demon disguised as a prop, put on the deck, carried and turned ----
+	for form in ["bench", "barrel", "crate"]:
+		var ok_form := false
+		for bearing in [1.1, 2.3, 3.9, 5.2]:   # (a long disguise is refused where the drum is in its way: try another side)
+			player.unpossess()
+			await frames(3)
+			player.global_position = ORG + Vector3(3.3, Carousel.DECK_TOP + 0.6, 0).rotated(Vector3.UP, bearing)
+			player.velocity = Vector3.ZERO
+			await frames(25)
+			player.force_possess(form)
+			await frames(30)
+			ok_form = player.possessed_type == form
+			if ok_form:
+				break
+		check(ok_form, "a demon becomes the %s on the deck" % form)
+		if not ok_form:
+			continue
+		var p0: Array = polar(player.global_position)
+		var yaw0: float = player.rotation.y - car._spin.rotation.y
+		var lowest: float = p0[2]
+		var swept := 0.0
+		var prev: float = p0[1]
+		var worst_r := 0.0
+		var worst_yaw := 0.0
+		for i in 150:
+			await physics_frame
+			var q: Array = polar(player.global_position)
+			lowest = minf(lowest, q[2])
+			swept += absf(wrapf(q[1] - prev, -PI, PI))
+			prev = q[1]
+			worst_r = maxf(worst_r, absf(q[0] - p0[0]))
+			worst_yaw = maxf(worst_yaw, absf(wrapf(player.rotation.y - car._spin.rotation.y - yaw0, -PI, PI)))
+		check(swept > 0.5, "the %s was taken round the deck (%.2f rad in 2.5 s)" % [form, swept])
+		check(worst_r < 0.25, "it stayed the same distance from the middle (off by at most %.3f m)" % worst_r)
+		check(worst_yaw < 0.08, "and turned with the deck, facing the same way on it (off by at most %.3f rad)" % worst_yaw)
+		check(lowest > Carousel.DECK_TOP - 0.05 and player.is_on_floor(), "and never sank into it (lowest %.3f, deck top %.2f)" % [lowest, Carousel.DECK_TOP])
+		check(player.possessed_type == form, "and is still the %s afterwards" % form)
+
+	# ---- a round one doesn't roll from being carried ----
+	player.unpossess()
+	await frames(3)
+	player.global_position = ORG + Vector3(3.2, Carousel.DECK_TOP + 0.6, 0)
+	player.velocity = Vector3.ZERO
+	await frames(25)
+	player.force_possess("barrel")
+	await frames(60)
+	check(player._tumble.is_equal_approx(Basis()) or player._tumble.get_euler().length() < 0.05, "a round disguise carried round doesn't roll (tumble %.3f)" % player._tumble.get_euler().length())
+
+	# ---- the cause of "fell into the carousel": round and box-shaped bodies dropped through the deck's convex-polygon
+	# top at a seam, at some bearings and some moments of its turn. Drop each kind on it all the way round, the deck held
+	# still at a few angles of its turn. ----
+	var fell := []
+	var tried := 0
+	for angle_t in [0.0, 2.0, 5.5]:
+		Rides.preview_time = angle_t
+		await frames(3)
+		for form in ["apple", "crate", "barrel"]:
+			for k in 8:
+				for r in [3.0, 4.1]:
+					player.unpossess()
+					await frames(2)
+					var at := ORG + Vector3(r, Carousel.DECK_TOP + 0.4, 0).rotated(Vector3.UP, TAU * (k + 0.37) / 8.0)
+					player.global_position = at
+					player.velocity = Vector3.ZERO
+					await frames(10)
+					player.force_possess(form)
+					await frames(12)
+					tried += 1
+					if player.possessed_type == form and player.global_position.y < Carousel.DECK_TOP - 0.1:
+						fell.append("%s at %.1f rad, r %.1f, deck turned to %.1f" % [form, TAU * (k + 0.37) / 8.0, r, angle_t])
+	Rides.preview_time = -1.0
+	check(fell.is_empty(), "no disguise drops through the deck (%d tried; fell: %s)" % [tried, str(fell.slice(0, 4))])
+	player.unpossess()
+	await frames(3)
+
+	# ---- off the deck nothing is carried or turned ----
+	player.global_position = ORG + Vector3(20, 0.2, 0)
+	player.velocity = Vector3.ZERO
+	await frames(20)
+	var here: Vector3 = player.global_position
+	var yaw: float = player.rotation.y
+	await frames(60)
+	check(player.global_position.distance_to(here) < 0.02 and absf(wrapf(player.rotation.y - yaw, -PI, PI)) < 0.01, "a disguise away from the ride isn't moved or turned")
+
+	print("test_ride_props: %d failure(s)" % failures)
+	quit(1 if failures > 0 else 0)

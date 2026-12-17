@@ -10,11 +10,12 @@
 # Free for everyone: "No halo" and "natural" (a head's own colour). The owner-only set is never an item: its own PC
 # check decides it, as before, and nothing here (vouchers, codes) ever names or offers it.
 #
-# Everyone starts with two full sets PER TEAM (Ted, Dec 16; v0.13.0 gave one a team, a misreading of "2 full sets"):
-# starter_picker.gd shows all four angel sets (Novice, Sentinel, Pilgrim, Herald) and all four demon ones (Scamp,
-# Brawler, Cultist, Trickster) at the first start, and the player keeps two of each, each with its own crown, blessing
-# or flame and colour (STARTER_KITS). Players from v0.13.0-v0.13.8 already own one a team and pick one more. The first
-# set picked is the "home" look: anything you wear that you don't own falls back to it (owned_outfit).
+# Everyone starts with two full sets PER TEAM, dealt at random (Ted, Dec 17: "Instead of letting the first time player
+# choose their 2 skins for each team, they should just randomly be given 2 from each"; v0.14.0 had a picker, now gone):
+# deal_starters() gives a team the random sets it lacks, from Novice, Sentinel, Pilgrim, Herald and Scamp, Brawler, Cultist,
+# Trickster, each with its own crown, blessing or flame and colour (STARTER_KITS). Sets already owned stay (players from
+# v0.13.0-v0.13.8 own one a team and are dealt one more; nobody is dealt over what they have). The first set dealt is the
+# "home" look: anything you wear that you don't own falls back to it (owned_outfit).
 #
 # Vouchers (loot_table.gd): three different things by rarity tier, duplicates allowed, with a no-repeat memory and a
 # pity timer. A duplicate kept is counted ("copies"): for Steam's inventory later (tools/make_steam_itemdefs.gd).
@@ -194,15 +195,34 @@ static func owned_starters(role: String) -> Array:
 	return out
 
 
-# Does the starter picker need to come up (fewer than two sets on a team)? Never for headless runs and tools.
+# Does a team still need its starter sets dealt (fewer than two)? Never for headless runs and tools.
 static func needs_starters() -> bool:
 	if all_unlocked():
 		return false
 	return ["angel", "demon"].any(func(r): return owned_starters(r).size() < STARTERS_KEPT)
 
 
-# The picker's answer for one team: the sets picked (any already owned are fine to include). True when that leaves the
-# team with two or more. The first one picked becomes home if there was none.
+# Deals every team that has fewer than two starter sets the random ones it lacks (Ted, Dec 17), keeping what it owns.
+# Returns the sets dealt this time, by team. `rng` is for tests; the game rolls its own.
+static func deal_starters(rng: RandomNumberGenerator = null) -> Dictionary:
+	if rng == null:
+		rng = RandomNumberGenerator.new()
+		rng.randomize()
+	var dealt := {}
+	for role in ["angel", "demon"]:
+		var have := owned_starters(role)
+		var left: Array = STARTERS[role].filter(func(s): return not s in have)
+		var picks := []
+		while have.size() + picks.size() < STARTERS_KEPT and not left.is_empty():
+			picks.append(left.pop_at(rng.randi_range(0, left.size() - 1)))
+		if not picks.is_empty():
+			choose_starters(role, picks)
+		dealt[role] = picks
+	return dealt
+
+
+# Gives a team the sets named (any already owned are fine to include). True when that leaves the team with two or more.
+# The first one given becomes home if there was none.
 static func choose_starters(role: String, picks: Array) -> bool:
 	var ok: Array = picks.filter(func(s): return str(s) in STARTERS.get(role, []))
 	var all := owned_starters(role)
@@ -219,7 +239,6 @@ static func choose_starters(role: String, picks: Array) -> bool:
 	d["start"] = d["owned"].size()
 	Progress.save()
 	return true
-
 
 # A starter set's items: its head, upper and lower, its crown, its blessing or flame, its colour.
 static func starter_items(role: String, s: String) -> Array:

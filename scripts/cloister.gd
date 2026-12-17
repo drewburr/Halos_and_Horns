@@ -13,7 +13,8 @@
 #   the garth   a mown lawn, flagged paths from the four middle arches to an octagonal fountain (a basin of blessed
 #               water, a turned column and bowl, a gilt orb under a halo), four raised herb beds
 #   the gate    a round-arched gateway in the front wall; over it a bell-cote with the chapel's bell (chapel_bell.gd,
-#               gilt, solid, swings and rings when bumped), a gable and a gilt cross; a gilt halo over the arch
+#               gilt, solid, swings and rings when bumped), a gable and, on its crest, the chapel's relic (the monstrance:
+#               no cross, Ted, Dec 17: "replace with the appropriate relic we use for all the holy"); a gilt halo over the arch
 #   the chapter room  through a round-arched door in the back walk: a marble floor, stone benches round three walls,
 #               the abbot's seat under the east window, a gilt-edged lectern and two reading desks (bare: books are
 #               props), bare shelving either side of the door, an open timber roof; five unglazed lancets (all in
@@ -488,9 +489,10 @@ static func _oct_prism(b, m: int, c3: Vector3, r: float, y0: float, y1: float, c
 		b.shapes.append([sh, Transform3D()])
 
 
-# The bell-cote over the gate: two piers on the coping, an arched head, a gable with a coping and a gilt cross. The
-# bell itself is chapel_bell.gd's, hung by dress().
-static func _gate(b, HB, pl: Dictionary, trim: Color, dressed: Color, gold: Color) -> void:
+# The bell-cote over the gate: two piers on the coping, an arched head, a gable with a coping and a stone finial for the
+# relic to stand on (dress() draws it: RELIC_S, the chapel's monstrance). The bell itself is chapel_bell.gd's, hung by
+# dress().
+static func _gate(b, HB, pl: Dictionary, trim: Color, dressed: Color, _gold: Color) -> void:
 	var z0 := CZ + OI
 	var z1 := CZ + O
 	var y0 := OW_TOP + 0.12
@@ -508,11 +510,8 @@ static func _gate(b, HB, pl: Dictionary, trim: Color, dressed: Color, gold: Colo
 		b.box(HB.CARVED, (e + r) * 0.5 + nrm * 0.06 + Vector3(0, 0, (z0 + z1) * 0.5), Vector3(e.distance_to(r) + 0.06, 0.12, z1 - z0 + 0.12 + 0.01 * sx), trim, false,
 				Basis(Vector3(0, 0, 1), -sx * sl))
 	b.ab(HB.CARVED, Vector3(-0.1, COTE_APEX + 0.02, (z0 + z1) * 0.5 - 0.1), Vector3(0.1, COTE_APEX + 0.16, (z0 + z1) * 0.5 + 0.1), trim, false, Vector3.ZERO)
-	var cz := (z0 + z1) * 0.5
-	b.ab(HB.GOLD, Vector3(-0.035, COTE_APEX + 0.16, cz - 0.035), Vector3(0.035, COTE_APEX + 0.72, cz + 0.035), gold, false, Vector3.ZERO)
-	b.ab(HB.GOLD, Vector3(-0.17, COTE_APEX + 0.5, cz - 0.028), Vector3(0.17, COTE_APEX + 0.565, cz + 0.028), gold, false, Vector3.ZERO)
 	b.solid(Vector3(-COTE_OUT, COTE_HEAD, z0), Vector3(COTE_OUT, COTE_HEAD + 0.3, z1))
-	b.hi.y = maxf(b.hi.y, COTE_APEX + 0.72)
+	b.hi.y = maxf(b.hi.y, COTE_APEX + 0.16 + RELIC_H * RELIC_S)
 
 
 # The chapter room behind the back walk: walls, lancets, a gable roof on an open truss, a marble floor, benches round
@@ -554,7 +553,7 @@ static func _room(b, HB, pl: Dictionary, trim: Color, dressed: Color, plinth: Co
 			var zz: float = gz[1]
 			b.box(HB.CARVED, (e + r) * 0.5 + nrm * off + Vector3(0, 0, (za + zz) * 0.5), Vector3(e.distance_to(r) + 0.1, 0.13, absf(zz - za) + 0.006 * sx), trim, false,
 					Basis(Vector3(0, 0, 1), -sx * sl))
-	b.hi.y = maxf(b.hi.y, COTE_APEX + 0.72)
+	b.hi.y = maxf(b.hi.y, COTE_APEX + 0.16 + RELIC_H * RELIC_S)
 	# the floor (diagonal marble, the chapel's), the threshold through the cloister wall is the wall's own sill
 	b.ab(HB.CHECKER, Vector3(-hx, 0.0, zbi), Vector3(hx, FY, zf), Color("#e6dfd0"))
 	# benches round the walls, the abbot's seat in the middle of the back one
@@ -697,6 +696,8 @@ static func open_windows(_look: int) -> Array:
 
 static var _cache := {}
 
+const RELIC_S := 0.9      # the relic on the bell-cote's crest, times the chapel's own size (angel_school_outside.gd relic())
+const RELIC_H := 0.87     # ...and how tall it stands at that size 1 (foot to the tips of its rays)
 const LAWN := 1000
 const SOIL := 1001
 const LEAF := 1002
@@ -729,6 +730,19 @@ static func dress(root: Node3D, look: int) -> void:
 			var st: SurfaceTool = sts[m]
 			st.commit(mesh)
 			mesh.surface_set_material(mesh.get_surface_count() - 1, _garden(m - LAWN, low) if m >= LAWN else HB._mat(m, low))
+		# the relic on the bell-cote's crest (the chapel's own, as the corner shop's register and the school's pediment
+		# have it: its buckets are "ch_*", drawn with the chapel's shader so its star twinkles as the chapel's does)
+		var kd := {}
+		var cz := CZ + (OI + O) * 0.5
+		load("res://scripts/angel_school_outside.gd").relic(kd, Vector3(0.0, COTE_APEX + 0.16, cz), RELIC_S, pl["gold"], Basis())
+		var names: Array = kd.keys()
+		names.sort()
+		for rm: String in names:
+			var rs: SurfaceTool = kd[rm]
+			rs.index()
+			rs.generate_normals()
+			rs.commit(mesh)
+			mesh.surface_set_material(mesh.get_surface_count() - 1, load("res://scripts/chapel_dress.gd").material(rm.substr(3), low))
 		_cache[key] = mesh
 	var mi := MeshInstance3D.new()
 	mi.name = "Dressing"

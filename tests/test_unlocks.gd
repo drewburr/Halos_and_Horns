@@ -4,8 +4,8 @@
 # throwaway key made here: it verifies with its own public half, a tampered one or another key fails), fallbacks to
 # owned pieces, quests from the date, and headless runs seeing everything unlocked. Dec 14: finished quests wait for a
 # claim (paid once, kept past midnight), the quest panel's claim button, the round-end "No XP" line, an "all" code's flag
-# surviving a reload, and the saved looks' daily backups (look_backups.gd). Dec 16: two starter sets a team picked at the
-# first start (one more for older progress), flat level cost, vouchers by rarity tier (loot_table.gd) with duplicates,
+# surviving a reload, and the saved looks' daily backups (look_backups.gd). Dec 16-17: two starter sets a team, dealt at random at the
+# first start (one more for older progress, nothing chosen), flat level cost, vouchers by rarity tier (loot_table.gd) with duplicates,
 # no repeats inside a voucher or from recent ones, the pity timer, every item rated.
 #   godot --headless -s res://tests/test_unlocks.gd
 extends SceneTree
@@ -136,7 +136,7 @@ func _levels() -> void:
 	check(int(Progress.data()["vouchers"]) == 3, "two more levels at once: two more vouchers")
 
 
-# A fresh progress with the first two starter sets of each team picked (what the picker does).
+# A fresh progress with the first two starter sets of each team picked (a fixed deal, so the tests are the same each run).
 func _start() -> void:
 	Progress.reset_memory()
 	for role in ["angel", "demon"]:
@@ -146,27 +146,49 @@ func _start() -> void:
 func _starters() -> void:
 	Unlocks.force_all = false
 	Progress.reset_memory()
-	check(Unlocks.needs_starters(), "a fresh start asks for starter sets")
+	check(Unlocks.needs_starters(), "a fresh start needs its starter sets")
 	check(Unlocks.owned_starters("angel").is_empty() and Progress.data()["owned"].is_empty(), "and owns nothing yet")
 	check(not Unlocks.choose_starters("angel", ["AngelPilgrim"]), "one set isn't enough")
 	check(not Unlocks.choose_starters("angel", ["DemonScamp", "AngelPilgrim"]), "another team's set doesn't count")
-	check(Unlocks.choose_starters("angel", ["AngelPilgrim", "AngelHerald"]), "two angel sets picked")
-	check(Unlocks.needs_starters(), "still asks while the demons are unpicked")
-	check(Unlocks.choose_starters("demon", ["DemonTrickster", "DemonScamp"]), "two demon sets picked")
-	check(not Unlocks.needs_starters(), "then it's done")
-	check(Unlocks.owned_starters("angel") == ["AngelPilgrim", "AngelHerald"] and Unlocks.owned_starters("demon") == ["DemonScamp", "DemonTrickster"], "both sets of each team owned whole")
-	check(Progress.data()["home"] == {"angel": "AngelPilgrim", "demon": "DemonTrickster"}, "the first picked is home")
-	check(Unlocks.owns("angel", "crown", "halo_star") and Unlocks.owns("angel", "trail", "feather") and Unlocks.owns("demon", "trail", "green"), "each set's crown and blessing or flame come with it")
-	check(not Unlocks.owns("angel", "head", "AngelNovice") and not Unlocks.owns("angel", "crown", "halo_double"), "the unpicked sets are not")
-	# progress from v0.13.0-v0.13.8: one random set a team
-	Progress.reset_memory()
-	Progress.data()["home"] = {"angel": "AngelSentinel", "demon": "DemonBrawler"}
-	Unlocks.grant(Unlocks.starter_items("angel", "AngelSentinel") + Unlocks.starter_items("demon", "DemonBrawler"), false)
-	check(Unlocks.needs_starters(), "older progress (one set a team) is asked for one more")
-	check(Unlocks.choose_starters("angel", ["AngelNovice"]) and Unlocks.choose_starters("demon", ["DemonCultist"]) and not Unlocks.needs_starters(), "one more each is enough")
-	check(Progress.data()["home"] == {"angel": "AngelSentinel", "demon": "DemonBrawler"}, "and their home look stays")
+	# Ted, Dec 17: no choosing; each team is simply dealt two at random
+	var rng := RandomNumberGenerator.new()
+	var seen := {"angel": {}, "demon": {}}
+	for seed_i in range(40):
+		Progress.reset_memory()
+		rng.seed = 1000 + seed_i
+		var dealt: Dictionary = Unlocks.deal_starters(rng)
+		for role in ["angel", "demon"]:
+			var own := Unlocks.owned_starters(role)
+			if own.size() != 2 or dealt[role].size() != 2 or dealt[role][0] == dealt[role][1]:
+				check(false, "seed %d: %s sets dealt wrong: %s" % [seed_i, role, str(dealt[role])])
+			for s in own:
+				seen[role][s] = true
+			var s0 := str(dealt[role][0])
+			if str(Progress.data()["home"].get(role, "")) != s0:
+				check(false, "seed %d: %s home isn't the first dealt" % [seed_i, role])
+			if not (Unlocks.owns(role, "crown", Unlocks.STARTER_KITS[s0][0]) and Unlocks.owns(role, "trail", Unlocks.STARTER_KITS[s0][1])):
+				check(false, "seed %d: a dealt %s set lacks its crown or blessing" % [seed_i, role])
+	check(seen["angel"].size() == 4 and seen["demon"].size() == 4, "over 40 deals every starter set turns up (it is random, not fixed)")
+	check(not Unlocks.needs_starters(), "once dealt it's done")
+	var again: Dictionary = Unlocks.deal_starters(rng)
+	check(again["angel"].is_empty() and again["demon"].is_empty() and Unlocks.owned_starters("angel").size() == 2, "dealing again changes nothing")
+	# progress from v0.13.0-v0.13.8: one random set a team stays, and one more is dealt over nothing they own
+	for seed_i in range(10):
+		Progress.reset_memory()
+		Progress.data()["home"] = {"angel": "AngelSentinel", "demon": "DemonBrawler"}
+		Unlocks.grant(Unlocks.starter_items("angel", "AngelSentinel") + Unlocks.starter_items("demon", "DemonBrawler"), false)
+		check(Unlocks.needs_starters() or seed_i > 0, "older progress (one set a team) needs one more")
+		rng.seed = 77 + seed_i
+		var more: Dictionary = Unlocks.deal_starters(rng)
+		var a := Unlocks.owned_starters("angel")
+		var d := Unlocks.owned_starters("demon")
+		if not (a.size() == 2 and d.size() == 2 and "AngelSentinel" in a and "DemonBrawler" in d and more["angel"].size() == 1 and more["demon"].size() == 1 and not "AngelSentinel" in more["angel"] and not "DemonBrawler" in more["demon"]):
+			check(false, "older progress, seed %d: kept and topped up wrongly (%s %s)" % [seed_i, str(a), str(d)])
+		if Progress.data()["home"] != {"angel": "AngelSentinel", "demon": "DemonBrawler"}:
+			check(false, "older progress, seed %d: the home look changed" % seed_i)
+	check(not Unlocks.needs_starters(), "older progress is done after one more each")
 	Unlocks.force_all = null
-	check(not Unlocks.needs_starters(), "headless runs never see the picker")
+	check(not Unlocks.needs_starters(), "headless runs never need dealing")
 
 
 func _owned() -> void:
