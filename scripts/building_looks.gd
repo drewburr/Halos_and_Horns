@@ -56,6 +56,9 @@ const NAMES := {
 	# halo_cafe.gd header (0, 1, 3 heaven; 2 hell)
 	"halo_cafe": ["Holy Grounds: white and sky blue", "Golden Hour: cream and honey", "Hellish: Devil's Brew",
 		"Cloud Nine: sky-blue walls"],
+	# butcher_shop.gd pal()
+	"butcher_shop": ["Prime Evil: soot brick, blood red", "The Devil's Cut: oxblood and bone", "Cleaver & Brimstone: charcoal and ember",
+		"Meat Your Maker: flesh pink"],
 	# hollow_buildings.gd CHAPEL_WALL / CHAPEL_ROOF
 	"chapel": ["Gray stone, slate roof", "Sandstone, red roof", "Green-gray stone, green roof", "Lilac-gray stone, purple roof"],
 	# demon_den.gd ROOFS (its walls are near-black in every look)

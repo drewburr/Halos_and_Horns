@@ -38,6 +38,7 @@ const KINDS := {
 	"lighthouse": "Lighthouse of the Faithful",   # (Dec 13: lighthouse.gd; a spiral stair to the gallery, lantern turns in its shader)
 	"darkhouse": "Darkhouse of the Damned",   # (Dec 15: darkhouse.gd; the lighthouse's hellish twin, its beam blinds angels)
 	"halo_cafe": "Halo Café",   # (Dec 13: halo_cafe.gd + halo_cafe_inside.gd; looks 0-1, 3 heaven, 2 hell)
+	"butcher_shop": "Hellish Butcher Shop",   # (Dec 16: butcher_shop.gd + butcher_shop_inside.gd; the bakery's hell-side twin)
 	"gallows": "Gallows (empty, climbable)",   # (Dec 13: gallows_stocks.gd, not walk-in; no noose, no lever)
 	"stocks": "Stocks for two (pillory)",
 	"pillory_cage": "Gibbet cage on a post (empty)",
@@ -274,6 +275,7 @@ const PearlyCheckpoint = preload("res://scripts/pearly_checkpoint.gd")
 const Lighthouse = preload("res://scripts/lighthouse.gd")
 const Darkhouse = preload("res://scripts/darkhouse.gd")   # (Dec 15)
 const HaloCafe = preload("res://scripts/halo_cafe.gd")
+const ButcherShop = preload("res://scripts/butcher_shop.gd")
 const GallowsStocks = preload("res://scripts/gallows_stocks.gd")
 const BoneBridge = preload("res://scripts/bone_bridge.gd")
 const TreeOfLife = preload("res://scripts/tree_of_life.gd")
@@ -1298,6 +1300,8 @@ static func make(kind: String, look: int = 0, sign = null) -> Node3D:
 		Lighthouse.dress(root, look)
 	if kind == "halo_cafe":
 		HaloCafe.dress(root, look)
+	if kind == "butcher_shop":
+		ButcherShop.dress(root, look)
 	if b["marks"].has("bell"):
 		var bell := ChapelBell.new()
 		bell.name = "Bell"
@@ -1320,7 +1324,7 @@ static func make(kind: String, look: int = 0, sign = null) -> Node3D:
 # [the middle of the clear opening on its sill, out] in building space, from the kind's own `open_windows(look)`.
 static func open_windows(kind: String, look := 0) -> Array:
 	var scr: GDScript = {"bakery": Bakery, "classroom": Classroom, "demon_school": DemonSchool, "demon_store": DemonStore,
-			"shop": HouseShop, "cottage": HouseCottage, "townhouse": HouseTownhouse, "barn": HouseBarn, "tavern": Tavern, "computer_shop": ComputerShop, "pawn_shop": PawnShop, "forge": BrimstoneForge, "laundromat": Laundromat, "crooked_crypt": CrookedCrypt, "cloister": Cloister, "lighthouse": Lighthouse, "darkhouse": Darkhouse, "halo_cafe": HaloCafe, "music": MusicStore,
+			"shop": HouseShop, "cottage": HouseCottage, "townhouse": HouseTownhouse, "barn": HouseBarn, "tavern": Tavern, "computer_shop": ComputerShop, "pawn_shop": PawnShop, "forge": BrimstoneForge, "laundromat": Laundromat, "crooked_crypt": CrookedCrypt, "cloister": Cloister, "lighthouse": Lighthouse, "darkhouse": Darkhouse, "halo_cafe": HaloCafe, "butcher_shop": ButcherShop, "music": MusicStore,
 			"ruin": RuinHouse, "den": DemonDen}.get(kind)
 	if scr == null:
 		return []
@@ -1357,6 +1361,7 @@ static func coplanar_faces(kind: String, look := 0) -> Array:
 		"lighthouse": Lighthouse.build(b, look, load("res://scripts/hollow_buildings.gd"))
 		"darkhouse": Darkhouse.build(b, look, load("res://scripts/hollow_buildings.gd"))
 		"halo_cafe": HaloCafe.build(b, look, load("res://scripts/hollow_buildings.gd"))
+		"butcher_shop": ButcherShop.build(b, look, load("res://scripts/hollow_buildings.gd"))
 		"chapel": _chapel(b, look)
 		"den": _den(b, look)
 		"ruin": _ruin(b, look)
@@ -1430,6 +1435,7 @@ static func _built(kind: String, look: int) -> Dictionary:
 		"lighthouse": Lighthouse.build(b, look, load("res://scripts/hollow_buildings.gd"))
 		"darkhouse": Darkhouse.build(b, look, load("res://scripts/hollow_buildings.gd"))
 		"halo_cafe": HaloCafe.build(b, look, load("res://scripts/hollow_buildings.gd"))
+		"butcher_shop": ButcherShop.build(b, look, load("res://scripts/hollow_buildings.gd"))
 		"chapel": _chapel(b, look)
 		"den": _den(b, look)
 		"ruin": _ruin(b, look)

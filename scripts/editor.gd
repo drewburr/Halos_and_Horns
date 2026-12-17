@@ -4168,7 +4168,7 @@ func _build_ui() -> void:
 			bcats = ["Plants/landscaping", "Heavenly garden"]
 		elif bk == "qliphoth":
 			bcats = ["Plants/landscaping", "Hell garden"]
-		elif bk == "darkhouse":   # (Dec 15)
+		elif bk == "darkhouse" or bk == "butcher_shop":   # (Dec 15; the butcher shop Dec 16)
 			bcats = ["Buildings", "Hell garden"]
 		elif bk == "lighthouse":
 			bcats = ["Buildings", "Heavenly garden"]

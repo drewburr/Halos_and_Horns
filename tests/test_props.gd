@@ -491,7 +491,7 @@ func _run() -> void:
 	demon_cap.height = low
 	var shut_in := []
 	var n_open := 0
-	for kind: String in ["bakery", "classroom", "demon_school", "demon_store", "shop", "cottage", "townhouse", "barn", "music", "ruin", "den", "tavern", "computer_shop", "pawn_shop", "laundromat", "cloister", "lighthouse", "darkhouse", "halo_cafe"]:
+	for kind: String in ["bakery", "classroom", "demon_school", "demon_store", "shop", "cottage", "townhouse", "barn", "music", "ruin", "den", "tavern", "computer_shop", "pawn_shop", "laundromat", "cloister", "lighthouse", "darkhouse", "halo_cafe", "butcher_shop"]:
 		for look in 2:
 			var wins: Array = HBw.open_windows(kind, look)
 			if wins.is_empty():
@@ -515,6 +515,38 @@ func _run() -> void:
 			hb.queue_free()
 			await frames(2)
 	check(n_open > 0 and shut_in.is_empty(), "a crouched demon gets out of every open window (%d tried; stuck: %s)" % [n_open, ", ".join(shut_in)])
+
+	# ---- The hellish butcher shop's demon-only ways (Dec 16): the pass-through hatch over its ledge, the delivery
+	# chute and the two thrown-open casements let a crouched demon through, never a crouched angel ----
+	var Bs = load("res://scripts/butcher_shop.gd")
+	var BsIn = load("res://scripts/butcher_shop_inside.gd")
+	var bs: Node3D = HBw.make("butcher_shop", 0)
+	bs.position = Vector3(300, 0, 300)
+	root.add_child(bs)
+	await frames(3)
+	var crouched_angel := CapsuleShape3D.new()
+	crouched_angel.radius = Bodies.BODY_RADIUS
+	crouched_angel.height = maxf(Bodies.BODY_HEIGHT * load("res://scripts/player.gd").CROUCH_SHARE, crouched_angel.radius * 2.0 + 0.05)
+	var bs_ways := [[Vector3(BsIn.HATCH[0], float(BsIn.HATCH[2]) + BsIn.LEDGE, BsIn.PZ), Vector3.FORWARD]]
+	bs_ways.append_array(Bs.open_windows(0))
+	var gets_through := func(shape: CapsuleShape3D, at: Vector3, out: Vector3) -> bool:
+		var q := PhysicsShapeQueryParameters3D.new()
+		q.shape = shape
+		for step in 13:
+			q.transform = Transform3D(Basis(), bs.position + at + out * lerpf(-0.6, 0.6, step / 12.0) + Vector3(0, 0.015 + shape.height * 0.5, 0))
+			if not root.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
+				return false
+		return true
+	demon_cap.height = low
+	var bs_bad := []
+	for wv: Array in bs_ways:
+		if not gets_through.call(demon_cap, wv[0], wv[1]):
+			bs_bad.append("demon stuck at %s" % (wv[0] as Vector3).snapped(Vector3.ONE * 0.01))
+		if gets_through.call(crouched_angel, wv[0], wv[1]):
+			bs_bad.append("angel through at %s" % (wv[0] as Vector3).snapped(Vector3.ONE * 0.01))
+	check(bs_ways.size() == 4 and bs_bad.is_empty(), "the butcher shop's hatch, chute and casements are for demons only (%s)" % ", ".join(bs_bad))
+	bs.queue_free()
+	await frames(2)
 
 	# ---- The carousel can be got onto (Dec 15, the map builder's note: it was "a big solid cylinder") ----
 	var Cr = load("res://scripts/carousel.gd")
