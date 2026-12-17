@@ -124,12 +124,17 @@ func _old_ids() -> void:
 			twin = str(k)
 			break
 	check(twin != "", "a demon's own colour folded into a plain card exists (%s)" % twin)
-	var ids := ["demon:skin:" + twin, "angel:body:SquirrelAngel"]
+	var ids := ["demon:skin:" + twin, "angel:body:SquirrelAngel", "demon:body:FrostDemon"]
 	var res := Unlocks.redeem_code(_code(ids), pub)
 	check(Unlocks.owns_id("demon:skin:" + Characters.skin_card(twin)),
 			"'demon:skin:%s' grants today's card %s (%s)" % [twin, Characters.skin_card(twin), res[1]])
 	check(["head", "upper", "lower"].all(func(s): return Unlocks.owns_id("angel:%s:SquirrelAngel" % s)),
 			"'angel:body:SquirrelAngel' grants his head, upper and lower on the men's figure")
+	# (Dec 17: twelve demons made mixable on the men's figure; an old whole-body unlock still covers each piece)
+	check(["head", "upper", "lower"].all(func(s): return Unlocks.owns_id("demon:%s:FrostDemon" % s)),
+			"'demon:body:FrostDemon' grants his head, upper and lower on the men's figure")
+	check(Characters.body_kind("FrostDemon") == "man" and Characters.body_kind("BogBrute") == "BogBrute",
+			"the Frost Demon mixes on the men's figure; the Bog Brute keeps his own body")
 	check(not Unlocks.redeem_code(_code(ids), pub)[0], "the same code again, nothing left to give: already used")
 
 

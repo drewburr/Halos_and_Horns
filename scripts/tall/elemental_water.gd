@@ -1,7 +1,7 @@
 # The Water Elemental (demon; the four Elementals vs the Four Seasons, Dec 8: Ted's pick). An ORIGINAL design (the SDXL
 # pictures in tools/previews/concepts/beasts/elem_water_* were mood only): a deep-sea demon of living water, menacing
 # and a little silly.
-#   - a body of its own (no TALL_FIGURE entry: only its own pieces mix with it), shaped on the tall men's figure
+#   - a build of its own (mixable since Dec 17: Characters.TALL_FIGURE "man", so its head, upper and lower go with any man's; tried on the plain men's body), shaped on the tall men's figure
 #     (tall_figure_m.gd, M: its torso, arms, legs and joins, so every joint bends as theirs do) and made lean and
 #     long-backed by elemental_water_head.gd's bulk(): a V from broad lats to a narrow waist, a forward hunch, strong
 #     forearms;

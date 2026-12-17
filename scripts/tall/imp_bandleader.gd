@@ -1,7 +1,7 @@
 # The Imp Bandleader (demon; the Choir Cherub / Imp Bandleader pair, Dec 8). An ORIGINAL design from Ted's to-do
 # ("Choir cherub / Imp bandleader ... a tiny tuba"; the SDXL pictures in tools/previews/concepts/more/imp_band_* were
 # mood only): a cheeky, strutting little marching-band leader from hell, goofy and charming, not scary.
-#   - a small wiry body of his own (Characters.TALL_FIGURE has no entry: only his own pieces mix with him), shaped on
+#   - a small wiry build of his own (mixable since Dec 17: Characters.TALL_FIGURE "man", so his head, upper and lower go with any man's; tried on the plain men's body), shaped on
 #     the tall men's figure (tall_figure_m.gd, M: its torso, arms and legs, so every joint bends as theirs do) and
 #     moved through imp_bandleader_head.gd's `bulk`: a narrow little body, the chest puffed out proud, a small tummy,
 #     thin arms, spindly legs, a thin neck under a big head;

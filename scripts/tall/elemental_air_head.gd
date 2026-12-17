@@ -611,7 +611,9 @@ static func neck_mesh() -> ArrayMesh:
 	b.use(M.rule())
 	b.paint(Color(0, 0, 0, 1), P_SKIN)
 	var rings := []
-	var ys := spread(26, 1.8, 2.07, func(y: float) -> float: return 1.0 + 1.6 * g(y - 1.85, 0.04))
+	# (Dec 17: from 1.84, not 1.8: his head is worn on the plain men's body too, and the foot's wide flare below that
+	# came out through the back of another man's shirt. On his own body his chest takes over a little higher.)
+	var ys := spread(24, 1.84, 2.07, func(y: float) -> float: return 1.0 + 1.6 * g(y - 1.87, 0.04))
 	for y: float in ys:
 		var ring := []
 		for j in 32:
@@ -620,7 +622,7 @@ static func neck_mesh() -> ArrayMesh:
 			# outside the curve his chest is pressed to (see neck_slope), so the two meet in one smooth line
 			var r := neck_slope(y, cos(a)) + 0.0025
 			r *= lerpf(1.0, 0.93, smoothstep(1.96, 2.04, y))
-			r -= 0.006 * smoothstep(1.84, 1.805, y)   # its foot slipping under the chest, at a shallow angle (no lip)
+			r -= 0.006 * smoothstep(1.875, 1.845, y)   # its foot slipping under the chest, at a shallow angle (no lip)
 			# its top goes up under the back of the jaw and into the skull: the throat flattened back behind the mouth,
 			# so nothing of the neck stands in the mouth when the jaw drops (see neck_depth)
 			var fr := maxf(sin(a), 0.0)

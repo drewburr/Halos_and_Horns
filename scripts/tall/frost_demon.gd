@@ -2,7 +2,7 @@
 # demons"). Built from Ted's picture (tools/previews/concepts/dec9/icy.png: "just ideas, not necessary models", the
 # brief for the look and the mood) in our tall, stylized style: a white-furred yeti of a demon, crowned and armoured in
 # ice, a swirl of snow about his legs. Goofy-spooky: a snowman's grin on a monster.
-#   - a body of his own (no TALL_FIGURE entry: only his own pieces mix with him), shaped on the tall men's figure
+#   - a build of his own (mixable since Dec 17: Characters.TALL_FIGURE "man", so his head, upper and lower go with any man's; tried on the plain men's body), shaped on the tall men's figure
 #     (tall_figure_m.gd, M: every joint bends as theirs do) and made a yeti by frost_demon_head.gd's bulk(): a deep
 #     barrel chest, broad lats, a heavy back in a forward hunch, thick arms, gorilla forearms, thick legs;
 #   - white fur all over (the shader's: strands and clumps along the flow, cool lilac shadows, a frosty sheen), short

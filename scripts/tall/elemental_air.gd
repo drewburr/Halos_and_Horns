@@ -1,7 +1,7 @@
 # The Air Elemental (demon; the four Elementals against the Four Seasons, Dec 8: Ted's pick). An ORIGINAL design (the
 # SDXL pictures in tools/previews/concepts/beasts/elem_air_* were mood only): a violet storm wraith of wind and smoke.
 # Dark and violet, wind and smoke: not the Storm Seraph's grey cloud gown. Menace with whimsy in it.
-#   - his body of its own (Characters.TALL_FIGURE has no entry: only his own pieces mix with him), shaped on the tall
+#   - a build of his own (mixable since Dec 17: Characters.TALL_FIGURE "man", so his head, upper and lower go with any man's; tried on the plain men's body), shaped on the tall
 #     men's figure (tall_figure_m.gd, M: every joint bends as theirs do) and made his by elemental_air_head.gd's bulk():
 #     lean and muscular, broad shoulders over a waist pulled in, long sinewy arms; dark violet skin with fibres in it,
 #     abdominals, a violet glow under his breastbone, and lightning crackling over him (the shader);

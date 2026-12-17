@@ -1,7 +1,7 @@
 # The Earth Elemental (demon; the Four Seasons vs the four Elementals, Dec 8 night: Ted's pick). An ORIGINAL design
 # (the SDXL pictures in tools/previews/concepts/beasts/elem_earth_* were mood only), and deliberately NOT the Magma
 # Golem (no lava, no basalt slabs, not a heavy brute): a lean, rooted, overgrown forest-and-stone demon.
-#   - his body of its own (Characters.TALL_FIGURE has no entry: only his own pieces mix with him), shaped on the tall
+#   - a build of his own (mixable since Dec 17: Characters.TALL_FIGURE "man", so his head, upper and lower go with any man's; tried on the plain men's body), shaped on the tall
 #     men's figure (tall_figure_m.gd, M: its torso, arms, legs and joins, so every joint bends as theirs do) and made
 #     lean and gnarled by bulk(): a pinched, twisted waist, wiry arms and legs, knobbly knees and elbows, roots
 #     flaring at the ankles and wrists; all of it dark bark (the shader's plates and fissures run along each limb),

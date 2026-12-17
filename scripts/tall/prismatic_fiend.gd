@@ -2,7 +2,7 @@
 # these gemini-generated images"). The character in tools/previews/concepts/prismatic/prismatic_demon_ref.png, in the
 # game's tall stylized look; his twin is the Prismatic Seraph (the same rainbow: she pure and pearlescent, he burning and
 # dark). Not lava and cracks (the Magma Golem, the Fire Elemental): dark armour, dark violet skin and rainbow fire.
-#   - his body of its own (no TALL_FIGURE entry: only his own pieces mix with him), shaped on the tall men's figure
+#   - a build of his own (mixable since Dec 17: Characters.TALL_FIGURE "man", so his head, upper and lower go with any man's; tried on the plain men's body), shaped on the tall men's figure
 #     (tall_figure_m.gd, M: its torso, arms, legs and joins, so every joint bends as theirs do) and made a fiend's by
 #     prismatic_fiend_head.gd's bulk(): broad shoulders, a deep chest, big arms, a hard narrow waist, powerful thighs;
 #     dark charcoal-violet skin, orange rune lines glowing down his front (the head file's SHADER);

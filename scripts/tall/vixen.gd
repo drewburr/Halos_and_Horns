@@ -2,7 +2,7 @@
 # named 'Friskers' and maybe some Trickster demon to match?"). An ORIGINAL design: a sly, grinning fox trickster out of
 # a hellish carnival, a dandy con-man on two legs; the joke is the stolen pet collar and leash coiled at his hip (he is
 # the one the animals run from).
-#   - a body of his own (Characters.TALL_FIGURE has no entry: only his own pieces mix with him), shaped on the tall
+#   - a build of his own (mixable since Dec 17: Characters.TALL_FIGURE "man", so his head, upper and lower go with any man's; tried on the plain men's body), shaped on the tall
 #     men's figure (tall_figure_m.gd, M: its torso, arms and legs, so every joint bends as theirs do) and moved through
 #     vixen_head.gd's `bulk`: slim, light-footed, a neck carried a little forward;
 #   - ember-red fur all over (the shader's: strands, clumps, a sheen at the edges), white down his throat and chest and

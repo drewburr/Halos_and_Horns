@@ -104,11 +104,18 @@ const TALL := {
 	"SaraDemon": "res://scripts/sara/tall/sara_demon_tall.gd",
 }
 # The figure each tall character is built on (tall_figure_m.gd, tall_figure.gd, tall_skeleton.gd): its pieces fit any
-# other piece of the same figure. One not listed has a body of its own (Krampus, MagmaGolem, Gargoyle, ImpBandleader): its pieces only fit each other.
+# other piece of the same figure. One not listed has a body of its own (Krampus, MagmaGolem, Gargoyle, InfernalDragon,
+# Hellhound, BogBrute): its pieces only fit each other. (Dec 17, Ted: "Yes please test them": the demons built on the men's
+# figure and reshaped by their own bulk() were tried on the plain men's body, head on body and body under head, neck and
+# waist; the twelve that sit cleanly are "man" now. The Bog Brute's head is built hunched forward, so the plain body's
+# neck shows behind it: he stays whole. Unlocks.MOVED_TO_FIGURE keeps their old "body" unlocks.)
 const TALL_FIGURE := {
 	"TallKnight": "man", "TallKnightBare": "man", "TallKnightAmari": "man", "TallBarbarian": "man", "TallBarbarianBare": "man", "TallBarbarianRowan": "man",
 	"TallMage": "woman", "TallMageBare": "woman", "TallMageLiora": "woman", "TallRogue": "woman", "TallRogueHooded": "woman",
 	"Treetopper": "woman", "Lightkeeper": "woman", "LightkeeperSolenne": "woman", "DeepLure": "woman", "DeepLureVesper": "woman", "StormSeraph": "woman", "GlassSaint": "woman", "GuardianPaladin": "man", "FallenPaladin": "man", "HellReceptionist": "woman", "PearlyBouncer": "man", "ChoirCherub": "woman", "RisingPhoenix": "woman", "PegasusKnight": "woman", "SeasonSpring": "woman", "SeasonSummer": "man", "SeasonAutumn": "woman", "SeasonWinter": "man", "SquirrelAngel": "man", "PrismaticSeraph": "woman", "SunPriestess": "woman", "LanternGuide": "man", "Alchemist": "man", "Boop": "man", "SysopSeraph": "man", "GloatImp": "man", "SugarwingSeraph": "woman", "BrimstoneSaucier": "man", "TheoAngel": "man", "TheoDemon": "man", "VeiledWarden": "man", "PlagueDoctor": "man", "Friskers": "woman", "Jess": "woman", "SkunkDemon": "woman", "DoomHerald": "man", "PanTrickster": "man", "RainbowKeeper": "woman", "FerretWitch": "woman", "SaraAngel": "woman", "SaraDemon": "woman",
+	"ZombieDemon": "man", "MummyDemon": "man", "FrostDemon": "man", "VenomDemon": "man", "FoxfireSwindler": "man",
+	"PrismaticFiend": "man", "LanternGhost": "man", "ImpBandleader": "man", "ElementalFire": "man", "ElementalWater": "man",
+	"ElementalEarth": "man", "ElementalAir": "man",
 	"TallSkeletonWarrior": "skeleton", "TallSkeletonWarriorBare": "skeleton", "TallSkeletonMage": "skeleton",
 	"TallSkeletonMageBare": "skeleton", "TallSkeletonRogue": "skeleton", "TallSkeletonRogueBare": "skeleton",
 	"TallSkeletonMinion": "skeleton",

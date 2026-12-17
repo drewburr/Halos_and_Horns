@@ -138,9 +138,11 @@ static func owns(role: String, slot: String, value) -> bool:
 	return _owned(id)
 
 
-# Skins that left a body of their own for a shared figure (DJ Sqrltail_ went onto the men's body, Dec 13): an unlock or
-# tester code from before, "<role>:body:<name>", still covers that skin's head, upper and lower.
-const MOVED_TO_FIGURE := ["SquirrelAngel"]
+# Skins that left a body of their own for a shared figure (DJ Sqrltail_ went onto the men's body, Dec 13; twelve demons
+# made mixable on it, Dec 17): an unlock or tester code from before, "<role>:body:<name>", still covers that skin's head,
+# upper and lower.
+const MOVED_TO_FIGURE := ["SquirrelAngel", "ZombieDemon", "MummyDemon", "FrostDemon", "VenomDemon", "FoxfireSwindler",
+		"PrismaticFiend", "LanternGhost", "ImpBandleader", "ElementalFire", "ElementalWater", "ElementalEarth", "ElementalAir"]
 
 
 static func _owned(id: String) -> bool:

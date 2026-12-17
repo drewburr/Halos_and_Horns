@@ -1,7 +1,7 @@
 # The Fire Elemental (demon; the four Elementals vs the Four Seasons, Dec 8 night). An ORIGINAL design (the SDXL
 # pictures in tools/previews/concepts/beasts/elem_fire_* were mood only). Where the Magma Golem is a heavy brute of
 # basalt slabs, this one is LEAN and quick: a wiry imp of living fire with a grin to match.
-#   - his body of its own (no TALL_FIGURE entry: only his own pieces mix with him), shaped on the tall men's figure
+#   - a build of his own (mixable since Dec 17: Characters.TALL_FIGURE "man", so his head, upper and lower go with any man's; tried on the plain men's body), shaped on the tall men's figure
 #     (tall_figure_m.gd, M: its torso, arms, legs and joins, so every joint bends as theirs do) and made wiry by
 #     elemental_fire_head.gd's bulk(): the shoulders kept, the waist pulled in, ropy arms and legs, the abdominals showing;
 #   - charcoal skin crazed all over with ember cracks, hottest on his forearms and hands, his shins and feet and over a

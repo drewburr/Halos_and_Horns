@@ -3,7 +3,7 @@
 # clearly apart from the Air Elemental (elemental_air.gd: an opaque dark-violet smoke wraith, muscled, ram's horns, smoke
 # wound round whole legs and clawed feet): this one is cold cyan-white and SEE-THROUGH, all of its face is darkness, it
 # is draped in worn cloth and iron, and from the knees down it is not there at all.
-#   - a body of its own (Characters.TALL_FIGURE has no entry: only its own pieces mix with it), shaped on the tall men's
+#   - a build of its own (mixable since Dec 17: Characters.TALL_FIGURE "man", so its head, upper and lower go with any man's; tried on the plain men's body), shaped on the tall men's
 #     figure (tall_figure_m.gd, M: every joint bends as theirs do): ghost flesh you see through (lantern_ghost_head.gd's
 #     SPECTRAL paint: a cold glow with mist drifting up in it, its edges bright, its ribs and breastbone glowing through
 #     its chest), long bony fingers drawn to points;

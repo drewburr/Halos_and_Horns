@@ -4,7 +4,7 @@
 # ribs showing, a torn loincloth, broken shackles, bat
 # wings torn to rags. Goofy-spooky, never gory: rot is mottled green and plum skin, stitches, patches and clean bone;
 # where he is torn open, hellfire glows inside instead of anything wet.
-#   - his body of its own (Characters.TALL_FIGURE has no entry: his pieces only fit each other), shaped on the tall
+#   - a build of his own (mixable since Dec 17: Characters.TALL_FIGURE "man", so his head, upper and lower go with any man's; tried on the plain men's body), shaped on the tall
 #     men's figure (tall_figure_m.gd, M: its torso, arms, legs and joins, so every joint bends as theirs do) and made
 #     gaunt by bulk(): a pinched waist and sunken belly under a full ribcage, wiry arms and legs with knobbly elbows
 #     and knees, lumpy all over;

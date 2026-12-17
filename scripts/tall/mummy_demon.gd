@@ -1,7 +1,7 @@
 # The Mummy Demon (demon; Dec 9: Ted wants the teams equal, "I do want 3 more demons"). His picture,
 # tools/previews/concepts/dec9/mummy.png, is the brief for the look and mood, in our tall, stylized style: a big, brawny
 # mummy, goofy-spooky, never gory.
-#   - his body of its own (Characters.TALL_FIGURE has no entry: only his own pieces mix with him), shaped on the tall
+#   - a build of his own (mixable since Dec 17: Characters.TALL_FIGURE "man", so his head, upper and lower go with any man's; tried on the plain men's body), shaped on the tall
 #     men's figure (tall_figure_m.gd, M: its torso, arms, legs and joins, so every joint bends as theirs do) and made
 #     brawny by bulk(): broad shoulders, a deep chest, heavy forearms, a thick waist, strong legs;
 #   - all of him wound in linen (mummy_demon_head.gd's bands(): real bands, each lapping over the one below it, every
