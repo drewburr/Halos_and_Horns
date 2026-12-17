@@ -591,7 +591,7 @@ func _run() -> void:
 		var card: Button = bgrid.get_child(i)
 		card.pressed.emit()
 		await frames(2)
-		clicked = clicked and main.outfits["angel"]["trail"] == Blessings.names()[i] and bgrid.get_child_count() == Blessings.names().size()
+		clicked = clicked and main.outfits["angel"]["trail"] == card.get_meta("value") and bgrid.get_child_count() == Blessings.names().size()   # (cards in tier order: Dec 17)
 	check(clicked, "clicking each blessing card wears it, and the tab refills without trouble")
 	main.wardrobe._tabs.current_tab = 0
 	for i in 5:
