@@ -6,6 +6,7 @@ extends Node3D
 const LOOPING := ["Idle", "Walking_A", "Running_A", "Sprinting", "Jump_Idle", "Unarmed_Idle"]
 const SneakGait = preload("res://scripts/sneak_gait.gd")
 const TravelTurn = preload("res://scripts/travel_turn.gd")
+const Rides = preload("res://scripts/rides.gd")   # (what a turning deck carries a rider by: carried_velocity)
 # (all one cycle: they cross-fade in step. "Sprinting" only tall bodies have: scripts/run_gait.gd)
 const GAITS := ["Walking_A", "Running_A", "Sprinting", "Sneaking"]
 
@@ -62,6 +63,7 @@ var tall_body: Script = null      # its script (scripts/tall/), which may bring 
 var _sk: Skeleton3D
 var _last := Vector3.ZERO
 var _speed := 0.0
+var _rel := Vector2.ZERO           # the flat movement relative to a turning deck under it, smoothed (a vector, so a steady carry cancels)
 var _air := 0.0
 var _playing := ""
 var _action_until := 0.0
@@ -257,8 +259,19 @@ func _process(delta: float) -> void:
 		move = Vector3.ZERO   # (a teleport, a respawn: not a burst of speed)
 		if _wm:
 			_wm._floor_y = pos.y
-	var flat := Vector2(move.x, move.z).length() / delta
-	_speed = lerpf(_speed, flat, minf(1.0, delta * 10.0))
+	var seen := Vector2(move.x, move.z) / delta
+	# (Sara, Dec 16: on the carousel a rider stood there "running". The deck carries you round, which is movement of the
+	# body but not of the legs: the gait is picked from the movement RELATIVE to what is carrying it. A rider standing
+	# still is idle, and one walking on the deck walks at their own pace, the way round or against it. The relative
+	# movement is smoothed as a vector, so the deck's steady carry cancels instead of leaving ripples in a speed.)
+	var ride3 := Rides.carried_velocity(get_tree(), pos)
+	var ride := Vector2(ride3.x, ride3.z)
+	var rel := seen - ride
+	_rel = _rel.lerp(rel, minf(1.0, delta * 10.0))
+	if ride != Vector2.ZERO:
+		_speed = _rel.length()
+	else:
+		_speed = lerpf(_speed, seen.length(), minf(1.0, delta * 10.0))
 	var body := get_parent()
 	while body != null and not body is CharacterBody3D:
 		body = body.get_parent()
@@ -266,7 +279,7 @@ func _process(delta: float) -> void:
 	if own:
 		_vel = (body as CharacterBody3D).velocity
 	else:
-		_vel = _vel.lerp(move / delta, minf(1.0, delta * 20.0))
+		_vel = _vel.lerp(move / delta - ride3, minf(1.0, delta * 20.0))   # (the deck's carry is not their own going)
 	# (clamped: a take-off or landing changes the speed in a single step, and that spike must not outweigh gravity)
 	_ay = lerpf(_ay, clampf((_vel.y - _vy_was) / delta, -40.0, 40.0), minf(1.0, delta * 12.0))
 	_vy_was = _vel.y

@@ -222,6 +222,26 @@ func carry(p: Vector3, fig: int, t0: float, t1: float) -> Vector3:
 	return xf * local
 
 
+# How fast a body standing at `at` is being taken along by a turning ride (m/s, flat, world space), Vector3.ZERO when
+# it isn't over a turning deck. The animation rig takes this off the movement it sees (character_rig.gd): standing on
+# the deck is standing still, and walking on it is walking, however fast the deck takes you round. Works the same for
+# your own body and for everyone else's copy (it needs only where the body is, no physics and nothing sent). A body
+# well above the deck (a jump over it) or outside its edge is not carried.
+static func carried_velocity(tree: SceneTree, at: Vector3) -> Vector3:
+	if tree == null or not tree.has_group("rides"):
+		return Vector3.ZERO
+	for r in tree.get_nodes_in_group("rides"):
+		if not (r is Node3D) or not r.get("carries") or r.still or not (r as Node3D).is_inside_tree():
+			continue
+		var local: Vector3 = (r as Node3D).global_transform.affine_inverse() * at
+		if Vector2(local.x, local.z).length() > Carousel.DECK_R or local.y < Carousel.DECK_TOP - 0.4 or local.y > Carousel.DECK_TOP + 2.6:
+			continue
+		var t := now()
+		var v: Vector3 = (r.carry(at, -1, t, t + 0.05) - at) / 0.05
+		return Vector3(v.x, 0.0, v.z)
+	return Vector3.ZERO
+
+
 # The host's speed check (net_game.c_state): how much faster than walking a player on a ride near `at` may seem to go
 # (m/s): the ride's edge speed plus a figure's rise, times its size. 0 away from every turning ride.
 static func carry_speed(tree: SceneTree, at: Vector3) -> float:
