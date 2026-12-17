@@ -69,6 +69,7 @@ const TIERS := {
 	"angel:head:TallRogueHooded": 1,
 	"angel:head:TheoAngel": 2,
 	"angel:head:Treetopper": 2,
+	"angel:head:TreetopperDerpy": 2,
 	"angel:head:VeiledWarden": 4,
 	"angel:lower:Alchemist": 2,
 	"angel:lower:AngelHerald": 0,
