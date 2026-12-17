@@ -102,6 +102,11 @@ func _wanted() -> bool:
 	return stage != null and main != null and str(main.mode) == "menu"
 
 
+# Is the title screen up (and the main view's 3D off under it)?
+func showing() -> bool:
+	return _on
+
+
 func _set_on(on: bool) -> void:
 	_on = on
 	visible = on

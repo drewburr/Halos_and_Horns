@@ -316,6 +316,10 @@ func _ready() -> void:
 		for f in [set_process, set_physics_process, set_process_input, set_process_unhandled_input]:
 			f.call(false)
 		_boot_ms = Time.get_ticks_msec()
+		# (Dec 17, RL "even longer to load": the map behind the loading screen was drawn for its frames, and that
+		# first draw built ~300 graphics pipelines for a view nobody sees: half a second with the pipeline cache,
+		# ~15 s without it. The 3D view stays off until the title screen or a lobby takes over, below.)
+		get_viewport().disable_3d = true
 	await _boot_step(0.03, "start")
 	_build_fps_label()
 	if DisplayServer.get_name() != "headless":
@@ -401,6 +405,7 @@ func _ready() -> void:
 	if loading != null:
 		for f in [set_process, set_physics_process, set_process_input, set_process_unhandled_input]:
 			f.call(true)
+		get_viewport().disable_3d = title_screen != null and title_screen.showing()   # (the command line may have gone on)
 		_finish_loading()
 	booted = true
 	boot_done.emit()
@@ -421,7 +426,7 @@ var _boot_ms := 0
 func _boot_step(fraction: float, what: String) -> void:
 	if loading == null:
 		return
-	print("boot: %s at %d ms" % [what, Time.get_ticks_msec() - _boot_ms])
+	print("boot: %s at %d ms%s" % [what, Time.get_ticks_msec() - _boot_ms, " (the engine started %d ms before)" % _boot_ms if what == "start" else ""])
 	loading.step(fraction, what)
 	await get_tree().process_frame
 	await get_tree().process_frame

@@ -180,9 +180,110 @@ static func _potion_mats(n: Node, mats: Array) -> void:
 		_potion_mats(c, mats)
 
 
+# The scripts whose materials are drawn below (each load() in _materials and _draw_all): compiled on a loader thread
+# first, so the menus don't stop while ~45 building and effect scripts compile. One left out of this list still works,
+# it just compiles on the main thread when its turn comes.
+const WARM_SCRIPTS := [
+	"res://scripts/angel_school_extras.gd",
+	"res://scripts/angel_school_fliers.gd",
+	"res://scripts/bone_bridge.gd",
+	"res://scripts/brimstone_forge.gd",
+	"res://scripts/classroom.gd",
+	"res://scripts/cloister.gd",
+	"res://scripts/cloud_houses.gd",
+	"res://scripts/computer_shop.gd",
+	"res://scripts/crooked_crypt.gd",
+	"res://scripts/dance_floor.gd",
+	"res://scripts/darkhouse.gd",
+	"res://scripts/demon_school_extras.gd",
+	"res://scripts/demon_store_brew.gd",
+	"res://scripts/disco.gd",
+	"res://scripts/flame_fx.gd",
+	"res://scripts/gallows_stocks.gd",
+	"res://scripts/graveyard_small.gd",
+	"res://scripts/halo_cafe.gd",
+	"res://scripts/holy_lights.gd",
+	"res://scripts/house_townhouse.gd",
+	"res://scripts/laundromat.gd",
+	"res://scripts/lighthouse.gd",
+	"res://scripts/log_cabin.gd",
+	"res://scripts/map_fx.gd",
+	"res://scripts/merch_display.gd",
+	"res://scripts/music_store.gd",
+	"res://scripts/neutralize_fx.gd",
+	"res://scripts/pawn_shop.gd",
+	"res://scripts/pearly_checkpoint.gd",
+	"res://scripts/potion_props.gd",
+	"res://scripts/refined_village_a.gd",
+	"res://scripts/sandbox_props.gd",
+	"res://scripts/school_buses.gd",
+	"res://scripts/tall/eq_halo.gd",
+	"res://scripts/tall/jess_head.gd",
+	"res://scripts/tall/plague_doctor_censer.gd",
+	"res://scripts/town_windows.gd",
+	"res://scripts/transform_fx.gd",
+	"res://scripts/tree_of_life.gd",
+	"res://scripts/wayside_shrine.gd",
+	"res://scripts/dragon_breath.gd",
+	"res://scripts/foam_spray.gd",
+	"res://scripts/set_auras.gd",
+	"res://scripts/tall/drip_fx.gd",
+	"res://scripts/tall/frost_trail.gd",
+	"res://scripts/tall/rainbow_trail.gd",
+]
+static var _shaders_started := false
+static var loading := false   # (its scripts loading on other threads: main.close_game waits for them)
+
+
+# Every effect shader drawn once, unseen, so the graphics card has them all ready before a round needs one.
+# (Dec 17, RL "it took even longer to load the game": this ran as the player's camera appeared, in the middle of the
+# loading screen, and took ~4.5 s of it, mostly compiling the scripts above. Now it waits until the game is up, loads
+# those scripts on a loader thread, and draws in a 16 px view of its own, like BodyBuilder's first draws: with the
+# main view's MSAA and a shadowed sun, when the menus or the lobby have had no input for a moment.)
 static func shaders(camera: Camera3D) -> void:
-	if camera == null or DisplayServer.get_name() == "headless":
+	if camera == null or DisplayServer.get_name() == "headless" or _shaders_started:
 		return
+	_shaders_started = true
+	var tree := camera.get_tree()
+	var main = tree.get_first_node_in_group("main_game")
+	if main != null and not bool(main.get("booted")):
+		await main.boot_done
+	loading = true
+	for path in WARM_SCRIPTS:
+		ResourceLoader.load_threaded_request(path)
+	var waiting := WARM_SCRIPTS.duplicate()
+	while not waiting.is_empty():
+		await tree.process_frame
+		waiting = waiting.filter(func(path): return ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS)
+	loading = false
+	for path in WARM_SCRIPTS:
+		if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_LOADED:
+			ResourceLoader.load_threaded_get(path)   # (hands it over: load() finds it in the cache from now on)
+	var bb: GDScript = load("res://scripts/body_builder.gd")
+	while not bb.predraw_ok or Time.get_ticks_msec() - int(bb.last_input_ms) < int(bb.quiet_ms):
+		await tree.process_frame
+	var view := SubViewport.new()
+	view.name = "FxFirstDraw"
+	view.size = Vector2i(16, 16)
+	view.own_world_3d = true
+	view.msaa_3d = tree.root.msaa_3d
+	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-35, -30, 0)
+	sun.shadow_enabled = true
+	view.add_child(sun)
+	var cam := Camera3D.new()
+	view.add_child(cam)
+	cam.current = true
+	tree.root.add_child(view)
+	var t := Time.get_ticks_msec()
+	await _draw_all(cam)
+	print("[fx] every effect drawn once, out of sight (%d ms, in a quiet moment of the menus)" % (Time.get_ticks_msec() - t))
+	await tree.process_frame
+	view.queue_free()
+
+
+static func _draw_all(camera: Camera3D) -> void:
 	# (the textures made in code too: small, but no reason to make them mid-fight)
 	Fire._scorch_textures()
 	Effects._scorch_tex()

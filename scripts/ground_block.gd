@@ -820,36 +820,6 @@ void top_mat_k(int k, vec2 p, float ac, out vec3 c, out float h) {
 	else sand_top(p, c, h);
 }
 
-void top_mat(vec2 p, float ac, out vec3 c, out float h) { top_mat_k(kind, p, ac, c, h); }
-
-// A bent block's top (drape.gd): the pattern laid from above, and from the sides where the land gets steep,
-// blended by how the surface faces, so stones, cracks and clods keep their true size on a slope. `tp` is the
-// main direction's coordinates (for the hell glow).
-void tri_top(vec3 q, vec3 nn, float ac, out vec3 c, out float h, out vec2 tp) {
-	vec3 w = pow(abs(nn), vec3(8.0));
-	w /= (w.x + w.y + w.z);
-	c = vec3(0.0);
-	h = 0.0;
-	float tot = 0.0;
-	float best = -1.0;
-	vec3 c1;
-	float h1;
-	tp = q.xz;
-	if (w.y > 0.02) { top_mat(q.xz, ac, c1, h1); c += c1 * w.y; h += h1 * w.y; tot += w.y; best = w.y; }
-	if (w.x > 0.02) {
-		vec2 s = vec2(q.z, q.y) + vec2(31.7, 0.0);
-		top_mat(s, ac, c1, h1); c += c1 * w.x; h += h1 * w.x; tot += w.x;
-		if (w.x > best) { best = w.x; tp = s; }
-	}
-	if (w.z > 0.02) {
-		vec2 s = vec2(q.x, q.y) + vec2(0.0, 57.3);
-		top_mat(s, ac, c1, h1); c += c1 * w.z; h += h1 * w.z; tot += w.z;
-		if (w.z > best) { best = w.z; tp = s; }
-	}
-	c /= max(tot, 0.0001);
-	h /= max(tot, 0.0001);
-}
-
 // ---- the land's own surface (terrain.gd draws it with this; a ground block blends into it) ----
 // a soft cloud top, pale with a gold sheen in its folds
 void cloud_top(vec2 p, out vec3 c, out float h) {
@@ -1337,21 +1307,49 @@ void fragment() {
 		vec3 tc = vec3(0.0); float th = 0.0;
 		vec3 sc = vec3(0.0); float sh = 0.0;
 		vec2 gp = up > 0.5 || low ? wp.xz : vec2(along, wp.y);
+		vec3 nem = vec3(0.0);
+		// The surface patterns painted here, each through the ONE call of top_mat_k below: this ground's own top
+		// (a bent block's from up to three sides) and a neighbouring surface blending in. (Each call of it is the whole
+		// switch over the ground kinds again for the graphics driver's compiler: the five there were made the first
+		// frame with a ground block in it freeze for ~40 s whenever the pipeline cache didn't have it, Dec 17.)
+		int sk[4] = int[4](0, 0, 0, 0);
+		vec2 sp[4] = vec2[4](vec2(0.0), vec2(0.0), vec2(0.0), vec2(0.0));
+		float sw[4] = float[4](0.0, 0.0, 0.0, 0.0);
+		int n = 0;
+		bool tri = false;
+		float tot = 0.0;
 		if (tw > 0.001) {
 			if (draped && (up > 0.5 || low)) {
+				// A bent block's top (drape.gd): the pattern laid from above, and from the sides where the land gets
+				// steep, blended by how the surface faces, so stones, cracks and clods keep their true size on a slope.
+				// gp: the main direction's coordinates (for the hell glow).
 				bool paved = kind >= 11 && kind <= 14;
-				tri_top(paved ? lp : wp, low ? ln : (paved ? dn : wn), across, tc, th, gp);
+				vec3 q = paved ? lp : wp;
+				vec3 w = pow(abs(low ? ln : (paved ? dn : wn)), vec3(8.0));
+				w /= (w.x + w.y + w.z);
+				float best = -1.0;
+				tri = true;
+				gp = q.xz;
+				if (w.y > 0.02) { sk[n] = kind; sp[n] = q.xz; sw[n] = w.y; n++; tot += w.y; best = w.y; }
+				if (w.x > 0.02) {
+					vec2 s = vec2(q.z, q.y) + vec2(31.7, 0.0);
+					sk[n] = kind; sp[n] = s; sw[n] = w.x; n++; tot += w.x;
+					if (w.x > best) { best = w.x; gp = s; }
+				}
+				if (w.z > 0.02) {
+					vec2 s = vec2(q.x, q.y) + vec2(0.0, 57.3);
+					sk[n] = kind; sp[n] = s; sw[n] = w.z; n++; tot += w.z;
+					if (w.z > best) { best = w.z; gp = s; }
+				}
 			} else {
-				vec2 p = up > 0.5 ? ((kind >= 11 && kind <= 14) ? lp.xz : wp.xz) : vec2(along, wp.y);
-				top_mat(p, across, tc, th);
+				sk[0] = kind;
+				sp[0] = up > 0.5 ? ((kind >= 11 && kind <= 14) ? lp.xz : wp.xz) : vec2(along, wp.y);
+				sw[0] = 1.0;
+				n = 1;
 			}
-			if (wear > 0) {
-				bool face_up = up > 0.5 || low;
-				wear_top(face_up ? wp.xz : vec2(along, wp.y), face_up ? cavity(th) : 0.15, face_up ? 1.0 : 0.0, tc, th, rough, spec);
-			}
-			if (up <= 0.5 && !low) { tc *= 0.8; }
 		}
-		vec3 nem = vec3(0.0);
+		int own = n;
+		int nk = -2; vec3 nt = vec3(1.0);
 #ifndef LOW
 		// meeting another soft surface (or the land) at about this height: patches of it, blending in
 		if ((up > 0.5 || low) && tw > 0.001 && ground_mix_rect.w > 0.5 && mix_soft(kind)) {
@@ -1365,22 +1363,42 @@ void fragment() {
 				mine = int(me.r + 0.5) - 1 == kind;
 			}
 			if (mine && me.a > 0.5) {
-				int nk; vec3 nt;
 				ground_neighbour(wp.xz, kind, own_off, nk, nw, nt);
-				if (nw > 0.0) {
-					vec3 nc; float nh;
-					if (nk == -1) {
-						land_top(land_biome, land_water, wp.xz, wp.y, draped ? 1.0 - ln.y : 0.0, nc, nh, nem);
-						nt = vec3(1.0);
-					} else {
-						top_mat_k(nk, wp.xz, across, nc, nh);
-					}
-					tc = mix(tc * tint, nc * nt, nw);   // (each with its own colour: the tint is put on here)
-					th = mix(th, nh, nw);
-					ntint = mix(tint, nt, nw);
-					nem *= nw * tw;
-				}
+				if (nw > 0.0 && nk != -1) { sk[n] = nk; sp[n] = wp.xz; n++; }
 			}
+		}
+#endif
+		vec3 nc = vec3(0.0); float nh = 0.0;
+		for (int i = 0; i < n; i++) {
+			vec3 c1; float h1;
+			top_mat_k(sk[i], sp[i], across, c1, h1);
+			if (i < own) {
+				tc += c1 * sw[i]; th += h1 * sw[i];
+			} else {
+				nc = c1; nh = h1;
+			}
+		}
+		if (tri) {
+			tc /= max(tot, 0.0001);
+			th /= max(tot, 0.0001);
+		}
+		if (tw > 0.001) {
+			if (wear > 0) {
+				bool face_up = up > 0.5 || low;
+				wear_top(face_up ? wp.xz : vec2(along, wp.y), face_up ? cavity(th) : 0.15, face_up ? 1.0 : 0.0, tc, th, rough, spec);
+			}
+			if (up <= 0.5 && !low) { tc *= 0.8; }
+		}
+#ifndef LOW
+		if (nw > 0.0) {
+			if (nk == -1) {
+				land_top(land_biome, land_water, wp.xz, wp.y, draped ? 1.0 - ln.y : 0.0, nc, nh, nem);
+				nt = vec3(1.0);
+			}
+			tc = mix(tc * tint, nc * nt, nw);   // (each with its own colour: the tint is put on here)
+			th = mix(th, nh, nw);
+			ntint = mix(tint, nt, nw);
+			nem *= nw * tw;
 		}
 #endif
 		if (tw < 0.999) {

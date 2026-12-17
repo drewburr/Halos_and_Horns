@@ -549,7 +549,7 @@ static func _one_mat(m: Material, depth := 0) -> void:
 	_unpath(m)
 	if m is ShaderMaterial:
 		_unpath(m.shader)
-		for u in (m.shader.get_shader_uniform_list() if m.shader != null else []):
+		for u in (uniforms(m.shader) if m.shader != null else []):
 			var t = m.get_shader_parameter(u["name"])
 			if t is Resource:
 				_unpath(t)
@@ -561,13 +561,37 @@ static func _one_mat(m: Material, depth := 0) -> void:
 		elif one != m.shader:
 			# (a new shader drops the material's values: carried across)
 			var vals := {}
-			for u in m.shader.get_shader_uniform_list():
+			for u in uniforms(m.shader):
 				vals[u["name"]] = m.get_shader_parameter(u["name"])
 			m.shader = one
 			for n in vals:
 				if vals[n] != null:
 					m.set_shader_parameter(n, vals[n])
 	_one_mat(m.next_pass, depth + 1)
+
+
+# A shader's uniforms, asked of the RenderingServer once per shader and code. The answer comes from the main thread, so
+# from the body builder's thread every ask waits for the next frame of the main loop (Dec 17: 6.9 ms an ask at 144 Hz;
+# a body's pieces asked once or twice per material: a few hundred asks, seconds of waiting).
+static var _uniforms := {}   # shader instance id -> [code hash, the list]
+static var _uniforms_mx := Mutex.new()
+
+
+static func uniforms(sh: Shader) -> Array:
+	if sh == null:
+		return []
+	var id := sh.get_instance_id()
+	var h := sh.code.hash()
+	_uniforms_mx.lock()
+	var e = _uniforms.get(id)
+	_uniforms_mx.unlock()
+	if e != null and e[0] == h:
+		return e[1]
+	var list := sh.get_shader_uniform_list()
+	_uniforms_mx.lock()
+	_uniforms[id] = [h, list]
+	_uniforms_mx.unlock()
+	return list
 
 
 # A resource loaded from a kept piece is named after its file ("user://body_cache/....scn::id"); a piece built later
@@ -632,7 +656,7 @@ static func _stamp(root: Node) -> void:
 		if not (m is ShaderMaterial) or m.shader == null:
 			continue
 		var vals := {}
-		for u in m.shader.get_shader_uniform_list():
+		for u in uniforms(m.shader):
 			var v = m.get_shader_parameter(u["name"])
 			if v != null:
 				vals[u["name"]] = v
