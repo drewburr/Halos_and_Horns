@@ -82,7 +82,7 @@ static func add(sk: Skeleton3D, slot: String, role: String, skin_hex: String) ->
 	add_body(sk, slot, role, skin_hex, true)
 
 
-# The Knight for a slot; `helmet` false is knight_bare.gd's (his own hair under a circlet).
+# The Knight for a slot; `helmet` false is knight_bare.gd's (his own hair, bare).
 static func add_body(sk: Skeleton3D, slot: String, role: String, skin_hex: String, helmet: bool) -> void:
 	var helpers := Sway.ensure_bones(sk)    # (before the first K.put makes the skin)
 	var m := material(false)
@@ -95,8 +95,8 @@ static func add_body(sk: Skeleton3D, slot: String, role: String, skin_hex: Strin
 			if helmet:
 				K.put(sk, "Knight_Helm", _helm_mesh(), m)
 				K.put(sk, "Knight_HelmWings", _plume_mesh(), wing_material())
-			else:
-				K.put(sk, "Knight_Circlet", _circlet_mesh(), m)
+			# (bare-headed: no circlet any more. Dec 17: the gold band read as a necklace round his head; it was never
+			# meant as one, so it is gone. `_circlet_mesh()` is kept, unused.)
 		"upper":
 			K.put(sk, "Knight_Body", _body_mesh(), m)
 			K.put(sk, "Knight_Armour", _armour_mesh(), m)

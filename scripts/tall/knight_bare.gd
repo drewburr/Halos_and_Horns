@@ -1,6 +1,6 @@
 # The tall Knight angel bare-headed (the KayKit Knight had a ":bare" head: his helmet is his hat): the same Knight as
-# knight.gd, his own face and short fair hair (tall_head_m.gd's "crop") under a fine gold circlet with a glowing sun at
-# the front, as the KayKit Knight's bare head wore. The team halos sit on his hair's own hull.
+# knight.gd, his own face and short fair hair (tall_head_m.gd's "crop"), bare (the gold circlet
+# he wore was removed Dec 17: it read as a necklace). The team halos sit on his hair's own hull.
 extends RefCounted
 
 const Kn = preload("res://scripts/tall/knight.gd")

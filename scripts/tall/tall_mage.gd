@@ -95,7 +95,7 @@ static func hull() -> PackedVector3Array:
 	return hull_for(true)
 
 
-# Her body for a slot; `hat`: the pointed hat, else her hair bare with a gold circlet (tall_mage_bare.gd).
+# Her body for a slot; `hat`: the pointed hat, else her hair bare (tall_mage_bare.gd).
 static func add_body(sk: Skeleton3D, slot: String, role: String, skin_hex: String, hat: bool) -> void:
 	_figure()
 	_add_body(sk, slot, role, skin_hex, hat)
@@ -126,8 +126,8 @@ static func _add_body(sk: Skeleton3D, slot: String, role: String, skin_hex: Stri
 				att = K.hang(sk, "head", "Mage_Hat", _hat_mesh(), material(skin, false))
 				var tf := _tip_frame()
 				K.hang(sk, "head", "Mage_HatStar", _tip_star_mesh(), _hang_mat(skin, tf[0], tf[1], 0.9))
-			else:
-				att = K.hang(sk, "head", "Mage_Circlet", _circlet_mesh(), material(skin, false))
+			# (bare-headed: no circlet any more. Dec 17, the owner's note: the gold band read as a necklace round her
+			# head; it was never meant as one, so it is gone. `_circlet_mesh()` is kept, unused.)
 		"upper":
 			K.put(sk, "Mage_Body", _body_mesh(), material(skin, false))
 			K.put(sk, "Mage_Bare", _bare_mesh(), material(skin, false, true))

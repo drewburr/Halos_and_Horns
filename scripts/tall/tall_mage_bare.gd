@@ -1,5 +1,5 @@
 # The tall Mage angel bare-headed (Ted's KayKit Mage had a ":bare" head: "the hat is a hat"): the same Mage as
-# tall_mage.gd, her hair loose under a fine gold circlet with a crescent moon holding a glowing crystal; the team halos
+# tall_mage.gd, her hair loose (the gold circlet was removed Dec 17); the team halos
 # sit on her hair's own hull.
 extends RefCounted
 
