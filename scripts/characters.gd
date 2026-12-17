@@ -1038,9 +1038,9 @@ static func _crown_for(kind: String, role: String, hatted: bool, hull: PackedVec
 	if kind == SaraSet.CROWN:
 		var c = SaraSet.call_piece(role, "crown", [hull])   # (sara_angel.gd / sara_demon.gd; the team's first until it's there)
 		return c if c != null else _crown(classic_outfit(role)["crown"], role, hatted, hull)
-	for t in tall_crowns(role, true):
-		if t[0] == kind:
-			return t[2].crown(hull)
+	var own = _crown_owner(kind, role)
+	if own != null:
+		return own.crown(hull)
 	return _crown(kind, role, hatted, hull)
 
 
@@ -1048,17 +1048,29 @@ static func _crown_for(kind: String, role: String, hatted: bool, hull: PackedVec
 static func _crown_source(kind: String, role: String) -> String:
 	if kind == SaraSet.CROWN:
 		return ""
-	for t in tall_crowns(role, true):
-		if t[0] == kind:
-			return PieceCache.source_hash((t[2] as Script).resource_path)
+	var own = _crown_owner(kind, role)
+	if own != null:
+		return PieceCache.source_hash((own as Script).resource_path)
 	return PieceCache.crown_hash()
 
 
 # The skin script a crown comes from (its inner classes are found there when the crown is kept), or null.
 static func _crown_script(kind: String, role: String) -> Script:
-	for t in tall_crowns(role, true):
-		if t[0] == kind:
-			return t[2]
+	return _crown_owner(kind, role)
+
+
+# The script that draws this crown (a tall character's, or one of MORE_CROWNS), or null: found from the tall index and
+# only that one script loaded (RL #7, Dec 16: going through tall_crowns() loaded every skin with a crown, ~65 scripts and
+# about 6 s of compiling, for the first body of every run).
+static func _crown_owner(kind: String, role: String):
+	if kind == "":
+		return null
+	for t in _crown_owners(role, true):
+		if str(tall_info(t)[2]) == kind:
+			return tall_script(t)
+	for e in MORE_CROWNS.get(role, []):
+		if e[0] == kind:
+			return load(e[2])
 	return null
 
 
@@ -1175,7 +1187,45 @@ static func _part_mesh(mesh: Mesh, part: float, keep: bool) -> Mesh:
 	return out
 
 
+# Every helper bone (HELPER_BONES' ensure_bones, in order) on a tall skeleton. Taken from the generated tall index when it
+# lists them for a skeleton like this one, so none of the 19 scripts is loaded for it (RL #7, Dec 16: loading them was
+# about 1.5 s of the first body of every run); otherwise (an index from before, or another skeleton) from the scripts.
 static func _helper_bones(sk: Skeleton3D) -> void:
+	var t = _helper_table()
+	if t != null and not sk.has_meta("tall_skin") and bone_sig(sk) == t[0]:
+		for e in t[1]:
+			if sk.find_bone(e[0]) >= 0:
+				continue
+			var j := sk.add_bone(e[0])
+			sk.set_bone_parent(j, sk.find_bone(e[1]))
+			sk.set_bone_rest(j, e[2])
+			sk.reset_bone_pose(j)
+		return
+	helper_bones_from_scripts(sk)
+
+
+static var _helpers = false   # false = not looked yet; null = the index has none; else [HELPER_BASE, HELPER_LIST]
+
+
+static func _helper_table():
+	if typeof(_helpers) == TYPE_BOOL:
+		_helpers = null
+		if ResourceLoader.exists(INDEX_PATH):
+			var cm: Dictionary = (load(INDEX_PATH) as GDScript).get_script_constant_map()
+			if cm.has("HELPER_BASE") and cm.has("HELPER_LIST"):
+				_helpers = [cm["HELPER_BASE"], cm["HELPER_LIST"]]
+	return _helpers
+
+
+# A skeleton's bones by name, in order (md5): what the index's helper list was made on.
+static func bone_sig(sk: Skeleton3D) -> String:
+	var names := PackedStringArray()
+	for i in sk.get_bone_count():
+		names.append(sk.get_bone_name(i))
+	return ",".join(names).md5_text()
+
+
+static func helper_bones_from_scripts(sk: Skeleton3D) -> void:
 	for e in HELPER_BONES:
 		if ResourceLoader.exists(e[0]):
 			var c = load(e[0]).get(e[1])

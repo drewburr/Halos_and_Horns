@@ -13,9 +13,13 @@ const OWN_SET := "res://scripts/sara/"
 
 func _init() -> void:
 	var made := index()
+	var helpers := helper_list()
 	if "--check" in OS.get_cmdline_user_args():
 		var have: Dictionary = load(OUT).INDEX if ResourceLoader.exists(OUT) else {}
 		var stale := []
+		var hcm: Dictionary = (load(OUT) as GDScript).get_script_constant_map() if ResourceLoader.exists(OUT) else {}
+		if str(hcm.get("HELPER_BASE", "")) != helpers[0] or var_to_str(hcm.get("HELPER_LIST", [])) != var_to_str(helpers[1]):
+			stale.append("(helper bones)")
 		for k in made:
 			if not have.has(k) or str(have[k]) != str(made[k]):
 				stale.append(k)
@@ -37,11 +41,40 @@ func _init() -> void:
 		lines.append("\t%s: [%s, %s, %s, %s, %s]," % [JSON.stringify(k), JSON.stringify(e[0]), JSON.stringify(e[1]),
 				JSON.stringify(e[2]), JSON.stringify(e[3]), JSON.stringify(e[4])])
 	lines.append("}")
+	lines.append("")
+	lines.append("# Every helper bone Characters.HELPER_BONES adds to a tall skeleton, in order: [name, parent, rest]. Characters._helper_bones")
+	lines.append("# uses it when the skeleton's own bones match HELPER_BASE (so it needn't load the 19 scripts).")
+	lines.append("const HELPER_BASE := %s" % JSON.stringify(helpers[0]))
+	lines.append("const HELPER_LIST := [")
+	for e in helpers[1]:
+		lines.append("\t[%s, %s, %s]," % [JSON.stringify(e[0]), JSON.stringify(e[1]), _xf(e[2])])
+	lines.append("]")
 	var f := FileAccess.open(OUT, FileAccess.WRITE)
 	f.store_string("\n".join(lines) + "\n")
 	f.close()
 	print("[tall_index] wrote %d characters to %s" % [made.size(), OUT])
 	quit()
+
+
+# A Transform3D as a constant GDScript can parse (var_to_str writes whole numbers, which no constructor takes).
+static func _xf(t: Transform3D) -> String:
+	var v := func(a: Vector3) -> String: return "Vector3(%.9f, %.9f, %.9f)" % [a.x, a.y, a.z]
+	return "Transform3D(%s, %s, %s, %s)" % [v.call(t.basis.x), v.call(t.basis.y), v.call(t.basis.z), v.call(t.origin)]
+
+
+# [the bare tall skeleton's bone_sig, [[name, parent, rest], ...] the helper bones the scripts add to it].
+static func helper_list() -> Array:
+	var base := Characters._new_base()
+	var sk := Characters._skeleton_of(base)
+	Characters.TallRig.apply(base, 0.0)
+	var sig := Characters.bone_sig(sk)
+	var n0 := sk.get_bone_count()
+	Characters.helper_bones_from_scripts(sk)
+	var out := []
+	for i in range(n0, sk.get_bone_count()):
+		out.append([sk.get_bone_name(i), sk.get_bone_name(sk.get_bone_parent(i)), sk.get_bone_rest(i)])
+	base.free()
+	return [sig, out]
 
 
 static func index() -> Dictionary:

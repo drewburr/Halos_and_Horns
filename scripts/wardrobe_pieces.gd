@@ -218,9 +218,9 @@ static func source_hash(j: Dictionary) -> String:
 	if show in ["crown", "all"]:
 		code += CROWN_CODE
 		var own := ""
-		for t in Characters.tall_crowns(role, true):
-			if t[0] == o["crown"]:
-				own = (t[2] as Script).resource_path
+		var own_s = Characters._crown_owner(str(o["crown"]), role)   # (only that skin's script is loaded)
+		if own_s != null:
+			own = (own_s as Script).resource_path
 		roots.append(own if own != "" else HORNS_PATH)
 	var files := {}
 	for r in roots:
