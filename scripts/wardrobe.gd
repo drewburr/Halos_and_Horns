@@ -254,14 +254,16 @@ func _fill_tab() -> void:
 		return
 	var cur: Dictionary = outfits[team]
 	var body := slot in Characters.BODY_SLOTS
-	var kind := Characters.body_kind(str(cur["head"]))
+	# (the body worn: its upper's; a head fits it by Characters.head_fits, a skull on a man's body too)
+	var kind := Characters.body_kind(str(cur["upper"]))
 	if slot == "skin":
 		_fill_skins(grid, cur)
 		return
 	var mine := []    # [tier, name, option]: for your body (and every halo, horns, blessing, flame)
 	var later := []   # on another body (FULL OUTFIT SWAP): after the rest, from a new row
 	for o in Characters.options(slot, team):
-		var fits := not body or Characters.body_kind(str(o[0])) == kind
+		var ok := Characters.body_kind(str(o[0]))
+		var fits := not body or (Characters.head_fits(ok, kind) if slot == "head" else ok == kind)
 		(mine if fits else later).append([WardrobeTiers.option_tier(team, slot, o[0], fits), o[1], o])
 	for e in WardrobeTiers.sort(mine):   # (Ted, Dec 17: highest tier first, then by name)
 		_option_card(grid, slot, e[2], cur, true, null, "", e[0])

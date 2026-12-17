@@ -1,6 +1,7 @@
 # Winter (angel; Dec 8 night, the Four Seasons; rebuilt Dec 13 to the picture in the Running Edits note, "Please change
 # the Winter angel to be something more like this image"). A frost knight on the tall men's figure (tall_figure_m.gd, M):
-#   - his head (season_winter_head.gd, its own file): white hair with braids, pointed ears, ice-blue eyes;
+#   - his head (season_winter_head.gd, its own file): a distinguished man in his sixties (v0.15), shoulder-length wavy
+#     silver-white hair, a short white beard and moustache, pointed ears, ice-blue eyes;
 #   - silver plate engraved with frosted swirls (scrolls drawn in the shader, an ice-blue inlay line round every plate's
 #     edge, a rolled rim on every edge): a cuirass to a V over his belly with a big ice diamond on his chest, layered
 #     pauldrons (a cap and two lames) with round silver bosses set with ice, vambraces with an ice diamond and two

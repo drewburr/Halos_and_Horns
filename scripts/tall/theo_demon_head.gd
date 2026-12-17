@@ -1,14 +1,13 @@
-# Demon Theo's head (his character is theo_demon.gd; Dec 15, the demon half of a pair for the game's owner, whose
-# in-game name it carries). A friendly stylized game character from general traits only (greying swept-back hair, a
-# short grey beard, a big grin), never a portrait. Started from brimstone_head.gd (sysop_head.gd's men's head, itself
-# amari_head.gd's through rowan_head.gd and boop_head.gd: the same skull, jaw, HEAD_C / HEAD_R, so crowns and halos fit
-# the same), with:
-#   - a demon's grey-green skin, eyes that glow a vibrant blue (steady, no pulse; Dec 16: were green), an imp's pointed ears;
-#   - greying hair swept straight back off the brow, fuller on top, silver at the temples (salt and pepper);
+# The Griefer's head (his character is theo_demon.gd, "Demon Theo" until v0.15; Dec 15, the demon half of a pair for the
+# game's owner). A friendly stylized game character from general traits only, never a portrait. On man_face.gd's (MF)
+# men's skull and face since v0.15 (Sysop Seraph's face shape, as every man's: the same HEAD_C / HEAD_R, so crowns and
+# halos fit the same), with:
+#   - a warm ruddy skin (v0.15; was grey-green), eyes that glow a vibrant blue (steady, no pulse), an imp's pointed ears;
+#   - dark brown-black hair swept straight back off the brow, fuller on top, a few silver strands (v0.15; was greying);
 #   - a big wicked grin: the lips drawn back off two rows of teeth (painted in the opening, set back), the upper canines
-#     a little long; heavy grey brows slanted down toward his nose;
-#   - a short, full grey beard (cheeks, jaw, moustache and chin: beard_sd with a strap up to the sideburns; the skin
-#     pushed out where it grows, no shell).
+#     a little long; heavy dark brows slanted down toward his nose;
+#   - a short, full beard, mostly dark brown flecked with silver (cheeks, jaw, moustache and chin: beard_sd with a strap
+#     up to the sideburns; the skin pushed out where it grows, no shell).
 # One variant ("grin"). Model space at rest, KayKit units, +Z his front, +X his left; skinned by tall_kit.gd's Bag.
 #
 #   add(sk, role, palette)   the head, ears, neck and hair on the skeleton (palette overrides PALETTE keys)
@@ -20,6 +19,7 @@ extends RefCounted
 
 const K = preload("res://scripts/tall/tall_kit.gd")
 const M = preload("res://scripts/tall/tall_figure_m.gd")
+const MF = preload("res://scripts/tall/man_face.gd")
 
 const HEAD_C := Vector3(0.0, 2.093, 0.016)     # (tall_head_m's: crowns and halos fit the same)
 const HEAD_R := Vector3(0.119, 0.17, 0.153)
@@ -28,13 +28,15 @@ const DR := HEAD_R
 
 # Colours as seen (the shader turns them linear).
 const PALETTE := {
-	"skin": "#526330",
-	"tan": "#455729",
-	"hair": "#5c5955", "hair_dark": "#1e1c1a", "hair_light": "#8a8682",
+	# (v0.15, Dec 17, the owner-only set's note: a different skin tone, a warm ruddy human one, was grey-green; dark
+	# brown-black hair, was greying; the beard mostly dark brown flecked with silver, was grey; the eyes still glow blue)
+	"skin": "#c48a6c",
+	"tan": "#a86c52",
+	"hair": "#1c1410", "hair_dark": "#080605", "hair_light": "#9a958e",
 	"eyes": "#3a9cff", "eyes_ring": "#0c3f9e", "hazel": "#d6efff",
-	"brows": "#3c3936", "lashes": "#151311", "lids": "#303d24",
-	"lips": "#46362c", "lips_low": "#523f33", "blush": "#5a573a",
-	"mouth": "#140c0a", "stubble": "#4a4844", "beard": "#5f5c58",
+	"brows": "#1e1612", "lashes": "#151311", "lids": "#9a6650",
+	"lips": "#8e5444", "lips_low": "#9c5e4c", "blush": "#c06850",
+	"mouth": "#140c0a", "stubble": "#2a1f18", "beard": "#33261c",
 	"teeth": "#e6dfc8", "gum": "#5a2e2a",
 }
 
@@ -44,9 +46,9 @@ const P_LOCK := 2.0      # the lifted locks at the front
 const P_STRAND := 3.0    # loose strands
 
 # Where the face's features are (from HEAD_C).
-const EYE := Vector2(0.0445, 0.0078)
+const EYE := MF.EYE
 const EYE_W := 0.0236
-const NOSE_Y := -0.036
+const NOSE_Y := MF.NOSE_Y
 const MOUTH_Y := -0.0715      # the line between his teeth at its middle
 const MOUTH_W := 0.0335
 # The mouth's corners by variant: [his left drawn up by, his right] (a big wicked grin: both well up)
@@ -54,11 +56,8 @@ const GRINS := {"grin": [0.0118, 0.0112]}
 # Half the lips' parting at the middle: the teeth show between them (closing to the corners)
 const OPEN := 0.0029
 static var _v := "grin"       # the variant being built (set by every public entry before it builds)
-const CHIN_Y := -0.121
-const CHIN_LO := -0.128
-const CHIN_TIP := 0.3
-const CHIN_FILL := 0.08
-const EAR := Vector3(0.111, -0.02, -0.024)
+const CHIN_Y := MF.CHIN_Y
+const EAR := MF.EAR
 
 # The hairline by the angle round the head (0 the front, PI the back): a natural line across the forehead, a little
 # higher over the outer brows (a gentle M), the temples' corners, short sideburns to about the ear's middle, round over
@@ -121,11 +120,6 @@ static func surface(dir: Vector3) -> Vector3:
 
 static func g2(x: float, y: float, sx: float, sy: float) -> float:
 	return exp(-(x / sx) * (x / sx) - (y / sy) * (y / sy))
-
-
-static func _smax(a: float, b: float, k: float) -> float:
-	var h := maxf(k - absf(a - b), 0.0) / k
-	return maxf(a, b) + h * h * k * 0.25
 
 
 # n + 1 values from lo to hi, spaced 1 / dens(value) apart.
@@ -230,147 +224,56 @@ static func neck_skin(y: float) -> float:
 	return maxf(K.curve(M.NECK, minf(y, 2.04)), M.neck_base_r(y) if y < 1.94 else 0.0)
 
 
-# ---------------- the jaw (tall_head_m.gd's mandible: squared, about 116 degrees) ----------------
-const JAW_G := Vector2(-0.004, -0.094)
-const JAW_MP := 20.0
-const JAW_RT := 6.0
-const JAW_W := 0.087
-const POG := Vector2(0.146, -0.113)
-const JAW_U := [[-0.04, 1.0], [0.0, 1.0], [0.04, 0.86], [0.08, 0.63], [0.11, 0.45], [0.135, 0.36], [0.17, 0.24]]
+# ---------------- the face: man_face.gd's (MF; since v0.15, Dec 17) ----------------
+# (The owner-only set's note: every male humanoid gets Sysop Seraph's face and head shape. Before, the old face of
+# sysop_head.gd's first build, with its own skull and jaw.)
+const FACE := {"eye": MF.EYE, "eye_w": EYE_W, "lips": 0.0, "mouth_w": MOUTH_W, "jaw": 0.03}
 
 
-static func _jaw_sdf(q: Vector3) -> float:
-	var z := q.z
-	var y := q.y
-	var ax := absf(q.x)
-	var mp := deg_to_rad(JAW_MP)
-	var rt := deg_to_rad(JAW_RT)
-	var d_low := (z - JAW_G.x) * -sin(mp) + (y - JAW_G.y) * -cos(mp)
-	var lo := minf(y - POG.y, 0.0)
-	var d_front := _smax(z - (POG.x - 11.0 * lo * lo), z - (POG.x + 0.002 - 0.5 * (y - POG.y)), 0.016)
-	var zr := JAW_G.x - (y - JAW_G.y) * tan(rt)
-	var w := JAW_W * (0.93 + 0.07 * smoothstep(-0.05, -0.095, y)) * lerpf(0.7, 1.0, smoothstep(zr - 0.02, zr + 0.003, z))
-	var d_lat := (ax - w * K.curve(JAW_U, z)) * 0.9
-	var d := _smax(d_low, d_front, 0.04)
-	d = _smax(d, d_lat, 0.02)
-	return maxf(maxf(d, y - 0.012), -0.08 - z)
-
-
-# The head's surface the way `d` points (from HEAD_C): the face with the jaw joined on.
+# The head's surface (the skin) the way `d` points (from HEAD_C): MF's skull and face (a squared jaw, a soft U chin),
+# with his own grin on it and the beard over it all (the skin itself pushed out, amari_head.gd's way).
 static func _head_r(d: Vector3) -> Vector3:
-	var p := _base_r(d)
-	p *= 1.0 - (0.06 * smoothstep(-0.088, -0.12, p.y) + 0.14 * smoothstep(-0.105, -0.135, p.y)) * smoothstep(-0.03, 0.03, p.z)
-	var t0 := p.length()
-	var u := p / t0
-	var lo := 0.0
-	var hi := 0.3
-	for i in 22:
-		var mid := (lo + hi) * 0.5
-		if _jaw_sdf(u * mid) < 0.0:
-			lo = mid
-		else:
-			hi = mid
-	var r := _smax(t0, (lo + hi) * 0.5, 0.04)
-	p = u * r
-	# the chin: square, two soft pads either side of the middle, carried a little forward
-	if d.z > 0.2:
-		var cy := p.y - CHIN_Y
-		var f := smoothstep(0.2, 0.6, d.z)
-		p.z += 0.0017 * (g2(p.x - 0.0145, cy, 0.011, 0.011) + g2(p.x + 0.0145, cy, 0.011, 0.011)) * f
-		p.z += 0.003 * g2(p.x, cy - 0.004, 0.02, 0.014) * f
-	# the scruffy beard over it all (amari_head.gd's way: the skin itself pushed out)
+	var p := MF.surface(d, FACE)
+	# (the skin's lowest rows stop inside the figure's neck instead of running on down it)
+	var nz := p.z + DC.z - M.neck_zc(p.y + DC.y)
+	if p.y < -0.118 and Vector2(p.x, nz).length() < 0.071:
+		p *= -0.118 / p.y
+	if d.z > 0.0:
+		p.z += _mouth_z(p) * smoothstep(0.25, 0.75, d.z)
 	return p + p.normalized() * beard_th(p)
 
 
-# The face (everything but the lower jaw) the way `d` points (from HEAD_C).
-static func _base_r(d: Vector3) -> Vector3:
-	var p := Vector3(d.x * DR.x, d.y * DR.y * (0.85 if d.y < 0.0 else 0.955), d.z * DR.z)
-	var front := smoothstep(-0.3, 0.7, d.z)
-	var back := smoothstep(0.1, -0.7, d.z)
-	# the skull: flatter sides, a full round back of the head, narrowing a little over the temples to the crown
-	var sq := absf(d.x) * absf(d.z) * 4.0
-	p.x *= 1.0 + 0.06 * sq * smoothstep(-0.3, 0.2, d.y) - 0.04 * smoothstep(0.6, 0.95, absf(d.x)) * smoothstep(-0.2, 0.5, d.y)
-	p.x *= 1.0 - 0.06 * smoothstep(0.0, 0.75, d.y)
-	p.z *= 1.0 + 0.07 * back * exp(-pow((d.y - 0.12) / 0.45, 2.0))
-	p.z *= 1.0 - 0.2 * back * smoothstep(-0.25, -0.85, d.y)
-	p.z *= 1.0 - 0.03 * front * smoothstep(0.3, 0.8, d.y)
-	p.y *= 1.0 - 0.055 * smoothstep(0.5, 1.0, d.y)
-	# temples
-	p.x *= 1.0 - 0.05 * exp(-pow((absf(d.x) - 0.72) / 0.18, 2.0) - pow((d.y - 0.3) / 0.22, 2.0)) * smoothstep(-0.1, 0.4, d.z)
-	# the jaw: holding its width down to a real angle under each ear, then in to a broad chin
-	var low := clampf(-d.y / 0.95, 0.0, 1.0)
-	var nar := pow(smoothstep(0.3, 1.0, low), 1.6)
-	p.x *= 1.0 - 0.45 * nar * (0.45 + 0.55 * front) - 0.04 * pow(low, 3.0) * front
-	p.x *= 1.0 - 0.21 * smoothstep(0.0, 0.85, low) * (0.62 + 0.38 * front)
-	# the cheeks under the cheekbones: only just leaner (no hollow)
-	p.x *= 1.0 - 0.018 * exp(-pow((low - 0.46) / 0.26, 2.0)) * exp(-pow((d.z - 0.45) / 0.5, 2.0))
-	p.z *= 1.0 - 0.06 * pow(low, 2.0) * front
-	var lift_u := smoothstep(0.42, -0.3, d.z) * (1.0 - 0.5 * smoothstep(0.4, 0.8, absf(d.x)) * smoothstep(-0.15, 0.2, d.z))
-	p.y *= 1.0 - 0.53 * lift_u * smoothstep(-0.2, -0.8, d.y)
-	# the angle of the jaw, fuller out under the ear, and its plane carried forward toward the chin
-	var jaw := exp(-pow((d.y + 0.7) / 0.2, 2.0)) * exp(-pow((d.z - 0.05) / 0.38, 2.0))
-	p.x += 0.007 * signf(d.x) * jaw * smoothstep(0.2, 0.6, absf(d.x))
-	var ridge := exp(-pow((low - 0.76) / 0.12, 2.0)) * smoothstep(-0.25, 0.1, d.z) * (1.0 - smoothstep(0.3, 0.55, d.z))
-	p.x += 0.004 * signf(d.x) * ridge * smoothstep(0.25, 0.55, absf(d.x))
-	# the chin: broad, a soft U
-	var tip := CHIN_TIP * (1.0 - smoothstep(CHIN_LO, CHIN_LO + 0.065, p.y)) * smoothstep(0.2, 0.6, d.z)
-	p.x *= 1.0 + tip + CHIN_FILL * (1.0 - smoothstep(CHIN_LO, -0.02, p.y)) * smoothstep(-0.3, 0.35, d.z)
-	if d.z > 0.0:
-		p.z *= 1.0 - 0.045 * smoothstep(0.25, 1.0, absf(d.x))
-		var f := smoothstep(0.25, 0.75, d.z)
-		var x := p.x
-		var y := p.y
-		var ax := absf(x)
-		var z := 0.0
-		# the nose: straight and strong, a defined bridge from between the brows to a firm tip; neat wings
-		var nb := smoothstep(0.034, 0.01, y) * smoothstep(NOSE_Y - 0.004, NOSE_Y + 0.008, y)
-		var rise := smoothstep(0.014, NOSE_Y + 0.004, y)
-		z += (0.0072 + 0.0075 * rise) * exp(-pow(x / (0.0066 + 0.0028 * rise), 2.0)) * nb
-		z += 0.0092 * g2(x, y - NOSE_Y - 0.0016, 0.0088, 0.0078)                                   # the tip
-		z += 0.0032 * (g2(x - 0.013, y - NOSE_Y + 0.003, 0.0062, 0.0056) + g2(x + 0.013, y - NOSE_Y + 0.003, 0.0062, 0.0056))
-		p.x += 0.0012 * signf(x) * g2(ax - 0.0146, y - NOSE_Y + 0.003, 0.0055, 0.0055) * f
-		z -= 0.0016 * g2(x, y - NOSE_Y + 0.0106, 0.015, 0.0028)                                      # tucked under it
-		# the philtrum
-		var ph := smoothstep(NOSE_Y - 0.009, NOSE_Y - 0.013, y) * smoothstep(MOUTH_Y + 0.008, MOUTH_Y + 0.013, y)
-		z += 0.0008 * exp(-pow((ax - 0.0042) / 0.0018, 2.0)) * ph - 0.0005 * exp(-pow(x / 0.002, 2.0)) * ph
-		# the mouth: the teeth's arch carries it forward; closed lips, the lower fuller; a seam where they meet
-		z += 0.0075 * g2(x, y + 0.073, 0.033, 0.022)
-		z += 0.0085 * g2(x, y + 0.084, 0.032, 0.03)
-		var m := clampf(x / MOUTH_W, -1.3, 1.3)
-		var ml := mline(x)
-		var gp := gap(x)
-		var yu := lip_top(x)
-		var hu := maxf((yu - ml - gp) * 0.5, 0.0006)
-		z += 0.0026 * exp(-pow((y - ml - gp - hu) / (hu + 0.0014), 2.0)) * exp(-pow(m / 1.02, 8.0))  # upper lip
-		var yl := lip_bot(x)
-		var hl := maxf((ml - gp - yl) * 0.5, 0.0006)
-		z += 0.0038 * exp(-pow((y - ml + gp + hl) / (hl + 0.0016), 2.0)) * exp(-pow(m / 0.98, 8.0))  # lower lip
-		# the parting: the teeth set back behind the lips, deeper toward the corners
-		var op := exp(-pow((y - ml) / (gp + 0.0007), 6.0)) * exp(-pow(m / 1.0, 8.0))
-		z -= (0.0018 + 0.0016 * m * m) * op
-		var cy := mline(signf(x) * MOUTH_W)
-		z -= 0.0014 * g2(ax - MOUTH_W - 0.0008, y - cy, 0.0042, 0.0042)                                # the corners
-		z -= 0.0014 * g2(x, y - lip_bot(0.0) + 0.0055, 0.015, 0.0034)                                  # under the lip
-		# the grin: his left cheek lifted a little by it, a small crease beside that corner; the right only just
-		# (a big grin: both cheeks pushed up by it, a crease curving round beside each corner)
-		z += 0.0026 * g2(ax - 0.048, y + 0.046, 0.017, 0.015)
-		var lc := Vector2(ax - MOUTH_W - 0.0052 + 60.0 * pow(y - cy - 0.0005, 2.0), y - cy - 0.0005)
-		z -= 0.0006 * exp(-pow(lc.x / 0.0016, 2.0)) * exp(-pow(lc.y / 0.0065, 2.0))
-		# the eyes, a little deep-set: a deeper socket under a strong, straight brow ridge
-		z -= 0.0086 * g2(ax - EYE.x, y - EYE.y, 0.024, 0.016)
-		z += 0.0048 * g2(ax - EYE.x, y - EYE.y, 0.016, 0.0102)
-		z += 0.0097 * g2(ax - EYE.x * 0.85, y - EYE.y - 0.029, 0.042, 0.0105)
-		z += 0.0038 * g2(x, y - EYE.y - 0.023, 0.017, 0.012)
-		z += 0.0010 * g2(ax - EYE.x - 0.002, y - EYE.y + 0.0095, 0.015, 0.004)
-		# high cheekbones running back to the temple
-		z += 0.0038 * g2(ax - 0.063, y + 0.002, 0.024, 0.013)
-		z += 0.0032 * g2(ax - 0.079, y - 0.004, 0.02, 0.01)
-		p.x += 0.0048 * signf(x) * g2(ax - 0.077, y - 0.001, 0.026, 0.016)
-		# the cheeks under them full and smooth (no hollow, no crease where the cheekbone ends)
-		z += 0.0034 * g2(ax - 0.058, y + 0.036, 0.024, 0.024)
-		z += 0.0045 * g2(ax - 0.074, y + 0.045, 0.022, 0.03)
-		p.z += z * f
-	return p
+# His grin on MF's face, as a push forward: the lips drawn back and parted, the teeth set back behind them, both
+# cheeks pushed up by it (MF gives the nose, eyes and cheeks).
+static func _mouth_z(p: Vector3) -> float:
+	var x := p.x
+	var y := p.y
+	var ax := absf(x)
+	var z := 0.0
+	# the philtrum
+	var ph := smoothstep(NOSE_Y - 0.009, NOSE_Y - 0.013, y) * smoothstep(MOUTH_Y + 0.008, MOUTH_Y + 0.013, y)
+	z += 0.0008 * exp(-pow((ax - 0.0042) / 0.0018, 2.0)) * ph - 0.0005 * exp(-pow(x / 0.002, 2.0)) * ph
+	# the lips, the lower fuller, apart by the parting
+	var m := clampf(x / MOUTH_W, -1.3, 1.3)
+	var ml := mline(x)
+	var gp := gap(x)
+	var yu := lip_top(x)
+	var hu := maxf((yu - ml - gp) * 0.5, 0.0006)
+	z += 0.0026 * exp(-pow((y - ml - gp - hu) / (hu + 0.0014), 2.0)) * exp(-pow(m / 1.02, 8.0))  # upper lip
+	var yl := lip_bot(x)
+	var hl := maxf((ml - gp - yl) * 0.5, 0.0006)
+	z += 0.0038 * exp(-pow((y - ml + gp + hl) / (hl + 0.0016), 2.0)) * exp(-pow(m / 0.98, 8.0))  # lower lip
+	# the parting: the teeth set back behind the lips, deeper toward the corners
+	var op := exp(-pow((y - ml) / (gp + 0.0007), 6.0)) * exp(-pow(m / 1.0, 8.0))
+	z -= (0.0018 + 0.0016 * m * m) * op
+	var cy := mline(signf(x) * MOUTH_W)
+	z -= 0.0014 * g2(ax - MOUTH_W - 0.0008, y - cy, 0.0042, 0.0042)                                # the corners
+	z -= 0.0014 * g2(x, y - lip_bot(0.0) + 0.0055, 0.015, 0.0034)                                  # under the lip
+	# the big grin: both cheeks pushed up by it, a crease curving round beside each corner
+	z += 0.0026 * g2(ax - 0.048, y + 0.046, 0.017, 0.015)
+	var lc := Vector2(ax - MOUTH_W - 0.0052 + 60.0 * pow(y - cy - 0.0005, 2.0), y - cy - 0.0005)
+	z -= 0.0006 * exp(-pow(lc.x / 0.0016, 2.0)) * exp(-pow(lc.y / 0.0065, 2.0))
+	return z
 
 
 # ---------------- the hair ----------------
@@ -823,9 +726,10 @@ vec4 beard(vec3 p, vec3 q) {
 	// salt and pepper: specks, pale and dark
 	vec3 cell = floor(p * 900.0);
 	float hs = h3(cell * 0.015625 + vec3(0.0, 3.0, 9.0));
-	float salt = step(0.9, hs) * (1.0 - far_b);
+	float salt = step(0.87, hs) * (1.0 - far_b);
 	float pep = step(hs, 0.06) * (1.0 - far_b);
-	col = mix(col, hair_light_col * 1.1, salt * 0.4);
+	// (v0.15: silver flecks that show, the beard mostly dark brown; at a distance a faint silver over it)
+	col = mix(col, hair_light_col * 1.1, salt * 0.75 + far_b * 0.08);
 	col = mix(col, hair_dark_col * 1.3, pep * 0.4);
 	// a little darker in the middle of the chin and under the lip
 	col = mix(col, col * 0.8, exp(-pw(q.x / 0.012, 2.0) - pw((q.y - CHIN_Y - 0.026) / 0.018, 2.0)) * 0.5);

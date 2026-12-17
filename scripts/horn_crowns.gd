@@ -16,6 +16,10 @@ const LOOKS := {
 			"rings": 9.0, "heat": 1.0, "cracks": 0.6, "gloss": 0.65},
 	"horns_ram": {"base": Color(0.22, 0.17, 0.12), "crest": Color(0.55, 0.47, 0.36), "tip": Color(0.3, 0.24, 0.17),
 			"rings": 26.0, "heat": 0.0, "cracks": 0.0, "gloss": 0.25},
+	# (v0.15, the Derpy Brawler's: the ram's curl in cooled black rock, lava glowing in its cracks and grooves, the tips
+	# hot; the same shape as "horns_ram", SHAPE_OF)
+	"horns_lava_ram": {"base": Color(0.05, 0.035, 0.035), "crest": Color(0.2, 0.12, 0.1), "tip": Color(0.75, 0.18, 0.03),
+			"rings": 26.0, "heat": 0.35, "cracks": 1.0, "gloss": 0.45},
 	"horns_goat": {"base": Color(0.07, 0.045, 0.03), "crest": Color(0.24, 0.16, 0.1), "tip": Color(0.03, 0.02, 0.02),
 			"rings": 11.0, "heat": 0.25, "cracks": 0.3, "gloss": 0.45},
 	"horns_nubs": {"base": Color(0.05, 0.04, 0.04), "crest": Color(0.13, 0.1, 0.09), "tip": Color(1.0, 0.35, 0.05),
@@ -180,6 +184,14 @@ static func _root_shift(kind: String, part: int, origin: Vector3, hull: PackedVe
 	return (anchor - root) / SCALE
 
 
+# A kind drawn with another kind's shape (its own colours): kind -> the shape's kind.
+const SHAPE_OF := {"horns_lava_ram": "horns_ram"}
+
+
+static func _shape(kind: String) -> String:
+	return SHAPE_OF.get(kind, kind)
+
+
 static func _parts(kind: String) -> Array:
 	return [0, 1] if kind == "horns_four" else [0]
 
@@ -187,7 +199,7 @@ static func _parts(kind: String) -> Array:
 # ---- the shapes: centre line (right-hand horn, relative to the head's top) and thickness ----
 
 static func _path(kind: String, part: int, u: float) -> Vector3:
-	match kind:
+	match _shape(kind):
 		"horns_ram":
 			# a heavy curl: up off the side of the head, back, down round behind the ear and forward
 			var th := u * PI * 1.65
@@ -228,7 +240,7 @@ static func _devil(u: float) -> Vector3:
 
 
 static func _radius(kind: String, part: int, u: float) -> float:
-	match kind:
+	match _shape(kind):
 		"horns_ram":
 			return 0.115 * pow(1.0 - u, 0.7) + 0.022
 		"horns_goat":
@@ -246,7 +258,7 @@ static func _radius(kind: String, part: int, u: float) -> float:
 
 # How each kind's cross-section is shaped: [ring ridge height, twist turns, keel, flatten, knobs on the front]
 static func _section(kind: String) -> Array:
-	match kind:
+	match _shape(kind):
 		"horns_ram":
 			return [0.1, 0.0, 0.0, 0.22, 0.0]      # flat-sided and deeply ridged all along
 		"horns_goat":
@@ -270,7 +282,7 @@ static func _mesh(kind: String, part: int, side: float) -> ArrayMesh:
 	var look: Dictionary = LOOKS[kind]
 	var sec := _section(kind)
 	var ring_count: float = look["rings"]
-	var segs: int = [14, 26, 36][q] if not kind in ["horns_ram", "horns_title"] else [20, 40, 56][q]
+	var segs: int = [14, 26, 36][q] if not _shape(kind) in ["horns_ram", "horns_title"] else [20, 40, 56][q]
 	if kind == "horns_nubs" or part == 1:
 		segs = [8, 12, 16][q]
 	var sides: int = [7, 10, 12][q]

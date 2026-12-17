@@ -27,6 +27,8 @@ extends RefCounted
 
 const K = preload("res://scripts/tall/tall_kit.gd")
 const M = preload("res://scripts/tall/tall_figure_m.gd")
+const MF = preload("res://scripts/tall/man_face.gd")
+const AH = preload("res://scripts/tall/starter/angel_head.gd")
 const DemonWings = preload("res://scripts/demon_wings.gd")
 
 # ---------------- the seams ----------------
@@ -248,80 +250,28 @@ static func leg_c(side: float, y: float) -> Vector3:
 # ======================================================================== the head
 const HEAD_C := Vector3(0.0, 2.078, 0.02)
 const HEAD_R := Vector3(0.113, 0.152, 0.146)
-const EYE := Vector2(0.0425, 0.006)        # an eye's middle (x out from the nose, y up) from HEAD_C
+const KS := 0.93                           # MF's face at this size (see head_r)
+const UNDER_Y := -0.11                     # the skin's lowest rows, inside the neck
+const EYE := Vector2(MF.EYE.x * KS, MF.EYE.y * KS)   # an eye's middle (x out from the nose, y up) from HEAD_C
 const EYE_R := 0.0215
-const NOSE_Y := -0.034
-const MOUTH_Y := -0.066
+const NOSE_Y := MF.NOSE_Y * KS
+const MOUTH_Y := MF.MOUTH_Y * KS
 const MOUTH_W := 0.025
-const CHIN_Y := -0.106
-const BROW_Y := 0.034                      # the brow ridge's line over the eyes
+const CHIN_Y := MF.CHIN_Y * KS
+const BROW_Y := MF.BROW_Y * KS             # the brow ridge's line over the eyes
+const FACE := {"lips": 0.6}
 const EAR_ROOT := Vector3(0.104, -0.008, -0.014)
 
 
-# The skull and face the way `d` points (from HEAD_C). Not a sphere with bumps on its front: a cranium rounding back at
-# the forehead's sides into the temples, which hollow in just behind the outer brows (the face is NARROWER at the
-# temples than at the cheekbones); a brow ridge over real sockets; high cheekbones turning back into side planes toward
-# the ears; a nose with a bridge from between the eyes and a tip well ahead of the cheeks (a little upturned: impish);
-# lips ahead of the chin; the jaw tapering from under the ears to a soft round chin (a U); in profile the forehead slopes
-# back, the chin sits under the lower lip and the jaw's angle is under the ear.
+# The skull and face the way `d` points (from HEAD_C): since v0.15 (Dec 17; the owner-only set's note: every male
+# humanoid gets Sysop Seraph's face and head shape, the starters too, nothing made more attractive) man_face.gd's (MF)
+# skull and face, the one every man's head is on, at KS (the starter figure is a touch smaller). Before, a face of its
+# own (an ellipsoid skull with the features pushed onto it). The lowest rows stop inside the neck (MF's surface runs
+# on down a neck of its own). The ears, eyes, horns and each set's hair fit to this as they did to the old face.
 static func head_r(d: Vector3) -> Vector3:
-	var p := d * HEAD_R
-	var front := smoothstep(-0.2, 0.75, d.z)
-	var back := smoothstep(0.15, -0.75, d.z)
-	var low := clampf(-d.y, 0.0, 1.0)
-	var ax := absf(d.x)
-	# the cranium: fuller behind, the forehead sloping back toward the top
-	p.z *= 1.0 + 0.09 * back * g(d.y - 0.15, 0.55)
-	p.z *= 1.0 - 0.07 * front * smoothstep(0.2, 0.85, d.y)
-	p.y *= 1.0 + 0.03 * smoothstep(0.3, 0.9, d.y) * back
-	# the forehead's sides round back into the hair; the temples hollow behind the outer brow
-	p.x *= 1.0 - 0.06 * smoothstep(0.1, 0.8, d.y) * smoothstep(-0.1, 0.6, d.z)
-	p.x *= 1.0 - 0.075 * g(d.y - 0.22, 0.2) * g(d.z - 0.42, 0.3)
-	# cheekbones: the face's widest, a little below the eyes, toward the front
-	p.x *= 1.0 + 0.045 * g(d.y + 0.08, 0.17) * smoothstep(-0.2, 0.45, d.z)
-	# the lower face: the jaw's line from under the ears tapering to a soft round chin; the under-jaw lifted behind,
-	# so there's a jaw angle under each ear and the neck goes up behind the chin
-	var fb := smoothstep(0.05, 0.55, d.z)
-	if d.y < 0.0:
-		p.y *= lerpf(1.0, lerpf(0.52, 0.85, fb), smoothstep(0.0, 0.62, low))
-	var nar := pow(smoothstep(0.12, 1.0, low), 1.25)
-	p.x *= 1.0 - 0.52 * nar * (0.45 + 0.55 * front)
-	p.z *= 1.0 - 0.1 * smoothstep(0.3, 0.9, low) * (1.0 - front)
-	# the chin a soft U: its lowest part kept broad (the taper above it stops short of a point)
-	p.x *= 1.0 + 0.55 * smoothstep(-0.072, -0.112, p.y) * smoothstep(0.2, 0.6, d.z) + 0.12 * smoothstep(-0.05, -0.1, p.y) * smoothstep(0.0, 0.5, d.z)
-	# side planes: the front of the face flatter, turning back toward the ears at the outer cheek
-	if d.z > 0.0:
-		p.z *= 1.0 - 0.09 * smoothstep(0.35, 0.85, ax) * smoothstep(-0.7, -0.1, d.y) * smoothstep(0.75, 0.2, d.y)
-		var f := smoothstep(0.2, 0.7, d.z)
-		var x := p.x
-		var y := p.y
-		var qx := absf(x)
-		var z := 0.0
-		# the brow ridge over each eye, soft between them (a little dip at the root of the nose)
-		z += 0.0062 * g(y - BROW_Y - 0.06 * (qx - EYE.x) * (qx - EYE.x) / 0.01, 0.012) * smoothstep(0.095, 0.06, qx)
-		z -= 0.0022 * g2(x, y - EYE.y - 0.012, 0.011, 0.01)
-		# real sockets: the eyeballs sit in them
-		z -= 0.0135 * g2(qx - EYE.x, y - EYE.y, 0.024, 0.02)
-		# the nose: a bridge from between the eyes, a rounded tip well forward, a touch upturned; slim wings
-		var rise := clampf((EYE.y + 0.004 - y) / (EYE.y + 0.004 - NOSE_Y), 0.0, 1.0)
-		var nb := smoothstep(EYE.y + 0.012, EYE.y - 0.004, y) * smoothstep(NOSE_Y - 0.008, NOSE_Y + 0.004, y)
-		z += (0.0042 + 0.0125 * pow(rise, 1.2)) * exp(-pow(x / (0.0068 + 0.0024 * rise), 2.0)) * nb
-		z += 0.0135 * g2(x, y - NOSE_Y - 0.002, 0.0092, 0.0085)
-		z += 0.0044 * (g2(x - 0.0108, y - NOSE_Y + 0.0018, 0.0058, 0.0055) + g2(x + 0.0108, y - NOSE_Y + 0.0018, 0.0058, 0.0055))
-		z -= 0.0028 * g2(x, y - NOSE_Y + 0.0108, 0.012, 0.0032)
-		# the muzzle round the mouth forward of the cheeks; the lips (a closed, sly smile), the upper over the lower
-		z += 0.0105 * g2(x, y - MOUTH_Y + 0.002, 0.034, 0.026)
-		z += 0.0028 * exp(-pow((y - MOUTH_Y - 0.0042) / 0.0034, 2.0)) * exp(-pow(x / (MOUTH_W * 0.95), 4.0))
-		z += 0.0034 * exp(-pow((y - MOUTH_Y + 0.0052) / 0.0042, 2.0)) * exp(-pow(x / (MOUTH_W * 0.85), 4.0))
-		z -= 0.0012 * exp(-pow((y - smirk_y(x)) / 0.0013, 2.0)) * smoothstep(MOUTH_W * 1.15, MOUTH_W * 0.8, qx)
-		z -= 0.0024 * g2(x, y - MOUTH_Y + 0.019, 0.016, 0.0045)
-		# the chin: a broad soft round under the lower lip
-		z += 0.0075 * g2(x, y - CHIN_Y, 0.024, 0.016)
-		# the cheekbones' fronts, high; the cheek plane falling away under them
-		z += 0.0055 * g2(qx - 0.058, y + 0.014, 0.022, 0.015)
-		z -= 0.0025 * g2(qx - 0.062, y + 0.05, 0.022, 0.02)
-		p.z += z * f
-	return p
+	var y := HEAD_C.y - 0.09
+	var nc := bulk(Vector3(0.0, y, M.neck_zc(y)))
+	return AH.mf_fit(MF.surface(d, FACE) * KS, d, HEAD_C, nc.z, bulk(Vector3(K.curve(M.NECK, y), y, M.neck_zc(y))).x - nc.x)
 
 
 # The mouth's line: a closed sly smile, its left corner (+x) curling up higher.
@@ -931,7 +881,8 @@ static func skin_family(hex: String) -> Dictionary:
 
 static func material(pal: Dictionary, skin_hex: String, outfit: int, opts := {}) -> ShaderMaterial:
 	var hex: String = skin_hex if skin_hex != "" else str(pal.get("skin", DEFAULT_SKIN))
-	var params := {"outfit": outfit, "hooded": float(opts.get("hooded", 0.0)), "stubble": float(opts.get("stubble", 0.0))}
+	var params := {"outfit": outfit, "hooded": float(opts.get("hooded", 0.0)), "stubble": float(opts.get("stubble", 0.0)),
+			"derp": float(opts.get("derp", 0.0))}
 	var defaults := {"mouth": "#2a0608", "eye": "#ffb01a", "eye_hot": "#fff3a8", "pupil": "#1c0602", "brow": "#2a0c0c",
 		"claw": "#1a1012", "tooth": "#f6eedc", "hair": "#2a1418", "hair_dark": "#0e0608", "hair_light": "#6a3a3a",
 		"robe": "#2a1a30", "robe_dark": "#0e0812", "trim": "#c89a3a", "patch_a": "#2aa39a", "patch_b": "#e8b030",
@@ -975,6 +926,7 @@ uniform vec3 patch_b_col; uniform vec3 patch_c_col; uniform vec3 patch_d_col; un
 uniform int outfit = 0;
 uniform float hooded = 0.0;
 uniform float stubble = 0.0;
+uniform float derp = 0.0;      // the Derpy Brawler's face (demon_derpy.gd): crossed eyes, a raised brow, plasters, a tongue
 varying vec3 rp;
 varying float part;
 varying vec4 vcol;
@@ -1101,6 +1053,8 @@ vec3 face(vec3 c, vec3 q, inout float rough, inout vec3 emit) {
 		// the brows: dark, sweeping up at their outer ends (mischief)
 		float bx = (ax - 0.014) / 0.058;
 		float yb = EYE.y + 0.03 + 0.008 * sin(3.1416 * clamp(bx, 0.0, 1.0)) + 0.012 * smoothstep(0.5, 1.0, bx);
+		// (derp: his right brow hitched right up in a bewildered arch, the left down over the big eye)
+		yb += derp * (s < 0.0 ? 0.011 * sin(3.1416 * clamp(bx * 0.9 + 0.1, 0.0, 1.0)) + 0.004 : -0.003);
 		float bw = mix(0.0042, 0.0018, clamp(bx, 0.0, 1.0));
 		float brow = inside(abs(q.y - yb) - bw + 0.0006 * (n3(q * 900.0) - 0.5)) * smoothstep(-0.05, 0.05, bx) * smoothstep(1.1, 0.95, bx);
 		c = mix(c, brow_col, brow * 0.9);
@@ -1115,6 +1069,26 @@ vec3 face(vec3 c, vec3 q, inout float rough, inout vec3 emit) {
 		c = mix(c, mouth_col, line * 0.9);
 		vec2 cq = vec2(ax - MOUTH_W * 1.06, q.y - smirk_y(MOUTH_W * s));
 		c *= 1.0 - 0.3 * exp(-dot(cq / vec2(0.003, 0.004), cq / vec2(0.003, 0.004)));
+		if (derp > 0.0) {
+			// plasters: a crossed pair on his forehead (his left), one on his right cheek; each a tan strip with a paler
+			// pad in its middle and rows of little holes, the ends rounded
+			vec3 pl = vec3(0.86, 0.62, 0.44);
+			for (int k = 0; k < 3; k++) {
+				vec2 pc = k < 2 ? vec2(0.026, 0.071) : vec2(-0.056, -0.03);
+				float pa = k == 0 ? 0.7 : (k == 1 ? -0.75 : 0.35);
+				vec2 pq = q.xy - pc;
+				pq = vec2(pq.x * cos(pa) + pq.y * sin(pa), -pq.x * sin(pa) + pq.y * cos(pa));
+				vec2 ph = vec2(k < 2 ? 0.019 : 0.016, 0.0052);
+				float pd = length(max(abs(pq) - ph + 0.003, 0.0)) - 0.003;
+				float on = inside(pd) * derp;
+				float pad = inside(max(abs(pq.x) - 0.0055, abs(pq.y) - 0.0036));
+				vec3 col = mix(pl, pl * 1.12 + 0.04, pad);
+				col *= 1.0 - 0.25 * inside(length(fract(pq * 520.0) - 0.5) - 0.18) * (1.0 - pad);
+				col *= 1.0 - 0.18 * band(pd + 0.0006, 0.0005);
+				c = mix(c, col, on);
+				rough = mix(rough, 0.8, on);
+			}
+		}
 	}
 	// the brawler's shaved sides: stubble where his mohawk isn't
 	if (stubble > 0.0 && q.y > 0.02 && ax > 0.03) {
@@ -1240,19 +1214,26 @@ void fragment() {
 		vec3 ec = s > 0.0 ? EYE_CL : EYE_CR;
 		vec2 v = (rp.xy - ec.xy) / EYE_R;
 		vec2 look = vec2(0.06, 0.05);
-		vec2 lv = v - look;
-		float rr = length(lv);
 		float ir = 0.58;
+		float pk = 1.0;
+		if (derp > 0.0) {
+			// crossed: both looking in at his nose; his left eye's iris big and staring, his right's small
+			look = s > 0.0 ? vec2(-0.3, -0.04) : vec2(0.26, 0.1);
+			ir = s > 0.0 ? 0.68 : 0.44;
+			pk = s > 0.0 ? 1.35 : 0.75;
+		}
+		vec2 lv = v - look;
+		float rr = length(lv) * 0.58 / ir;
 		vec3 iris = mix(eye_hot_col, eye_col, smoothstep(0.1, 0.48, rr));
 		iris = mix(iris, eye_col * 0.5, smoothstep(0.4, 0.58, rr));
 		float ang = atan(lv.y, lv.x);
 		iris *= 0.86 + 0.2 * (0.5 + 0.5 * sin(ang * 17.0 + 2.0 * sin(ang * 3.0))) * smoothstep(0.2, 0.45, rr);
-		float pupil = inside(length(lv / vec2(0.13, 0.3)) - 1.0);
+		float pupil = inside(length(lv / (vec2(0.13, 0.3) * pk)) - 1.0);
 		vec3 e = mix(iris, pupil_col, pupil);
-		float in_i = inside(rr - ir);
+		float in_i = inside(rr - 0.58);
 		vec3 white = mix(vec3(1.0, 0.96, 0.86), vec3(0.95, 0.85, 0.7), smoothstep(0.5, 1.0, length(v)));
 		e = mix(white, e, in_i);
-		e = mix(e, eye_col * 0.25, band(rr - ir, 0.028) * 0.85);
+		e = mix(e, eye_col * 0.25, band(rr - 0.58, 0.028) * 0.85);
 		float gl = inside(length(lv - vec2(-0.18, 0.2)) - 0.1) + 0.6 * inside(length(lv - vec2(0.16, -0.17)) - 0.045);
 		e = mix(e, vec3(1.0), clamp(gl, 0.0, 1.0));
 		emit += iris * in_i * (1.0 - pupil) * (0.22 + 1.6 * hooded) + eye_hot_col * gl * 0.08;
@@ -1260,6 +1241,8 @@ void fragment() {
 		float cyc = mod(TIME + 1.3 * s * 0.0 + 0.4, 5.1);
 		float bl = smoothstep(0.0, 0.06, cyc) * smoothstep(0.19, 0.12, cyc);
 		float lid_y = 0.52 - 0.14 * v.x * s;
+		// (derp: his left eye wide open, his right heavy-lidded and a touch lower)
+		lid_y += derp * (s > 0.0 ? 0.3 : -0.2 + 0.08 * v.x * s);
 		float seam = -0.2 - 0.12 * (1.0 - v.x * v.x);
 		lid_y = mix(lid_y, seam, bl);
 		float lo_y = mix(-0.62 + 0.06 * v.x * s, seam - 0.01, bl);
@@ -1281,6 +1264,12 @@ void fragment() {
 		c = tooth_col;
 		rough = 0.25;
 		spec = 0.55;
+		if (vcol.g < 0.5) {
+			// the Derpy Brawler's tongue (COLOR.g 0): pink-red, a darker groove down its middle, wet
+			c = mix(vec3(0.78, 0.26, 0.3), vec3(0.55, 0.12, 0.16), band(rp.x, 0.0012) * 0.7);
+			rough = 0.3;
+			spec = 0.45;
+		}
 		if (hooded > 0.0) { c *= 0.35; }
 	} else if (part < 6.5) {
 		// hair: strands running along UV2.x, a sheen band, darker toward the roots and the edge

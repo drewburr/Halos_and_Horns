@@ -98,6 +98,7 @@ const TALL := {
 	"AngelNovice": "res://scripts/tall/starter/angel_novice.gd", "AngelSentinel": "res://scripts/tall/starter/angel_sentinel.gd",
 	"AngelPilgrim": "res://scripts/tall/starter/angel_pilgrim.gd", "AngelHerald": "res://scripts/tall/starter/angel_herald.gd",
 	"DemonScamp": "res://scripts/tall/starter/demon_scamp.gd", "DemonBrawler": "res://scripts/tall/starter/demon_brawler.gd",
+	"DemonDerpy": "res://scripts/tall/starter/demon_derpy.gd",
 	"DemonCultist": "res://scripts/tall/starter/demon_cultist.gd", "DemonTrickster": "res://scripts/tall/starter/demon_trickster.gd",
 	# the Sara set's tall bodies (listed, like the rest of that set, only in its owner's game: SaraSet)
 	"SaraAngel": "res://scripts/sara/tall/sara_angel_tall.gd",
@@ -121,6 +122,7 @@ const TALL_FIGURE := {
 	"TallSkeletonMinion": "skeleton",
 	"AngelNovice": "angel_starter", "AngelSentinel": "angel_starter", "AngelPilgrim": "angel_starter", "AngelHerald": "angel_starter",
 	"DemonScamp": "demon_starter", "DemonBrawler": "demon_starter", "DemonCultist": "demon_starter", "DemonTrickster": "demon_starter",
+	"DemonDerpy": "demon_starter",
 }
 const BODY_LABELS := {"classic": "the classic body", "man": "the tall men's body", "woman": "the tall women's body",
 		"skeleton": "the tall skeletons' body", "angel_starter": "the angels' starter body", "demon_starter": "the demons' starter body"}
@@ -152,7 +154,7 @@ const LISTED_HEADS := {
 		["TallSkeletonMinion", "Skeleton Minion"], ["HellReceptionist", "Karen"], ["InfernalDragon", ""], ["Hellhound", ""],
 		["ElementalFire", ""], ["ElementalWater", ""], ["ElementalEarth", ""], ["ElementalAir", ""], ["PrismaticFiend", ""],
 		["ZombieDemon", ""], ["MummyDemon", ""], ["FrostDemon", ""], ["VenomDemon", "Poison Arrow Demon"], ["LanternGhost", ""], ["BogBrute", ""], ["PlagueDoctor", ""], ["FoxfireSwindler", ""], ["SkunkDemon", ""], ["Jess", ""], ["GloatImp", ""], ["BrimstoneSaucier", ""], ["PanTrickster", ""], ["FerretWitch", ""], ["TheoDemon", ""],
-		["DemonScamp", ""], ["DemonBrawler", ""], ["DemonCultist", ""], ["DemonTrickster", ""],
+		["DemonScamp", ""], ["DemonBrawler", ""], ["DemonCultist", ""], ["DemonTrickster", ""], ["DemonDerpy", ""],
 		["TallSkeletonRogueBare", "Swashbuckler's skull"], ["TallSkeletonWarriorBare", "Mended skull"]],
 }
 # (a label "": its script's LABEL. The Dec 8 pairs still being built are listed whole as soon as their scripts exist;
@@ -179,7 +181,8 @@ const LISTED_BODIES := {
 		["ZombieDemon", "ZombieDemon"], ["MummyDemon", "MummyDemon"], ["FrostDemon", "FrostDemon"],
 		["VenomDemon", "VenomDemon"], ["LanternGhost", "LanternGhost"], ["BogBrute", "BogBrute"],
 		["PlagueDoctor", "PlagueDoctor"], ["FoxfireSwindler", "FoxfireSwindler"], ["SkunkDemon", "SkunkDemon"], ["Jess", "Jess"], ["GloatImp", "GloatImp"], ["BrimstoneSaucier", "BrimstoneSaucier"], ["PanTrickster", "PanTrickster"], ["FerretWitch", "FerretWitch"], ["TheoDemon", "TheoDemon"],
-		["DemonScamp", "DemonScamp"], ["DemonBrawler", "DemonBrawler"], ["DemonCultist", "DemonCultist"], ["DemonTrickster", "DemonTrickster"]],
+		["DemonScamp", "DemonScamp"], ["DemonBrawler", "DemonBrawler"], ["DemonCultist", "DemonCultist"], ["DemonTrickster", "DemonTrickster"],
+		["DemonDerpy", "DemonDerpy"]],
 }
 # The helper bones a swaying piece hangs from ([script, its class]), added to every tall skeleton in this order before
 # anything is put on it: a piece's mesh is remapped to its bones' indices once and kept, so they must be the same in
@@ -224,7 +227,8 @@ const CROWNS := {
 	"angel": [["halo", "Golden halo"], ["halo_double", "Double halo"], ["halo_star", "Starry halo"], ["halo_thorn", "Thorny halo"],
 			["none", "No halo"]],
 	"demon": [["horns", "Devil horns"], ["horns_ram", "Ram horns"], ["horns_goat", "Goat horns"], ["horns_nubs", "Little nubs"],
-			["horns_twist", "Corkscrew horns"], ["horns_four", "Four horns"], ["horns_title", "Title horns"]],
+			["horns_twist", "Corkscrew horns"], ["horns_four", "Four horns"], ["horns_title", "Title horns"],
+			["horns_lava_ram", "Lava ram horns"]],
 }
 # Each team has its own wardrobe (Ted, Nov 20): angels dress from the adventurers, demons from the
 # skeletons, with matching themes across the two (Knight / Skeleton Warrior, Mage / Skeleton Mage,
@@ -504,6 +508,13 @@ static func body_kind(piece: String) -> String:
 	return TALL_FIGURE.get(n, n)
 
 
+# May a head made for body `head_kind` sit on body `body_kind`? Its own, and (v0.15, Dec 17: the owner-only set's note,
+# Ted's yes) one way across: a skull on any men's body (the bones' own body keeps skulls only: a man's head on it took
+# the bones' colour and looked wrong).
+static func head_fits(head_kind: String, kind: String) -> bool:
+	return head_kind == kind or (head_kind == "skeleton" and kind == "man")
+
+
 static func body_label(kind: String) -> String:
 	if BODY_LABELS.has(kind):
 		return BODY_LABELS[kind]
@@ -605,14 +616,19 @@ static func _fit_body(o: Dictionary, by: String, role: String) -> Dictionary:
 	var kind := body_kind(v)
 	var d := classic_outfit(role)
 	var c := v.get_slice(":", 0)
-	if kind != "classic" and by != "head" and body_kind(str(o["head"])) != kind:
+	if by == "head" and kind != "classic":
+		# (a head that fits the body already worn, its upper and lower one body: a skull on a man's, head_fits)
+		var bu := body_kind(str(o["upper"]))
+		if bu != kind and bu == body_kind(str(o["lower"])) and head_fits(kind, bu):
+			return o
+	if kind != "classic" and by != "head" and not head_fits(body_kind(str(o["head"])), kind):
 		var h := _owner_head(c, role)
 		o["head"] = h
 		if body_piece(h) == body_piece(c):
 			o[by] = h   # (the listed outfit's own name in every slot: it stays its matching set)
 		c = h
 	for s in BODY_SLOTS:
-		if s == by or body_kind(str(o[s])) == kind:
+		if s == by or body_kind(str(o[s])) == kind or (s == "head" and head_fits(body_kind(str(o[s])), kind)):
 			continue
 		if kind != "classic":
 			o[s] = c if s == "head" or _piece_ok(s, c, role) else _first_piece(s, kind, role, c)
@@ -689,8 +705,8 @@ const SKIN_TWINS := {
 	# Dec 15 (Ted: "too many red-skin options for the demons ... trim those down to just a few that actually look
 	# different", and drop a dark one or two that are hard to tell apart): each to the nearest kept card by CIEDE2000
 	"own:ImpBandleader": "hellred", "own:InfernalDragon": "hellred", "own:FoxfireSwindler": "hellred",
-	"own:GloatImp": "hellred", "own:BrimstoneSaucier": "peach", "own:PanTrickster": "hellred", "own:TheoDemon": "own:ZombieDemon",
-	"own:DemonScamp": "hellred", "own:DemonBrawler": "hellred",
+	"own:GloatImp": "hellred", "own:BrimstoneSaucier": "peach", "own:PanTrickster": "hellred", "own:TheoDemon": "tan",
+	"own:DemonScamp": "hellred", "own:DemonBrawler": "hellred", "own:DemonDerpy": "blood",
 	"own:SkunkDemon": "coal", "own:FerretWitch": "dark", "own:Hellhound": "dark", "own:PrismaticFiend": "own:ElementalAir",
 	"own:DeepLureVesper": "brown", "own:Jess": "peach",
 }

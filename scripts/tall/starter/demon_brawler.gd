@@ -66,8 +66,15 @@ static func _head_mesh() -> ArrayMesh:
 		return _cache["head"]
 	var b := K.Bag.new()
 	DB.head(b, true)
-	# the crest: a leaf-shaped section swept along the middle of the skull from the hairline over the top to the crown's
-	# back, in seven spiky tufts leaning back (UV2.x up a strand, UV2.y along the crest)
+	crest(b)
+	_cache["head"] = b.commit()
+	return _cache["head"]
+
+
+# The crest: a leaf-shaped section swept along the middle of the skull from the hairline over the top to the crown's
+# back, in seven spiky tufts leaning back (UV2.x up a strand, UV2.y along the crest); `k` its height (demon_derpy.gd's
+# is smaller).
+static func crest(b, k := 1.0) -> void:
 	var n_path := 56
 	var ring_n := 10
 	var rows := []
@@ -79,7 +86,7 @@ static func _head_mesh() -> ArrayMesh:
 		var base := DB.HEAD_C + DB.head_r(d) - d * 0.004
 		var tang := Vector3(0.0, cos(e), -sin(e))
 		var sp := pow(absf(sin(t * PI * 7.0)), 0.55)
-		var hgt := (0.026 + 0.022 * sp) * smoothstep(0.0, 0.08, t) * lerpf(1.0, 0.55, smoothstep(0.6, 1.0, t)) + 0.004
+		var hgt := ((0.026 + 0.022 * sp) * smoothstep(0.0, 0.08, t) * lerpf(1.0, 0.55, smoothstep(0.6, 1.0, t))) * k + 0.004
 		var w := 0.017 * (1.0 - 0.3 * t)
 		var ring := []
 		var ur := []
@@ -101,8 +108,6 @@ static func _head_mesh() -> ArrayMesh:
 	for i in rows.size():
 		for j in ring_n:
 			b.uv2[b0 + i * ring_n + j] = u2[i][j]
-	_cache["head"] = b.commit()
-	return _cache["head"]
 
 
 # ---------------- the upper: harness, shoulder pad, bracers ----------------

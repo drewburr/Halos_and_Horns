@@ -22,6 +22,7 @@
 extends RefCounted
 
 const K = preload("res://scripts/tall/tall_kit.gd")
+const SH = preload("res://scripts/tall/sysop_head.gd")
 const M = preload("res://scripts/tall/tall_figure_m.gd")
 const MF = preload("res://scripts/tall/man_face.gd")
 
@@ -33,11 +34,13 @@ const DR := HEAD_R
 # Colours as seen (the shader turns them linear).
 const PALETTE := {
 	"skin": "#d9b293",
-	"hair": "#211913", "hair_dark": "#0d0a08", "hair_light": "#a49c94",
-	"grey": "#8f8880",
-	"beard": "#594838", "beard_grey": "#8e857b",
-	"eyes": "#2a7fd8", "eyes_ring": "#0e2f66",
-	"brows": "#3a2a20", "lashes": "#120c09", "lids": "#8e5e48",
+	# (v0.15, Dec 17: the scalp under SH's hair dark brown, no grey; the beard mostly dark brown flecked with silver, was
+	# grey-brown; realistic blue eyes, were a bright blue)
+	"hair": "#2a1d14", "hair_dark": "#0d0a08", "hair_light": "#b3aea6",
+	"grey": "#3a2c22",
+	"beard": "#33251a", "beard_grey": "#9c968e",
+	"eyes": "#5f8db8", "eyes_ring": "#2a4565",
+	"brows": "#2c2018", "lashes": "#120c09", "lids": "#8e5e48",
 	"lips": "#a8695c", "lips_low": "#b97a6b", "blush": "#cf8670",
 	"teeth": "#f5f0e6", "mouth": "#4a1c16",
 }
@@ -80,7 +83,7 @@ static var _cache := {}
 static func add(sk: Skeleton3D, _role: String, palette := {}) -> void:
 	var one := material(palette)
 	K.put(sk, "TheoAngel_Skin", _skin_mesh(), one)
-	K.put(sk, "TheoAngel_Hair", _hair_mesh(), one)
+	K.put(sk, "TheoAngel_Hair", _hair_mesh(), _hair_mat(palette))
 
 
 static func hull() -> PackedVector3Array:
@@ -90,8 +93,8 @@ static func hull() -> PackedVector3Array:
 	_hair_mesh()
 	var out := PackedVector3Array()
 	var to_bone := K.space("head")
-	for k in ["skin_pts", "hair_pts"]:
-		for p: Vector3 in (_cache[k] as PackedVector3Array):
+	for pts: PackedVector3Array in [_cache["skin_pts"], SH._cache["hair_ptskind"]]:
+		for p: Vector3 in pts:
 			if p.y > 1.97:
 				out.append(to_bone * p)
 	_cache["hull"] = out
@@ -254,59 +257,23 @@ static func _mouth_z(p: Vector3) -> float:
 
 # ---------------- the hair ----------------
 
-# The shell over the scalp: under the skin below HAIRLINE, crossing it just over that line, then standing a short
-# crop's depth off it (a few millimetres at the line-up, barely off the skin low in the fade, fuller over the top).
-# SHADER paints it and the skin under it with the same function of the rest position (scalp()), so wherever the two
-# cross the colour is the same: no seam, however they cross.
-static func _cap_r(d: Vector3) -> Vector3:
-	var p := _head_r(d)
-	var az := atan2(absf(p.x), p.z)
-	var line := K.profile(HAIRLINE, az)
-	var top := maxf(K.profile(FADE_TOP, az), line + 0.004)
-	var mm := smoothstep(line - 0.0025, line + 0.0025, p.y)
-	var fr := smoothstep(0.3, 0.85, d.z)
-	# (short at the sides and the nape, a fuller crop on top swept up a little at the front)
-	var side_v := 0.0014 + 0.0058 * smoothstep(line, top + 0.03, p.y)
-	var front_v := 0.0034 + 0.0048 * smoothstep(line, line + 0.026, p.y)
-	var vol := lerpf(side_v, front_v, fr) + 0.0012 * smoothstep(0.45, 0.95, d.y)
-	return p + d * lerpf(-0.005, vol, mm)
+# Since v0.15 (Dec 17, the owner-only set's note: Sysop Seraph's hair, the same length and wavy, dark brown all over
+# with silver flecks) his hair is sysop_head.gd's (SH, "kind") in HAIR's colours: the skin still paints the old crop's
+# scalp under it (hidden by it), so nothing changes where the two cross.
+const HAIR := {"hair": "#33241a", "hair_dark": "#120d09", "hair_light": "#b8b4ad", "silver": 0.14}
+
+
+static func _hair_mat(palette: Dictionary) -> ShaderMaterial:
+	var pal := HAIR.duplicate()
+	pal["skin"] = palette.get("skin", PALETTE["skin"])
+	pal["lids"] = PALETTE["lids"]
+	pal["blush"] = PALETTE["blush"]
+	return SH.material(pal, "kind")
 
 
 static func _hair_mesh() -> ArrayMesh:
-	if _cache.has("hair"):
-		return _cache["hair"]
-	var b := K.Bag.new()
-	b.use(K.HEAD)
-	b.paint(Color(1, 1, 1, 1), P_HAIR)
-	var pts := PackedVector3Array()
-	var lat := 22
-	var lon := 72
-	var rows := []
-	for i in lat + 1:
-		rows.append([])
-	for j in lon:
-		var ph := TAU * j / lon
-		var dir := Vector3(sin(ph), 0, cos(ph))
-		var want := K.profile(HAIRLINE, minf(ph, TAU - ph)) - 0.007
-		var lo := -PI * 0.5
-		var hi := PI * 0.5
-		for k in 24:
-			var mid := (lo + hi) * 0.5
-			if _head_r(dir * cos(mid) + Vector3.UP * sin(mid)).y < want:
-				lo = mid
-			else:
-				hi = mid
-		var e0 := (lo + hi) * 0.5
-		for i in lat + 1:
-			var v := float(i) / lat
-			var e := lerpf(e0, PI * 0.5, pow(v, 1.6))
-			var p: Vector3 = DC + _cap_r(dir * cos(e) + Vector3.UP * sin(e))
-			rows[i].append(p)
-			pts.append(p)
-	b.grid(rows, func(p: Vector3) -> Vector3: return p - DC, true)
-	_cache["hair_pts"] = pts
-	_cache["hair"] = b.commit()
-	return _cache["hair"]
+	SH._v = "kind"
+	return SH._hair_mesh()
 
 
 # ---------------- the head: skin, ears, neck ----------------
@@ -730,9 +697,10 @@ void fragment() {
 				// the edge's last half millimetre a little broken (hair, not paint)
 				beard *= mix(0.55 + 0.6 * n3(rp * 2200.0), 1.0, smoothstep(0.0, 0.0012, bsd));
 				hair_a = clamp(beard, 0.0, 1.0);
-				// grey-brown, greyer at the chin and the moustache's corners; the hairs running down (stretched along y)
-				float bg = 0.35 + 0.45 * exp(-pw(q.x / 0.026, 2.0) - pw((q.y - CHIN_Y - 0.008) / 0.02, 2.0))
-						+ 0.3 * exp(-pw((abs(q.x) - MOUTH_W - 0.004) / 0.008, 2.0) - pw((q.y - MOUTH_Y + 0.006) / 0.012, 2.0));
+				// dark brown flecked with silver (v0.15; was grey-brown), a few more at the chin and the moustache's
+				// corners; the hairs running down (stretched along y)
+				float bg = 0.08 + 0.2 * exp(-pw(q.x / 0.026, 2.0) - pw((q.y - CHIN_Y - 0.008) / 0.02, 2.0))
+						+ 0.14 * exp(-pw((abs(q.x) - MOUTH_W - 0.004) / 0.008, 2.0) - pw((q.y - MOUTH_Y + 0.006) / 0.012, 2.0));
 				vec3 bp = vec3(rp.x, rp.y * 0.14, rp.z);
 				hair_c = strands(bp, 0.9, clamp(bg, 0.0, 1.0), beard_col * 0.45, beard_col, beard_grey_col);
 				hair_c *= 0.92 + 0.12 * smoothstep(0.0, 0.004, bsd);

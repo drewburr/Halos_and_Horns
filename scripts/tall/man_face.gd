@@ -139,6 +139,13 @@ static func jaw_narrow(y: float) -> float:
 	return 1.0 - JAW_IN * exp(-t * t)
 
 
+# v0.15 (the owner-only set's note, Dec 17: jaws narrower, toward the Doom Herald's goatee width): the lower face drawn
+# in toward the chin, a quarter narrower at the chin and nothing above the mouth. Every man on this face gets it.
+const JAW_TAPER := 0.25
+static func _taper(y: float) -> float:
+	return 1.0 - JAW_TAPER * smoothstep(-0.035, -0.105, y)
+
+
 static func face_z(y: float) -> float:
 	return WF._curve(FACE_Z, y)
 
@@ -178,7 +185,7 @@ static func _sdf_w(q: Vector3, o: Dictionary) -> float:
 	# (the broad flat front of the upper jaw under the eyes; no young apples of the cheeks)
 	f = _u(f, _el(p, Vector3(0.027, -0.01, 0.07), Vector3(0.031, 0.019, 0.038)), 0.02)
 	# (nothing of the skull or the cheekbones stands out past the lower face's outline below the cheekbones)
-	var jw := (1.0 + float(o["jaw"]) * smoothstep(-0.02, -0.08, p.y)) * jaw_narrow(p.y)
+	var jw := (1.0 + float(o["jaw"]) * smoothstep(-0.02, -0.08, p.y)) * jaw_narrow(p.y) * _taper(p.y)
 	var wl := face_w(p.y) * jw
 	var clip := wl - 0.001 + 0.3 * smoothstep(-0.042, 0.0, p.y) + 0.6 * maxf(-0.032 - p.z, 0.0) - p.x
 	f = _i(f, clip, 0.022)

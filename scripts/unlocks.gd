@@ -296,7 +296,12 @@ static func owned_outfit(o: Dictionary, role: String, keep := {}) -> Dictionary:
 		for s in ["upper", "lower"]:
 			if owns(role, s, out.get(s, "")):
 				continue
-			var alt := _owned_piece(role, s, Characters.body_kind(str(out["head"])))
+			# (for the body the other piece is, when that's owned and the head fits it: a skull on a man's body stays on one)
+			var kind := Characters.body_kind(str(out["head"]))
+			var other := "lower" if s == "upper" else "upper"
+			if owns(role, other, out.get(other, "")) and Characters.head_fits(kind, Characters.body_kind(str(out[other]))):
+				kind = Characters.body_kind(str(out[other]))
+			var alt := _owned_piece(role, s, kind)
 			if alt == "":
 				for s2 in Characters.BODY_SLOTS:
 					out[s2] = home[s2]

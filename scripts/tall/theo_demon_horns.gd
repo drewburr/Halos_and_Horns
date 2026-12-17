@@ -1,9 +1,10 @@
-# Demon Theo's crown, "horns_theo" (theo_demon.gd): a pair of curved horns, a devil's red (Dec 16: were near black). Each grows from the top of his head
+# Demon Theo's crown, "horns_theo" (theo_demon.gd): a pair of curved horns, a deep green since v0.15 (Dec 17, the owner-only
+# set's note: green horns with animated features; Dec 16 a devil's red, before that near black). Each grows from the top of his head
 # at the side, out through his swept-back hair, sweeps up and out and then turns up and a little in, the tips pointing
 # skyward over his brow. Built of segments like stacked plates (his blocky armour's theme): square-ish in section, each
 # segment swelling a little and pinched where it meets the next, so the ridges stand proud; the grooves between them glow
-# redstone red, and fine straight-edged cracks in the red horn glow too (steady, with a very slow, gentle swell: nothing
-# flashes). Built on his own head (theo_demon_head.gd: the roots sunk into his hair) and fitted to any other head the
+# bright green, and fine straight-edged cracks in the horn glow too, with a soft band of light climbing each horn from
+# root to tip every 2.5 s like a signal along a powered line (a gentle swell: nothing flashes). Built on his own head (theo_demon_head.gd: the roots sunk into his hair) and fitted to any other head the
 # hull describes (scaled to its width, set on its top), as pan_trickster_horns.gd's are. Model space, then the head
 # bone's space (the crown rides a BoneAttachment3D).
 extends RefCounted
@@ -158,7 +159,7 @@ void fragment() {
 	float far_j = smoothstep(0.3, 1.0, fwidth(t * segs) * 2.0);
 	// red horn: a deep crimson, each segment's ridge (its middle) lighter and smoother, fine growth lines across
 	float g = n3(lp * 90.0);
-	vec3 c = mix(vec3(0.3, 0.035, 0.03), vec3(0.62, 0.1, 0.07), 0.35 + 0.4 * g);
+	vec3 c = mix(vec3(0.03, 0.2, 0.06), vec3(0.1, 0.46, 0.16), 0.35 + 0.4 * g);
 	float ridge = pow(sin(3.14159 * f), 2.0);
 	c *= 0.8 + 0.35 * mix(ridge, 0.5, far_j);
 	float lines = 0.5 + 0.5 * sin(t * 520.0 + 3.0 * n3(lp * 40.0));
@@ -175,7 +176,11 @@ void fragment() {
 	float lit = max(joint * mix(1.0, 0.6, far_j), crack);
 	// a very slow, gentle swell in the glow (one breath every ~9 s, never dark, never bright: no flashing)
 	float swell = 0.88 + 0.12 * sin(TIME * 0.7 + t * 3.0 + sd * 2.0);
-	vec3 green = vec3(1.0, 0.36, 0.16);    // (the glow: redstone red-orange since Dec 16)
+	// a signal climbing root to tip every 2.5 s, like a powered redstone line (a soft band, never a flash)
+	float pulse = exp(-pow((t - fract(TIME * 0.4) * 1.3 + 0.15) / 0.08, 2.0));
+	swell += 0.9 * pulse;
+	lit = max(lit, 0.55 * pulse);
+	vec3 green = vec3(0.45, 1.0, 0.3);    // (the glow: green since v0.15; redstone red-orange Dec 16)
 	c = mix(c, green * 0.7, lit * 0.85);
 	ALBEDO = pow(clamp(c, 0.0, 1.0), vec3(2.2));
 	ROUGHNESS = mix(mix(0.5, 0.3, ridge), 0.6, lit);

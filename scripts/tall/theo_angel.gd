@@ -1,4 +1,4 @@
-# Angel Theo (angel; Dec 15, the angel half of a pair the players asked for, drawn by Ted's wife: an idle sheet of eight
+# Master Builder (angel; Dec 15, "Angel Theo" until v0.15; the angel half of a pair the players asked for, drawn by Ted's wife: an idle sheet of eight
 # frames and a portrait). A friendly stylized game character carrying the picture's traits (hair, beard, colouring,
 # build, outfit), in the tall skins' style; not a portrait. On the tall men's figure (tall_figure_m.gd, M), built from
 # the Alchemist's coat (alchemist.gd: its coat body, skirt on Krampus's coat panels, standing collar and boots):
@@ -34,7 +34,7 @@ const KR = preload("res://scripts/tall/krampus.gd")
 const CAT = preload("res://scripts/tall/theo_angel_cat.gd")
 
 const NAME := "TheoAngel"
-const LABEL := "Angel Theo"
+const LABEL := "Master Builder"   # (v0.15, Dec 17: was "Angel Theo"; the id stays TheoAngel so owners keep him)
 const ROLE := "angel"
 const CROWN := ""
 const CROWN_LABEL := ""

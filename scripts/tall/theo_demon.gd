@@ -1,15 +1,15 @@
-# Demon Theo (demon; Dec 15): a skin for the game's owner, "Theo" in game, from his wife's pictures (a friendly
+# The Griefer (demon; Dec 15, "Demon Theo" until v0.15): a skin for the game's owner, "Theo" in game, from his wife's pictures (a friendly
 # stylized game character from general traits only, never a portrait). The demon half of a pair (his angel is another
 # file). On the shared men's figure (tall_figure_m.gd, M), so his head, upper and lower mix with every other man's;
 # drawn at 60% like every demon:
-#   - his head (theo_demon_head.gd): grey-green skin, glowing green eyes, pointed ears, greying hair swept back, a short
-#     grey beard and a big wicked grin;
+#   - his head (theo_demon_head.gd, on man_face.gd since v0.15): a warm ruddy skin, glowing blue eyes, pointed ears,
+#     dark brown-black hair swept back, a short dark brown beard flecked with silver and a big wicked grin;
 #   - chunky dark armour built of square blocks: a breastplate of blocks over the chest and belly, a square core on his
 #     breastbone with green-lit squares in it (a plus of light: no face, nothing borrowed), a lit square on each
 #     pectoral block, a collar of blocks round the neck, blocks down the back, a belt with a lit buckle and block faulds
 #     over the hips; boxy pauldrons in two tiers, boxy four-faced bracers; every block's sides glow green, so the seams
 #     between them are lines of green light;
-#   - bare green upper arms and hands; green lightning crawling round his forearms and fists (theo_demon_bolts.gd: a
+#   - bare upper arms and hands in his skin; green lightning crawling round his forearms and fists (theo_demon_bolts.gd: a
 #     few slow bolts that grow along their paths, hold and draw back again; steady light, nothing flashes);
 #   - a black cat with amber eyes sitting on his right pauldron by his neck (theo_demon_cat.gd: rigid on the chest bone,
 #     alive in its shader on its own clock, as lantern_guide_eagle.gd's eagle is);
@@ -38,12 +38,12 @@ const TA = preload("res://scripts/tall/theo_angel.gd")
 const KR = preload("res://scripts/tall/krampus.gd")
 
 const NAME := "TheoDemon"
-const LABEL := "Demon Theo"
+const LABEL := "The Griefer"   # (v0.15, Dec 17: was "Demon Theo"; the id stays TheoDemon so owners keep him)
 const ROLE := "demon"
 const CROWN := "horns_theo"
 const CROWN_LABEL := "Rift horns"
 const PALETTE := {
-	"skin": "#526330",
+	"skin": "#c48a6c",        # (v0.15: a warm ruddy human tone; was grey-green #526330)
 	# (Dec 16, the rework from the new pictures: steel plate with redstone-red light in its seams and squares, a green
 	# quilted under-suit and sleeves, a long green coat skirt with redstone lines, a brown belt)
 	"armour": "#5a5f65", "armour_hi": "#b8bdc3", "suit": "#173d1d", "suit_hi": "#2c6a32",

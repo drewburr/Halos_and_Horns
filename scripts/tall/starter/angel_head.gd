@@ -2,15 +2,11 @@
 # each set its own hair and colouring (`style`): "soft" (the Novice: short soft hair, a fringe), "neat" (the
 # Sentinel: short, swept back, a silver winged circlet), "hood" (the Pilgrim: a travelling hood framing the face, a
 # fringe under it, the cowl over the shoulders), "curly" (the Herald: a mop of curls and a ribbon tied in a bow).
-# An original face, pleasant and youthful, neither clearly a man's nor a woman's.
+# An original face, pleasant and youthful.
 #
-# STRUCTURE FIRST, on the demon starter head's shape (demon_body.gd head_r, so both starter bodies are one family;
-# the first face here, built from horizontal sections, read long and boxy, its cheek turning so sharply it shaded a
-# dark band): an ellipsoid skull pushed into a cranium, temples tucked in under the hair, cheekbones the widest, a
-# gently rounded cheek, a shortish lower face tapering to a soft U chin, the jaw's angle under the ear (_base_r); on
-# it the forms (_forms): a soft brow ridge, sockets with the lids rounding over the eyeball, the nose's bridge, tip
-# and wings, the muzzle, the lips' closed friendly smile, the chin's pad. Human ears. The eyes, brows, lips and blush
-# are painted in the shader on the rest position (front projection).
+# THE FACE (since v0.15, Dec 17): Sysop Seraph's face and head shape, man_face.gd's (MF) skull and face, as every
+# man's head has (before: a softer unisex face of its own). Human ears. The eyes, brows, lips and blush are painted in
+# the shader on the rest position (front projection).
 # The hair is ONE smooth shell over the skull (strand lines and sheen in the shader), covering the temples and the
 # tops of the ears; curls are the shell's own lumps (COLOR carries each curl's height and angle). The neck is its own
 # shadowless mesh (the jaw's shade painted), 1.6 mm outside the body's neck where the two meet.
@@ -21,21 +17,22 @@ extends RefCounted
 
 const K = preload("res://scripts/tall/tall_kit.gd")
 const AB = preload("res://scripts/tall/starter/angel_body.gd")
+const MF = preload("res://scripts/tall/man_face.gd")
 
 const HC := Vector3(0.0, 2.093, 0.016)
 
-# The skull's radii (x, up, forward) round HC
-const HEAD_R := Vector3(0.11, 0.152, 0.142)
-const BROW_Y := 0.033
-
-# Features (from HC)
-const EYE := Vector2(0.039, 0.006)
+# The face: MF's at KS (see _head_r); its features from MF's, so the painted eyes, brows and lips sit on its forms
+const KS := 0.93
+const UNDER_Y := -0.11      # the skin's lowest rows, inside the neck
+const BROW_Y := MF.BROW_Y * KS
+const EYE := Vector2(MF.EYE.x * KS, MF.EYE.y * KS)
 const EYE_W := 0.0232
-const NOSE_Y := -0.034      # the tip
-const MOUTH_Y := -0.063
+const NOSE_Y := MF.NOSE_Y * KS      # the tip
+const MOUTH_Y := MF.MOUTH_Y * KS
 const MOUTH_W := 0.0195
-const CHIN_Y := -0.091
-const EAR := Vector3(0.101, -0.014, -0.02)
+const CHIN_Y := MF.CHIN_Y * KS
+const EAR := MF.EAR * KS
+const FACE := {"lips": 0.6, "mouth_w": MOUTH_W / KS}
 
 const P_SKIN := 0.0
 const P_HAIR := 1.0
@@ -59,91 +56,37 @@ static func g2(x: float, y: float, sx: float, sy: float) -> float:
 	return exp(-(x / sx) * (x / sx) - (y / sy) * (y / sy))
 
 
-# ---------------- the skull and face (rebuilt Dec 8 night on the demon starter head's shape, demon_body.gd) ----------------
+# ---------------- the skull and face (MF's since v0.15) ----------------
 
 static func g(x: float, s: float) -> float:
 	return exp(-(x / s) * (x / s))
 
 
-# The bare skull the way `d` points (from HC): an ellipsoid shaped as the demon starter's head is, so both starter
-# bodies read as one family. The cranium fuller behind with the forehead sloping back toward the top; the forehead's
-# sides rounding back into the hair and the temples hollowing behind the outer brows (the face NARROWER at the temples
-# than at the cheekbones); cheekbones the widest, a little below the eyes; the lower face shorter than the demon's (the
-# chin ~7% higher) and fuller in the cheek (a gentle round into the side, no hard turn: the old face shaded a dark
-# band there); the jaw tapering from under the ears to a soft round chin (a U), the underside lifted behind so there's
-# a jaw angle under each ear and the neck goes up behind the chin.
-static func _base_r(d: Vector3) -> Vector3:
-	var p := d * HEAD_R
-	var front := smoothstep(-0.2, 0.75, d.z)
-	var back := smoothstep(0.15, -0.75, d.z)
-	var low := clampf(-d.y, 0.0, 1.0)
-	var ax := absf(d.x)
-	p.z *= 1.0 + 0.09 * back * g(d.y - 0.15, 0.55)
-	p.z *= 1.0 - 0.07 * front * smoothstep(0.2, 0.85, d.y)
-	p.y *= 1.0 + 0.03 * smoothstep(0.3, 0.9, d.y) * back
-	p.x *= 1.0 - 0.06 * smoothstep(0.1, 0.8, d.y) * smoothstep(-0.1, 0.6, d.z)
-	p.x *= 1.0 - 0.05 * g(d.y - 0.22, 0.2) * g(d.z - 0.42, 0.3)
-	p.x *= 1.0 + 0.035 * g(d.y + 0.06, 0.15) * smoothstep(-0.2, 0.45, d.z)
-	var fb := smoothstep(0.05, 0.55, d.z)
-	if d.y < 0.0:
-		# (the back of the skull taken lower than the demon's, rounding in under the occiput into the neck: room for a nape)
-		p.y *= lerpf(1.0, lerpf(lerpf(0.62, 0.76, fb), 0.72, back), smoothstep(0.0, 0.7, low))
-		p.z *= 1.0 - 0.1 * smoothstep(0.2, 0.8, low) * back
-	var nar := smoothstep(-0.15, 1.0, low)
-	p.x *= 1.0 - 0.47 * nar * (0.75 + 0.25 * front)
-	p.z *= 1.0 - 0.1 * smoothstep(0.3, 0.9, low) * (1.0 - front)
-	# the chin a soft U: its lowest part kept broad
-	p.x *= 1.0 + 0.22 * smoothstep(-0.075, -0.11, p.y) * smoothstep(0.2, 0.6, d.z)
-	p.x *= 1.0 + 0.14 * g(p.y + 0.08, 0.022) * smoothstep(-0.1, 0.4, d.z)
-	# the cheek at the mouth's height kept in (seen three-quarter it bulged past the jaw)
-	p.x *= 1.0 - 0.05 * g(p.y + 0.05, 0.025) * smoothstep(0.3, 0.8, d.z)
-	# the front a touch flatter than the sides, turning back gently (much less than the demon's: a round cheek)
-	if d.z > 0.0:
-		p.z *= 1.0 - 0.03 * smoothstep(0.35, 0.85, ax) * smoothstep(-0.7, -0.1, d.y) * smoothstep(0.75, 0.2, d.y)
-	return p
-
-
-# The face's forms on the skull's front (z forward): the demon's structure, friendlier and softer.
-static func _forms(p: Vector3, d: Vector3) -> Vector3:
-	var f := smoothstep(0.2, 0.7, d.z)
-	if f <= 0.0:
-		return p
-	var x := p.x
-	var y := p.y
-	var ax := absf(x)
-	var z := 0.0
-	# the brow ridge over each eye, soft between them (a little dip at the nose's root)
-	z += 0.0046 * g(y - BROW_Y - 0.06 * (ax - EYE.x) * (ax - EYE.x) / 0.01, 0.012) * smoothstep(0.095, 0.06, ax)
-	z -= 0.0018 * g2(x, y - EYE.y - 0.012, 0.011, 0.01)
-	# the sockets, the lids rounding over the eyeball in them (the eye is painted on the lid's round)
-	z -= 0.0115 * g2(ax - EYE.x, y - EYE.y, 0.023, 0.019)
-	z += 0.0072 * g2(ax - EYE.x, y - EYE.y, 0.0165, 0.0108)
-	# the nose: a bridge from between the eyes, a rounded tip forward, slim wings, tucked under
-	var rise := clampf((EYE.y + 0.004 - y) / (EYE.y + 0.004 - NOSE_Y), 0.0, 1.0)
-	var nb := smoothstep(EYE.y + 0.012, EYE.y - 0.004, y) * smoothstep(NOSE_Y - 0.008, NOSE_Y + 0.004, y)
-	z += (0.004 + 0.0115 * pow(rise, 1.2)) * exp(-pow(x / (0.0068 + 0.0024 * rise), 2.0)) * nb
-	z += 0.0115 * g2(x, y - NOSE_Y - 0.001, 0.0092, 0.0082)
-	z += 0.004 * (g2(x - 0.0108, y - NOSE_Y + 0.0018, 0.0058, 0.0055) + g2(x + 0.0108, y - NOSE_Y + 0.0018, 0.0058, 0.0055))
-	z -= 0.0026 * g2(x, y - NOSE_Y + 0.0105, 0.012, 0.0032)
-	# the muzzle round the mouth, the lips (a closed, friendly smile), the dent under the lower lip
-	z += 0.0045 * g2(x, y - MOUTH_Y + 0.002, 0.026, 0.022)
-	var m := clampf(x / MOUTH_W, -1.4, 1.4)
-	var ym := mouth_line(x)
-	z += 0.0028 * exp(-pow((y - ym - 0.0045) / 0.0034, 2.0)) * exp(-pow(m / 0.95, 4.0))
-	z += 0.0034 * exp(-pow((y - ym + 0.0052) / 0.0042, 2.0)) * exp(-pow(m / 0.85, 4.0))
-	z -= 0.0012 * exp(-pow((y - ym) / 0.0012, 2.0)) * smoothstep(MOUTH_W * 1.15, MOUTH_W * 0.8, ax)
-	z -= 0.0022 * g2(x, y - MOUTH_Y + 0.018, 0.016, 0.0045)
-	# the chin: a broad soft round under the lower lip
-	z += 0.0068 * g2(x, y - CHIN_Y, 0.024, 0.015)
-	# the cheekbones' fronts, high, and the cheek under them full and round (no hollow)
-	z += 0.0045 * g2(ax - 0.058, y + 0.014, 0.022, 0.015)
-	z += 0.002 * g2(ax - 0.05, y + 0.03, 0.024, 0.02)
-	p.z += z * f
-	return p
-
-
+# Sysop Seraph's face shape (v0.15, Dec 17; the owner-only set's note: every male humanoid gets his face and head shape,
+# the starters too, nothing made more attractive): man_face.gd's (MF) skull and face, the one every man's head is on,
+# at KS (the starter figure is a touch smaller than the men's). The lowest rows stop inside the starter's own neck (MF's
+# surface runs on down a neck of its own). The hair, circlet, hood and ribbon fit to this as they did to the old face.
 static func _head_r(d: Vector3) -> Vector3:
-	return _forms(_base_r(d), d)
+	return mf_fit(MF.surface(d, FACE) * KS, d, HC, AB.neck_zc(HC.y - 0.09), AB.neck_skin_r(HC.y - 0.09))
+
+
+# MF's head `p` (the way `d` points) on a starter's slimmer neck (its middle's z `zc` and radius `nr` under the jaw):
+# behind the chin the jaw's underside and the skull's drawn in onto the neck (on MF's own wider neck it stood out of this one as a
+# ledge), the lowest rows stopped inside it. demon_body.gd's head does the same.
+static func mf_fit(p: Vector3, d: Vector3, c: Vector3, zc: float, nr: float) -> Vector3:
+	# (behind the chin the jaw's underside, and higher up behind the ears the back of the skull)
+	var w := clampf(smoothstep(0.35, -0.15, d.z) * smoothstep(-0.035, -0.105, p.y)
+			+ smoothstep(-0.15, -0.55, d.z) * smoothstep(0.015, -0.06, p.y), 0.0, 1.0)
+	if w > 0.0:
+		var hz := c.z + p.z - zc
+		var h := Vector2(p.x, hz).length()
+		if h > nr + 0.002:
+			var k := (nr + 0.002 + (h - nr - 0.002) * (1.0 - w)) / h
+			p.x *= k
+			p.z = zc - c.z + hz * k
+	if p.y < UNDER_Y and Vector2(p.x, (c.z + p.z - zc) / 1.05).length() < nr + 0.004:
+		p *= UNDER_Y / p.y
+	return p
 
 
 # The smile: the line between the lips, the corners turned up a little.
