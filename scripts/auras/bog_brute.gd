@@ -38,6 +38,7 @@ const VERTEX := """
 			fade = smoothstep(0.0, 0.3, age) * (1.0 - smoothstep(0.45, 1.0, age)) * 0.8;
 		} else if (part == 1) {
 			// a bubble of marsh gas swelling up out of the mud at his feet, then lifting off a little and giving
+			ground = 1.0;   // (out of / on the ground: none in the air)
 			P = mix(2.2, 3.4, s2); t = tm / P + s1; cy = floor(t); age = fract(t); rnd = hf(cy, s3);
 			float an = s3 * 6.2832 + rnd * 2.0;
 			float r = 0.26 + 0.3 * hf(cy, s3 + 0.3);
@@ -59,6 +60,7 @@ const VERTEX := """
 			fade = smoothstep(0.0, 0.15, age) * (1.0 - smoothstep(0.75, 1.0, age)) * (0.4 + 0.6 * bl);
 		} else if (part == 3) {
 			// a bead of muck swelling on a fingertip of one of his paws, then dropping and spreading into a splat
+			ground = 1.0;   // (out of / on the ground: none in the air)
 			P = mix(2.4, 3.4, s2); t = tm / P + s1; cy = floor(t); age = fract(t); rnd = hf(cy, s3);
 			float side = s3 < 0.5 ? -1.0 : 1.0;
 			vec3 at = vec3(side * (0.3 + 0.07 * (rnd - 0.5)), 0.68 + 0.05 * hf(cy, s3 + 0.4), -0.12 + 0.1 * (hf(cy, s3 + 0.7) - 0.5));
@@ -77,6 +79,7 @@ const VERTEX := """
 			}
 		} else {
 			// midges dancing in a little cloud over his right shoulder (his frog's supper)
+			trail = 0.0;    // (no life of its own: standing as built, moving shed along the path)
 			vec3 at = vec3(0.46, 1.75, 0.0);
 			pc = at + vec3(sin(tm * (2.1 + s2) + s1 * 20.0) * 0.07 + sin(tm * 3.7 * (0.8 + s3) + s2 * 9.0) * 0.03,
 					sin(tm * (1.7 + s3) + s2 * 17.0) * 0.05 + sin(tm * 4.3 + s1 * 31.0) * 0.015,

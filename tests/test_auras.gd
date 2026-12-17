@@ -39,6 +39,86 @@ func walker() -> Node3D:
 	return w
 
 
+# The shader's aura_was / aura_ground, read off what the script hands it (so the checks below see what the GPU gets).
+func _was(hist: PackedVector4Array, frac: float, ago: float) -> Vector4:
+	if ago <= frac:
+		return hist[0].lerp(hist[1], clampf(ago / frac, 0.0, 1.0))
+	var f := 1.0 + (ago - frac) / 0.1
+	if f >= 63.0:
+		return hist[63]
+	var i := int(f)
+	return hist[i].lerp(hist[i + 1], f - i)
+
+
+func _ground(g: PackedVector4Array, frac: float, ago: float) -> float:
+	var f := maxf(ago, 0.0) / frac if ago <= frac else 1.0 + (ago - frac) / 0.1
+	f = minf(f, 62.999)
+	var i := int(f)
+	return lerpf(g[i / 4][i % 4], g[(i + 1) / 4][(i + 1) % 4], f - i)
+
+
+# Ted, Dec 17 (v0.15.1): "a standard look for when the player is stationary, and then leave trails of their stuff
+# wherever they go, and none of their particle effects should stay fixed right around them"; the oil slicks "stay
+# floating in the air when the demon is in the air".
+func _trails_and_ground() -> void:
+	var w = walker()
+	root.add_child(w)
+	var rs := GDScript.new()
+	rs.source_code = "extends Node3D\nvar _air := 0.0\n"   # (character_rig.gd's: seconds off the ground)
+	rs.reload()
+	var rig: Node3D = rs.new()
+	w.add_child(rig)
+	SetAuras.dress(rig, set_of("PrismaticFiend", "demon"), "demon")
+	await process_frame
+	var au = rig.get_node("SetAura")
+	var mat := (au.get_node("Sprites") as MultiMeshInstance3D).material_override as ShaderMaterial
+	# run 3 s along +x on the ground, then jump: 0.5 s in the air, rising
+	for i in 180:
+		w.position += Vector3(0.1, 0.0, 0.0)
+		au.step(1.0 / 60.0)
+	var born: Vector3 = w.global_position   # (a sprite born now, at the body's feet)
+	rig._air = 0.3
+	for i in 30:
+		w.position += Vector3(0.1, 0.08, 0.0)
+		au.step(1.0 / 60.0)
+	var hist: PackedVector4Array = mat.get_shader_parameter("hist")
+	var g: PackedVector4Array = mat.get_shader_parameter("hist_g")
+	var frac := float(mat.get_shader_parameter("hist_frac"))
+	check(g.size() == SetAuras.HIST_N / 4, "the shader gets whether the body stood on the ground at each remembered place")
+	check(_ground(g, frac, 0.0) == 0.0 and _ground(g, frac, 0.3) == 0.0 and _ground(g, frac, 1.0) == 1.0 and _ground(g, frac, 2.5) == 1.0,
+			"in the air now and 0.3 s back, on the ground 1 and 2.5 s back (from the rig's own _air)")
+	# a sprite with a life born 0.5 s ago is drawn where the body was then (world space), not round the body
+	var was := _was(hist, frac, 0.5)
+	check(Vector3(was.x, was.y, was.z).distance_to(born) < 0.15 and Vector3(was.x, was.y, was.z).distance_to(w.global_position as Vector3) > 2.5,
+			"running, a sprite born 0.5 s ago stays where the body was then (%.2f m behind), left behind in world space" % Vector3(was.x, was.y, was.z).distance_to(w.global_position))
+	# ground marks: the shader drops any sprite marked ground = 1 born where the body was in the air
+	var code: String = SetAuras.SHADER
+	check(code.contains("fade *= mix(1.0, aura_ground(max(gago, 0.0)), ground);"),
+			"a ground mark born where the body was in the air never shows (fade x aura_ground: 0 here)")
+	var fiend: String = SetAuras.material("PrismaticFiend").shader.code
+	check(fiend.contains("patch = (0.36") and fiend.contains("ground = 1.0;"), "the Prismatic Fiend's oil slicks are ground marks laid flat")
+	var ground_auras := ["PrismaticFiend", "PegasusKnight", "ElementalWater", "Alchemist", "PrismaticSeraph", "InfernalDragon",
+			"TheoDemon", "RainbowKeeper", "VeiledWarden", "LanternGuide", "SquirrelAngel", "BogBrute", "VenomDemon", "MagmaGolem"]
+	var no_ground := ground_auras.filter(func(a): return not SetAuras.material(a).shader.code.contains("ground = 1.0;"))
+	check(no_ground.is_empty(), "every aura with marks on the ground (slicks, prints, puddles, rings, splats) gates them %s" % str(no_ground))
+	check(SetAuras.material("SugarwingSeraph").shader.code.contains("aura_ground(tt)") and SetAuras.material("PegasusKnight").shader.code.contains("aura_ground(tl)"),
+			"sprinkles and pixie dust shaken off in the air never lie on nothing")
+	# nothing pinned while moving: parts with no life of their own are shed (trail = 0); only by hand (-1) stays
+	check(code.contains("} else if (trail == 0.0) {") and code.contains("aura_off = (was.xyz - hist[0].xyz) * mv;"),
+			"a part with no life of its own (orbits, rings) is shed along the path while moving")
+	var pinned := []
+	for a in SetAuras.AURAS:
+		var c: String = SetAuras.material(a).shader.code
+		if c.contains("trail = -1.0;") and not a in ["DoomHerald", "StormSeraph"]:
+			pinned.append(a)
+		if c.contains("ago = 0.0;") or c.contains("ago = age * 0.08"):
+			pinned.append(a)
+	check(pinned.is_empty(), "nothing else stays round a moving body %s" % str(pinned))
+	check(SetAuras.material("DoomHerald").shader.code.contains("trail = -1.0;                  // (his ring"),
+			"the Doom Herald's ring of blades still goes round him as he runs (Ted: already good as-is)")
+	w.free()
+
+
 func _run() -> void:
 	# ---- who qualifies ----
 	var angels: Array = SetAuras.qualifying("angel").map(func(e): return e[0])
@@ -162,6 +242,7 @@ func _run() -> void:
 	check(SetAuras.SHADER.contains("aura_was(ago)") and SetAuras.SHADER.contains("float aura_speed(float ago)"),
 			"the shader moves each sprite to where the body was when it was born")
 	w.free()
+	await _trails_and_ground()
 	# no player round it: only in the Wardrobe's preview
 	var lone := Node3D.new()
 	root.add_child(lone)

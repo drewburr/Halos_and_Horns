@@ -19,8 +19,11 @@
 #     ex (anything else, reaches the fragment as md.z), fade (how much shows, 0..1). P, t, cy are declared for the
 #     usual life loop: P = seconds a life; t = tm / P + s1; cy = floor(t); age = fract(t); rnd = hf(cy, s3).
 #   Left behind (Dec 17): a sprite with a life is drawn where the body was when it was born (set_auras.gd header).
-#     VERTEX may set trail = 0.0 (stays with the body: orbits) or ago (seconds since born); aura_speed(ago) and
-#     cur_speed are how fast the body went then / goes now (m/s).
+#     VERTEX may set ago (seconds since born) or trail = 0.0 (no life of its own, an orbit: standing it stays round the
+#     body as built, moving it is shed along the path in lives of `shed` s) or trail = -1.0 (placed by hand: nothing
+#     moves it); ground = 1.0 (lies on or comes out of the ground: only where the body stood on the ground then);
+#     patch = R (a patch of radius R lying flat on the ground at pc). aura_ground(ago) 1 on the ground then, 0 in the
+#     air; aura_speed(ago) and cur_speed are how fast the body went then / goes now (m/s).
 #   FRAGMENT: in scope p (-1..1 across the sprite, y up), age, rnd, md (md.z = ex), tm, r2 = dot(p, p). Set a (its
 #     coverage), col (its colour, linear; hexes through lin()), glow (the share that adds light, 0..1). The shader
 #     fades every sprite to nothing by the square's edge, into what it touches and past ~35 m, and never lets it
@@ -88,21 +91,16 @@ const VERTEX := """
 			P = 3.0; t = tm / P + s1 * 1.333; cy = floor(t); age = fract(t);
 			float pud = s1 < 0.25 ? 1.0 : 0.0;
 			float R = pud > 0.5 ? 0.62 : mix(0.14, 0.78, sqrt(age));
-			vec3 cam = ew_cam(MODELVIEW_MATRIX);
-			vec3 gp = vec3(0.0, 0.015, 0.0);
-			vec3 to = cam - gp;
-			float d = max(length(to), 0.1);
-			float fl = clamp(abs(to.y) / d, 0.07, 1.0);
-			float pull = min(R * 2.0 + 0.1, d * 0.6);
-			pc = gp + to / d * pull;
-			sz = 2.2 * R * (d - pull) / d;
-			asp = vec2(1.0, fl);
+			pc = vec3(0.0, 0.015, 0.0);
+			patch = R;
+			ground = 1.0;
 			ex = R;
 			rnd = pud;
 			fade = pud > 0.5 ? 1.0 : smoothstep(0.0, 0.12, age) * (1.0 - smoothstep(0.4, 1.0, age));
-			trail = 0.0;   // (the puddle is at its feet, and its rings are drawn toward the camera from there: they stay)
+			trail = 0.0;   // (standing, the puddle is at its feet; moving, puddles and rings are shed along its path)
 		} else if (part == 3) {
 			// a tiny golden fish swimming round it in a blob of water, bobbing
+			trail = 0.0;    // (no life of its own: standing as built, moving shed along the path)
 			float dir = s1 < 0.5 ? 1.0 : -1.0;
 			float an = s1 * 6.2832 + tm * 0.55 * dir;
 			pc = vec3(cos(an) * 0.6, 0.62 + 0.38 * s1 + 0.06 * sin(tm * 1.3 + s1 * 9.0), sin(an) * 0.6);

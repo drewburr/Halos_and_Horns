@@ -7,7 +7,8 @@
 #     corked vial of one of his six potions slips from his bandolier at hip height, tumbles to the ground and breaks:
 #     a small splat of its potion spreads where it fell (lying flat: drawn squashed as the ground is seen), a few
 #     drops round it and glints of broken glass, glowing softly, and fades over a few seconds (about three vials in
-#     five seconds). The vial falls with him; the splat stays where it fell, so if he runs on it is left behind. (His
+#     five seconds). The vial shows at his hip a moment, then falls where he was when it slipped and splats there, so if
+#     he runs on both are left behind; none slips while he is in the air (v0.15.1). (His
 #     bubbles went to the Rainbow Keeper's aura, rainbow_keeper.gd.)
 #   1 coloured vapour curling up off him like the steam off his bottles, each puff slowly turning from one potion's
 #     colour into the next as it rises (the transmutation);
@@ -26,8 +27,11 @@
 #     ex (anything else, reaches the fragment as md.z), fade (how much shows, 0..1). P, t, cy are declared for the
 #     usual life loop: P = seconds a life; t = tm / P + s1; cy = floor(t); age = fract(t); rnd = hf(cy, s3).
 #   Left behind (Dec 17): a sprite with a life is drawn where the body was when it was born (set_auras.gd header).
-#     VERTEX may set trail = 0.0 (stays with the body: orbits) or ago (seconds since born); aura_speed(ago) and
-#     cur_speed are how fast the body went then / goes now (m/s).
+#     VERTEX may set ago (seconds since born) or trail = 0.0 (no life of its own, an orbit: standing it stays round the
+#     body as built, moving it is shed along the path in lives of `shed` s) or trail = -1.0 (placed by hand: nothing
+#     moves it); ground = 1.0 (lies on or comes out of the ground: only where the body stood on the ground then);
+#     patch = R (a patch of radius R lying flat on the ground at pc). aura_ground(ago) 1 on the ground then, 0 in the
+#     air; aura_speed(ago) and cur_speed are how fast the body went then / goes now (m/s).
 #   FRAGMENT: in scope p (-1..1 across the sprite, y up), age, rnd, md (md.z = ex), tm, r2 = dot(p, p). Set a (its
 #     coverage), col (its colour, linear; hexes through lin()), glow (the share that adds light, 0..1). The shader
 #     fades every sprite to nothing by the square's edge, into what it touches and past ~35 m, and never lets it
@@ -71,8 +75,9 @@ float al_glyph(vec2 p, int g) {
 const VERTEX := """
 		if (part == 0) {
 			// a little vial of one of his potions slipping from his bandolier at hip height, tumbling to the ground and
-			// breaking into a splat that spreads, glows softly and fades. The vial falls with him (ago 0); the splat
-			// stays where it fell (ago: seconds since it landed), so it is left behind if he runs on.
+			// breaking into a splat that spreads, glows softly and fades. Once it slips it falls, and splats, where he was
+			// then (ago: seconds since it slipped), so it is left behind if he runs on; only off a body on the ground.
+			ground = 1.0;   // (out of / on the ground: none in the air)
 			P = mix(5.4, 7.0, s2); t = tm / P + s1; cy = floor(t); age = fract(t); rnd = hf(cy, s3);
 			float side = hf(cy, s3 + 0.1) < 0.5 ? -1.0 : 1.0;
 			vec3 at = vec3(side * (0.24 + 0.1 * hf(cy, s3 + 0.2)), 0.84 + 0.18 * hf(cy, s3 + 0.3), -0.1 - 0.06 * hf(cy, s3 + 0.4));
@@ -88,7 +93,7 @@ const VERTEX := """
 				float spin = (rnd < 0.5 ? -1.0 : 1.0) * (0.9 + 0.4 * hf(cy, s3 + 0.5));   // (turns a second, tumbling)
 				ex = pot + 0.05 + 0.9 * fract(rnd + tf * spin);   // its potion; its turn
 				fade = smoothstep(0.0, 0.3, tt);
-				ago = 0.0;
+				ago = tf;
 			} else {
 				// (lying flat on the ground: squashed as the ground is seen from the camera, as glass_saint.gd's pools)
 				vec3 g0 = at + drift * tg;
@@ -102,7 +107,7 @@ const VERTEX := """
 				age = clamp(landed / 2.5, 0.0, 1.0);   // (the splat's own clock for the fragment: 1 at 2.5 s down)
 				ex = 10.0 + pot + 0.05 + 0.9 * smoothstep(0.0, 0.18, landed);   // a splat; its potion; how far it has spread
 				fade = 1.0 - smoothstep(1.4, P - 1.0 - tg, landed);
-				ago = landed;
+				ago = tf;
 			}
 		} else if (part == 1) {
 			// a puff of coloured vapour curling up off him, turning from one potion's colour to the next as it rises
@@ -115,6 +120,7 @@ const VERTEX := """
 			fade = smoothstep(0.0, 0.25, age) * (1.0 - smoothstep(0.55, 1.0, age));
 		} else if (part == 2) {
 			// a gold glyph in the ring round his feet, the ring turning slowly; now and then it fades into another sign
+			ground = 1.0;   // (out of / on the ground: none in the air)
 			P = mix(5.0, 7.5, s2); t = tm / P + s3; cy = floor(t); age = fract(t);
 			rnd = s2;
 			float an = s1 * 6.2832 + tm * 0.25;

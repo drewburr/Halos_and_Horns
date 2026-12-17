@@ -29,8 +29,11 @@
 #     ex (anything else, reaches the fragment as md.z), fade (how much shows, 0..1). P, t, cy are declared for the
 #     usual life loop: P = seconds a life; t = tm / P + s1; cy = floor(t); age = fract(t); rnd = hf(cy, s3).
 #   Left behind (Dec 17): a sprite with a life is drawn where the body was when it was born (set_auras.gd header).
-#     VERTEX may set trail = 0.0 (stays with the body: orbits) or ago (seconds since born); aura_speed(ago) and
-#     cur_speed are how fast the body went then / goes now (m/s).
+#     VERTEX may set ago (seconds since born) or trail = 0.0 (no life of its own, an orbit: standing it stays round the
+#     body as built, moving it is shed along the path in lives of `shed` s) or trail = -1.0 (placed by hand: nothing
+#     moves it); ground = 1.0 (lies on or comes out of the ground: only where the body stood on the ground then);
+#     patch = R (a patch of radius R lying flat on the ground at pc). aura_ground(ago) 1 on the ground then, 0 in the
+#     air; aura_speed(ago) and cur_speed are how fast the body went then / goes now (m/s).
 #   FRAGMENT: in scope p (-1..1 across the sprite, y up), age, rnd, md (md.z = ex), tm, r2 = dot(p, p). Set a (its
 #     coverage), col (its colour, linear; hexes through lin()), glow (the share that adds light, 0..1). The shader
 #     fades every sprite to nothing by the square's edge, into what it touches and past ~35 m, and never lets it
@@ -159,9 +162,9 @@ const VERTEX := """
 			// of each life it picks a cloud born some 0.4-1.6 s before (a few metres back along her trail) and, of the
 			// clouds born up to 1.2 s before that one, the nearest to it (as they lay then, so the pick never jumps),
 			// and spans them as long as both last; it fades in over about half a second and out over most of a second
-			// (no flash). Placed by hand in view space, so trail = 0.
+			// (no flash). Placed by hand in view space, so trail = -1.
 			P = mix(2.4, 3.2, s2); t = tm / P + s1; cy = floor(t); age = fract(t); rnd = hf(cy, s3);
-			trail = 0.0;
+			trail = -1.0;
 			float tb = (cy - s1) * P;                       // (when this life began: the pair is picked as it was then)
 			// how many clouds this body has: 18, or 10 on Low graphics, where this part starts at instance 25, not 46
 			int ss_count = INSTANCE_ID >= 40 ? 18 : 10;

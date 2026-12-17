@@ -2,13 +2,15 @@
 # has a file of its own like the rest. Reworked on Dec 17 (Ted: "I don't like the rising flames for this effect, they
 # block too much of the amazing skin. But I like the little floating sparkle things. Can we keep that effect, and maybe,
 # when he moves, he leaves an oily-rainbow residue briefly?"):
-#   - 0 glints of every colour going round him on three tilted rings, each ring a rainbow, turning slowly (as they
-#     were; they go where he goes);
+#   - 0 glints of every colour going round him on three tilted rings, each ring a rainbow, turning slowly; moving,
+#     they are shed along his path and fade there (v0.15.1, Ted: "I wanted his little colored floaty things to trail
+#     behind him when he moves");
 #   - 1 an oily-rainbow residue: slicks laid on the ground under him only while he moves, each a dark wet film swirled
 #     through with the bands of colour oil shows on a puddle, left where it was laid and fading over about two
 #     seconds. Each lies flat on the ground: drawn as the ellipse a patch on the ground makes from where the camera is,
 #     and pulled toward the camera so the ground never cuts it (elemental_water.gd's puddle). Standing still he lays
-#     none. (The rainbow tongues rising off him are gone.)
+#     none, and none while he is in the air (v0.15.1, Ted: "they stay floating in the air when the demon is in the air";
+#     set_auras.gd `ground`, `patch`). (The rainbow tongues rising off him are gone.)
 # Sizes, counts and speeds are first guesses, by eye.
 #
 # How an aura file works. set_auras.gd builds one shader per aura from its SHADER, with this file's code pasted into
@@ -20,8 +22,11 @@
 #     ex (anything else, reaches the fragment as md.z), fade (how much shows, 0..1). P, t, cy are declared for the
 #     usual life loop: P = seconds a life; t = tm / P + s1; cy = floor(t); age = fract(t); rnd = hf(cy, s3).
 #   Left behind (Dec 17): a sprite with a life is drawn where the body was when it was born (set_auras.gd header).
-#     VERTEX may set trail = 0.0 (stays with the body: orbits) or ago (seconds since born); aura_speed(ago) and
-#     cur_speed are how fast the body went then / goes now (m/s).
+#     VERTEX may set ago (seconds since born) or trail = 0.0 (no life of its own, an orbit: standing it stays round the
+#     body as built, moving it is shed along the path in lives of `shed` s) or trail = -1.0 (placed by hand: nothing
+#     moves it); ground = 1.0 (lies on or comes out of the ground: only where the body stood on the ground then);
+#     patch = R (a patch of radius R lying flat on the ground at pc). aura_ground(ago) 1 on the ground then, 0 in the
+#     air; aura_speed(ago) and cur_speed are how fast the body went then / goes now (m/s).
 #   FRAGMENT: in scope p (-1..1 across the sprite, y up), age, rnd, md (md.z = ex), tm, r2 = dot(p, p). Set a (its
 #     coverage), col (its colour, linear; hexes through lin()), glow (the share that adds light, 0..1). The shader
 #     fades every sprite to nothing by the square's edge, into what it touches and past ~35 m, and never lets it
@@ -60,29 +65,16 @@ const VERTEX := """
 			ex = fract(s1 + tm * 0.025);   // its hue: the ring's rainbow drifting round it (40 s)
 			rnd = s2;
 			fade = 0.85 + 0.15 * sin(tm * 3.6 + s2 * 40.0);   // (a slow, shallow twinkle: 0.6 Hz)
-			trail = 0.0;   // (the rings go round him wherever he goes)
+			trail = 0.0;   // (no life of their own: standing the rings go round him, moving they are shed)
 		} else {
-			// a slick of oily residue laid on the ground just behind his feet while he moves, left where it was laid,
-			// spreading a little as it settles and fading away. Where it lies is worked out here (as the shader would
-			// leave it behind) so it can be drawn flat on the ground from where the camera is.
+			// a slick of oily residue laid on the ground just behind his feet as he steps along it, left where it was
+			// laid, spreading a little as it settles and fading away; only where he stood on the ground (none in the
+			// air), drawn flat on the ground from where the camera is (`patch`)
 			P = mix(2.2, 2.8, s2); t = tm / P + s1; cy = floor(t); age = fract(t); rnd = hf(cy, s3);
-			ago = age * P;
-			float R = (0.36 + 0.14 * hf(cy, s3 + 0.2)) * (0.8 + 0.25 * smoothstep(0.0, 0.5, age));
-			vec3 lp = vec3((hf(cy, s3 + 0.4) - 0.5) * 0.5, 0.012, 0.12 + (hf(cy, s3 + 0.5) - 0.5) * 0.3);
-			vec4 was = aura_was(ago);
-			float dy = was.w - hist[0].w;
-			lp = vec3(lp.x * cos(dy) + lp.z * sin(dy), lp.y, -lp.x * sin(dy) + lp.z * cos(dy));
-			vec3 gp = lp + (inverse(MODEL_MATRIX) * vec4(was.xyz - hist[0].xyz, 0.0)).xyz;
-			vec3 cam = (inverse(MODELVIEW_MATRIX) * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-			vec3 to = cam - gp;
-			float d = max(length(to), 0.1);
-			float fl = clamp(abs(to.y) / d, 0.07, 1.0);
-			float pull = min(R * 2.0 + 0.1, d * 0.6);
-			pc = gp + to / d * pull;
-			sz = 2.2 * R * (d - pull) / d;
-			asp = vec2(1.0, fl);
-			fade = smoothstep(0.0, 0.08, age) * (1.0 - smoothstep(0.4, 1.0, age)) * smoothstep(1.0, 2.0, aura_speed(ago));
-			trail = 0.0;   // (already left behind above)
+			pc = vec3((hf(cy, s3 + 0.4) - 0.5) * 0.5, 0.012, 0.12 + (hf(cy, s3 + 0.5) - 0.5) * 0.3);
+			patch = (0.36 + 0.14 * hf(cy, s3 + 0.2)) * (0.8 + 0.25 * smoothstep(0.0, 0.5, age));
+			ground = 1.0;
+			fade = smoothstep(0.0, 0.08, age) * (1.0 - smoothstep(0.4, 1.0, age)) * smoothstep(1.0, 2.0, aura_speed(age * P));
 		}
 		"""
 

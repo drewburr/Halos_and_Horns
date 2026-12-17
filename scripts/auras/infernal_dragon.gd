@@ -6,7 +6,8 @@
 # tips a little darker-red than they are now?"):
 #   - 0 a ring of crimson fire licking up round his feet, forked and sooty at the tips: more tongues, packed closer
 #     (was 14), a hint of orange through their bodies and their tips a darker red (id_fire, his own ramp next to
-#     dragon_ramp); it runs with him, the tongues only leaning back a little as he runs;
+#     dragon_ramp); running, the tongues are left burning along his path, and none comes up while he is in the air
+#     (v0.15.1);
 #   - 1 embers rising off the ground where he stands, as the map's Embers (map_fx.gd mode 7): thrown up fast and
 #     slowing, the heavy ones arcing back down, a gusting draught taking them all and each jittering on its own,
 #     white-hot to orange to a dull red as they cool. Left where they rose, so running he trails them. (They replace
@@ -23,8 +24,11 @@
 #     ex (anything else, reaches the fragment as md.z), fade (how much shows, 0..1). P, t, cy are declared for the
 #     usual life loop: P = seconds a life; t = tm / P + s1; cy = floor(t); age = fract(t); rnd = hf(cy, s3).
 #   Left behind (Dec 17): a sprite with a life is drawn where the body was when it was born (set_auras.gd header).
-#     VERTEX may set trail = 0.0 (stays with the body: orbits) or ago (seconds since born); aura_speed(ago) and
-#     cur_speed are how fast the body went then / goes now (m/s).
+#     VERTEX may set ago (seconds since born) or trail = 0.0 (no life of its own, an orbit: standing it stays round the
+#     body as built, moving it is shed along the path in lives of `shed` s) or trail = -1.0 (placed by hand: nothing
+#     moves it); ground = 1.0 (lies on or comes out of the ground: only where the body stood on the ground then);
+#     patch = R (a patch of radius R lying flat on the ground at pc). aura_ground(ago) 1 on the ground then, 0 in the
+#     air; aura_speed(ago) and cur_speed are how fast the body went then / goes now (m/s).
 #   FRAGMENT: in scope p (-1..1 across the sprite, y up), age, rnd, md (md.z = ex), tm, r2 = dot(p, p). Set a (its
 #     coverage), col (its colour, linear; hexes through lin()), glow (the share that adds light, 0..1). The shader
 #     fades every sprite to nothing by the square's edge, into what it touches and past ~35 m, and never lets it
@@ -61,7 +65,7 @@ const VERTEX := """
 			asp = vec2(0.6, 1.0);
 			pc = vec3(cos(an) * r, sz * 0.46, sin(an) * r);
 			fade = smoothstep(0.0, 0.3, age) * (1.0 - smoothstep(0.5, 1.0, age));
-			ago = age * 0.08;   // (running, it goes with him, the older tongues only lagging a little: leaning back)
+			ground = 1.0;   // (out of the ground: running, left burning along his path; none in the air)
 		} else if (part == 1) {
 			// an ember thrown up off the ground where he stands: fast at first and slowing, the heavy ones arcing back
 			// down; a gusting draught takes them all, each jitters on its own, and it gutters slowly as it cools

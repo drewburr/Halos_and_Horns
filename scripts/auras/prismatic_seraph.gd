@@ -18,7 +18,8 @@
 #   - 2 a halo of light on the ground round her feet (her crown's orbits, laid down): streaks gliding round one ring at
 #     their own paces, pearl-white heads and pastel tails, the rainbow laid round the ring drifting slowly (50 s).
 # As she runs the falling stars are left behind where they were born (set_auras.gd); the crowns, their rainbows and
-# the halo stay with her (trail = 0). Standing, nothing changes. Sizes, counts and speeds are first guesses, by eye.
+# the halo are shed along her path (trail = 0; v0.15.1), the rainbows and the halo only where she stood on the
+# ground. Standing, nothing changes. Sizes, counts and speeds are first guesses, by eye.
 #
 # How an aura file works. set_auras.gd builds one shader per aura from its SHADER, with this file's code pasted into
 # its LOOK 100 branch (vertex and fragment) and HELPERS before vertex(). One MultiMesh of camera-facing quads per body;
@@ -29,8 +30,11 @@
 #     ex (anything else, reaches the fragment as md.z), fade (how much shows, 0..1). P, t, cy are declared for the
 #     usual life loop: P = seconds a life; t = tm / P + s1; cy = floor(t); age = fract(t); rnd = hf(cy, s3).
 #   Left behind (Dec 17): a sprite with a life is drawn where the body was when it was born (set_auras.gd header).
-#     VERTEX may set trail = 0.0 (stays with the body: orbits) or ago (seconds since born); aura_speed(ago) and
-#     cur_speed are how fast the body went then / goes now (m/s).
+#     VERTEX may set ago (seconds since born) or trail = 0.0 (no life of its own, an orbit: standing it stays round the
+#     body as built, moving it is shed along the path in lives of `shed` s) or trail = -1.0 (placed by hand: nothing
+#     moves it); ground = 1.0 (lies on or comes out of the ground: only where the body stood on the ground then);
+#     patch = R (a patch of radius R lying flat on the ground at pc). aura_ground(ago) 1 on the ground then, 0 in the
+#     air; aura_speed(ago) and cur_speed are how fast the body went then / goes now (m/s).
 #   FRAGMENT: in scope p (-1..1 across the sprite, y up), age, rnd, md (md.z = ex), tm, r2 = dot(p, p). Set a (its
 #     coverage), col (its colour, linear; hexes through lin()), glow (the share that adds light, 0..1). The shader
 #     fades every sprite to nothing by the square's edge, into what it touches and past ~35 m, and never lets it
@@ -81,7 +85,7 @@ const VERTEX := """
 		if (part == 0) {
 			// little crowns floating slowly round her at her hands and hips, bobbing, their orbits tumbling; and under
 			// each a little rainbow standing on the ground. Instance 2k is crown k, 2k + 1 its rainbow; both work out
-			// crown k's place from k alone (golden angle round her, so any count is evenly spread). They stay with her.
+			// crown k's place from k alone (golden angle round her, so any count is evenly spread). Moving, they are shed.
 			float k = floor(float(INSTANCE_ID) * 0.5);
 			float an = k * 2.39996 + tm * 0.16;
 			float r = 0.66 + 0.06 * sin(tm * 0.4 + k * 2.3);
@@ -99,6 +103,7 @@ const VERTEX := """
 				asp = vec2(1.0, 0.55);
 				pc = vec3(cos(an) * (r + 0.06), sz * asp.y * 0.5 - 0.02, sin(an) * (r + 0.06));
 				ex = -1.0;
+				ground = 1.0;
 			}
 			fade = 1.0;
 		} else if (part == 1) {
@@ -126,7 +131,8 @@ const VERTEX := """
 			age = length(ps_tg.xy) / max(length(ps_tg), 1e-4) * (0.55 + 0.4 * s3);
 			rnd = fract(an / 6.2832 + tm * 0.02);   // its hue: the rainbow laid round the ring, drifting (50 s)
 			fade = 0.75;
-			trail = 0.0;   // (it stays round her feet: its age above is its length, not a life)
+			trail = 0.0;   // (round her feet standing, shed moving: its age above is its length, not a life)
+			ground = 1.0;
 		}
 """
 

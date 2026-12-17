@@ -27,6 +27,21 @@
 #     moves each sprite by where the body was `ago` (= age * P) seconds back. Standing still, nothing moves at all, so a
 #     standing aura looks exactly as it was built. A part can stay with the body (`trail = 0.0`: orbits, rings) or set
 #     its own `ago`; `aura_speed(ago)` is how fast the body went then (for "only while running" / "only standing").
+#   - **Trails, nothing pinned** (Ted, Dec 17, v0.15.1: "They should have a standard look for when the player is
+#     stationary, and then leave trails of their stuff wherever they go, and none of their particle effects should stay
+#     fixed right around them"): a part with no life of its own (an orbit, a ring, the cards round the Swindler) says
+#     `trail = 0.0` and is SHED while the body moves: each sprite lives short lives of `shed` seconds (1.2 by default)
+#     and, moving, is drawn where the body was when its life began, fading out as the body goes on, so a ring leaves
+#     copies of itself along the path. Standing, it is exactly as built (the shed lives don't show: no fading). A part
+#     placed by hand says `trail = -1.0` and nothing moves it: only the Doom Herald's ring of blades stays round a
+#     running body (Ted: "already good as-is"), and the Storm Seraph's arcs, which find their clouds themselves.
+#   - **Ground marks** (Ted, same note: the oil slicks "stay floating in the air when the demon is in the air. They
+#     should only show up when he takes steps on the ground"): the script also keeps, for each remembered place,
+#     whether the body stood on the ground there (the rig's own `_air`, which picks the jump pose; `hist_g`). A part
+#     that lies on the ground or comes up out of it says `ground = 1.0` and shows only where the body stood on the
+#     ground when it was born (shed: when that life began); one born in the air never shows. `patch = R` lays a patch of
+#     radius R flat on the ground where it was left (drawn as the ellipse it makes from the camera, pulled toward the
+#     camera so the ground never cuts it: the Prismatic Fiend's slicks, the Water Elemental's puddle).
 #   - **Gentle:** no flashes: every sprite fades in and out over a good part of its life, twinkles are under 1 Hz and
 #     shallow, sprites never shrink below ~2 px (they dim instead) and fade out past ~35 m. Premultiplied alpha,
 #     fog_disabled (map_fx.gd's lesson: fog over a premul quad draws its square).
@@ -94,6 +109,11 @@ var _frac := 0.0
 var _speed := 0.0
 var _rng := RandomNumberGenerator.new()
 static var fake_run := Vector3.ZERO   # tools: the body's (rig-space) velocity to pretend it ran at, for a running preview
+static var fake_air := 0.0            # tools: with fake_run, it left the ground this many seconds ago, rising fake_lift m
+static var fake_lift := 0.0
+var _gnd := PackedFloat32Array()      # (as _hist: 1 where the body stood on the ground, 0 in the air)
+var _gpack := PackedVector4Array()    # (_gnd four to a vec4, as the shader takes it)
+var _gdirty := true                   # (_gnd changed since it was last handed over)
 
 
 # ---------------- who qualifies ----------------
@@ -302,6 +322,7 @@ func step(delta: float) -> void:
 		_mmi.visible = on
 	if not on:
 		_hist.clear()
+		_gnd.clear()
 		return
 	_remember(delta)
 
@@ -349,35 +370,68 @@ func _remember(delta: float) -> void:
 		var v: Vector3 = p.global_basis * fake_run
 		if _hist.is_empty():
 			_hist.resize(HIST_N)
+			_gnd.resize(HIST_N)
 			for i in HIST_N:
 				var a := 0.0 if i == 0 else (i - 1) * HIST_DT
-				_hist[i] = Vector4(gp.x - v.x * a, gp.y, gp.z - v.z * a, yaw)
+				# (fake_air: up off the ground that long ago, rising fake_lift to where it is now)
+				var up := fake_lift * (1.0 - clampf(a / fake_air, 0.0, 1.0)) if fake_air > 0.0 else fake_lift
+				_hist[i] = Vector4(gp.x - v.x * a, gp.y - fake_lift + up, gp.z - v.z * a, yaw)
+				_gnd[i] = 1.0 if fake_air <= 0.0 or a >= fake_air else 0.0
+			_gdirty = true
 			_speed = Vector2(v.x, v.z).length()
 			_push(gp)
 		return
+	var g := 1.0 if on_ground() else 0.0
 	if _hist.is_empty() or Vector3(_hist[0].x, _hist[0].y, _hist[0].z).distance_to(gp) > JUMP:
 		_hist.resize(HIST_N)
 		_hist.fill(Vector4(gp.x, gp.y, gp.z, yaw))
+		_gnd.resize(HIST_N)
+		_gnd.fill(g)
+		_gdirty = true
 		_frac = 0.0
 		_speed = 0.0
 	else:
 		_frac += delta
 		if _frac >= HIST_DT:
 			# (a new remembered place: everything moves one step back; at most once a frame, so a long frame just
-			# stretches the newest step)
+			# stretches the newest step). The place is where the body was AT the tick (between last frame's place and
+			# this one's), and the time past the tick carries over, so the places are HIST_DT apart as the shader
+			# reads them (v0.15.1: taken at the first frame past each tick they were ~0.117 s apart at 60 fps, and
+			# everything left behind slid slowly back along the trail)
 			var last := Vector3(_hist[1].x, _hist[1].y, _hist[1].z)
+			var over := _frac - HIST_DT
+			var at := _hist[0].lerp(Vector4(gp.x, gp.y, gp.z, yaw), clampf(1.0 - over / maxf(delta, 1e-4), 0.0, 1.0))
 			for i in range(HIST_N - 1, 1, -1):
 				_hist[i] = _hist[i - 1]
-			_hist[1] = Vector4(gp.x, gp.y, gp.z, yaw)
-			var sp := Vector2(gp.x - last.x, gp.z - last.z).length() / maxf(_frac, 1e-3)
+				_gnd[i] = _gnd[i - 1]
+			_hist[1] = at
+			_gnd[1] = g
+			_gdirty = true
+			var sp := Vector2(at.x - last.x, at.z - last.z).length() / HIST_DT
 			_speed = lerpf(_speed, sp, 0.5)
-			_frac = 0.0
+			_frac = minf(over, HIST_DT * 0.5)
 		_hist[0] = Vector4(gp.x, gp.y, gp.z, yaw)
+		if _gnd[0] != g:
+			_gnd[0] = g
+			_gdirty = true
 	_push(gp)
+
+
+# Is the body on the ground now? Its rig knows (character_rig.gd `_air`: seconds off the ground, what picks the jump
+# pose: on everyone's copy of everyone). No rig (the Wardrobe, tools, tests' stand-ins): on the ground.
+func on_ground() -> bool:
+	var a = get_parent().get("_air")
+	return a == null or float(a) < 0.15
 
 
 func _push(gp: Vector3) -> void:
 	_mat.set_shader_parameter("hist", _hist)
+	if _gdirty:
+		_gdirty = false
+		_gpack.resize(HIST_N / 4)
+		for i in HIST_N / 4:
+			_gpack[i] = Vector4(_gnd[i * 4], _gnd[i * 4 + 1], _gnd[i * 4 + 2], _gnd[i * 4 + 3])
+		_mat.set_shader_parameter("hist_g", _gpack)
 	_mat.set_shader_parameter("hist_frac", maxf(_frac, 1e-4))
 	_mat.set_shader_parameter("cur_speed", _speed)
 	# (drawn wherever the trail reaches: its box grows with how far back the oldest place is)
@@ -408,6 +462,7 @@ uniform float shape = 0.0;
 uniform vec4 hist[64];     // where the body was (world xyz, yaw w): [0] now, [i] (i - 1) * 0.1 + hist_frac s ago
 uniform float hist_frac = 0.0001;
 uniform float cur_speed = 0.0;   // how fast it runs now (m/s, along the ground)
+uniform vec4 hist_g[16];   // 1 where the body stood on the ground at hist[i] (four to a vec4)
 const int LOOK = 0;
 varying vec2 uvv;          // -1..1 across the sprite, y up
 varying vec4 md;           // x its age 0..1, y a random number for this life, z look's own (spin, hue), w how much shows
@@ -500,6 +555,16 @@ float aura_speed(float ago) {
 	int i = int(f);
 	return length(hist[i].xz - hist[i + 1].xz) / 0.1;
 }
+float aura_g(int i) {
+	return dot(hist_g[i / 4], vec4(equal(ivec4(i % 4), ivec4(0, 1, 2, 3))));
+}
+// whether the body stood on the ground `ago` seconds back (1 yes, 0 in the air; in between across a take-off)
+float aura_ground(float ago) {
+	float f = ago <= hist_frac ? max(ago, 0.0) / hist_frac : 1.0 + (ago - hist_frac) / 0.1;
+	f = min(f, 62.999);
+	int i = int(f);
+	return mix(aura_g(i), aura_g(i + 1), f - float(i));
+}
 
 // @HELPERS
 
@@ -520,11 +585,15 @@ void vertex() {
 	float P = 3.0;
 	float t = 0.0;
 	float cy = 0.0;
-	float trail = 1.0;               // 0: stays with the body (orbits); 1: left where it was born
+	float trail = 1.0;               // 1: left where it was born; 0: no life of its own (shed while moving); -1: by hand
 	float ago = -1.0;                // seconds since it was born (default age * P)
+	float shed = 1.2;                // (trail 0) seconds a shed life lasts while moving
+	float ground = 0.0;              // 1: lies on the ground or comes out of it (only where the body stood on the ground)
+	float patch = 0.0;               // > 0: a patch of that radius lying flat on the ground at pc
 	if (LOOK == 2) {
 		if (part == 0) {
 			// gobs of lava sputtering up out of the ground round him and falling back, crusting over as they fly
+			ground = 1.0;
 			P = mix(1.6, 2.4, s2); t = tm / P + s1; cy = floor(t); age = fract(t); rnd = hf(cy, s3);
 			float an = s1 * 6.2832 + rnd * 0.8 + age * 0.5;
 			float r = 0.4 + 0.12 * hf(cy, s3 + 0.2) + 0.1 * age;
@@ -568,16 +637,51 @@ void vertex() {
 	}
 	// left behind: where the body was when this sprite was born (turned as the body was turned then)
 	vec3 aura_off = vec3(0.0);
+	float aura_dy = 0.0;
 	if (ago < 0.0) {
 		ago = age * P;
 	}
-	if (trail > 0.0 && ago > 0.0) {
-		vec4 was = aura_was(ago);
-		aura_off = (was.xyz - hist[0].xyz) * trail;
-		float dy = (was.w - hist[0].w) * trail;
-		float cd = cos(dy);
-		float sd = sin(dy);
+	float gago = ago;   // (when it was born, for the ground)
+	if (trail > 0.0) {
+		if (ago > 0.0) {
+			vec4 was = aura_was(ago);
+			aura_off = (was.xyz - hist[0].xyz) * trail;
+			aura_dy = (was.w - hist[0].w) * trail;
+		}
+	} else if (trail == 0.0) {
+		// no life of its own: shed while moving. Each sprite lives lives of `shed` seconds (its own phase); a life begun
+		// while the body moved is drawn where the body was then and fades out as the body goes on; one begun standing
+		// is just the sprite as built (and fades in if the life before it had gone off along the path)
+		float sh = fract(tm / shed + fract(s1 * 5.0 + s2 * 13.0 + s3 * 3.0));
+		float sago = sh * shed;
+		float mv = smoothstep(0.5, 1.5, aura_speed(sago));
+		float mvp = smoothstep(0.5, 1.5, aura_speed(sago + shed));
+		vec4 was = aura_was(sago);
+		aura_off = (was.xyz - hist[0].xyz) * mv;
+		aura_dy = (was.w - hist[0].w) * mv;
+		fade *= mix(1.0, smoothstep(0.0, 0.1, sh), max(mv, mvp)) * mix(1.0, 1.0 - smoothstep(0.3, 1.0, sh), mv);
+		gago = sago;
+	}
+	if (ground > 0.0) {
+		fade *= mix(1.0, aura_ground(max(gago, 0.0)), ground);
+	}
+	if (aura_dy != 0.0) {
+		float cd = cos(aura_dy);
+		float sd = sin(aura_dy);
 		pc = vec3(pc.x * cd + pc.z * sd, pc.y, -pc.x * sd + pc.z * cd);
+	}
+	if (patch > 0.0) {
+		// a patch lying flat on the ground where it was left: the ellipse it makes from the camera, pulled toward the
+		// camera along the ray (the same place on screen) so the ground never cuts it
+		vec3 gp = pc + (inverse(MODEL_MATRIX) * vec4(aura_off, 0.0)).xyz;
+		vec3 cam = (inverse(MODELVIEW_MATRIX) * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+		vec3 to = cam - gp;
+		float d = max(length(to), 0.1);
+		float pull = min(patch * 2.0 + 0.1, d * 0.6);
+		pc = gp + to / d * pull;
+		sz = 2.2 * patch * (d - pull) / d;
+		asp = vec2(1.0, clamp(abs(to.y) / d, 0.07, 1.0));
+		aura_off = vec3(0.0);
 	}
 	// to the camera: its middle in view space, the quad standing up along the aura's own up
 	vec3 vc = (MODELVIEW_MATRIX * vec4(pc, 1.0)).xyz + (VIEW_MATRIX * vec4(aura_off, 0.0)).xyz;

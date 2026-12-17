@@ -20,8 +20,11 @@
 #     ex (anything else, reaches the fragment as md.z), fade (how much shows, 0..1). P, t, cy are declared for the
 #     usual life loop: P = seconds a life; t = tm / P + s1; cy = floor(t); age = fract(t); rnd = hf(cy, s3).
 #   Left behind (Dec 17): a sprite with a life is drawn where the body was when it was born (set_auras.gd header).
-#     VERTEX may set trail = 0.0 (stays with the body: orbits) or ago (seconds since born); aura_speed(ago) and
-#     cur_speed are how fast the body went then / goes now (m/s).
+#     VERTEX may set ago (seconds since born) or trail = 0.0 (no life of its own, an orbit: standing it stays round the
+#     body as built, moving it is shed along the path in lives of `shed` s) or trail = -1.0 (placed by hand: nothing
+#     moves it); ground = 1.0 (lies on or comes out of the ground: only where the body stood on the ground then);
+#     patch = R (a patch of radius R lying flat on the ground at pc). aura_ground(ago) 1 on the ground then, 0 in the
+#     air; aura_speed(ago) and cur_speed are how fast the body went then / goes now (m/s).
 #   FRAGMENT: in scope p (-1..1 across the sprite, y up), age, rnd, md (md.z = ex), tm, r2 = dot(p, p). Set a (its
 #     coverage), col (its colour, linear; hexes through lin()), glow (the share that adds light, 0..1). The shader
 #     fades every sprite to nothing by the square's edge, into what it touches and past ~35 m, and never lets it
@@ -72,6 +75,7 @@ const VERTEX := """
 			fade = smoothstep(0.0, 0.18, age) * (1.0 - smoothstep(0.7, 1.0, age));
 		} else if (part == 2) {
 			// a lure-light: her crown's glowing bulb on a fine stalk, going slowly round her at hand height, bobbing
+			trail = 0.0;    // (no life of its own: standing as built, moving shed along the path)
 			float an = s1 * 6.2832 + tm * 0.2;
 			pc = vec3(cos(an) * 0.64, 0.92 + 0.06 * sin(tm * 1.1 + s1 * 9.0), sin(an) * 0.64);
 			sz = 0.2;

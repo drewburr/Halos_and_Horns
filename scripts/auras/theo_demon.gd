@@ -37,6 +37,7 @@ vec3 td_rot3(vec3 v, vec3 ax, float an) {
 const VERTEX := """
 		if (part == 0) {
 			// tongues of green flame licking up round his feet
+			ground = 1.0;   // (out of / on the ground: none in the air)
 			P = mix(1.4, 2.0, s2); t = tm / P + s1; cy = floor(t); age = fract(t); rnd = hf(cy, s3);
 			float an = s1 * 6.2832 + (rnd - 0.5) * 0.6;
 			float r = 0.3 + 0.12 * hf(cy, s3 + 0.3);

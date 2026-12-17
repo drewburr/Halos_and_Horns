@@ -4,6 +4,10 @@
 #             separated, or "all" (every aura): one sheet each, in one run
 #   --out     name: tools/previews/aura_<out>_sheet.png (several sets: <out>_<set>)
 #   --run     m/s: the trail laid as if the body had run (forward) up to where it stands (default 0: standing)
+#   --air     s: with --run, it left the ground this long ago and is --lift m up now (the ground is drawn that far
+#             below it; default 0: on the ground);
+#             ground marks must not show where it was in the air
+#   --lift    m (default 1.2)
 #   --light   day | dusk | night (default: day then night side by side: an aura must read in both)
 #   --shots   front,three,close,side (default front,three,close)
 #   --gap     seconds of game time between the pictures in a row (default 0.6): the sprites move with TIME
@@ -39,6 +43,8 @@ func _go() -> void:
 	load("res://scripts/sara/sara_set.gd").force_owned = true
 	SetAuras.preview = true
 	SetAuras.fake_run = Vector3(0, 0, -float(_arg("run", "0")))
+	SetAuras.fake_air = float(_arg("air", "0"))
+	SetAuras.fake_lift = float(_arg("lift", "1.2")) if SetAuras.fake_air > 0.0 else 0.0
 	var whos := _arg("set", "InfernalDragon").split(",")
 	if whos[0] == "all":
 		whos = PackedStringArray(SetAuras.AURAS.keys())
@@ -92,6 +98,7 @@ func _one(who: String, many: bool) -> void:
 	var body: Node3D = Characters._build(role, outfit, Bodies.BODY_HEIGHT)
 	body.scale = Vector3.ONE * Bodies.scale_for(role)
 	root.add_child(body)
+	ground.position.y = -SetAuras.fake_lift   # (--air: the body in frame, the ground --lift below it)
 	var k := Bodies.scale_for(role)
 	var cam := Camera3D.new()
 	root.add_child(cam)

@@ -27,8 +27,11 @@
 #     ex (anything else, reaches the fragment as md.z), fade (how much shows, 0..1). P, t, cy are declared for the
 #     usual life loop: P = seconds a life; t = tm / P + s1; cy = floor(t); age = fract(t); rnd = hf(cy, s3).
 #   Left behind (Dec 17): a sprite with a life is drawn where the body was when it was born (set_auras.gd header).
-#     VERTEX may set trail = 0.0 (stays with the body: orbits) or ago (seconds since born); aura_speed(ago) and
-#     cur_speed are how fast the body went then / goes now (m/s).
+#     VERTEX may set ago (seconds since born) or trail = 0.0 (no life of its own, an orbit: standing it stays round the
+#     body as built, moving it is shed along the path in lives of `shed` s) or trail = -1.0 (placed by hand: nothing
+#     moves it); ground = 1.0 (lies on or comes out of the ground: only where the body stood on the ground then);
+#     patch = R (a patch of radius R lying flat on the ground at pc). aura_ground(ago) 1 on the ground then, 0 in the
+#     air; aura_speed(ago) and cur_speed are how fast the body went then / goes now (m/s).
 #   FRAGMENT: in scope p (-1..1 across the sprite, y up), age, rnd, md (md.z = ex), tm, r2 = dot(p, p). Set a (its
 #     coverage), col (its colour, linear; hexes through lin()), glow (the share that adds light, 0..1). The shader
 #     fades every sprite to nothing by the square's edge, into what it touches and past ~35 m, and never lets it
@@ -41,7 +44,7 @@ extends RefCounted
 
 const LABEL := "Pixie-dust canter"
 # hoof prints (one a side), hoof sparks, pixie dust
-const PARTS := [2, 12, 34]
+const PARTS := [8, 16, 34]   # prints, sparks, dust (58; prints 2 and sparks 12 before v0.15.1)
 
 const HELPERS := """
 // her mane's pastels as seen (projectile.gd MANE_COLOURS): lilac, pink, aqua, pale gold; i 0..1 picks one
@@ -58,18 +61,25 @@ vec3 peg_hoof(float side) {
 
 const VERTEX := """
 		if (part == 0) {
-			// a gold horseshoe print glowing on the ground beside the hoof that stamped, fading
-			float side = s1 < 0.5 ? 0.0 : 1.0;
-			P = 3.2; t = tm / P + side * 0.5; cy = floor(t); age = fract(t); rnd = hf(cy, side + 0.5);
+			// a gold horseshoe print glowing on the ground beside the hoof that stamped, fading. Standing, the first two
+			// in turn (one every 1.6 s, as before v0.15.1); moving, all eight: one every 0.4 s, left and right in turn,
+			// left along her path; only where she stood on the ground (none in the air)
+			float j = floor(s1 * 8.0);
+			float side = mod(j, 2.0);
+			P = 3.2; t = tm / P + j / 8.0 + side * 0.5; cy = floor(t); age = fract(t); rnd = hf(cy, j + 0.5);
+			ground = 1.0;
 			pc = peg_hoof(side) + vec3(0.0, 0.06, 0.0);
 			sz = 0.24;
 			asp = vec2(1.0, 0.42);
 			ex = side;
 			fade = smoothstep(0.0, 0.1, age) * (1.0 - smoothstep(0.22, 0.7, age)) * 0.85;
+			fade *= j < 1.5 ? 1.0 : smoothstep(1.0, 2.5, aura_speed(age * P));
 		} else if (part == 1) {
-			// sparks kicked up off it, gold and pastel, falling back
-			float side = s1 < 0.5 ? 0.0 : 1.0;
-			P = 3.2; t = tm / P + side * 0.5; cy = floor(t); age = fract(t); rnd = hf(cy, s3);
+			// sparks kicked up off it, gold and pastel, falling back (two to each print)
+			float j = mod(floor(s1 * 16.0), 8.0);
+			float side = mod(j, 2.0);
+			P = 3.2; t = tm / P + j / 8.0 + side * 0.5; cy = floor(t); age = fract(t); rnd = hf(cy, s3);
+			ground = 1.0;
 			float tl = age * P;
 			float an = rnd * 6.2832;
 			float out_v = 0.25 + 0.3 * hf(cy, s3 + 0.3);
@@ -79,6 +89,7 @@ const VERTEX := """
 			sz = 0.04 + 0.02 * hf(cy, s3 + 0.7);
 			ex = tl * (1.5 + 2.0 * rnd);   // its turn
 			fade = smoothstep(0.0, 0.06, age) * (1.0 - smoothstep(0.1, 0.24, age));
+			fade *= j < 1.5 ? 1.0 : smoothstep(1.0, 2.5, aura_speed(age * P));
 		} else {
 			// pixie dust sprinkling off her: two grains in three off her wings and shoulders (behind her and out to her
 			// sides, from shoulder height down to her waist), the rest off her skirt below the knee all round; each
@@ -101,6 +112,9 @@ const VERTEX := """
 			}
 			float fall = 0.38 + 0.22 * hf(cy, s3 + 0.5);                // m/s (a first guess: a slow, floaty fall)
 			float tland = max(p0.y - 0.025, 0.0) / fall;
+			if (aura_ground(tl) < 0.5) {
+				tland = 1e3;   // (shaken off in the air: it drifts on down and fades, never lying on nothing)
+			}
 			float ts = min(tl, tland);                                 // (it stops swaying once it lies on the ground)
 			pc = p0 + vec3(sin(ts * 1.7 + rnd * 9.0) * 0.06, -fall * ts, cos(ts * 1.3 + rnd * 7.0) * 0.06);
 			float glint = step(0.66, hf(cy, s3 + 0.8));                // 1: a four-pointed glint
