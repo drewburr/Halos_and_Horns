@@ -135,7 +135,8 @@ static func fresh() -> Dictionary:
 	return {"v": 1, "xp": 0, "total_xp": 0, "level": 0, "vouchers": 0, "offer": [], "owned": [], "home": {},
 			"start": 0, "codes": [], "all_items": false, "qday": -1, "qd": {}, "qd_done": [], "qd_claimed": [],
 			"qweek": -1, "qw": {}, "qw_done": [], "qw_claimed": [], "late": [],
-			"copies": {}, "recent": [], "dry": 0}   # (loot_table.gd: copies owned, the no-repeat memory, the pity count)
+			"copies": {}, "recent": [], "dry": 0,   # (loot_table.gd: copies owned, the no-repeat memory, the pity count)
+			"code_items": []}   # (unlocks.gd: items a redeemed code names that this version doesn't have yet)
 
 
 # Start over in memory (tests; and the headless and tool runs never touch the file at all).

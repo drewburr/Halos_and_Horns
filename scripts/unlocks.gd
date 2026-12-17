@@ -177,6 +177,12 @@ static func ensure_started() -> void:
 			var have := owned_starters(role)
 			if not have.is_empty():
 				d["home"][role] = have[0]
+	if not d["code_items"].is_empty() and not is_same(_pending_seen, d["code_items"]):
+		_pending_seen = d["code_items"]
+		_grant_pending(d)
+
+
+static var _pending_seen = null   # (the code_items list last looked through: an update that adds items brings a new run)
 
 
 # The starter sets you own whole (head, upper and lower), in STARTERS order.
@@ -411,37 +417,122 @@ static func read_code(code: String, key: CryptoKey = null) -> Dictionary:
 	if key == null or not Crypto.new().verify(HashingContext.HASH_SHA256, text.sha256_buffer(), sig, key):
 		return {}
 	var ids := []
+	var later := []
 	var every := false
 	for i in f[2].split(",", false):
 		if i in ["all", "all-but-owner"]:   # (the same: the owner-only set is never an item)
 			ids = every_item().map(func(e): return e["id"])
 			every = true
+			later = []
 			break
-		if item(i) != {}:
-			ids.append(i)
-	return {"label": f[1], "items": ids, "all": every, "date": f[3], "payload": text}
+		var now := resolve_id(i)
+		if now.is_empty():
+			later.append(i)
+		for n in now:
+			if not n in ids:
+				ids.append(n)
+	return {"label": f[1], "items": ids, "later": later, "all": every, "date": f[3], "payload": text}
 
 
-# Redeems a code: [ok, what to tell the player].
+# An id a code names, as this version's items (Dec 16: codes made Dec 13 lost things without a word):
+#   - itself, when it is one;
+#   - a skin colour folded into a plain card since (Characters.SKIN_TWINS: "demon:skin:own:PanTrickster" is
+#     "demon:skin:hellred" now), and any head, upper or lower whose character has moved between a body of its own and
+#     a shared figure: what wearing it needs today (item_for);
+#   - a "body" whose character moved to a shared figure (MOVED_TO_FIGURE: DJ Sqrltail_): its head, upper and lower;
+#   - [] for something this version doesn't have yet (a code pasted before the update that adds it): redeem_code keeps
+#     it, and ensure_started grants it once an update brings it.
+static func resolve_id(id: String) -> Array:
+	if item(id) != {}:
+		return [id]
+	var p := id.split(":")
+	if p.size() < 3 or not p[0] in ["angel", "demon"]:
+		return []
+	var role := p[0]
+	var value := ":".join(p.slice(2))
+	var out := []
+	match p[1]:
+		"body":
+			for s in Characters.BODY_SLOTS:
+				out.append(item_for(role, s, value))
+		"head", "upper", "lower", "skin", "crown", "trail":
+			out.append(item_for(role, p[1], value))
+	out = out.filter(func(i): return i != "")
+	var uniq := []
+	for i in out:
+		if not i in uniq:
+			uniq.append(i)
+	return uniq
+
+
+# The whole of one character's set, as a code gives it (tools/make_grant_code.gd --sets=): its head, upper and lower
+# (or its body), its set crown, its own blessing or flame, and its colour's card. Everything SetAuras.full_set reads.
+static func set_items(role: String, c: String) -> Array:
+	var ids := []
+	for s in Characters.BODY_SLOTS:
+		ids.append(item_for(role, s, c))
+	ids.append(item_for(role, "crown", Characters.set_crown(c)))
+	ids.append(item_for(role, "trail", Characters.own_trail(c, role)))
+	var card := Characters.natural_card(c, role)
+	if card != "":
+		ids.append(item_for(role, "skin", card))
+	var out := []
+	for i in ids:
+		if i != "" and not i in out:
+			out.append(i)
+	return out
+
+
+# Redeems a code: [ok, what to tell the player]. Pasting one again picks up anything it names that you still lack (an
+# item an update has added since, or one an older version of the game dropped); only a code with nothing left to give
+# says it was used.
 static func redeem_code(code: String, key: CryptoKey = null) -> Array:
 	var r := read_code(code, key)
 	if r.is_empty():
 		return [false, "That code isn't valid (check it was pasted whole)."]
 	var d := Progress.data()
 	var h := str(r["payload"]).sha256_text()
-	if h in d["codes"]:
-		if r["all"] and not bool(d.get("all_items", false)):   # (an "all" code used before v0.13.1: it covers what came since too)
-			d["all_items"] = true
-			Progress.save()
-			return [true, "Code accepted: everything is unlocked, now and in later updates."]
-		return [false, "That code has already been used here."]
 	ensure_started()
-	d["codes"].append(h)
+	var used: bool = h in d["codes"]
+	if used and r["all"]:
+		if bool(d.get("all_items", false)):
+			return [false, "That code has already been used here."]
+		d["all_items"] = true   # (an "all" code used before v0.13.1: it covers what came since too)
+		Progress.save()
+		return [true, "Code accepted: everything is unlocked, now and in later updates."]
+	if not used:
+		d["codes"].append(h)
 	if r["all"]:
 		d["all_items"] = true   # (an "all" code owns everything added later as well, not just what exists today)
+	for i in r["later"]:
+		if not i in d["code_items"]:
+			d["code_items"].append(i)
 	var added := grant(r["items"], false)
+	if used and added.is_empty():
+		Progress.save()
+		return [false, "That code has already been used here."]
 	Progress.save()
-	return [true, "Code accepted: %d new thing%s unlocked." % [added.size(), "" if added.size() == 1 else "s"]]
+	var msg := "Code accepted: %d new thing%s unlocked." % [added.size(), "" if added.size() == 1 else "s"]
+	if not r["later"].is_empty():
+		msg += " %d more come%s with a later update." % [r["later"].size(), "s" if r["later"].size() == 1 else ""]
+	return [true, msg]
+
+
+# Code items an older version didn't have, granted now that this one does (ensure_started).
+static func _grant_pending(d: Dictionary) -> void:
+	var left := []
+	var now := []
+	for i in d["code_items"]:
+		var r := resolve_id(str(i))
+		if r.is_empty():
+			left.append(i)
+		now.append_array(r)
+	if now.is_empty():
+		return
+	grant(now, false)
+	d["code_items"].clear()
+	d["code_items"].append_array(left)
+	Progress.save()
 
 
 static func _b64url(b: PackedByteArray) -> String:
