@@ -16,6 +16,7 @@ extends RefCounted
 
 const K = preload("res://scripts/tall/tall_kit.gd")
 const WF = preload("res://scripts/tall/woman_face.gd")
+const DH = preload("res://scripts/tall/drape_hair.gd")
 const F = preload("res://scripts/tall/tall_figure.gd")
 const WingMotion = preload("res://scripts/wing_motion.gd")
 const NAME := "Treetopper"
@@ -92,6 +93,8 @@ static func _add(sk: Skeleton3D, slot: String, _role: String, skin_hex: String) 
 			WF.put_skin(sk, "Topper_Head", _head_mesh(), m, HEAD_C.y + (WF.NOSE_Y - 0.01 - FACE["eye"].y) * TS + EYE.y)
 			K.put(sk, "Topper_Head_Neck", _neck_mesh(), material(skin_hex, false, true))
 			K.put(sk, "Topper_Hair", _hair_mesh(), two)
+			if DRAPE:
+				K.put(sk, "Topper_Fall", _fall_mesh(), two)
 		"upper":
 			K.put(sk, "Topper_Body", _body_mesh(), m)
 			K.put(sk, "Topper_Bare", _bare_mesh(), material(skin_hex, false, true))
@@ -231,6 +234,21 @@ static func _cap_mesh() -> ArrayMesh:
 	return _cache["cap"]
 
 
+# The long hair (Dec 17, the owner's note on the women's hair: the cap's rolled edge read as "a toupee on top of their
+# long hair", and the locks went in toward her neck): ONE sheet from up by the crown, draping straight down over her
+# back and shoulders (drape_hair.gd, the Prismatic Seraph's), fitted to her own cap (_cap_r). Its strands are painted
+# by the hair's branch of SHADER (COLOR.a 0.9: UV.x across in metres, UV2.x the wave's crest). DRAPE false puts back
+# the curtain and the face-framing locks in _hair_mesh.
+const DRAPE := true
+
+
+static func _fall_mesh() -> ArrayMesh:
+	if _cache.has("fall"):
+		return _cache["fall"]
+	_cache["fall"] = DH.sheet(DH.cap_from(_cap_r, HEAD_C), HEAD_C, {"part": P_HAIR, "wave": 0.016})
+	return _cache["fall"]
+
+
 # Head to chest by height: long hair hangs from the head and lies on the back.
 static func _hair_weights(p: Vector3) -> Dictionary:
 	var h := smoothstep(1.9, 2.06, p.y)
@@ -247,7 +265,10 @@ static func _hair_mesh() -> ArrayMesh:
 	b.use(K.HEAD)
 	b.paint(Color(PALETTE["hair"], 0.0), P_HAIR)
 	_shell(b, HEAD_C, 44, 72, _cap_r)
-	# The long back: a thick curtain of waves from the crown to below the shoulder blades, wavy locks at the bottom.
+	if DRAPE:
+		_cache["hair"] = b.commit()
+		return _cache["hair"]
+	# (before Dec 17) The long back: a thick curtain of waves from the crown to below the shoulder blades, wavy locks at the bottom.
 	b.group()
 	b.use(_hair_weights)
 	b.paint(Color(PALETTE["hair"], 0.2), P_HAIR)
@@ -1052,6 +1073,7 @@ void fragment() {
 		float a = atan(d.x, d.z);
 		float shine = exp(-pow((rp.y - 2.23 + 0.02 * sin(a * 3.0)) / 0.03, 2.0)) * 0.45 + exp(-pow((rp.y - 1.82 - 0.04 * sin(a * 7.0 + rp.x * 30.0)) / 0.05, 2.0)) * 0.2;
 		c = mix(c, hair_light_col, shine * (0.6 + 0.4 * fine));
+		if (vcol.a > 0.85) { c *= mix(0.8, 1.0, UV2.x); }   // (the draping sheet's waves: the troughs a shade deeper)
 		if (!FRONT_FACING) { c *= 0.8; }
 		rough = 0.42;
 		spec = 0.45;

@@ -26,6 +26,7 @@ extends RefCounted
 const K = preload("res://scripts/tall/tall_kit.gd")
 const F = preload("res://scripts/tall/tall_figure.gd")
 const WF = preload("res://scripts/tall/woman_face.gd")
+const DH = preload("res://scripts/tall/drape_hair.gd")
 const LK = preload("res://scripts/tall/lightkeeper.gd")
 
 # As the other tall heads: the head and its hair are BUILT in a design space (head centre DC) and grown GROW times
@@ -685,9 +686,24 @@ static func _widest(az: float) -> Array:
 	return best
 
 
+# The long hair (Dec 17, the owner's note on the women's hair: "a toupee on top of their long hair... like a candy
+# shell", and hair "going in toward the angels' necks"): ONE sheet from up by the crown, draping straight down over
+# the shoulders, shared with the Prismatic Seraph (drape_hair.gd). DRAPE false puts back the locks below.
+const DRAPE := true
+const DRAPE_OPTS := {}
+
+
 static func _fall_mesh() -> ArrayMesh:
 	if _cache.has("fall"):
 		return _cache["fall"]
+	_cache["fall"] = DH.sheet(_cap_at, HEAD_C, DRAPE_OPTS) if DRAPE else _fall_locks()
+	return _cache["fall"]
+
+
+# The long hair as locks (before Dec 17).
+static func _fall_locks() -> ArrayMesh:
+	if _cache.has("fall_locks"):
+		return _cache["fall_locks"]
 	var b := K.Bag.new()
 	b.use(_fall_weights)
 	# The under-sheet: the shade of the hair beneath, between the wavy locks lying over it, from under the crown to
@@ -844,8 +860,8 @@ static func _fall_mesh() -> ArrayMesh:
 				var h := thick * (0.4 + 0.6 * smoothstep(0.0, 0.16, t)) * lerpf(1.0, 0.5, smoothstep(0.4, 1.0, t))
 				var an := TAU * j / 6.0
 				return Vector2(cos(an) * w * 0.5, sin(an) * h * 0.5 * (1.0 + 0.25 * cos(2.0 * an))), true)
-	_cache["fall"] = _renormal(b.commit())
-	return _cache["fall"]
+	_cache["fall_locks"] = _renormal(b.commit())
+	return _cache["fall_locks"]
 
 
 # ---------------- the material ----------------
@@ -1344,7 +1360,12 @@ void fragment() {
 			float along = UV.y;
 			float expo;
 			float s;
-			if (shingle) {
+			if (fall && vcol.a > 0.85) {
+				// the long hair's one sheet (drape_hair.gd): UV.x across it in metres (fine strands), UV2.x the wave's
+				// crest (the troughs a shade deeper), its inner face a little darker
+				expo = mix(0.7, 1.0, UV2.x) * (FRONT_FACING ? 1.0 : 0.86);
+				s = UV.x * 230.0;
+			} else if (shingle) {
 				expo = UV2.x;
 				s = UV.x * 24.0;
 			} else {
@@ -1376,6 +1397,8 @@ void fragment() {
 			hc = mix(hc, hair_light_col * (0.9 + 0.1 * strand), clamp(sun + fine_s * 0.55 + smoothstep(0.3, 1.0, fw) * 0.12, 0.0, 0.7) * expo);
 			if (!fall) { hc *= 0.86 + 0.14 * smoothstep(0.0, 0.22, along); }
 			hc *= mix(0.8, 1.0, expo);
+			// (where the long hair grows out of the hair over her head, its strands fade in from that hair's own tone: no seam)
+			if (fall && vcol.a > 0.85) { hc = mix(mix(hair_dark_col, hair_col, 0.8) * 0.97, hc, smoothstep(0.0, 0.09, along)); }
 			if (fall) { hc = mix(hc, hair_light_col * 0.85, smoothstep(0.45, 1.0, along) * 0.2); }
 			// (a little shade where the long hair comes out from under the hair over her head)
 			if (fall) { hc *= 1.0 - 0.14 * smoothstep(1.985, 2.045, rp.y); }

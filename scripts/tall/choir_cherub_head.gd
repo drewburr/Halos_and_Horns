@@ -518,8 +518,8 @@ static func _skin_rh(ph: float, y: float) -> float:
 
 
 const E_W := 0.1          # where the bob stops following the skull and hangs (the head's widest, about)
-const ROWS := 40
-const COLS := 126         # (7 to a ringlet)
+const ROWS := 30
+const COLS := 90          # (5 to a ringlet; Dec 17: was 40 x 126, thinned under the springs for the triangle budget)
 
 
 # One column of the shell (azimuth ph, 0 her front): the outline from the crown down, as a fine list of points.
@@ -651,6 +651,66 @@ static func _temple_ringlet(b, side: float) -> void:
 		return Vector2(cos(an) * r, sin(an) * r), true)
 
 
+# A head full of springy ringlets (Dec 17, the owner's note: "a head full of springy ringlets like you did in the very
+# front (to the left and right of her face)... type 3B. No need to change the length or color"): springs like the two
+# temple ringlets, hung all round the bob from the head's widest to its hem, in two staggered rows, over the curled
+# shell (which stays under them as their body: no scalp between). SPRINGS false: the bob alone.
+const SPRINGS := true
+const SPRING_ROWS := [[22, 0.0, 0.012], [18, 0.5, 0.05]]   # [how many round, offset (in steps), starts this much higher]
+const SPRING_COIL := 0.0086     # the spiral's radius (a 3B ringlet: about marker-wide)
+const SPRING_R := 0.0062        # the hair's own thickness round the spiral
+const SPRING_TURNS := 3.6
+
+
+static func _springs(b) -> void:
+	for row in SPRING_ROWS.size():
+		var spec: Array = SPRING_ROWS[row]
+		var cnt: int = spec[0]
+		for k in cnt:
+			# round the back and sides (none over her brow), from beside one cheek round to the other
+			var u := (float(k) + float(spec[1]) + 0.5) / cnt
+			var ph := lerpf(HANG_FROM + 0.12, TAU - HANG_FROM - 0.12, u)
+			if ph > PI:
+				ph -= TAU
+			var seed := K.hash1(k * 3.7 + row * 9.1)
+			var col := _column(ph)
+			var aph := absf(ph)
+			# from about the head's widest, down the bob's surface to a little past its hem
+			var y_top := -0.005 + float(spec[2]) + 0.012 * (seed - 0.5)
+			var y_bot := K.curve(YBOT, aph) - 0.012 - 0.01 * seed
+			var line := []
+			for i in col.size():
+				var q: Vector3 = col[i]
+				if q.y <= y_top and q.y >= y_bot + 0.01:
+					line.append(q)
+			if line.size() < 3:
+				continue
+			var last: Vector3 = line[-1]
+			line.append(Vector3(last.x * 0.985, y_bot, last.z * 0.985))
+			var path := K.spline(line, 28)
+			var m := path.size()
+			var pts := []
+			var phase := seed * TAU
+			var turn := (1.0 if k % 2 == 0 else -1.0)
+			for i in m:
+				var t := float(i) / (m - 1)
+				var c: Vector3 = path[i]
+				var outd := Vector3(c.x, 0.0, c.z).normalized()
+				var lat := Vector3.UP.cross(outd).normalized()
+				var push := SPRING_COIL + SPRING_R * (1.0 if row == 0 else 0.6)
+				c += outd * push
+				var th := phase + t * TAU * SPRING_TURNS * turn
+				var rad := SPRING_COIL * (1.0 - 0.15 * t) * smoothstep(0.0, 0.1, t)
+				pts.append(c + (outd * cos(th) + lat * sin(th)) * rad)
+			b.group()
+			b.paint(Color(0, 0, 0, 0.5), P_HAIR)
+			b.sweep(pts, Vector3.UP, 4, func(i: int, j: int) -> Vector2:
+				var an := TAU * j / 4.0
+				var t := float(i) / (m - 1)
+				var r := SPRING_R * (1.0 - 0.3 * t) * (1.0 - 0.7 * pow(t, 6.0)) * (0.6 + 0.4 * smoothstep(0.0, 0.08, t))
+				return Vector2(cos(an) * r, sin(an) * r), true)
+
+
 static func _hair_mesh() -> ArrayMesh:
 	if _cache.has("hair"):
 		return _cache["hair"]
@@ -678,6 +738,8 @@ static func _hair_mesh() -> ArrayMesh:
 			b.col[base + i * COLS + j] = Color(float(shades[j][i]), 0, 0, 0)
 	for side: float in [-1.0, 1.0]:
 		_temple_ringlet(b, side)
+	if SPRINGS:
+		_springs(b)
 	for i in range(nshell, b.v.size()):
 		b.v[i] = DC + b.v[i]
 	_grow(b, 0)

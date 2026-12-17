@@ -22,6 +22,7 @@ extends RefCounted
 const K = preload("res://scripts/tall/tall_kit.gd")
 const F = preload("res://scripts/tall/tall_figure.gd")
 const WF = preload("res://scripts/tall/woman_face.gd")
+const DH = preload("res://scripts/tall/drape_hair.gd")
 
 # As the other tall heads: the head and its hair are BUILT in a design space (head centre DC) and grown GROW times
 # about PIVOT (above the crown), so the chin comes down toward the neck. The shader shrinks rest positions back.
@@ -405,9 +406,24 @@ static func _back_at(y: float, a: float, out: float) -> Vector3:
 	return _clear(p, 0.028 + out)
 
 
+# The long hair (Dec 17, the owner's note on the women's hair: "a toupee on top of their long hair... like a candy
+# shell", and hair "going in toward the angels' necks"): ONE sheet from up by the crown, draping straight down over
+# the shoulders, shared with the Prismatic Seraph (drape_hair.gd). DRAPE false puts back the locks below.
+const DRAPE := true
+const DRAPE_OPTS := {}
+
+
 static func _fall_mesh() -> ArrayMesh:
 	if _cache.has("fall"):
 		return _cache["fall"]
+	_cache["fall"] = DH.sheet(_cap_at, HEAD_C, DRAPE_OPTS) if DRAPE else _fall_locks()
+	return _cache["fall"]
+
+
+# The long hair as locks (before Dec 17).
+static func _fall_locks() -> ArrayMesh:
+	if _cache.has("fall_locks"):
+		return _cache["fall_locks"]
 	var b := K.Bag.new()
 	b.use(_fall_weights)
 	# The long hair down her back: ONE smooth shell (Ted's rule), the hair over her head carried on down past her
@@ -605,8 +621,8 @@ static func _fall_mesh() -> ArrayMesh:
 			var li := j if j < n_l else rl - 1 - j
 			b.uv[k] = Vector2(float(li) / (n_l - 1) * 3.2, float(i) / (n_i - 1))
 			b.uv2[k] = Vector2(1.0 if j < n_l else 0.6, 0.0)
-	_cache["fall"] = _renormal(b.commit())
-	return _cache["fall"]
+	_cache["fall_locks"] = _renormal(b.commit())
+	return _cache["fall_locks"]
 
 
 # The back shell's outside, less a little (`under`), at a point's height and bearing (its ripple allowed for): a point
@@ -1493,7 +1509,7 @@ void fragment() {
 			g1 = mix(g1, 0.5, smoothstep(0.3, 0.9, fwidth(s1)));
 			g2 = mix(g2, 0.5, smoothstep(0.3, 0.9, fwidth(s2)));
 			float fine = mix(g1, g2, wb);
-			hc_cap = mix(hair_dark_col, hair_col, 0.62) * (0.88 + 0.2 * fine);
+			hc_cap = mix(hair_dark_col, hair_col, 0.8) * (0.9 + 0.14 * fine);   // (Dec 17: was 0.62, a darker shell than the lengths)
 			if (cap) {
 				float hl0 = hairline(at2(q.x, q.z));
 				// (darker just at her hairline round her face; not behind her ears, where the long hair comes out from under)
@@ -1524,7 +1540,12 @@ void fragment() {
 			float along = UV.y;
 			float expo;
 			float s;
-			if (shingle) {
+			if (fall && vcol.a > 0.85) {
+				// the long hair's one sheet (drape_hair.gd): UV.x across it in metres (fine strands), UV2.x the wave's
+				// crest (the troughs a shade deeper), its inner face a little darker
+				expo = mix(0.7, 1.0, UV2.x) * (FRONT_FACING ? 1.0 : 0.86);
+				s = UV.x * 230.0;
+			} else if (shingle) {
 				expo = UV2.x;
 				s = UV.x * 26.0;
 			} else {
@@ -1551,6 +1572,8 @@ void fragment() {
 			hc *= 0.88 + 0.2 * strand;
 			if (!fall) { hc *= 0.86 + 0.14 * smoothstep(0.0, 0.22, along); }
 			hc *= mix(0.72, 1.0, expo);
+			// (where the long hair grows out of the hair over her head, its strands fade in from that hair's own tone: no seam)
+			if (fall && vcol.a > 0.85) { hc = mix(mix(hair_dark_col, hair_col, 0.8) * 0.97, hc, smoothstep(0.0, 0.09, along)); }
 			vec3 tn = strand_dir(VERTEX, nv, along);
 			shine = (kk(tn, nv, vv, lv, -0.06, 110.0) * 0.75 + kk(tn, nv, vv, lv, 0.1, 26.0) * 0.32) * (0.6 + 0.5 * strand) * expo;
 			// (the long locks lighten to honey toward their ends)
