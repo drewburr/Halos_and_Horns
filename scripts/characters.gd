@@ -319,7 +319,8 @@ static func classic_outfit(role: String) -> Dictionary:
 const BARE_CROWN := ["VeiledWarden"]
 # Outfits whose matching set wears another character's crown (Ted, Dec 11: the Angler's lure "I don't think anything
 # uses it by default, but Vesper should use it").
-const SET_CROWNS := {"DeepLureVesper": "anglers_lure", "TreetopperDerpy": "tree_star"}
+const SET_CROWNS := {"DeepLureVesper": "anglers_lure", "TreetopperDerpy": "tree_star",
+	"LightkeeperSolenne": "lighthouse_halo"}   # (Ted, Dec 17: Solenne wears the Lighthouse Keeper's halo)
 # Outfits whose matching set wears a skin of its own ("<head>": skin id). (Dec 15 the Rainbow Keeper's set wore "rainbow";
 # Dec 16, Ted: "move this awesome transitioning color to the general colors for now, and maybe apply it to a specific
 # angel in the future": she wears her own even tan now, and the rainbow stays a card for everyone.)
