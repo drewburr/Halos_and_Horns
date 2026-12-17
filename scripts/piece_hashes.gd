@@ -3,7 +3,7 @@
 extends RefCounted
 
 const HASHES := {
-	"crowns": "260c4fb317d4fa9abac519a69ec4d84eb9c1d5b0",
+	"crowns": "92cc5092b571bcc90ee6d59ca3001cd09eac42fe",
 	"res://scripts/tall/knight.gd": "6e92a979c9e3adc6d53248662be6434dc227d751",
 	"res://scripts/tall/knight_bare.gd": "04db1ee0c50ed12f783f9582e4a827e34cc50020",
 	"res://scripts/tall/knight_amari.gd": "ba364f198818eaefd8ac9261087a8dbcf9bf70e5",
@@ -64,11 +64,11 @@ const HASHES := {
 	"res://scripts/tall/alchemist.gd": "bb8a5979514c41ab23e49be8d710749fb34933dc",
 	"res://scripts/tall/veiled_warden.gd": "2a9355664674ae20d41ef351435d40a089d6f91f",
 	"res://scripts/tall/plague_doctor.gd": "bc5e327302f185761790a554bd9ecc970437a1fd",
-	"res://scripts/tall/squirrel_angel.gd": "50f08ec34933947c48a1149ef607a24e57db8048",
+	"res://scripts/tall/squirrel_angel.gd": "5e140ec85e06d2fdb02c69e3eaac2f403e47b799",
 	"res://scripts/tall/skunk_demon.gd": "5bd96851c910b0e801f1e53330b39e6040c001fe",
 	"res://scripts/tall/doom_herald.gd": "bdf25d481fb9763f37ab0396c81acc5dd0de8776",
 	"res://scripts/tall/pan_trickster.gd": "1066fdddb305f064ca0fd4d3840a300753c96a04",
-	"res://scripts/tall/rainbow_keeper.gd": "101a45cf8247844fb6b0767397c65c237d76eccb",
+	"res://scripts/tall/rainbow_keeper.gd": "e6b81585de8d970c8a26ae2d392d2b43af06255f",
 	"res://scripts/tall/ferret_witch.gd": "9e2dcb5adc2e575bdee8fe505bf456df060c6f86",
 	"res://scripts/tall/vixen.gd": "2beea8eef4f5877181d06d3e81c2e0bc9539a3d9",
 	"res://scripts/tall/friskers.gd": "d11b3cf429519f9f5fca26d3765a17effc12351e",
