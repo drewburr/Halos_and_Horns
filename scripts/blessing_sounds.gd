@@ -75,6 +75,10 @@ static func _make_throw(kind: String) -> AudioStreamWAV:
 			return _acorn_throw()
 		"herald_dagger":
 			return _herald_throw()
+		"rainbow_bubble":
+			return _bubble_throw()
+		"rolling_pin":
+			return _pin_throw()
 	return _light_throw()
 
 
@@ -116,6 +120,10 @@ static func _make_impact(kind: String) -> AudioStreamWAV:
 			return _acorn_impact()
 		"herald_dagger":
 			return _herald_impact()
+		"rainbow_bubble":
+			return _bubble_impact()
+		"rolling_pin":
+			return _pin_impact()
 	return _light_impact()
 
 
@@ -938,4 +946,69 @@ static func _herald_impact() -> AudioStreamWAV:
 		_partial(b, at, hz + 1.5, 0.09, 4.4, 0.006, 1.0, 0.0, 0.0, 0.0, rng.randf() * TAU)
 	_partial(b, at + 0.02, 1175.0, 0.06, 7.0, 0.004)
 	_partial(b, at + 0.05, 1480.0, 0.04, 8.0, 0.004)
+	return _to_wav(b, IMPACT_LOUD)
+
+
+# ---------- Rainbow Keeper: a soap bubble ----------
+
+# A soft "bloop" as it leaves the hand (a low bubble, its pitch rising), wobbling (a tone under it bending up while its
+# loudness wobbles, as the bubble does), a breath of air, and two tiny bubbles trailing.
+static func _bubble_throw() -> AudioStreamWAV:
+	var b := _buf(0.42)
+	var rng := _rng(8811)
+	_noise(b, rng, 0.0, 0.38, 480.0, 950.0, 0.9, 0.32, 0.05, 1.8)                      # the breath of air
+	_bubble(b, 0.0, 240.0, 0.8, 0.17, 1.9)                                              # the bloop
+	_partial(b, 0.012, 290.0, 0.28, 8.0, 0.02, 1.3, 10.0, 7.0, 0.65)                    # its wobble
+	_bubble(b, 0.16, 610.0, 0.3, 0.05, 2.0)                                             # tiny bubbles trailing
+	_bubble(b, 0.25, 760.0, 0.2, 0.045, 2.0)
+	return _to_wav(b, THROW_LOUD)
+
+
+# It pops: a wet little "pop" (a tick and a quick bubble jumping up in pitch, a puff of spray), droplets pattering
+# round it, then a soft fizz of tiny bubbles fading out.
+static func _bubble_impact() -> AudioStreamWAV:
+	var b := _buf(0.62)
+	var rng := _rng(8812)
+	_tick(b, rng, 0.0, 1650.0, 0.75, 520.0, 0.5)                                        # the pop
+	_bubble(b, 0.0, 480.0, 0.7, 0.05, 3.2)
+	_noise(b, rng, 0.0, 0.06, 1500.0, 2300.0, 1.0, 0.45, 0.001, 2.4)                    # the spray
+	for k in 6:    # droplets
+		var at := 0.03 + 0.25 * pow(rng.randf(), 1.3)
+		_bubble(b, at, rng.randf_range(800.0, 1500.0), rng.randf_range(0.1, 0.24) * exp(-at * 4.0),
+				rng.randf_range(0.02, 0.04), rng.randf_range(1.5, 2.2))
+	_noise(b, rng, 0.05, 0.5, 2400.0, 2900.0, 0.6, 0.13, 0.05, 1.3, 0, 30.0, 0.6)       # the fizz
+	for k in 5:    # tiny bubbles in it
+		var at := 0.08 + 0.38 * rng.randf()
+		_tick(b, rng, at, rng.randf_range(2000.0, 2900.0), rng.randf_range(0.05, 0.1) * exp(-at * 3.0), 900.0, 0.3)
+	return _to_wav(b, IMPACT_LOUD)
+
+
+# ---------- Sugarwing Seraph: a rolling pin ----------
+
+# A heavy wooden pin tumbling through the air: a woody "whup-whup-whup" (a low whoosh pulsing as each end comes round),
+# a little weight under it, and a dusting of flour puffing off as it leaves the hand.
+static func _pin_throw() -> AudioStreamWAV:
+	var b := _buf(0.44)
+	var rng := _rng(8911)
+	_noise(b, rng, 0.0, 0.42, 300.0, 600.0, 1.1, 0.8, 0.02, 1.3, 0, 7.5, 0.9, 6.0)      # whup-whup-whup
+	_partial(b, 0.0, 140.0, 0.16, 6.0, 0.03, 1.0, 0.0, 7.0, 0.8)                        # the weight of it
+	_tick(b, rng, 0.0, 900.0, 0.16, 500.0, 0.5)                                         # leaving the hand
+	_noise(b, rng, 0.0, 0.18, 1900.0, 2400.0, 0.7, 0.12, 0.01, 2.0)                     # flour puffing off
+	return _to_wav(b, THROW_LOUD)
+
+
+# BONK: a hollow wooden knock (a few short wooden modes over a crack), a cartoon "bonk" dropping in pitch under it,
+# a soft "poof" of flour, and the pin landing again a moment later, lighter.
+static func _pin_impact() -> AudioStreamWAV:
+	var b := _buf(0.8)
+	var rng := _rng(8912)
+	_partial(b, 0.0, 470.0, 0.6, 26.0, 0.001)                                           # the hollow knock
+	_partial(b, 0.0, 1260.0, 0.26, 40.0, 0.001)
+	_partial(b, 0.0, 2080.0, 0.1, 55.0, 0.001)
+	_tick(b, rng, 0.0, 1100.0, 0.7, 480.0, 0.55)
+	_partial(b, 0.0, 310.0, 0.45, 9.0, 0.002, 0.6, 12.0)                                # the "bonk", dropping
+	_noise(b, rng, 0.012, 0.42, 900.0, 320.0, 0.8, 0.6, 0.025, 1.6, 1)                  # the flour "poof"
+	_noise(b, rng, 0.012, 0.26, 1800.0, 1100.0, 0.8, 0.16, 0.02, 2.0)
+	_partial(b, 0.62, 560.0, 0.2, 34.0, 0.001)                                          # landing again
+	_tick(b, rng, 0.62, 1200.0, 0.22, 600.0, 0.5)
 	return _to_wav(b, IMPACT_LOUD)

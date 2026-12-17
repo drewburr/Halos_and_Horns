@@ -16,6 +16,8 @@ const Effects = preload("res://scripts/effects.gd")
 const BlessingSounds = preload("res://scripts/blessing_sounds.gd")
 const Sfx = preload("res://scripts/sfx.gd")
 const HeraldDagger = preload("res://scripts/herald_dagger.gd")   # (the Doom Herald's: its whole look lives there, Dec 15)
+const RainbowBubble = preload("res://scripts/rainbow_bubble.gd")   # (the Rainbow Keeper's soap bubble, Dec 17)
+const RollingPin = preload("res://scripts/rolling_pin.gd")   # (the Sugarwing Seraph's rolling pin, Dec 17)
 
 const DAMAGE := 25
 const GameRules = preload("res://scripts/game_rules.gd")
@@ -240,6 +242,8 @@ const LOOKS := {
 	"potion": {"w": 0.26, "len": 2.6, "style": 14, "tail": Color(0.93, 0.92, 1.0), "motes": 26.0},
 	"acorn": {"w": 0.2, "len": 1.8, "style": 15, "tail": Color(1.0, 0.78, 0.4), "motes": 12.0},
 	"herald_dagger": {"w": 0.28, "len": 2.8, "style": 16, "tail": Color(0.24, 0.1, 0.55), "motes": 20.0},
+	"rainbow_bubble": {"w": 0.34, "len": 2.8, "style": 17, "tail": Color(0.75, 0.62, 1.0), "motes": 16.0},
+	"rolling_pin": {"w": 0.3, "len": 2.4, "style": 18, "tail": Color(1.0, 0.74, 0.86), "motes": 18.0},
 	"": {"w": 0.14, "len": 2.5, "style": 0, "tail": Color(1.0, 1.0, 1.0), "motes": 0.0},
 }
 const TRAIL_SPACING := 0.12
@@ -283,6 +287,8 @@ func _build_look() -> void:
 		"potion": _make_potion()
 		"acorn": _make_acorn()
 		"herald_dagger": HeraldDagger.make(self)
+		"rainbow_bubble": RainbowBubble.make(self)
+		"rolling_pin": RollingPin.make(self)
 		_: _make_plain()
 	_add_trail()
 	if Effects.quality >= 2:
@@ -788,6 +794,10 @@ func _process(delta: float) -> void:
 			_body.basis = Basis(_acorn_axis, _t * 13.0) * Basis(Vector3.FORWARD, sin(_t * 5.0) * 0.25)
 		"herald_dagger":
 			HeraldDagger.spin(self, dir)
+		"rainbow_bubble":
+			RainbowBubble.spin(self, dir)
+		"rolling_pin":
+			RollingPin.spin(self, dir)
 		"storm_bolt":
 			_body.position = _rand_dir() * 0.008
 			_extras[0].set_instance_shader_parameter("spin", _t * 9.0)
@@ -1025,6 +1035,10 @@ func _trail_mote(p: Vector3) -> void:
 					"vel": _rand_dir() * 0.25, "drag": 1.5, "life": 0.4, "s0": 0.07, "s1": 0.02})
 		"herald_dagger":
 			HeraldDagger.mote(self, parent, p)
+		"rainbow_bubble":
+			RainbowBubble.mote(self, parent, p)
+		"rolling_pin":
+			RollingPin.mote(self, parent, p)
 		"storm_bolt":
 			# sparks spitting off it, a few dropping away
 			var fall := _rng.randf() < 0.3
@@ -1355,6 +1369,10 @@ func _impact_look(pos: Vector3, normal: Vector3, on_demon: bool) -> void:
 					"sway": 0.05})
 		"herald_dagger":
 			HeraldDagger.impact(self, parent, pos, n, on_demon, count)
+		"rainbow_bubble":
+			RainbowBubble.impact(self, parent, pos, n, on_demon, count)
+		"rolling_pin":
+			RollingPin.impact(self, parent, pos, n, on_demon, count)
 		"storm_bolt":
 			# a bright forked flash: lightning cracking out across the surface, a ring of light, sparks
 			_fly(parent, q, _sprite_mat(5, Color(0.75, 0.88, 1.0, 1.0), 2.6), at + n * 0.35, {"life": 0.22, "s0": 0.6, "s1": 2.2, "spin": _rng.randf() * TAU})
@@ -2321,6 +2339,15 @@ vec3 jewel_light(float i) {
 	float k = mod(i, 4.0);
 	return k < 0.5 ? vec3(1.0, 0.16, 0.28) : (k < 1.5 ? vec3(0.2, 0.42, 1.0) : (k < 2.5 ? vec3(0.12, 0.85, 0.42) : vec3(1.0, 0.6, 0.12)));
 }
+// the Rainbow Keeper's six colours (rainbow_keeper_head.gd RAINBOW_CODE; rainbow_bubble.gd KEEPER_CODE), as seen:
+// t 0 cherry red .. 1 violet, smooth between the stops
+vec3 keeper(float t) {
+	vec3 s[6] = vec3[6](vec3(0.93, 0.11, 0.13), vec3(1.0, 0.54, 0.13), vec3(1.0, 0.83, 0.16), vec3(0.32, 0.8, 0.36),
+			vec3(0.17, 0.6, 1.0), vec3(0.6, 0.34, 0.96));
+	float x = clamp(t, 0.0, 1.0) * 5.0;
+	int i = min(int(x), 4);
+	return mix(s[i], s[i + 1], smoothstep(0.0, 1.0, x - float(i)));
+}
 
 void fragment() {
 	float t = UV.x;
@@ -2504,6 +2531,40 @@ void fragment() {
 		c = mix(c, vec3(1.0, 0.8, 0.42), clamp(gold, 0.0, 1.0));
 		c = mix(c, vec3(0.62, 0.82, 1.0), clamp(rune * 0.8, 0.0, 1.0));
 		a = haze * 0.42 + gold * 0.5 + rune * 0.6;
+	} else if (style == 17) {
+		// Rainbow Keeper (rainbow_bubble.gd): a soft pastel band of her rainbow, the six colours side by side across it
+		// (cherry at one edge, violet at the other), pearly white at the head, gently wavering, little bubble rings
+		// drifting in it (as the Alchemist's)
+		float x = v + sin(t * 8.0 - TIME * 5.0) * 0.16 * t;
+		float band = 1.0 - smoothstep(0.72, 1.0, abs(x));
+		vec3 rb = mix(keeper(x * 0.5 + 0.5), vec3(1.0), 0.38);
+		c = pow(mix(vec3(1.0), rb, smoothstep(0.0, 0.12, t)), vec3(2.2));
+		vec2 g = vec2(t * 30.0, v * 2.0 + 2.0);
+		vec2 cell = floor(g);
+		float rnd = h1(cell.x * 5.7 + cell.y * 19.1);
+		vec2 f = fract(g) - 0.5 - (vec2(h1(rnd * 9.7), h1(rnd * 4.3)) - 0.5) * 0.4;
+		float br = 0.16 + 0.12 * rnd;
+		float bub = step(0.8, rnd) * (exp(-pow((length(f) - br) * 20.0, 2.0)) + 0.2 * step(length(f), br));
+		a = band * 0.55 * (1.0 - 0.3 * t) + bub * 0.8 * (1.0 - t);
+		c = mix(c, vec3(1.0), bub * 0.5);
+	} else if (style == 18) {
+		// Sugarwing Seraph (rolling_pin.gd): a soft trail of flour, powdery white down its middle blushing to her pink
+		// (col2) at its edges and toward the tail, breaking into puffs as it goes (smooth waves, no lattice noise), the
+		// odd rainbow sprinkle tumbling in it
+		float lump = 0.5 + 0.5 * sin(t * 21.0 + sin(t * 7.0 - TIME * 2.0) * 2.0) * sin(v * 2.5 + t * 11.0 + TIME * 1.3);
+		float wide = 1.0 - smoothstep(mix(0.55, 0.95, lump), 1.0, abs(v));
+		float core = exp(-v * v * 5.0);
+		c = mix(vec3(1.0, 0.98, 0.95), col2.rgb, clamp(smoothstep(0.25, 0.95, abs(v)) * 0.7 + t * 0.6, 0.0, 1.0));
+		vec2 g = vec2(t * 26.0, v * 3.0 + 3.0);
+		vec2 cell = floor(g);
+		float rnd = h1(cell.x * 7.9 + cell.y * 23.3);
+		vec2 f = fract(g) - 0.5 - (vec2(h1(rnd * 11.7), h1(rnd * 6.1)) - 0.5) * 0.5;
+		float th = rnd * 31.0 + TIME * 6.0;
+		vec2 fr = vec2(cos(th) * f.x + sin(th) * f.y, -sin(th) * f.x + cos(th) * f.y);
+		float spr = step(0.86, rnd) * (1.0 - smoothstep(0.02, 0.06, length(vec2(max(abs(fr.x) - 0.12, 0.0), fr.y)) - 0.05));
+		vec3 sc = pow(keeper(fract(rnd * 7.3)), vec3(2.2));
+		a = (wide * (0.3 + 0.25 * lump) + core * 0.25) * (1.0 - 0.25 * t) + spr * 0.9 * (1.0 - t);
+		c = mix(c, sc, spr);
 	} else if (style == 8) {
 		// Storm Seraph: a thin line of lightning down its middle, jagging anew many times a second, in a faint glow
 		float seg = t * 13.0;
