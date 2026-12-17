@@ -11,12 +11,15 @@
 #   - white cotton gloves;
 #   - a long black bistro apron tied at her waist (the strings round her, a bow at the front, its tails hanging), past
 #     her knees, two patch pockets low on its front: a chef's knife and a whisk stand up out of her right one;
-#   - baker's-check trousers (cream with a fine sky-blue check), white kitchen clogs on cork-brown soles;
-#   - her crown ("toque_halo", crown()): a tall pleated white chef's toque, its puffed top crowned by a gold halo ring
-#     that floats just above it (the hat itself is the halo's stand); fitted to any head by its hull;
+#   - baker's-check trousers (Dec 17, Ted: darker: dusty blue with a navy check; were cream and sky blue), white
+#     kitchen clogs on cork-brown soles;
+#   - her crown ("toque_halo", crown()): a tall pleated white chef's toque (Dec 17: 54 pleat lines drawn on its folds),
+#     its puffed top crowned by a halo that floats just above it (the hat itself is the halo's stand): since Dec 17
+#     (Ted: "a halo with a ring of croissants ... or frosted") a ring of eight little glazed croissants threaded on a
+#     thin gold ring, iced pink between them; fitted to any head by its hull;
 #   - wings: the Summer angel's feather kit (season_summer.gd's meshes) in soft white, iced (Dec 16, Ted: "icing and
-#     sprinkles"): pink icing poured over the coverts along the top, dripping down over the flight feathers' roots, with
-#     rainbow sprinkles on it (all in WING_SHADER).
+#     sprinkles"): pink icing poured over the coverts, dripping down over the flight feathers' roots, with rainbow
+#     sprinkles on it, on both faces since Dec 17 (all in WING_SHADER).
 # The apron is the lower's and hangs on the coat panels (GK.panel_rule: the hips, easing onto the thighs toward its
 # hem), so it swings with her stride; everything else lies on the body with F.rule().
 # brimstone_saucier.gd borrows the small geometry helpers here (lathe, ring, clog, apron_slab, bow, towel, fit).
@@ -42,7 +45,8 @@ const PALETTE := {
 	"gold": "#e4b24c", "gold_dark": "#8e621c",
 	"black": "#1d1b1f", "button": "#221c1e", "glove": "#f6f5f1", "toque": "#fbf9f4",
 	"apron": "#26252a", "apron_shade": "#100f12", "thread": "#4a4850", "string": "#222126",
-	"trouser": "#f6f3ec", "check": "#6f9ccf", "clog": "#f8f6f2", "sole": "#a87a4e",
+	# (the trousers, Dec 17, Ted: "darker pants", told apart from the black apron; were cream #f6f3ec / sky #6f9ccf)
+	"trouser": "#7d8fae", "check": "#26324c", "clog": "#f8f6f2", "sole": "#a87a4e",
 	"handle": "#1b1819", "steel": "#c9ced5",
 }
 
@@ -121,6 +125,65 @@ static func lathe(b, c: Vector3, ax: Vector3, prof: Array, segs: int) -> void:
 		var f := p - c
 		var o := f - a * f.dot(a)
 		return o if o.length() > 1e-5 else a * signf(f.dot(a) + 1e-6), true)
+
+
+# The croissants round the halo (part 2: UV.x along one, 0 .. 1 horn to horn; UV.y round its section, 0 on top):
+# each a crescent lying along the ring, fat in the middle and rolled (CROISSANT_ROLLS fat rolls, grooves between),
+# narrowing to its horns, which curl in toward the ring's middle and down a little; a little flattened, as baked.
+static func _croissants(b, c: Vector3, nrm: Vector3) -> void:
+	var a := nrm.normalized()
+	var u := a.cross(Vector3.UP if absf(a.y) < 0.9 else Vector3.RIGHT).normalized()
+	var v := a.cross(u)
+	var seg := 40
+	var sides := 16
+	for k in CROISSANTS:
+		var a0 := TAU * (k + 0.5) / CROISSANTS
+		var half := PI * CROISSANT_SPAN / CROISSANTS
+		var rows := []
+		var uvs := []
+		var cen := []
+		for i in seg + 1:
+			var t := float(i) / seg
+			var th := a0 + lerpf(-half, half, t)
+			var e := absf(t - 0.5) * 2.0                      # 0 its middle, 1 a horn
+			var rad := HALO_R - 0.022 * pow(e, 2.2)           # (the horns curl in)
+			var q := c + (u * cos(th) + v * sin(th)) * rad - a * 0.006 * pow(e, 2.0)
+			var d := (u * cos(th) + v * sin(th))
+			# its thickness: full through the middle, the rolls, tapering to rounded horns
+			var roll := 0.5 + 0.5 * cos(TAU * (t - 0.5) * CROISSANT_ROLLS)
+			var r := CROISSANT_R * (0.28 + 0.72 * pow(maxf(1.0 - e * e, 0.0), 0.7)) * (0.86 + 0.14 * roll)
+			if i == 0 or i == seg:
+				r = 0.0012
+			cen.append(q)
+			var row := []
+			var urow := []
+			for j in sides + 1:
+				var s := TAU * float(j % sides) / sides
+				# (flattened underneath, as it sat on the tray)
+				var up := sin(s)
+				var hgt := r * (0.95 if up > 0.0 else 0.62)
+				row.append(q + d * cos(s) * r + a * up * hgt)
+				urow.append(Vector2(t, float(j) / sides))
+			rows.append(row)
+			uvs.append(urow)
+		b.group()
+		b.paint(Color(1, 1, 1, 1), 2.0)
+		var base: int = b.v.size()
+		var w := sides + 1
+		for i in seg + 1:
+			for j in w:
+				b.add(rows[i][j], uvs[i][j])
+		for i in seg:
+			for j in sides:
+				var i0 := base + i * w + j
+				var i1 := base + i * w + j + 1
+				var i2 := base + (i + 1) * w + j + 1
+				var i3 := base + (i + 1) * w + j
+				var o: Vector3 = (b.v[i0] + b.v[i2]) * 0.5 - ((cen[i] as Vector3) + (cen[i + 1] as Vector3)) * 0.5
+				if o.length() < 1e-5:
+					o = (cen[i + 1] as Vector3) - (cen[i] as Vector3) if i == 0 else (cen[i] as Vector3) - (cen[i - 1] as Vector3)
+				b.tri(i0, i1, i2, o)
+				b.tri(i0, i2, i3, o)
 
 
 # A ring (a torus) round c facing `nrm`.
@@ -666,9 +729,18 @@ static func bow(b, fig, y: float, th: float, k: float, hem: float) -> void:
 const TOQUE_TILT := 0.1          # leaning back (radians)
 const TOQUE_BAND := 0.056        # the band's height
 const TOQUE_H := 0.255           # the column's height to the puff's top
-const PLEATS := 18
+const PLEATS := 18               # the column's soft folds (its shape)
+const PLEAT_LINES := 54          # (Dec 17, the owner-only note: "50-60 pleats") shadow lines drawn on them, three a fold
 const HALO_UP := 0.045           # the halo's gap above the puff
 const HALO_R := 0.118
+const HALO_TUBE := 0.0072        # the gold ring the croissants are threaded on (was 0.0085, the halo itself)
+const HALO_TILT := Vector3(0.0, 0.0, 0.08)
+# (Dec 17, Ted: "a halo with a ring of croissants") the croissants on it: how many, each one's share of the ring, its
+# thickness at the middle, its rolls
+const CROISSANTS := 8
+const CROISSANT_SPAN := 0.8
+const CROISSANT_R := 0.0205
+const CROISSANT_ROLLS := 5.0
 
 # The hat's frame (model space): [the band's foot (on her forehead), up, front, her left].
 static func toque_frame() -> Array:
@@ -752,8 +824,10 @@ static func toque_mesh() -> ArrayMesh:
 		var uvr := []
 		# (the band's foot tucked in a touch under the hair line)
 		var dd := -0.004 if h < 0.0 else 0.0
-		for k in n:
-			row.append(toque_point(TAU * k / n, h, dd))
+		# (Dec 17) one column more than round: the last closes onto a copy of the first at UV.x 1, so the pleat lines
+		# (drawn by UV.x) don't all squeeze into the one strip where it wrapped back to 0
+		for k in n + 1:
+			row.append(toque_point(TAU * (k % n) / n, h, dd))
 			uvr.append(Vector2(float(k) / n, h))
 		rows.append(row)
 		uvs.append(uvr)
@@ -765,7 +839,7 @@ static func toque_mesh() -> ArrayMesh:
 	b.grid(rows, func(p: Vector3) -> Vector3:
 		var f := p - axis_o
 		var r := f - axis_u * f.dot(axis_u)
-		return r + axis_u * 0.2 * smoothstep(0.2, 0.25, f.dot(axis_u)), true, uvs)
+		return r + axis_u * 0.2 * smoothstep(0.2, 0.25, f.dot(axis_u)), false, uvs)
 	# the inside of the band (seen from below)
 	var inner := []
 	for h: float in [-0.006, 0.03]:
@@ -781,7 +855,9 @@ static func toque_mesh() -> ArrayMesh:
 	b.group()
 	b.paint(Color(1, 1, 1, 1), 1.0)
 	var hc: Vector3 = axis_o + axis_u * (TOQUE_H + HALO_UP)
-	ring(b, hc, (axis_u + Vector3(0.0, 0.0, 0.08)).normalized(), HALO_R, 0.0085, 56, 8)
+	var an := (axis_u + HALO_TILT).normalized()
+	ring(b, hc, an, HALO_R, HALO_TUBE, 56, 10)
+	_croissants(b, hc, an)
 	var m := b.commit_rigid()
 	# (in head-bone space: the crown hangs on the head bone)
 	var to_bone := K.space("head")
@@ -822,8 +898,12 @@ static func crown(hull_pts: PackedVector3Array) -> Node3D:
 	var mi := MeshInstance3D.new()
 	mi.name = "Toque"
 	mi.mesh = toque_mesh()
-	mi.material_override = K.material("sugarwing_toque", TOQUE_SHADER, {"cloth_col": Color(PALETTE["toque"]).linear_to_srgb(),
-			"gold_col": Color(PALETTE["gold"]).linear_to_srgb()})
+	var hf := toque_frame()
+	mi.material_override = K.material("sugarwing_toque", TOQUE_SHADER.replace("$LINES", "%.1f" % PLEAT_LINES).replace("$ROLLS", "%.1f" % CROISSANT_ROLLS), {
+			"cloth_col": Color(PALETTE["toque"]).linear_to_srgb(), "gold_col": Color(PALETTE["gold"]).linear_to_srgb(),
+			"icing_col": Color(WING_PALETTE["icing"]).linear_to_srgb(), "icing_hi_col": Color(WING_PALETTE["icing_hi"]).linear_to_srgb(),
+			"halo_c": (hf[0] as Vector3) + (hf[1] as Vector3) * (TOQUE_H + HALO_UP),
+			"halo_n": ((hf[1] as Vector3) + HALO_TILT).normalized(), "halo_r": Vector2(HALO_R, HALO_TUBE)})
 	fit(mi, H.hull(), hull_pts)
 	n.add_child(mi)
 	return n
@@ -834,12 +914,18 @@ shader_type spatial;
 render_mode diffuse_burley;
 uniform vec3 cloth_col;
 uniform vec3 gold_col;
+uniform vec3 icing_col;
+uniform vec3 icing_hi_col;
+uniform vec3 halo_c;      // the halo's centre, its axis and [ring radius, tube radius] (model space, as rp)
+uniform vec3 halo_n;
+uniform vec2 halo_r;
 varying vec3 rp;
 varying float part;
 void vertex() {
 	rp = CUSTOM0.xyz;
 	part = CUSTOM0.w;
 }
+float h1(float n) { n = fract(n * 0.1031); n *= n + 33.33; n *= n + n; return fract(n); }
 float h3(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 float n3(vec3 p) {
 	vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -847,6 +933,26 @@ float n3(vec3 p) {
 			mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), f.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }
 float lin(float d, float w) { float fw = max(fwidth(d), 1e-5); return 1.0 - smoothstep(w - fw, w + fw, abs(d)); }
+// sprinkles on the halo's icing: one or none per cell of p (model units), a little rod each, its own turn and colour
+vec4 sprinkles(vec2 p) {
+	float cell = 0.0075;
+	vec2 g = floor(p / cell);
+	vec2 f = p / cell - g;
+	float r = h1(g.x * 7.13 + g.y * 31.7 + 5.3);
+	if (r > 0.6) { return vec4(0.0); }
+	vec2 c = vec2(0.3 + 0.4 * h1(r * 91.0 + 1.7), 0.3 + 0.4 * h1(r * 53.0 + 4.1));
+	float an = 6.2832 * h1(r * 23.0 + 9.2);
+	vec2 d = (f - c) * cell;
+	vec2 q = vec2(dot(d, vec2(cos(an), sin(an))), dot(d, vec2(-sin(an), cos(an))));
+	q.x = max(abs(q.x) - 0.0019, 0.0);
+	float dist = length(q) - 0.0008;
+	float aa = max(fwidth(dist), 1e-5);
+	float k = 1.0 - smoothstep(-aa, aa, dist);
+	float ci = floor(h1(r * 71.0 + 0.6) * 6.0);
+	vec3 col = ci < 0.5 ? vec3(0.91, 0.29, 0.36) : ci < 1.5 ? vec3(0.96, 0.6, 0.24) : ci < 2.5 ? vec3(0.97, 0.85, 0.29)
+			: ci < 3.5 ? vec3(0.36, 0.77, 0.43) : ci < 4.5 ? vec3(0.31, 0.56, 0.88) : vec3(0.64, 0.42, 0.84);
+	return vec4(col, k);
+}
 void fragment() {
 	vec3 c;
 	float rough;
@@ -862,15 +968,83 @@ void fragment() {
 		float dash = step(0.35, fract(UV.x * 220.0));
 		dash = mix(dash, 0.65, smoothstep(0.3, 1.0, fwidth(UV.x * 220.0)));
 		c = mix(c, gold_col, st * dash * 0.9);
+		// (Dec 17, the owner-only note: "add some vertical shadow lines to give the illusion of pleats ... 50-60") the
+		// pleats: $LINES knife pleats round the column, each lit from its fold across to the next (a soft ramp), a shadow
+		// line in each fold with a bright lip beside it; three to each of the column's own soft folds, one in every
+		// fold's hollow. From just over the band up into the puff, where they gather and fade.
+		float pl = smoothstep(0.058, 0.07, h) * (1.0 - smoothstep(0.2, 0.243, h));
+		float x = UV.x * $LINES;
+		float sd = fract(x) - 0.5;                 // across a pleat, its fold (the line) at 0
+		float w = fwidth(x);
+		float near = 1.0 - smoothstep(0.3, 0.75, w);    // (under ~2 px a pleat: an even, slightly darker grey instead)
+		float shadow = exp(-pow(sd / 0.11, 2.0));
+		float lip = exp(-pow((sd - 0.16) / 0.07, 2.0));
+		float ramp = fract(x + 0.5);
+		float k = 1.0 - pl * near * (0.34 * shadow + 0.07 * (1.0 - ramp)) - pl * (1.0 - near) * 0.09;
+		c = c * k + vec3(0.05) * pl * near * lip;
 		rough = 0.78;
 		spec = 0.25;
+	} else if (part > 1.5) {
+		// (Dec 17, Ted: "a halo with a ring of croissants") a croissant: golden crust browning toward its top and the
+		// crowns of its rolls, paler in the grooves between them, flaky, an egg-wash glaze catching the light
+		float t = UV.x;
+		float roll = 0.5 + 0.5 * cos(6.2831853 * (t - 0.5) * $ROLLS);
+		float top = 0.5 + 0.5 * cos(6.2831853 * UV.y);    // 1 on top, 0 underneath
+		vec3 pale = vec3(0.95, 0.76, 0.42);
+		vec3 gold = vec3(0.86, 0.56, 0.2);
+		vec3 brown = vec3(0.6, 0.32, 0.1);
+		c = mix(pale, gold, smoothstep(0.1, 0.6, top));
+		c = mix(c, brown, smoothstep(0.55, 1.0, top) * (0.35 + 0.65 * roll) * 0.75);
+		c = mix(c, pale * 1.05, (1.0 - roll) * 0.5 * smoothstep(0.2, 0.7, top));
+		// (the flakes: thin layers along it)
+		float fl = n3(vec3(t * 90.0, UV.y * 28.0, 0.0) + rp * 300.0);
+		c *= 0.9 + 0.18 * fl;
+		// (the horns, thinner, bake darker)
+		c = mix(c, brown * 0.9, smoothstep(0.72, 0.98, abs(t - 0.5) * 2.0) * 0.5);
+		rough = 0.42;
+		spec = 0.45;
 	} else {
-		// the halo: warm polished gold, a soft glow (well under the glow threshold, steady)
+		// (Dec 17, Ted: "a halo with ... or it can be frosted") the halo: polished gold, iced over the top like her wings,
+		// the icing dripping down its sides in rounded drips, rainbow sprinkles on it
 		c = gold_col;
 		rough = 0.22;
 		spec = 0.6;
 		metal = 0.65;
-		emit = pow(gold_col, vec3(2.2)) * 0.35;
+		emit = pow(gold_col, vec3(2.2)) * 0.3;
+		vec3 f = rp - halo_c;
+		float hy = dot(f, halo_n);
+		vec3 fp = f - halo_n * hy;
+		vec3 ex = normalize(cross(halo_n, vec3(1.0, 0.0, 0.0)));
+		vec3 ey = cross(halo_n, ex);
+		float th = atan(dot(fp, ey), dot(fp, ex));          // round the ring
+		float s = hy / halo_r.y;                            // up its tube: 1 on top, -1 underneath
+		float ox = (length(fp) - halo_r.x) / halo_r.y;      // out from the ring's line: 1 its outer edge
+		// the icing's edge: round the outside low, the inside higher, with drips (a narrow neck, a round bead)
+		float cells = 22.0;
+		float xi = th / 6.2832 * cells;
+		float id = floor(xi);
+		float fx = fract(xi);
+		float l = h1(id * 3.7 + 1.3);
+		l = l < 0.6 ? 0.4 + 0.6 * l / 0.6 : 0.0;
+		float drip = l * sqrt(max(sin(3.14159 * fx) * 1.25 - 0.25, 0.0));
+		float edge = mix(0.15, -0.25, smoothstep(-1.0, 1.0, ox)) - 0.7 * drip * smoothstep(-0.3, 0.6, ox);
+		float dd = s - edge;
+		float aa = max(fwidth(s), 1e-4);
+		float ice = smoothstep(-aa, aa, dd);
+		// a thin shadow on the gold just under the icing's edge, for definition
+		c *= 1.0 - 0.35 * (1.0 - smoothstep(0.0, 0.18, -dd)) * (1.0 - ice);
+		if (ice > 0.0) {
+			vec3 ic = mix(icing_col, icing_hi_col, 0.6 * (1.0 - smoothstep(0.0, 0.16, dd)));   // its thick rounded rim
+			ic *= 0.97 + 0.05 * h1(floor(th * 60.0) + floor(s * 6.0) * 13.0);
+			vec4 sp = sprinkles(vec2(th * halo_r.x, (s + ox * 0.6) * halo_r.y));
+			float nr = 1.0 - smoothstep(0.0016, 0.0028, max(fwidth(th * halo_r.x), fwidth(s * halo_r.y)));
+			ic = mix(ic, sp.rgb, sp.a * nr * smoothstep(0.05, 0.2, dd));
+			c = mix(c, ic, ice);
+			rough = mix(rough, 0.38, ice);
+			spec = mix(spec, 0.42, ice);
+			metal = mix(metal, 0.0, ice);
+			emit = mix(emit, vec3(0.0), ice);
+		}
 	}
 	ALBEDO = pow(clamp(c, 0.0, 1.0), vec3(2.2));
 	ROUGHNESS = rough;
@@ -887,7 +1061,7 @@ const WING_ROOT := Vector3(0.085, 1.7, -0.14)    # (the women's: friskers.gd's, 
 # (Dec 15: white, as in the picture; were cream warming to gold. The keys keep their old names: "honey" is now the soft
 # warm grey of the shading toward the tips, "gold" and "tip" the flight feathers' ends)
 const WING_PALETTE := {"cream": "#fdfcf9", "honey": "#e6e2dc", "gold": "#d9d5cf", "tip": "#c9c4bd", "under": "#ffffff",
-		"icing": "#f7a6c7", "icing_hi": "#fde2ee"}    # (Dec 16) the icing, and its thick rim
+		"icing": "#f48fbb", "icing_hi": "#fde2ee"}    # (Dec 16) the icing, and its thick rim (Dec 17: deeper, was #f7a6c7)
 
 
 static func wings(_skin := "") -> Node3D:
@@ -958,18 +1132,18 @@ float drip_edge(float v, float seed, float base, float amp, float some) {
 // Sprinkles: little rods on the icing, one or none per cell of `p` (metres on the feather), each its own turn and colour.
 // Returns (colour, coverage).
 vec4 sprinkles(vec2 p, float seed) {
-	float cell = 0.016;
+	float cell = 0.015;
 	vec2 g = floor(p / cell);
 	vec2 f = p / cell - g;
 	float r = h1(g.x * 7.13 + g.y * 31.7 + seed * 3.3);
-	if (r > 0.65) { return vec4(0.0); }
+	if (r > 0.78) { return vec4(0.0); }
 	vec2 c = vec2(0.3 + 0.4 * h1(r * 91.0 + 1.7), 0.3 + 0.4 * h1(r * 53.0 + 4.1));
 	float an = 6.2832 * h1(r * 23.0 + 9.2);
 	vec2 d = (f - c) * cell;
 	vec2 q = vec2(dot(d, vec2(cos(an), sin(an))), dot(d, vec2(-sin(an), cos(an))));
-	// a capsule 10 mm long, 3 mm thick
-	q.x = max(abs(q.x) - 0.0035, 0.0);
-	float dist = length(q) - 0.0015;
+	// a capsule 12 mm long, 3.6 mm thick (Dec 17: were 10 x 3)
+	q.x = max(abs(q.x) - 0.0042, 0.0);
+	float dist = length(q) - 0.0018;
 	float aa = max(fwidth(dist), 1e-5);
 	float k = 1.0 - smoothstep(-aa, aa, dist);
 	float ci = floor(h1(r * 71.0 + 0.6) * 6.0);
@@ -1024,23 +1198,30 @@ void fragment() {
 		col *= 1.0 - 0.07 * smoothstep(0.7, 1.0, av);
 		col *= 0.96 + 0.08 * h1(seed * 29.0);
 	}
-	// (Dec 16) the icing: over the coverts and the leading edge on top, dripping on down a few flight feathers' roots
+	// (Dec 16) the icing: over the coverts and the leading edge, dripping on down a few flight feathers' roots.
+	// (Dec 17, Ted: "frosting and sprinkles on the front-side of the wings too, with just a little better definition")
+	// on both faces now: the top (front faces) and the side she faces forward with (the back faces), each its own drips.
+	// Definition: a deeper pink, a brighter rounded rim along the edge, a soft shadow cast on the feather just past it,
+	// and bigger, denser sprinkles.
 	float ice = 0.0;
-	// (the wing's top: its front faces, on both wings)
-	if (FRONT_FACING) {
-		// (the coverts all iced, one coat over the top; the drips hang on down the flight feathers past them. Coverts are
+	{
+		float sd2 = FRONT_FACING ? seed : fract(seed * 1.618 + 0.37);
+		// (the coverts all iced, one coat over them; the drips hang on down the flight feathers past them. Coverts are
 		// told by their length too: in a game CUSTOM0 arrives as 0 on these feathers, UV2 doesn't)
-		float edge = (kind > 1.5 || len < COVERT_LEN) ? 2.0 : drip_edge(v, seed, 0.3, 0.055 / max(len, 0.05), 0.55);
+		float edge = (kind > 1.5 || len < COVERT_LEN) ? 2.0 : drip_edge(v, sd2, 0.3, 0.06 / max(len, 0.05), 0.6);
 		float dd = edge - u;
 		float aa = max(fwidth(u), 1e-4);
 		ice = smoothstep(-aa, aa, dd);
+		// the icing's shadow on the feather just past its edge
+		col *= 1.0 - 0.22 * (1.0 - smoothstep(0.0, 0.035, -dd)) * (1.0 - ice);
 		if (ice > 0.0) {
 			vec3 icing = pow(icing_col, vec3(2.2));
-			vec3 ic = mix(icing, pow(icing_hi_col, vec3(2.2)), 0.55 * (1.0 - smoothstep(0.0, 0.06, dd)));   // its thick rim
-			ic *= 0.97 + 0.05 * h1(seed * 5.0 + floor(u * 40.0));
+			vec3 ic = mix(icing, pow(icing_hi_col, vec3(2.2)), 0.7 * (1.0 - smoothstep(0.0, 0.045, dd)));   // its thick rim
+			ic *= 1.0 - 0.1 * smoothstep(0.03, 0.05, dd) * (1.0 - smoothstep(0.05, 0.1, dd));   // a dip behind the rim
+			ic *= 0.97 + 0.05 * h1(sd2 * 5.0 + floor(u * 40.0));
 			// sprinkles, faded out where a cell is under ~4 px (they would only twinkle there)
 			vec2 sp = vec2(v * 0.022, u * max(len, 0.05));
-			vec4 s = sprinkles(sp + vec2(seed * 0.37, seed * 0.71), seed);
+			vec4 s = sprinkles(sp + vec2(sd2 * 0.37, sd2 * 0.71), sd2);
 			float near = 1.0 - smoothstep(0.0035, 0.0055, max(fwidth(sp.x), fwidth(sp.y)));
 			// (none on the leading edge's little feathers: too narrow, they stretch into blobs)
 			ic = mix(ic, pow(s.rgb, vec3(2.2)), s.a * near * smoothstep(0.02, 0.06, dd) * smoothstep(0.09, 0.12, len));

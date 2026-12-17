@@ -6,7 +6,9 @@
 #     its torso, arms, hands, legs and feet, so every joint bends as theirs do and her pieces mix with theirs, all in glossy
 #     blue-black fur; the white stripe runs from her brow over her head and down her nape, splits into two down her back
 #     that carry on up her tail (the shader's, skunk_demon_head.gd);
-#   - a fluffy ruff round her neck, a sequinned halter top round her bust (painted; colour by skunk_demon_head.gd HALTER_OPT: Dec 11, was hot pink), a black satin belt on her hips
+#   - a fluffy ruff round her neck, a sequinned plum tube top round her bust (its own piece, _top_mesh: Dec 17, Ted:
+#     the painted halter "still just looks weird", rebuilt as a real ruched band with a twist at its middle; colour by
+#     skunk_demon_head.gd HALTER_OPT), a black satin belt on her hips
 #     with a plum heart gem in a silver rim, a short two-tier tutu of black tulle with a plum glow and green sparkles;
 #   - little dark claws on her fingers and her paws, fluffy tufts round her ankles, pink toe beans;
 #   - DJ orange (the couple's nod): a terry wristband on her right wrist, a satin bow tied round the root of her tail;
@@ -60,6 +62,7 @@ static func add(sk: Skeleton3D, slot: String, _role: String, skin_hex: String) -
 			SH.add(sk, m)
 		"upper":
 			K.put(sk, "SkunkDemon_Body", _upper_mesh(), m)
+			K.put(sk, "SkunkDemon_Top", _top_mesh(), top_material())
 		"lower":
 			K.put(sk, "SkunkDemon_Legs", _lower_mesh(), m)
 			K.put(sk, "SkunkDemon_Tail", Sway.remapped(_tail_mesh(), sk, tail), m)
@@ -149,6 +152,152 @@ static func _upper_mesh() -> ArrayMesh:
 	var out := _join([m0, b2.commit()])
 	_cache["upper"] = SH.finish(out)
 	return _cache["upper"]
+
+
+# ---------------- her tube top ----------------
+
+# Dec 17 (Ted: "her purple tube top still just looks weird... the shaping of her chest, and the clothing - just looks
+# odd"): no longer painted on her fur but a band of stretch sequinned jersey of its own, lying over her bust (the
+# figure's bridged front, so it spans it smoothly as cloth does, no cleavage drawn on it), strapless: straight round
+# her back, rising over the front of each cup, dipping a little at the middle where it is gathered into a small twist.
+# Soft horizontal ruching all round, the ridges drawn in toward the twist; a rolled silver-piped hem at both edges,
+# turned under onto her so nothing shows through. UV.x round (0 .. 1 from her front toward her left), UV.y the ruching's
+# phase; UV2.x up the band (0 its lower edge, 1 its top); COLOR.a 0.5 the twist.
+const TOP_Y0 := 1.552
+const TOP_KNOT_Y := 1.632
+const TOP_OFF := 0.0036
+
+
+static func _top_y1(th: float) -> float:
+	var f := pow(maxf(cos(th), 0.0), 0.8)
+	return lerpf(1.686, 1.712, f) - 0.016 * g(_wrap_pi(th), 0.13)
+
+
+static func _wrap_pi(th: float) -> float:
+	return wrapf(th, -PI, PI)
+
+
+# The ruching's phase at (th, y): ridges ~1.6 cm apart, closer and bowed in toward the twist at her front.
+static func _ruche(th: float, y: float) -> float:
+	var k := g(_wrap_pi(th), 0.24)
+	return (y - TOP_KNOT_Y) / (0.016 * (1.0 - 0.5 * k))
+
+
+static func _top_mesh() -> ArrayMesh:
+	if _cache.has("top"):
+		return _cache["top"]
+	var b := K.Bag.new()
+	b.use(F.rule())
+	b.group()
+	b.paint(Color(1, 1, 1, 1), P_FUR)
+	var n := 96
+	# rows up the band: [v (0 lower edge .. 1 top), offset]; the first and last tuck back onto her (the hem turned under)
+	var vs := [[0.0, 0.0008], [0.0, 0.0034], [0.012, TOP_OFF + 0.0012]]
+	for i in 19:
+		vs.append([lerpf(0.04, 0.96, i / 18.0), TOP_OFF])
+	vs.append_array([[0.988, TOP_OFF + 0.0012], [1.0, 0.0034], [1.0, 0.0008]])
+	var rows := []
+	var uvs := []
+	var uv2s := []
+	for e: Array in vs:
+		var v: float = e[0]
+		var row := []
+		var urow := []
+		var u2row := []
+		for j in n + 1:
+			var th := TAU * float(j % n) / n
+			var y := lerpf(TOP_Y0 + 0.006 * g(_wrap_pi(th), 0.2), _top_y1(th), v)
+			var ph := _ruche(th, y)
+			var off: float = e[1]
+			if off >= TOP_OFF:
+				# (the ridges: soft, fading at the hems; the middle drawn in a little at the twist)
+				var inner := smoothstep(0.02, 0.1, v) * smoothstep(0.98, 0.9, v)
+				off += 0.0011 * (0.5 + 0.5 * cos(ph * TAU)) * inner
+				off -= 0.0016 * g(_wrap_pi(th), 0.05) * inner
+			row.append(F.torso_th(y, th, off, 1.0))
+			urow.append(Vector2(float(j) / n, ph))
+			u2row.append(Vector2(v, 0.0))
+		rows.append(row)
+		uvs.append(urow)
+		uv2s.append(u2row)
+	b.grid(rows, func(p: Vector3) -> Vector3: return Vector3(p.x, 0.0, p.z - 0.0), false, uvs, uv2s)
+	# the twist at her front: a little knot of the same cloth, gathered top and bottom
+	b.group()
+	b.paint(Color(1, 1, 1, 0.5), P_FUR)
+	var kc := F.torso_th(TOP_KNOT_Y, 0.0, TOP_OFF + 0.0062, 1.0)
+	b.blob(kc, 12, 18, func(d: Vector3) -> Vector3:
+		var tw := 0.14 * sin(d.y * 6.0 + atan2(d.x, d.z) * 2.0)
+		return Vector3(d.x * 0.021 * (1.0 + tw) * (1.0 - 0.35 * d.y * d.y), d.y * 0.03, d.z * 0.0095 * (1.0 + tw)))
+	var m := b.commit()
+	_cache["top"] = m
+	return m
+
+
+static func top_material() -> ShaderMaterial:
+	var ht: Dictionary = SH.HALTERS[SH.HALTER_OPT]
+	return K.material("skunk_top", TOP_SHADER, {"top_col": Color(ht["top"]), "top_hi_col": Color(ht["top_hi"]),
+			"sequin_col": Color(ht["sequin"]), "metal_col": Color("#c9c4d2"), "metal_dark_col": Color("#5d5866")})
+
+
+const TOP_SHADER := """
+shader_type spatial;
+render_mode diffuse_burley;
+uniform vec3 top_col; uniform vec3 top_hi_col; uniform vec3 sequin_col; uniform vec3 metal_col; uniform vec3 metal_dark_col;
+varying vec3 rp;
+varying vec4 vcol;
+
+void vertex() {
+	rp = CUSTOM0.xyz;
+	vcol = COLOR;
+}
+
+uint ih(uint x) { x ^= x >> 16u; x *= 2146121005u; x ^= x >> 15u; x *= 2221713035u; x ^= x >> 16u; return x; }
+float h2(vec2 p) {
+	ivec2 c = ivec2(floor(p));
+	uint h = ih(uint(c.x) ^ ih(uint(c.y) + 2654435769u));
+	return float(h & 16777215u) / 16777215.0;
+}
+
+void fragment() {
+	float knot = step(vcol.a, 0.75);
+	float v = UV2.x;
+	float ph = UV.y;
+	// the ruching: shade in each trough, a soft light along each crest (none on the twist, its own folds instead)
+	float ridge = 0.5 + 0.5 * cos(ph * 6.2831853);
+	float fade = 1.0 - smoothstep(0.25, 0.6, fwidth(ph));
+	float inner = smoothstep(0.02, 0.1, v) * smoothstep(0.98, 0.9, v);
+	float sh = mix(0.5, ridge, fade) * inner * (1.0 - knot);
+	if (knot > 0.5) {
+		// (the twist: satin folds wound round it on the slant)
+		sh = 0.5 + 0.5 * sin((rp.y - 1.632) * 520.0 + rp.x * 260.0);
+	}
+	// sequins: small discs in offset rows, each tilted its own way so a few catch the light
+	vec2 sq = vec2(atan(rp.x, rp.z) * 0.14, rp.y) / 0.0042;
+	sq.x += 0.5 * mod(floor(sq.y), 2.0);
+	vec2 cell = floor(sq);
+	vec2 f = fract(sq) - 0.5;
+	float disc = 1.0 - smoothstep(0.34, 0.46, length(f));
+	float rnd = h2(cell + 7.0);
+	float far = max(smoothstep(0.25, 0.7, max(fwidth(sq.x), fwidth(sq.y))), knot);
+	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
+	vec3 c = mix(top_col, top_hi_col, 0.25 + 0.3 * rnd * disc);
+	c = mix(c, top_col * (0.9 + 0.2 * rnd), (1.0 - disc) * 0.25 * (1.0 - far));
+	c = mix(c, mix(top_col, top_hi_col, 0.4), far);
+	float glint = pow(rnd, 6.0) * disc * (1.0 - far);
+	c = mix(c, sequin_col, glint * 0.75 + rim * 0.2);
+	c *= mix(0.68 + 0.5 * sh, 0.62 + 0.62 * sh, knot);
+	// the hems: a rolled edge piped in silver
+	float hem = max(1.0 - smoothstep(0.03, 0.05, v), smoothstep(0.95, 0.97, v)) * (1.0 - knot);
+	vec3 mc = mix(metal_dark_col, metal_col, 0.55 + 0.45 * rim);
+	c = mix(c, mc, hem * 0.85);
+	ALBEDO = pow(max(c, vec3(0.0)), vec3(2.2));
+	ROUGHNESS = mix(0.3, 0.35, hem);
+	SPECULAR = 0.7;
+	METALLIC = 0.25 * hem;
+	EMISSION = pow(sequin_col, vec3(2.2)) * glint * 0.25;
+	if (!FRONT_FACING) { ALBEDO = pow(top_col * 0.4, vec3(2.2)); }
+}
+"""
 
 
 # Two meshes' arrays in one surface (same format: CUSTOM0, skin).

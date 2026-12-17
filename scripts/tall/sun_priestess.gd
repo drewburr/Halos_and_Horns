@@ -4,7 +4,8 @@
 # everything else:
 #   - a gold bodice with a sweetheart top (the figure's D cup, a little cleavage above the sweetheart's point), a sun
 #     rising at its pointed lower edge with its rays fanning up over both cups, gold piping along its edges, a sun-stone
-#     at the sweetheart's point; halter straps from the cups up to her collar; a bare midriff;
+#     at the sweetheart's point; a halter strap from each cup up over her shoulders, joined behind her neck (Dec 17:
+#     _halter); a bare midriff;
 #   - bare shoulders, arms and back; gold armlets on the upper arms (two rolled bands, a little sun on the outside) and
 #     long gold cuffs engraved with rays at the wrists; a slim gold collar with a tiny sun at the base of her neck;
 #   - a jewelled gold belt with sun discs, festoons of fine gold chain over the skirt and sun-disc pendants hanging;
@@ -342,6 +343,84 @@ static func _collar(b) -> void:
 	_sun(b, Vector3(0.0, COLLAR_Y - 0.001, nf.y + nf.z + 0.0034), Vector3(0, 0, 1), Vector3.UP, 0.0068, 0, true, 1.0, 14)
 
 
+# Her halter (Dec 17, Ted: the painted straps looked like "two rectangles pieced together in front", and they were
+# not joined behind: her own head's neck painted their back half, so with any other head they just ended): one gold
+# strap, a real band lying on her, from the top of her left cup up and out a little toward her shoulder, over the
+# top of the shoulder beside her neck, down round behind to the middle of her back under her neck, and on the same
+# way round to her right cup. HALTER_PATH: [th (round from her front toward her side), y] along one side, front to
+# back; each end tucks under the sweetheart's piping.
+const HALTER_PATH := [[0.351, 1.709], [0.4, 1.745], [0.47, 1.78], [0.56, 1.812], [0.68, 1.842], [0.86, 1.868],
+		[1.1, 1.888], [1.38, 1.898], [1.66, 1.9], [1.95, 1.896], [2.25, 1.889], [2.55, 1.881], [2.85, 1.876], [PI, 1.874]]
+const HALTER_W := 0.0058   # half its width
+const HALTER_T := 0.0015   # its thickness
+
+
+static func _halter(b) -> void:
+	# the path: Catmull-Rom through HALTER_PATH (th, y), her left side front to back then her right back to front
+	var ctl := []
+	for e: Array in HALTER_PATH:
+		ctl.append(Vector2(float(e[0]), float(e[1])))
+	var one := []
+	for i in ctl.size() - 1:
+		var p0: Vector2 = ctl[maxi(i - 1, 0)]
+		var p1: Vector2 = ctl[i]
+		var p2: Vector2 = ctl[i + 1]
+		var p3: Vector2 = ctl[mini(i + 2, ctl.size() - 1)]
+		for k in 6:
+			var t := k / 6.0
+			one.append(0.5 * (2.0 * p1 + (p2 - p0) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t * t
+					+ (3.0 * p1 - p0 - 3.0 * p2 + p3) * t * t * t))
+	one.append(ctl[ctl.size() - 1])
+	var tys := []
+	for q: Vector2 in one:
+		tys.append(q)
+	for i in range(one.size() - 2, -1, -1):
+		var q: Vector2 = one[i]
+		tys.append(Vector2(TAU - q.x, q.y))    # (her right: round past her back)
+	var pts := []
+	var nrm := []
+	for q: Vector2 in tys:
+		var a := PI * 0.5 - q.x
+		pts.append(F.torso_out(q.y, a, 0.0004, 1.0))
+		nrm.append(F.torso_normal(q.y, a, 1.0))
+	# its section: a flat band, edges rolled; UV.x across it (-1 .. 1: the laced strap's bright edges and stitching)
+	var prof := [Vector2(-1.0, 0.45), Vector2(-0.82, 1.0), Vector2(-0.3, 1.08), Vector2(0.3, 1.08), Vector2(0.82, 1.0),
+			Vector2(1.0, 0.45), Vector2(0.8, 0.0), Vector2(-0.8, 0.0)]
+	var n := prof.size()
+	b.group()
+	b.paint(Color(1, 1, 1, A_CHAIN), P_GOLD)
+	var base: int = b.v.size()
+	var m := pts.size()
+	var cen := []
+	for i in m:
+		var t: Vector3 = ((pts[mini(i + 1, m - 1)] as Vector3) - (pts[maxi(i - 1, 0)] as Vector3)).normalized()
+		var nn: Vector3 = nrm[i]
+		nn = (nn - t * nn.dot(t)).normalized()
+		var w := t.cross(nn).normalized()
+		# (narrowing a touch behind her neck)
+		var hw := HALTER_W * lerpf(1.0, 0.86, smoothstep(1.2, 2.4, minf(tys[i].x, TAU - tys[i].x)))
+		var p: Vector3 = pts[i]
+		cen.append(p + nn * HALTER_T * 0.5)
+		for pr: Vector2 in prof:
+			b.add(p + w * pr.x * hw + nn * pr.y * HALTER_T, Vector2(pr.x, float(i) / (m - 1)), Vector2.ZERO)
+	for i in m - 1:
+		for j in n:
+			var j2 := (j + 1) % n
+			var a := base + i * n + j
+			var bb := base + i * n + j2
+			var c := base + (i + 1) * n + j2
+			var d := base + (i + 1) * n + j
+			var out: Vector3 = b.v[a] - (cen[i] as Vector3)
+			b.tri(a, bb, c, out)
+			b.tri(a, c, d, out)
+	# (its ends: closed, tucked under the piping)
+	for e: int in [0, m - 1]:
+		var cc: int = b.add(cen[e], Vector2(0.0, float(e) / (m - 1)), Vector2.ZERO)
+		var dirn: Vector3 = ((pts[e] as Vector3) - (pts[1 if e == 0 else m - 2] as Vector3)).normalized()
+		for j in n:
+			b.tri(cc, base + e * n + j, base + e * n + (j + 1) % n, dirn)
+
+
 # Gold piping along a loop round her: a little round rope `r` thick.
 static func _piping(b, loop: Array, r: float) -> void:
 	b.group()
@@ -364,7 +443,8 @@ static func _gold_mesh() -> ArrayMesh:
 		var c := F.arm_point(side, 0.409, 0.0, 0.0072)
 		var nn := (c - F.arm_center(side, 0.409)).normalized()
 		_sun(b, c, nn, Vector3(side, 0, 0), 0.0085, 10, true, 1.0, 14)
-	# (no collar: Ted, Dec 10, note 3: a band at the neck reads as a grey bar in the Wardrobe; the halter ties behind her hair)
+	# (no collar: Ted, Dec 10, note 3: a band at the neck reads as a grey bar in the Wardrobe)
+	_halter(b)
 	_piping(b, _line_loop(_neck_line, 1.7, 0.0026, 72), 0.0028)
 	_piping(b, _line_loop(_bodice_lo, 1.47, 0.0026, 56), 0.0028)
 	# the sun-stone at the sweetheart's point; the sun rising at the bodice's lower point
@@ -1701,34 +1781,20 @@ void fragment() {
 		rough = kind > 0.15 ? 0.28 : 0.22;
 		spec = 0.6;
 	} else if (part < 2.5) {
-		// the torso: skin above the bodice (and the halter's straps round her neck), the gold bodice, her midriff (bare,
+		// the torso: skin above the bodice, the gold bodice, her midriff (bare,
 		// or the sheer saffron panel), the saffron under-slip below the belt
 		float ax = abs(rp.x);
 		float fr = smoothstep(-0.04, 0.04, rp.z);
 		float nl = sp_neck(rp);
 		float lo = sp_lo(rp);
 		float bl = sp_belt(rp) - 0.012;
-		// the halter straps: from each cup's top up the base of her neck and on round behind it (halter(): her head's
-		// neck paints the same straps where it covers the body)
-		vec2 hz = halter(rp);
-		float sdist = hz.x;
-		float sw = hz.y;
-		float strap = inside(sdist - sw);
-		if (rp.y > nl && strap < 0.5) {
+		// (her halter's strap is its own band now: _halter)
+		if (rp.y > nl) {
 			c = mix(sk, gilt_col, fres * 0.1);
 			c *= cleave_ao(rp);
 			back = skin_shade(rp);
 			rough = 0.5;
 			spec = 0.4;
-		} else if (rp.y > nl) {
-			// a strap: polished gold, its edges rolled
-			is_gold = true;
-			float e = sdist / sw;
-			NORMAL = bump(NORMAL, VERTEX, 0.0009 * (1.0 - e * e), relief_k);
-			c = mix(gold, gold_hi_col, smoothstep(0.55, 0.95, e) * 0.35);
-			c = mix(c, gold_dark_col, band(e - 0.55, 0.06) * 0.35);
-			rough = 0.26;
-			spec = 0.6;
 		} else if (rp.y > lo) {
 			is_gold = true;
 			vec2 rel = bodice_relief(ax, rp.y, fr);

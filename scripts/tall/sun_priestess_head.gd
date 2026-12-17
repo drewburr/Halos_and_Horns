@@ -818,33 +818,11 @@ static func _code() -> String:
 	return code
 
 
-# Her halter's two gold straps (Dec 10: the sun collar they ran up to is gone, a band at the neck read as a grey bar in
-# the Wardrobe): from each cup's top up the base of her neck, then on round the side of her neck and behind it, rising
-# under her hair. Painted where they fall, by her body (sun_priestess.gd) and by this head's neck (which covers the body
-# from the base of the neck up), with the same lines. halter(p): x the distance from a strap's middle line, y its half
-# width (model space).
+# Her halter's straps were painted here on her neck (Dec 10); since Dec 17 they are a band of their own on her body
+# (sun_priestess.gd _halter), so they show whatever head she wears. halter() is kept, painting nothing.
 const HALTER_GLSL := """
 vec2 halter(vec3 p) {
-	float ax = abs(p.x);
-	// up the chest, in front
-	vec2 s0 = vec2(0.07, 1.7152);
-	vec2 s1 = vec2(0.047, 1.906);
-	vec2 sq = vec2(ax, p.y) - s0;
-	vec2 sd = s1 - s0;
-	float st = clamp(dot(sq, sd) / dot(sd, sd), 0.0, 1.0);
-	float d = p.z > 0.0 ? length(sq - sd * st) : 1.0;
-	float w = mix(0.0095, 0.0068, st);
-	// round the neck (its middle a little behind as it rises, as tall_figure.gd's neck_zc): from the front strap's end
-	// (~0.6 rad round from her front), going on up as it turns (steep at first, as the strap comes up her chest, then
-	// easing) to ~5 cm higher at the side and behind, under her hair; only on the neck itself, not out over the shoulders
-	float zc = -0.006 + 0.06 * (p.y - 1.84);
-	float a = atan(ax, p.z - zc);
-	float rh = length(vec2(ax, (p.z - zc) / 1.05));
-	float t = max(a - 0.6, 0.0);
-	float yp = 1.906 + 0.05 * (1.0 - exp(-3.2 * t));
-	float slope = 0.16 * exp(-3.2 * t) / max(rh, 0.05);   // (its climb per metre round: the distance across it, not up)
-	float d2 = (a > 0.55 && rh < 0.088 && p.y > 1.87) ? abs(p.y - yp) / sqrt(1.0 + slope * slope) : 1.0;
-	return d2 - 0.0068 < d - w ? vec2(d2, 0.0068) : vec2(d, w);
+	return vec2(1.0, 0.0);
 }
 """
 

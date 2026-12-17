@@ -308,7 +308,12 @@ class Bag:
 				tri(a, c, d, o)
 
 	# Rings joined into a tube (each ring a closed loop), outward from each ring's middle; ends capped if asked.
-	func tube(rings: Array, caps := true, uv2s := []) -> void:
+	# seam (Dec 17): the last column of quads closes onto its own copy of column 0 with UV.x 1.0 (and UV2.y 1.0 when
+	# UV2 is the default), not back onto UV.x 0: a shader patterning by UV.x round the tube otherwise squeezes the whole
+	# pattern into that one strip (Ted's "little patches of color missing from their pants": a plain pale stripe down
+	# the inside front of every check trouser leg). The copies go AFTER all the rings' vertices, so base + i * n + j is
+	# still every ring vertex; they sit where column 0 does, so commit() welds their normals with it (same group).
+	func tube(rings: Array, caps := true, uv2s := [], seam := false) -> void:
 		var n: int = rings[0].size()
 		var cen := []
 		for r in rings:
@@ -320,6 +325,10 @@ class Bag:
 		for i in rings.size():
 			for j in n:
 				add(rings[i][j], Vector2(float(j) / n, float(i) / maxf(rings.size() - 1, 1)), uv2s[i] if i < uv2s.size() else Vector2(float(i) / maxf(rings.size() - 1, 1), float(j) / n))
+		var sb := v.size()
+		if seam:
+			for i in rings.size():
+				add(rings[i][0], Vector2(1.0, float(i) / maxf(rings.size() - 1, 1)), uv2s[i] if i < uv2s.size() else Vector2(float(i) / maxf(rings.size() - 1, 1), 1.0))
 		for i in rings.size() - 1:
 			var mid: Vector3 = (cen[i] + cen[i + 1]) * 0.5
 			for j in n:
@@ -328,6 +337,9 @@ class Bag:
 				var b := base + i * n + j2
 				var c := base + (i + 1) * n + j2
 				var d := base + (i + 1) * n + j
+				if seam and j2 == 0:
+					b = sb + i
+					c = sb + i + 1
 				var o: Vector3 = (v[a] + v[b] + v[c] + v[d]) * 0.25 - mid
 				tri(a, b, c, o)
 				tri(a, c, d, o)

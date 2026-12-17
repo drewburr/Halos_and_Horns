@@ -185,7 +185,7 @@ static func trouser_leg(b, fig, side: float, y0: float, o: Dictionary, n := 24, 
 			ring.append(trouser_pt(fig, side, yy, a, o, float(e[1])))
 		rings.append(ring)
 		uv2s.append(Vector2(hem, side))
-	b.tube(rings, false, uv2s if uv2s_y else [])
+	b.tube(rings, false, uv2s if uv2s_y else [], true)
 
 
 # ================================================================ a torso panel that hangs

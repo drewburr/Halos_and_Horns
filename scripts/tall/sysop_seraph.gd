@@ -13,7 +13,7 @@
 #     armholes, ribbed bands at the neck, armholes and hem; the hem just over the trousers' waistband;
 #   - a little access badge clipped to the vest's left chest (a halo-and-wings mark, a photo, a barcode, a green light,
 #     a tiny rubber duck in its corner: the old sandbox's duck);
-#   - a slim steel watch on his left wrist, a soft cyan glance on its dark face;
+#   - a slim steel watch on his left wrist (Dec 17: its face a quarter bigger), a soft cyan glance on its dark face;
 #   - slim tailored navy trousers at his natural waist (the hips are the upper's torso: TROUSER_TOP), the seat smoothed
 #     over (_tailor), the legs falling straight from the knee (garment_kit.gd's trouser leg), a pressed crease down
 #     each leg, slanted side pockets, a light break over the shoes;
@@ -75,12 +75,22 @@ const ROLL_X := 0.69      # the sleeves end here (rolled), the forearm bare beyo
 const TROUSER_TOP := 1.395
 const WAISTBAND_Y := 1.358
 # The vest (SHADER's vest_d is the same shape, in GLSL): its hem, the V's point and slope, the armholes (an ellipse in
-# the angle round from his side and height: centre, half height, half width in radians), its top round the neck.
+# the angle round from his side and height: centre, half height, half width in radians), its neck (NECK_R: how far
+# from the neck's middle line its edge lies, round behind and over the shoulders). Dec 17 (Ted: "The fabric ends and
+# the vest stays up on both sides impossibly"): the armholes used to rise past the shoulder's top and the neck was cut
+# level at 1.878, so front and back never met; now the armholes close below the shoulder and the vest's straps run on
+# over the top of each shoulder to its neck edge.
 const VEST_HEM := 1.332
 const V_BOT := 1.635
 const V_SLOPE := 0.27
-const ARM_YC := 1.80
-const ARM_HY := 0.118
+const ARM_YC := 1.772
+const ARM_HY := 0.1
+const NECK_R := 0.112
+const NECK_Y0 := 1.868     # (below this the neck never cuts it: his back is flat, near the neck's line)
+# (and the armhole's top: an ellipsoid round the shoulder joint, so each strap ends inside the sleeve's cap, which
+# rises above the torso out past ~0.145)
+const SH_C := Vector3(0.205, 1.80, -0.005)
+const SH_R := Vector3(0.101, 0.118, 0.12)
 const ARM_WA := 0.6
 const VEST_OFF := 0.0075   # how far the vest stands off the shirt (the tie under it, 2-4 mm)
 
@@ -310,11 +320,13 @@ static func _vest_d(p: Vector3) -> float:
 	var dv := 1.0
 	if th < 1.3:
 		dv = (ax - V_SLOPE * (p.y - V_BOT)) * 0.965
-	var ytop := lerpf(1.878, 1.871, smoothstep(1.9, 2.9, th))
-	var dt := ytop - p.y
+	var zc := -0.006 + 0.012 * (p.y - 1.84) / 0.2   # (M.neck_zc)
+	var dt := maxf(Vector2(p.x, (p.z - zc) / 1.05).length() - NECK_R, NECK_Y0 - p.y)
 	var ph := PI * 0.5 - th
 	var e := Vector2(ph / ARM_WA, (p.y - ARM_YC) / ARM_HY).length()
 	var da := (e - 1.0) * 0.1
+	var e2 := ((Vector3(ax, p.y, p.z) - SH_C) / SH_R).length()
+	da = minf(da, (e2 - 1.0) * 0.1)
 	return minf(minf(dv, dt), da)
 
 
@@ -366,6 +378,21 @@ static func _vest_mesh() -> ArrayMesh:
 				var nr := lerpf(rt, minf(rt, H.neck_skin(p.y) + 0.0015 + off), t)
 				hv *= nr / maxf(rt, 1e-5)
 				p = Vector3(hv.x, p.y, hv.y * 1.05 + zc)
+			# (over the top of each shoulder the sleeve's cap is the arm's, standing above the torso: the strap lies
+			# over it, off it as far as the vest is off the shirt)
+			if absf(p.x) > 0.115 and p.y > 1.83:
+				var sd := signf(p.x)
+				var c := M.arm_center(sd, absf(p.x))
+				var q2 := Vector2(p.y - c.y, p.z - c.z)
+				var phi := atan2(q2.y, q2.x)
+				var w := 1.0 - smoothstep(0.75, 1.15, absf(phi))
+				if w > 0.0:
+					var ap := M.arm_point(sd, absf(p.x), phi if phi >= 0.0 else phi + TAU)
+					var rs := Vector2(ap.y - c.y, ap.z - c.z).length() + off + 0.0015
+					var rq := q2.length()
+					if rq < rs:
+						q2 *= lerpf(rq, rs, w) / maxf(rq, 1e-5)
+						p = Vector3(p.x, c.y + q2.x, c.z + q2.y)
 			row.append(p)
 			drow.append(_vest_d(p))
 		rows.append(row)
@@ -629,19 +656,22 @@ static func _badge(b, y: float, x: float) -> void:
 
 # A slim steel watch on the wrist (side): a link bracelet round it, the case on the back of the wrist (palm down at rest:
 # the arm's top), its dark face.
+# (Dec 17, Ted: "slightly increase the watch-face size": the case and face WATCH_K bigger, the bracelet a little wider)
 const WATCH_X := 0.94
+const WATCH_K := 1.25
 static func _watch(b, side: float) -> void:
 	b.paint(Color(1, 1, 1, 1), P_METAL)
-	_arm_ring(b, side, [[WATCH_X - 0.0085, -0.001], [WATCH_X - 0.0075, 0.0026], [WATCH_X + 0.0075, 0.0026], [WATCH_X + 0.0085, -0.001]], 20)
+	_arm_ring(b, side, [[WATCH_X - 0.0098, -0.001], [WATCH_X - 0.0088, 0.0026], [WATCH_X + 0.0088, 0.0026], [WATCH_X + 0.0098, -0.001]], 20)
 	var top := M.arm_point(side, WATCH_X, 0.0, 0.0)
 	var c := M.arm_center(side, WATCH_X)
 	var up := (top - c).normalized()
 	var along := Vector3(side, 0, 0)
-	_lathe(b, top + up * 0.001, up, along, [[0.0, 0.0], [0.0135, 0.0], [0.0145, 0.0022], [0.0138, 0.0046], [0.0118, 0.0052], [0.0, 0.0052]], 18)
+	var k := WATCH_K
+	_lathe(b, top + up * 0.001, up, along, [[0.0, 0.0], [0.0135 * k, 0.0], [0.0145 * k, 0.0022], [0.0138 * k, 0.0046], [0.0118 * k, 0.0054], [0.0, 0.0054]], 22)
 	# the crown, at the side toward his hand
-	_lathe(b, top + up * 0.0028 + along * 0.0142, along, up, [[0.0, 0.0], [0.0022, 0.0], [0.0022, 0.003], [0.0, 0.003]], 8)
+	_lathe(b, top + up * 0.0028 + along * 0.0142 * k, along, up, [[0.0, 0.0], [0.0022, 0.0], [0.0022, 0.003], [0.0, 0.003]], 8)
 	b.paint(Color(1, 1, 1, 1), P_WATCH)
-	_lathe(b, top + up * 0.0062, up, along, [[0.0, -0.0004], [0.0112, -0.0004], [0.0112, 0.0003], [0.0, 0.0003]], 18, true)
+	_lathe(b, top + up * 0.0064, up, along, [[0.0, -0.0004], [0.0112 * k, -0.0004], [0.0112 * k, 0.0003], [0.0, 0.0003]], 22, true)
 
 
 # ================================================================ the legs: slim tailored trousers and monk-strap shoes
@@ -1056,11 +1086,13 @@ float vest_d(vec3 p) {
 	float th = atan(ax, p.z);
 	float dv = 1.0;
 	if (th < 1.3) { dv = (ax - 0.27 * (p.y - 1.635)) * 0.965; }
-	float ytop = mix(1.878, 1.871, smoothstep(1.9, 2.9, th));
-	float dt = ytop - p.y;
+	float zc = -0.006 + 0.012 * (p.y - 1.84) / 0.2;
+	float dt = max(length(vec2(p.x, (p.z - zc) / 1.05)) - 0.112, 1.868 - p.y);
 	float ph = 1.5707963 - th;
-	float e = length(vec2(ph / 0.6, (p.y - 1.80) / 0.118));
+	float e = length(vec2(ph / 0.6, (p.y - 1.772) / 0.1));
 	float da = (e - 1.0) * 0.1;
+	float e2 = length((vec3(ax, p.y, p.z) - vec3(0.205, 1.80, -0.005)) / vec3(0.101, 0.118, 0.12));
+	da = min(da, (e2 - 1.0) * 0.1);
 	return min(min(dv, dt), da);
 }
 

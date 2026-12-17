@@ -948,7 +948,7 @@ static func leg_tube(b, side: float, y0 := LEG_TOP, y1 := LEG_BOT, d := 0.0, sid
 		for j in sides:
 			ring.append(leg_point(side, y, TAU * j / sides, d))
 		rings.append(ring)
-	b.tube(rings, caps)
+	b.tube(rings, caps, [], true)    # (seam: see Bag.tube; Dec 17)
 
 
 static func leg(b, side: float) -> void:

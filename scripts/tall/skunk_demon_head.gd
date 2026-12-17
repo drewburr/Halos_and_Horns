@@ -36,7 +36,7 @@ const PALETTE := {
 	"horn": "#e9dfcd", "horn_dark": "#9a8c78", "horn_tip": "#5a2a62",
 }
 
-const P_FUR := 0.0         # the body (the stripes from where it is; the bandeau painted round her bust)
+const P_FUR := 0.0         # the body (the stripes from where it is)
 const P_FACE := 1.0        # the head's shell
 const P_NOSE := 2.0
 const P_EYE := 3.0
@@ -758,42 +758,7 @@ void fragment() {
 		spec = mix(0.3, 0.24, wt);
 		if (abs(part - 11.0) < 0.5) { rough = 0.86; spec = 0.2; }
 		if (part < 0.5) {
-			// her top (Dec 11, Ted: the plum bandeau barely showed on her dark fur): a sequinned halter (HALTER_OPT) round
-			// her bust, a silver piping at both edges, two straps up from its top to tie behind her neck under the ruff
-			float yb0 = 1.545;
-			float yb1 = 1.71 - 0.025 * smoothstep(0.0, -0.1, p.z);
-			float band = smoothstep(yb0 - 0.002, yb0 + 0.002, p.y) * smoothstep(yb1 + 0.002, yb1 - 0.002, p.y) * step(abs(p.x), 0.27);
-			// the halter straps: from the top's edge over each breast in toward the neck (front only)
-			float sy = clamp((p.y - 1.69) / 0.2, 0.0, 1.0);
-			float sx = mix(0.085, 0.042, sy);
-			float strap = (1.0 - smoothstep(0.011, 0.014, abs(abs(p.x) - sx))) * step(1.69, p.y) * step(p.y, 1.92)
-					* smoothstep(-0.01, 0.03, p.z);
-			band = max(band, strap);
-			if (band > 0.0) {
-				// sequins: rows of small round discs, each tilted its own way so a few catch the light
-				vec2 sq = vec2(atan(p.x, p.z) * 0.14, p.y) / 0.0055;
-				sq.x += 0.5 * mod(floor(sq.y), 2.0);
-				vec2 cell = floor(sq);
-				vec2 f = fract(sq) - 0.5;
-				float disc = 1.0 - smoothstep(0.36, 0.46, length(f));
-				float rnd = h3(vec3(cell, 7.0));
-				float far = smoothstep(0.25, 0.7, max(fwidth(sq.x), fwidth(sq.y)));
-				float rim = pow(1.0 - abs(dot(NORMAL, VIEW)), 2.0);
-				vec3 sc = mix(top_col, top_hi_col, 0.25 + 0.5 * rnd * disc);
-				float glint = pow(rnd, 6.0) * disc * (1.0 - far);
-				sc = mix(sc, sequin_col, glint * 0.8 + rim * 0.25);
-				sc = mix(sc, top_col * (0.85 + 0.3 * rnd), (1.0 - disc) * 0.35 * (1.0 - far));
-				sc = mix(sc, mix(top_col, top_hi_col, 0.45), far);
-				float pipe = max(1.0 - smoothstep(0.002, 0.004, abs(p.y - yb0 - 0.003)), 1.0 - smoothstep(0.002, 0.004, abs(p.y - yb1 + 0.003)));
-				pipe *= 1.0 - strap;
-				sc = mix(sc, metal_col, pipe * 0.85);
-				c = mix(c, sc, band);
-				emit += sequin_col * glint * 0.35 * band;
-				h = mix(h, 0.0005 * disc * (1.0 - far), band);
-				fuzz *= 1.0 - band;
-				rough = mix(rough, 0.22, band);
-				spec = mix(spec, 0.75, band);
-			}
+			// (her top is its own piece since Dec 17: skunk_demon.gd _top_mesh)
 			// pads under her hands and paws, toe beans
 			if ((abs(p.x) > 0.975 && n0.y < -0.55) || (p.y < 0.035 && n0.y < -0.4)) {
 				c = pad_col * (0.8 + 0.3 * n3(p * 400.0));

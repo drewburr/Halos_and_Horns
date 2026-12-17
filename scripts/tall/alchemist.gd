@@ -7,7 +7,7 @@
 #     edges and the collar's; roomy sleeves with navy cuffs; the skirt open from the waist, swinging on Krampus's four
 #     coat panels (krampus.gd CoatPanels), lined in navy (two-sided: its back faces are the lining);
 #   - the waistcoat (#002766, a faint damask) with two rows of gold buttons and gold piping, pointed at its hem, a white
-#     shirt in its V and a cravat in the fade's lighter blue;
+#     shirt in its V and a bow tie in the fade's lighter blue (Dec 17: it was a cravat; Ted: "a nice bow tie");
 #   - nothing in his hands (Ted): navy leather gloves with flared gold gauntlet cuffs and a gold plate over the back of
 #     each hand (Ted liked "the beautiful golden things in A37");
 #   - his bandolier (Ted: "some kind of waist, or diagonal-across-the-chest belt that has vials of things in them"): a
@@ -51,7 +51,7 @@ const P_COAT := 1.0        # COLOR.a: 1 the body (UV.x round from his left front
                            # sleeve, 0.5 the collar's outside (UV.y 0 its foot .. 1 its top)
 const P_NAVY := 2.0        # COLOR.a: 1 the waistcoat, 0.8 the collar's lining, 0.6 a cuff, 0.5 the trousers
 const P_GOLD := 3.0        # COLOR.a: 1 polished, 0.9 engraved (the gauntlets and hand plates)
-const P_SHIRT := 4.0       # COLOR.a: 1 the shirt, 0.5 the cravat
+const P_SHIRT := 4.0       # COLOR.a: 1 the shirt, 0.5 the bow tie's wings, 0.45 its knot
 const P_GLOVE := 5.0
 const P_BOOT := 6.0        # COLOR.a: 1 the leather, 0.5 the sole, 0.3 a strap
 const P_LEATHER := 7.0     # the bandolier (UV.x across -1..1, UV.y along in m) and the vials' loops
@@ -581,7 +581,7 @@ static func _skirt_mesh() -> ArrayMesh:
 	return _cache["skirt"]
 
 
-# ================================================================ the trims: lapels, collar, cuffs, shirt and cravat
+# ================================================================ the trims: lapels, collar, cuffs, shirt and bow tie
 
 const LAPEL_W := 0.056
 
@@ -726,30 +726,31 @@ static func _trims_mesh() -> ArrayMesh:
 		srings.append(ring)
 	b.group()
 	b.tube(srings, false)
-	# ---- the cravat: a flat knot at his throat, a full ruffled fall of silk spreading down the shirt's V
+	# ---- the bow tie (Ted, Dec 17: the cravat "just sorta ends"; "a nice bow tie"): a pinched knot at the front of the
+	# collar and two butterfly wings, broad at their ends, curving back a little round his neck. COLOR.a 0.45 the knot,
+	# 0.5 the wings (the shader's crease lines run out from the knot across the wings).
+	var ty := 1.884
+	var kz := M.neck_zc(ty) + (M.neck_skin_r(ty) + 0.0062) * 1.05 + 0.005
+	var kc := Vector3(0.0, ty, kz)
 	b.paint(Color(1, 1, 1, 0.5), P_SHIRT)
-	var kz := M.neck_zc(1.868) + (M.neck_skin_r(1.868) + 0.005) * 1.05
-	var kc := Vector3(0.0, 1.868, kz + 0.002)
+	for side: float in [-1.0, 1.0]:
+		b.group()
+		b.blob(kc + Vector3(side * 0.0275, 0.0, -0.0016), 10, 18, func(d: Vector3) -> Vector3:
+			# a pillow: the sphere squared off, the wing's height growing from the knot out to its end
+			var ex := signf(d.x) * pow(absf(d.x), 0.55)
+			var ey := signf(d.y) * pow(absf(d.y), 0.7)
+			var s := (ex * side + 1.0) * 0.5
+			var hh := 0.0066 + 0.0118 * smoothstep(0.0, 1.0, s)
+			# (the end's middle dips in a little: a butterfly's notch)
+			hh *= 1.0 - 0.16 * pow(s, 6.0) * (1.0 - absf(ey))
+			var dz := 0.0048 * d.z * (1.0 - 0.25 * s)
+			return Vector3(0.0262 * ex, hh * ey + 0.001 * sin(s * PI), dz - 0.0075 * s * s))
+	b.paint(Color(1, 1, 1, 0.45), P_SHIRT)
 	b.group()
-	b.blob(kc, 8, 14, func(d: Vector3) -> Vector3:
-		return Vector3(d.x * 0.017 * (1.0 + 0.1 * sin(d.y * 7.0)), d.y * 0.0105, d.z * 0.0075))
-	var fall := []
-	for i in 10:
-		var t := float(i) / 9.0
-		var y := lerpf(1.862, 1.752, t)
-		var p := M.torso_front(minf(y, M.TOP_Y), 0.0, vest_d(y, PI * 0.5) + 0.003 + 0.009 * sin(t * PI) + 0.004 * (1.0 - t), 1.0)
-		fall.append(p)
-	var nf := fall.size()
-	b.group()
-	b.sweep(fall, Vector3.BACK, 20, func(i: int, j: int) -> Vector2:
-		var t := float(i) / (nf - 1)
-		var a := TAU * j / 20.0
-		var w := (0.011 + 0.03 * sin(minf(t * 1.25, 1.0) * PI * 0.5)) * (1.0 - 0.75 * pow(smoothstep(0.7, 1.0, t), 2.0))
-		var ca := cos(a)
-		# (pleated: the whole section waves front to back across its width, both faces together, so it never folds
-		# through itself)
-		var pleat := 0.002 * sin(ca * 1.8 * PI + t * 2.0) * smoothstep(0.08, 0.45, t)
-		return Vector2(ca * w, sin(a) * (0.0042 + 0.0018 * t) + pleat), true)
+	b.blob(kc + Vector3(0.0, 0.0, 0.0012), 8, 14, func(d: Vector3) -> Vector3:
+		var ex := signf(d.x) * pow(absf(d.x), 0.7)
+		var ey := signf(d.y) * pow(absf(d.y), 0.7)
+		return Vector3(ex * 0.0086, ey * 0.0094 * (1.0 - 0.12 * ex * ex), d.z * 0.006))
 	_cache["trims"] = b.commit()
 	return _cache["trims"]
 
@@ -1447,8 +1448,17 @@ void fragment() {
 			c = shirt_col * (0.88 + 0.12 * facing);
 			rough = 0.7;
 		} else {
-			// the cravat: lighter blue silk, a sheen along its folds
+			// the bow tie: lighter blue silk, a sheen along its folds; on the wings, soft creases fanning out from the
+			// knot; the knot a shade deeper
 			c = mix(cravat_col * 0.85, cravat_hi_col, pow(1.0 - facing, 1.5) * 0.6 + 0.12 * n3(rp * 300.0));
+			if (a > 0.47) {
+				vec2 q = vec2(abs(rp.x), rp.y - 1.884);
+				float fan = atan(q.y, q.x + 0.004);
+				float cr = 0.5 + 0.5 * sin(fan * 26.0);
+				c *= 1.0 - 0.16 * smoothstep(0.55, 1.0, cr) * smoothstep(0.006, 0.014, q.x);
+			} else {
+				c *= 0.86;
+			}
 			rough = 0.5;
 			spec = 0.35;
 		}
