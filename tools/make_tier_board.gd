@@ -8,7 +8,8 @@ extends SceneTree
 # "moved" dot stays on Ted's moves) and cards that weren't on it get "new": true. Pictures are named by item id, so
 # an added or renamed item only adds a file. Read the board back with tools/make_loot_tiers.py --moves.
 #
-# Card fields: id, name, team, kind, tier, first, new?, pic (p/<id>.webp) or color (trails and skins).
+# Card fields: id, name, team, kind, tier, first, new?, pic (p/<id>.webp) and/or color (trails and skins).
+# Blessings and flames get a picture only after tools/make_blessing_stills.gd has drawn them (a windowed tool).
 
 const PIC_H := 150
 
@@ -54,8 +55,10 @@ func _init() -> void:
 			files = ["%s-set-%s-%s-%s" % [role, v, v, v], "%s-head-%s" % [role, v]]
 		elif k in ["head", "upper", "lower", "crown"]:
 			files = ["%s-%s-%s" % [role, k, v]]
+		elif k == "trail":   # (stills of the Wardrobe's live card, from tools/make_blessing_stills.gd; Dec 17)
+			files = ["../../tools/previews/blessings/%s-trail-%s" % [role, v]]
 		for f in files:
-			var p := "res://assets/wardrobe_thumbs/%s.png" % f
+			var p := ("res://assets/wardrobe_thumbs/%s.png" % f).simplify_path()
 			if FileAccess.file_exists(p):
 				var img := Image.load_from_file(ProjectSettings.globalize_path(p))
 				img.resize(int(img.get_width() * float(PIC_H) / img.get_height()), PIC_H, Image.INTERPOLATE_LANCZOS)

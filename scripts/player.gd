@@ -1819,7 +1819,9 @@ func _ride_along() -> void:
 			var to: Vector3 = on[0].carry(global_position, int(on[1]), _ride_t, t)
 			if possessed_type != "" and int(on[1]) < 0:
 				to = on[0].lift_to_deck(to)   # (a disguise never sinks into the deck)
-			if to.distance_to(global_position) < 0.5:   # (after a long hitch, don't jump)
+			# (only a stale ride clock is skipped: a long frame or loading hitch still turns with the deck, or a disguise
+			# would fall behind the real props on it, which go by the clock; Dec 17)
+			if t - _ride_t < 3.0 and to.distance_to(global_position) < 3.0:
 				_ride_step = to - global_position
 				global_position = to
 				if possessed_type != "":
@@ -1844,6 +1846,10 @@ func _ride_check() -> void:
 				if c.get_normal().y > 0.7 and _ride_of(c.get_collider()) != []:
 					_ride_on = _ride_of(c.get_collider())
 					break
+	elif not was.is_empty() and is_instance_valid(was[0]) and not flying and velocity.y <= 0.5:
+		# (didn't jump, just lost the floor for a step: on a slow frame the deck moves further under the body between
+		# steps. Still over the ride, it keeps riding, or that step's turn is lost and a disguise falls behind; Dec 17)
+		_ride_on = _ride_at(global_position + Vector3.UP * 0.2, 0.8)
 	elif not was.is_empty() and is_instance_valid(was[0]) and possessed_type == "" and not flying and velocity.y > 0.5:
 		# (jumped off it: the ride's own speed comes along, as it would)
 		var ahead: Vector3 = was[0].carry(global_position, int(was[1]), _ride_t, _ride_t + 0.1) - global_position

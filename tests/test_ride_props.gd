@@ -76,7 +76,9 @@ func _run() -> void:
 	var a0: Array = polar(on_deck)
 	var a1: Array = polar(crate.global_position)
 	check(absf(a1[0] - a0[0]) < 0.02 and absf(a1[2] - a0[2]) < 0.02, "a real crate on the deck keeps its place on it (radius %.2f of %.2f, height %.2f of %.2f)" % [a1[0], a0[0], a1[2], a0[2]])
-	check(absf(wrapf(a1[1] - a0[1], -PI, PI)) > 0.3, "and goes round with it (%.2f rad so far)" % wrapf(a1[1] - a0[1], -PI, PI))
+	# (it rides at the deck's own angle from the wall clock, measured from where it was placed: near angle 0 it has
+	# barely moved, so compare with the deck, not with a fixed amount; Dec 17)
+	check(absf(wrapf(a1[1] - a0[1] - car._spin.rotation.y, -PI, PI)) < 0.03, "and goes round with it, at the deck's angle (%.2f rad, deck %.2f)" % [wrapf(a1[1] - a0[1], -PI, PI), car._spin.rotation.y])
 	var crate_turn := wrapf(crate.global_transform.basis.get_euler().y - 0.0, -PI, PI)
 	check(absf(wrapf(crate_turn - car._spin.rotation.y, -PI, PI)) < 0.02, "turning to face as the deck does (crate yaw %.2f, deck %.2f)" % [crate_turn, car._spin.rotation.y])
 	check(far_crate.global_position.distance_to(off_deck) < 0.01, "a crate off the deck stays put")
