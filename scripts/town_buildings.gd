@@ -801,8 +801,10 @@ static func _glass(k: Dictionary, f: Dictionary, u0: float, y0: float, u1: float
 
 
 # What TownWindows and the breakable glass know about a window: [x0, y0, x1, y1, z, [panes]] in mesh units, the
-# building's own space (fronts face +z: every window here is on a front).
-static func _record_window(info: Dictionary, f: Dictionary, u0: float, y0: float, u1: float, y1: float, panes: Array) -> void:
+# building's own space (fronts face +z: every window here is on a front). `extra`: glass that belongs to the window's
+# room but not to the window itself (a shop's transom lights), kept as a seventh entry [[x0, y0, x1, y1, z]...]: only
+# TownWindows' chosen insides read it (the breakable glass and the lit rooms go by the window as before).
+static func _record_window(info: Dictionary, f: Dictionary, u0: float, y0: float, u1: float, y1: float, panes: Array, extra := []) -> void:
 	if (f["n"] as Vector3) != Vector3.BACK:
 		return
 	var ps := []
@@ -817,7 +819,15 @@ static func _record_window(info: Dictionary, f: Dictionary, u0: float, y0: float
 	var hi := _p(f, u1, y1, 0) / U
 	if not info.has("windows"):
 		info["windows"] = []
-	(info["windows"] as Array).append([minf(lo.x, hi.x), lo.y, maxf(lo.x, hi.x), hi.y, zmax, ps])
+	var rec := [minf(lo.x, hi.x), lo.y, maxf(lo.x, hi.x), hi.y, zmax, ps]
+	if not extra.is_empty():
+		var xs := []
+		for p: Array in extra:
+			var a := _p(f, p[0], p[1], p[4]) / U
+			var b := _p(f, p[2], p[3], p[4]) / U
+			xs.append([minf(a.x, b.x), a.y, maxf(a.x, b.x), b.y, a.z])
+		rec.append(xs)
+	(info["windows"] as Array).append(rec)
 	(info["windows"] as Array).sort_custom(func(p, q): return p[1] < q[1] - 0.01 or (absf(p[1] - q[1]) <= 0.01 and p[0] < q[0]))
 
 
@@ -1023,6 +1033,7 @@ static func _shopfront(k: Dictionary, f: Dictionary, u0: float, u1: float, info:
 		_fbox(k, "body", f, b0 + 0.07, b1 - 0.07, fy0 - 0.06, fy0, face_d - 0.1, face_d + 0.035, pc, ["back"], Vector2(1, 0))
 		var lights := maxi(2, int(round((b1 - b0) / 1.0)))
 		var glass_panes := []
+		var transoms := []
 		for i in lights:
 			var a := lerpf(b0 + 0.07, b1 - 0.07, float(i) / lights)
 			var c := lerpf(b0 + 0.07, b1 - 0.07, float(i + 1) / lights)
@@ -1034,6 +1045,7 @@ static func _shopfront(k: Dictionary, f: Dictionary, u0: float, u1: float, info:
 			var ta := a + (0.025 if i > 0 else 0.0)
 			var tc := c - (0.025 if i < lights - 1 else 0.0)
 			_glass(k, f, ta, ty + 0.07, tc, fy0 - 0.06, gz, true)
+			transoms.append([ta, ty + 0.07, tc, fy0 - 0.06, gz])
 			if i > 0:
 				_fbox(k, "body", f, a - 0.025, a + 0.025, ty + 0.07, fy0 - 0.06, gz - 0.03, face_d + 0.02, pc, [], Vector2(0, 0))
 			var tn := maxi(2, int(round((tc - ta) / 0.16)))
@@ -1049,7 +1061,9 @@ static func _shopfront(k: Dictionary, f: Dictionary, u0: float, u1: float, info:
 			win_panes.append(gp)
 			wx0 = minf(wx0, gp[0])
 			wx1 = maxf(wx1, gp[2])
-		_record_window(info, f, wx0, gy0, wx1, ty, [[wx0, gy0, wx1, ty, gz]])
+		# (and the transom lights over it, which only a chosen inside draws over: the same room seen higher up. Without
+		# them the old glass room showed through the top of every shop window: RL, Dec 16)
+		_record_window(info, f, wx0, gy0, wx1, ty, [[wx0, gy0, wx1, ty, gz]], transoms)
 		# lettering goes on the fascia over this bay (TownFronts: [centre x, centre y, z, width, capital height, arch], mesh units)
 		signs.append([(b0 + b1) * 0.5, (fy0 + fy1) * 0.5, f["o"].z + face_d + 0.05])
 	# the awning: a canvas blind from under the band out over the street, scalloped valance, iron arms

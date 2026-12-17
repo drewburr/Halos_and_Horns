@@ -663,13 +663,18 @@ static func _lit_mesh(windows: Array, which: Dictionary, per: Vector3) -> ArrayM
 
 # ---- the chosen insides (INSIDES)
 
-# One quad over each pane of every whole window (a knocked-out pane keeps its dark hole), just in front of the glass.
-# UV: where in the whole window; UV2: the window's size in metres; COLOR: its lamp (as seen) and a random 0..1
-# (alpha); CUSTOM0: the inside, the switch-on darkness (9: never lit), tonight's id, 1 upstairs. `lights`: "lit".
+# One quad over each pane of every whole window (a knocked-out pane keeps its dark hole), just in front of the glass,
+# and over the window's extra glass (w[6]: a shop's transom lights, which are the same room seen higher up; RL Dec 16:
+# without them the glass's own old room showed at the top of every shop window).
+# UV: where in the whole window (the transoms above 1); UV2: the window's size in metres; COLOR: its lamp (as seen)
+# and a random 0..1 (alpha); CUSTOM0: the inside, the switch-on darkness (9: never lit), tonight's id, 1 upstairs;
+# CUSTOM1: this pane's own corners in metres from the window's (x0, y0, x1, y1: the film of dirt follows its frame).
+# `lights`: "lit".
 static func _inside_mesh(windows: Array, broken: Dictionary, which: Dictionary, per: Vector3, inside: int, lights: bool) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
+	st.set_custom_format(1, SurfaceTool.CUSTOM_RGBA_FLOAT)
 	st.set_normal(Vector3.BACK)
 	var any := false
 	for i in windows.size():
@@ -684,19 +689,22 @@ static func _inside_mesh(windows: Array, broken: Dictionary, which: Dictionary, 
 		var wh := maxf(float(w[3]) * per.y - wy0, 0.01)
 		var r := float((int(spec[4]) * 7349 + i * 131) % 1000) / 1000.0
 		var info := Color(float(inside), float(spec[3]) if lights else 9.0, float(spec[4]), 1.0 if wy0 > 2.6 else 0.0)
-		for pr: Array in w[5]:
+		var glass: Array = (w[5] as Array) + ((w[6] as Array) if w.size() > 6 else [])
+		for pr: Array in glass:
 			var x0 := float(pr[0]) * per.x
 			var y0 := float(pr[1]) * per.y
 			var x1 := float(pr[2]) * per.x
 			var y1 := float(pr[3]) * per.y
 			var z := float(pr[4]) * per.z + 0.0018
 			var pts := [Vector3(x0, y0, z), Vector3(x1, y0, z), Vector3(x1, y1, z), Vector3(x0, y1, z)]
+			var own := Color(x0 - wx0, y0 - wy0, x1 - wx0, y1 - wy0)
 			for k in [0, 2, 1, 0, 3, 2]:   # (clockwise seen from the street)
 				var v: Vector3 = pts[k]
 				st.set_color(Color(lamp.r, lamp.g, lamp.b, r))
 				st.set_uv(Vector2((v.x - wx0) / ww, (v.y - wy0) / wh))
 				st.set_uv2(Vector2(ww, wh))
 				st.set_custom(0, info)
+				st.set_custom(1, own)
 				st.add_vertex(v)
 				any = true
 	return st.commit() if any else null
@@ -729,6 +737,7 @@ uniform float night_no = 1.0;
 varying vec3 cam;
 varying vec3 lp;
 varying vec4 inf;      // CUSTOM0: inside, switch-on (9 never), tonight's id, upstairs
+varying vec4 pane;     // CUSTOM1: this pane's corners in metres from the window's
 varying float lit_now;
 
 uint ih(uint x) {
@@ -745,6 +754,7 @@ float hc(float a, float b, uint s) { return hu(uint(int(floor(a))) * 73856093u ^
 float cov(float sd, float px) { return clamp(0.5 - sd / max(px, 1e-5), 0.0, 1.0); }
 float sdbox(vec2 q, vec2 c, vec2 h) { vec2 e = abs(q - c) - h; return length(max(e, 0.0)) + min(max(e.x, e.y), 0.0); }
 float sdcirc(vec2 q, vec2 c, float r) { return length(q - c) - r; }
+float sdseg(vec2 q, vec2 a, vec2 b) { vec2 pa = q - a, ba = b - a; return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0)); }
 // 1 where a pattern `f` metres fine still reads, easing to 0 (its average) as pixels grow past it
 float fine(float f, float px) { return 1.0 - smoothstep(f * 0.35, f * 0.9, px); }
 // thin lines every `stp` (boards, tiles, grout), w wide; their average where too fine to see
@@ -798,7 +808,13 @@ vec3 room(int th, int which, vec2 q, float h, float r, uint s, float px) {
 		if (th == 4) c = vec3(0.6, 0.6, 0.58);
 		if (th == 5) { float ch = mod(floor(q.x / 0.3) + floor(q.y / 0.3), 2.0); c = mix(mix(vec3(0.92, 0.91, 0.88), vec3(0.12), ch), vec3(0.52), 1.0 - fine(0.3, px)); }
 		if (th == 6) c = vec3(0.86, 0.86, 0.84) * (1.0 - 0.25 * max(lines(q.x, 0.5, 0.008, px), lines(q.y, 0.5, 0.008, px)));
-		if (th == 7 || th == 3) c = vec3(0.28, 0.18, 0.12) * (1.0 - 0.3 * boards);
+		if (th == 3) c = vec3(0.28, 0.18, 0.12) * (1.0 - 0.3 * boards);
+		if (th == 7) {   // honey parquet, short boards laid in staggered rows
+			float row = floor(q.y / 0.1);
+			float sx = q.x + mod(row, 2.0) * 0.21;
+			float tone = mix(0.92, 0.8 + 0.3 * hc(sx / 0.42, row, s ^ 0x77u), fine(0.1, px));
+			c = vec3(0.64, 0.43, 0.24) * tone * (1.0 - 0.35 * max(lines(q.y, 0.1, 0.005, px), lines(sx, 0.42, 0.005, px)));
+		}
 		if (th == 8) c = vec3(0.62, 0.36, 0.26) * (1.0 - 0.3 * max(lines(q.x, 0.3, 0.01, px), lines(q.y, 0.3, 0.01, px)));
 		if (th == 9) c = vec3(0.74, 0.62, 0.48) * (1.0 - 0.25 * boards);
 		if (th == 10) c = vec3(0.36, 0.4, 0.46);
@@ -808,7 +824,8 @@ vec3 room(int th, int which, vec2 q, float h, float r, uint s, float px) {
 	}
 	if (which == 3) {
 		vec3 c = vec3(0.9, 0.88, 0.84);
-		if (th == 3) c = vec3(0.24, 0.22, 0.22);
+		if (th == 3) c = vec3(0.44, 0.4, 0.37) * (1.0 - 0.3 * lines(q.y, 0.45, 0.06, px));   // warm charcoal, its joists showing (the transoms look up at it)
+		if (th == 7) c = mix(vec3(0.92, 0.86, 0.72), vec3(0.3, 0.18, 0.1), cov(abs(fract(q.y / 1.1) - 0.5) * 1.1 - 0.08, px));   // dark beams
 		if (th == 4 || th == 6 || th == 10) {
 			float tube = cov(abs(fract(q.y / 1.6) - 0.5) * 1.6 - 0.07, px) * cov(abs(q.x) - 0.9, px);
 			c = mix(c, vec3(1.0), tube);
@@ -848,10 +865,86 @@ vec3 room(int th, int which, vec2 q, float h, float r, uint s, float px) {
 		if (which == 0) c = mix(c, vec3(0.2, 0.55, 0.3), step(2.1, y) * step(y, 2.45));
 	}
 	if (th == 7) {
-		c = y < 1.0 ? vec3(0.3, 0.18, 0.12) * (1.0 - 0.3 * lines(q.x, 0.4, 0.01, px)) : mix(vec3(0.5, 0.16, 0.16), vec3(0.2, 0.32, 0.24), step(0.5, r));
-		c = mix(c, vec3(0.62, 0.5, 0.3), cov(abs(y - 1.0) - 0.02, px));                                                       // the dado rail
-		vec2 sc = vec2(mod(q.x + 1.1, 2.2) - 1.1, y - 1.85);                                                                  // brass sconces
-		c = mix(c, vec3(0.95, 0.82, 0.5), cov(sdcirc(sc * vec2(1.0, 0.7), vec2(0.0), 0.07), px));
+		// a bistro (RL, Dec 16: the old dark red room didn't read as anything): warm plaster over panelled wainscot,
+		// an open kitchen pass in the back wall with the chef at work under heat lamps, a knife-and-fork sign over it,
+		// wine racks either side; mirrors and sconces down the side walls
+		vec3 wood = vec3(0.36, 0.2, 0.11);
+		vec3 plaster = mix(vec3(0.94, 0.85, 0.66), vec3(0.9, 0.76, 0.58), step(0.5, r));
+		float inset = cov(sdbox(vec2((fract(q.x / 0.6) - 0.5) * 0.6, y), vec2(0.0, 0.55), vec2(0.22, 0.33)), px) * fine(0.6, px);
+		c = y < 1.05 ? wood * (1.0 - 0.22 * inset) : plaster;
+		c = mix(c, wood * 1.5, cov(abs(y - 1.05) - 0.025, px));                                                             // the dado rail
+		c = mix(c, wood, cov(h - 0.14 - y, px));                                                          // cornice
+		if (which == 0) {
+			float ax = abs(q.x);
+			// wine racks: a lattice of bottle ends, foil caps catching the light
+			if (ax > 1.6 && ax < 2.75 && y > 0.12 && y < 2.3) {
+				vec2 cell = vec2(q.x / 0.12, (y - 0.12) / 0.12);
+				vec2 f = (fract(cell) - 0.5) * 0.12;
+				float hb = hc(cell.x, cell.y, s ^ 0x31u);
+				float bottle = cov(length(f) - 0.04, px) * step(0.12, hb);
+				float cap = cov(length(f) - 0.016, px) * step(0.12, hb);
+				vec3 glass = hb < 0.6 ? vec3(0.1, 0.26, 0.13) : vec3(0.3, 0.06, 0.08);
+				vec3 rack = mix(wood * 0.55, mix(glass, mix(vec3(0.85, 0.7, 0.3), vec3(0.75, 0.12, 0.1), step(0.55, hb)), cap), bottle);
+				c = mix(mix(wood * 0.5, vec3(0.22, 0.12, 0.1), 0.3), rack, fine(0.12, px));
+			}
+			// the kitchen pass
+			float hole = cov(sdbox(q, vec2(0.0, 1.65), vec2(1.25, 0.55)), px);
+			if (hole > 0.0) {
+				vec3 k = vec3(0.78, 0.8, 0.8) * (1.0 - 0.18 * max(lines(q.x, 0.15, 0.006, px), lines(y, 0.15, 0.006, px))) * 0.8;   // tiles
+				k = mix(k, vec3(0.62, 0.64, 0.66), cov(y - 1.5, px) * cov(1.38 - y, px));                                     // the range's top
+				k = mix(k, vec3(0.3, 0.31, 0.33), cov(sdbox(q, vec2(0.0, 2.14), vec2(1.25, 0.06)), px));                       // the hood
+				// the chef: white jacket, a tall toque
+				float cx = (r - 0.5) * 1.4;
+				float coat = cov(sdbox(q, vec2(cx, 1.42), vec2(0.17, 0.3)) - 0.04, px);
+				float head = cov(sdcirc(q, vec2(cx, 1.86), 0.095), px);
+				float toque = max(cov(sdbox(q, vec2(cx, 2.0), vec2(0.085, 0.07)), px), cov(sdcirc(q * vec2(1.0, 1.3), vec2(cx, 2.09 * 1.3), 0.12), px));
+				float arm = cov(sdseg(q, vec2(cx + 0.17, 1.6), vec2(cx + 0.36, 1.26)) - 0.05, px);
+				float buttons = cov(length(vec2(abs(q.x - cx) - 0.06, fract((y - 1.2) / 0.1) * 0.1 - 0.05)) - 0.012, px) * step(1.2, y) * step(y, 1.62) * fine(0.1, px);
+				k = mix(k, vec3(0.95, 0.95, 0.93), max(coat, arm));
+				k = mix(k, vec3(0.55, 0.55, 0.56), buttons * coat);
+				k = mix(k, vec3(0.86, 0.64, 0.5), head);
+				k = mix(k, vec3(0.98), toque);
+				// the pass shelf and the plates waiting on it
+				float shelf = cov(sdbox(q, vec2(0.0, 1.14), vec2(1.3, 0.035)), px);
+				float pxs = (fract(q.x / 0.45) - 0.5) * 0.45;
+				float ps = step(0.3, hc(q.x / 0.45, 7.0, s)) * step(abs(q.x), 1.15);
+				float plate = cov(sdbox(vec2(pxs, y), vec2(0.0, 1.186), vec2(0.12, 0.011)) - 0.004, px) * ps;
+				float food = cov(sdcirc(vec2(pxs, y - 1.19) * vec2(1.0, 1.6), vec2(0.0), 0.07), px) * step(1.19, y) * ps;
+				vec3 fc = mix(vec3(0.95, 0.75, 0.32), vec3(0.5, 0.27, 0.15), step(0.6, hc(q.x / 0.45, 8.0, s)));
+				k = mix(k, vec3(0.75, 0.77, 0.8), shelf);
+				k = mix(k, vec3(0.97), plate);
+				k = mix(k, fc, food);
+				// heat lamps over the pass
+				for (int i = -1; i <= 1; i++) {
+					vec2 lq = q - vec2(float(i) * 0.8, 2.06);
+					k = mix(k, vec3(0.15), cov(abs(lq.x) - 0.006, px) * step(0.0, lq.y) * step(lq.y, 0.1));
+					k = mix(k, vec3(1.0, 0.62, 0.28), cov(sdcirc(lq * vec2(1.0, 1.8), vec2(0.0), 0.08), px));
+				}
+				c = mix(c, k, hole);
+			}
+			c = mix(c, wood * 1.3, cov(abs(sdbox(q, vec2(0.0, 1.65), vec2(1.25, 0.55))) - 0.035, px));                  // its frame
+			// the sign over it: a plate between a fork and a knife, gilt on green
+			vec2 e = q - vec2(0.0, min(2.62, h - 0.42));
+			float board = cov(sdcirc(e * vec2(0.7, 1.0), vec2(0.0), 0.24), px);
+			float rim = cov(abs(sdcirc(e * vec2(0.7, 1.0), vec2(0.0), 0.215)) - 0.008, px);
+			float dish = cov(abs(sdcirc(e, vec2(0.0), 0.12)) - 0.012, px) + cov(abs(sdcirc(e, vec2(0.0), 0.075)) - 0.006, px);
+			float fork = max(cov(sdbox(e, vec2(-0.21, -0.04), vec2(0.009, 0.1)), px),
+					cov(sdbox(vec2((fract((e.x + 0.21) / 0.022 + 0.5) - 0.5) * 0.022, e.y), vec2(0.0, 0.08), vec2(0.004, 0.04)), px) * step(abs(e.x + 0.21), 0.033));
+			float knife = max(cov(sdbox(e, vec2(0.21, -0.05), vec2(0.009, 0.09)), px), cov(sdbox(e, vec2(0.214, 0.07), vec2(0.016, 0.07)) - 0.006, px));
+			c = mix(c, vec3(0.12, 0.3, 0.2), board);
+			c = mix(c, vec3(0.92, 0.76, 0.36), clamp(rim + dish + fork + knife, 0.0, 1.0) * board);
+		} else {
+			// mirrors in gilt frames down the side walls, a sconce between each
+			vec2 m = vec2(mod(q.x, 2.4) - 1.2, y - 1.75);
+			float frame = cov(sdbox(m, vec2(0.0), vec2(0.55, 0.5)), px);
+			float glass = cov(sdbox(m, vec2(0.0), vec2(0.49, 0.44)), px);
+			vec3 seen = mix(plaster * 0.85, vec3(0.98, 0.9, 0.7), 0.35 + 0.25 * cov(abs(m.x + m.y * 0.6 - 0.1) - 0.04, px));
+			c = mix(c, vec3(0.82, 0.64, 0.3), frame);
+			c = mix(c, seen, glass);
+			vec2 sc = vec2(mod(q.x + 1.2, 2.4) - 1.2, y - 1.85);
+			c = mix(c, vec3(0.72, 0.55, 0.28), cov(sdbox(sc, vec2(0.0, -0.1), vec2(0.012, 0.08)), px));
+			c = mix(c, vec3(1.0, 0.86, 0.56), cov(sdcirc(sc * vec2(1.0, 0.75), vec2(0.0), 0.06), px));
+		}
 	}
 	if (th == 8) {
 		c = vec3(0.9, 0.92, 0.86);
@@ -885,6 +978,58 @@ vec3 room(int th, int which, vec2 q, float h, float r, uint s, float px) {
 		c = mix(c, mix(vec3(0.3, 0.2, 0.12), mix(vec3(0.4, 0.55, 0.62), vec3(0.45, 0.5, 0.3), smoothstep(-0.05, 0.05, b.y)), cov(sdbox(b, vec2(0.0), vec2(0.29, 0.21)), px)), frame);
 	}
 	return c;
+}
+
+// A restaurant table at cx, laid for two (q as layer()): a red-checked cloth, plates of food, a bottle of wine and two
+// glasses, a bentwood chair at each end, a green enamel lamp hanging over it.
+vec4 table7(vec2 q, float cx, float h, uint s, float px, inout float glow) {
+	float x = q.x - cx;
+	float y = q.y;
+	float ax = abs(x);
+	vec3 wood = vec3(0.24, 0.13, 0.07);
+	float chair = max(max(cov(sdbox(vec2(ax, y), vec2(0.62, 0.46), vec2(0.17, 0.025)), px), cov(sdbox(vec2(ax, y), vec2(0.5, 0.23), vec2(0.015, 0.23)), px)),
+			max(cov(sdbox(vec2(ax, y), vec2(0.77, 0.47), vec2(0.016, 0.47)), px), cov(abs(sdcirc(vec2(ax, y), vec2(0.72, 0.9), 0.06)) - 0.013, px)));
+	vec4 o = vec4(wood, chair);
+	float foot = max(cov(sdbox(vec2(x, y), vec2(0.0, 0.22), vec2(0.03, 0.22)), px), cov(sdbox(vec2(x, y), vec2(0.0, 0.02), vec2(0.22, 0.02)), px));
+	o = mix(o, vec4(vec3(0.12), 1.0), foot);
+	float cloth = cov(sdbox(vec2(x, y), vec2(0.0, 0.6), vec2(0.5 + (0.78 - y) * 0.08, 0.18)) - 0.01, px);
+	float chk = mod(floor(x / 0.07) + floor((y - 0.78) / 0.07), 2.0);
+	vec3 cc = mix(vec3(0.87, 0.53, 0.48), mix(vec3(0.97, 0.95, 0.9), vec3(0.78, 0.12, 0.1), chk), fine(0.07, px));
+	cc *= 0.9 + 0.1 * mix(0.5, sin(x * 40.0) * 0.5 + 0.5, fine(0.15, px)) * step(y, 0.74);   // the drape's folds
+	o = mix(o, vec4(cc, 1.0), cloth);
+	for (int i = -1; i <= 1; i += 2) {
+		float side = float(i);
+		float plate = cov(sdbox(vec2(x - side * 0.28, y), vec2(0.0, 0.79), vec2(0.13, 0.011)) - 0.004, px);
+		float food = cov(sdcirc(vec2(x - side * 0.28, y - 0.795) * vec2(1.0, 1.7), vec2(0.0), 0.075), px) * step(0.795, y);
+		float hf = hc(cx * 3.0 + side, 2.0, s);
+		vec3 fc = hf < 0.4 ? vec3(0.96, 0.78, 0.34) : (hf < 0.7 ? vec3(0.5, 0.26, 0.14) : vec3(0.35, 0.62, 0.24));
+		float garnish = cov(sdcirc(vec2(x - side * 0.28 - 0.02, y - 0.84), vec2(0.0), 0.022), px) * food;
+		o = mix(o, vec4(vec3(0.97), 1.0), plate);
+		o = mix(o, vec4(fc, 1.0), food);
+		o = mix(o, vec4(hf < 0.4 ? vec3(0.8, 0.15, 0.1) : vec3(0.3, 0.6, 0.2), 1.0), garnish);
+		// a glass of red
+		vec2 gq = vec2(x - side * 0.11, y);
+		float bowl = cov(sdcirc(gq * vec2(1.0, 0.8), vec2(0.0, 0.93 * 0.8), 0.042), px);
+		float wine = bowl * cov(0.925 - y, px);
+		float stem = max(cov(sdbox(gq, vec2(0.0, 0.84), vec2(0.004, 0.06)), px), cov(sdbox(gq, vec2(0.0, 0.782), vec2(0.03, 0.004)), px));
+		o = mix(o, vec4(vec3(0.85, 0.88, 0.9), 1.0), max(stem, bowl) * 0.55);
+		o = mix(o, vec4(vec3(0.5, 0.05, 0.1), 1.0), wine);
+	}
+	// the bottle
+	float bottle = max(cov(sdbox(vec2(x, y), vec2(0.0, 0.9), vec2(0.04, 0.11)) - 0.012, px), cov(sdbox(vec2(x, y), vec2(0.0, 1.07), vec2(0.014, 0.07)), px));
+	float label = cov(sdbox(vec2(x, y), vec2(0.0, 0.89), vec2(0.045, 0.035)), px) * bottle;
+	o = mix(o, vec4(vec3(0.08, 0.24, 0.12), 1.0), bottle);
+	o = mix(o, vec4(vec3(0.94, 0.9, 0.78), 1.0), label);
+	o = mix(o, vec4(vec3(0.4, 0.6, 0.45), 1.0), cov(abs(x + 0.02) - 0.005, px) * bottle * (1.0 - label) * step(y, 1.0));
+	// the lamp over it
+	float cord = cov(abs(x) - 0.006, px) * step(2.02, y) * step(y, h);
+	float shade = cov(sdcirc(vec2(x, y - 1.9) * vec2(1.0, 1.7), vec2(0.0), 0.2), px) * step(1.9, y);
+	float bulb = cov(sdcirc(vec2(x, y - 1.89) * vec2(1.0, 2.2), vec2(0.0), 0.11), px) * step(y, 1.9);
+	o = mix(o, vec4(vec3(0.15), 1.0), cord);
+	o = mix(o, vec4(vec3(0.13, 0.38, 0.24), 1.0), shade);
+	o = mix(o, vec4(vec3(1.0, 0.9, 0.62), 1.0), bulb);
+	glow = max(glow, bulb);
+	return o;
 }
 
 // The furniture: layer k (0 far, 1 nearer) of inside th, at q = (across from the window's middle, up from the floor).
@@ -1009,25 +1154,43 @@ vec4 layer(int th, int k, vec2 q, float h, float r, uint s, float px, out float 
 			o = mix(o, vec4(vec3(0.25, 0.26, 0.3), 1.0), till);
 		}
 	} else if (th == 7) {
-		if (k < 2) {   // a table laid with a white cloth, two chairs, a candle, a lamp above
-			float cx = k == 0 ? (r - 0.5) * 1.5 + 0.7 : (0.5 - r) * 1.2;
-			float ax = abs(x - cx);
-			float cloth = cov(sdbox(q, vec2(cx, 0.6), vec2(0.45 + (0.78 - y) * 0.06, 0.18)) - 0.01, px);
-			float chair = max(max(cov(sdbox(vec2(ax, y), vec2(0.66, 0.6), vec2(0.03, 0.38)), px), cov(sdcirc(vec2(ax, y), vec2(0.66, 1.0), 0.06), px)),
-					max(cov(sdbox(vec2(ax, y), vec2(0.55, 0.46), vec2(0.13, 0.025)), px), cov(sdbox(vec2(ax, y), vec2(0.44, 0.23), vec2(0.02, 0.23)), px)));
-			float wine = cov(sdbox(vec2(ax, y), vec2(0.2, 0.86), vec2(0.025, 0.06)), px);
-			float candle = cov(sdbox(q, vec2(cx, 0.86), vec2(0.015, 0.07)), px);
-			float flame = cov(sdcirc((q - vec2(cx, 0.96)) * vec2(1.0, 0.6), vec2(0.0), 0.018), px);
-			float cord = cov(abs(x - cx) - 0.006, px) * step(1.95, y);
-			float lamp = cov(sdcirc((q - vec2(cx, 1.95)) * vec2(1.0, 1.6), vec2(0.0), 0.16), px) * step(y, 1.95);
-			o = vec4(vec3(0.24, 0.14, 0.1), chair);
-			o = mix(o, vec4(vec3(0.95, 0.94, 0.9), 1.0), cloth);
-			o = mix(o, vec4(vec3(0.8, 0.85, 0.88), 1.0), wine * 0.6);
-			o = mix(o, vec4(vec3(0.96, 0.94, 0.86), 1.0), candle);
-			o = mix(o, vec4(vec3(0.15), 1.0), cord);
-			o = mix(o, vec4(vec3(0.95, 0.8, 0.5), 1.0), lamp);
-			o = mix(o, vec4(vec3(1.0, 0.85, 0.45), 1.0), flame);
-			glow = max(lamp, flame);
+		if (k == 0) {   // a table further in, and the waiter bringing a dish under a silver cloche
+			float wx = (r - 0.5) * 1.2 - 0.9;
+			o = table7(q, wx + 1.9, h, s, px, glow);
+			float wy = y;
+			float ax = abs(x - wx);
+			float legs = cov(sdbox(vec2(ax, wy), vec2(0.075, 0.45), vec2(0.055, 0.45)), px);
+			float apron = cov(sdbox(vec2(x - wx, wy), vec2(0.0, 0.66), vec2(0.17 + (0.95 - wy) * 0.06, 0.3)), px);
+			float vest = cov(sdbox(vec2(x - wx, wy), vec2(0.0, 1.2), vec2(0.17, 0.26)) - 0.03, px);
+			float shirt = cov(sdbox(vec2(x - wx, wy), vec2(0.0, 1.36), vec2(0.045 - (1.46 - wy) * 0.15, 0.1)), px) * step(1.25, wy);
+			float tie = cov(sdbox(vec2(ax, wy - 1.44), vec2(0.03, 0.0), vec2(0.028, 0.016)), px);
+			float head = cov(sdcirc(vec2(x - wx, wy), vec2(0.0, 1.6), 0.1), px);
+			float hair = head * cov(1.63 - wy + 0.04 * (x - wx), px);
+			float arm = cov(sdseg(vec2(x, wy), vec2(wx + 0.16, 1.4), vec2(wx + 0.3, 1.72)) - 0.045, px);
+			float arm2 = cov(sdseg(vec2(x, wy), vec2(wx - 0.16, 1.4), vec2(wx - 0.22, 1.0)) - 0.04, px);
+			float towel = cov(sdbox(vec2(x - wx + 0.22, wy), vec2(0.0, 0.92), vec2(0.04, 0.1)), px);
+			float tray = cov(sdbox(vec2(x - wx - 0.32, wy), vec2(0.0, 1.76), vec2(0.22, 0.012)), px);
+			float cloche = cov(sdcirc(vec2(x - wx - 0.32, wy - 1.772) * vec2(1.0, 1.25), vec2(0.0), 0.14), px) * step(1.772, wy);
+			float knob = cov(sdcirc(vec2(x - wx - 0.32, wy), vec2(0.0, 1.9), 0.018), px);
+			float shine = cov(sdcirc(vec2(x - wx - 0.37, wy - 1.83) * vec2(1.0, 0.6), vec2(0.0), 0.03), px) * cloche;
+			vec4 w = vec4(vec3(0.1), legs);
+			w = mix(w, vec4(vec3(0.95, 0.95, 0.93), 1.0), max(apron, arm));
+			w = mix(w, vec4(vec3(0.95, 0.95, 0.93), 1.0), arm2);
+			w = mix(w, vec4(vec3(0.12, 0.12, 0.14), 1.0), vest * (1.0 - apron));
+			w = mix(w, vec4(vec3(0.97), 1.0), shirt);
+			w = mix(w, vec4(vec3(0.08), 1.0), tie);
+			w = mix(w, vec4(vec3(0.84, 0.62, 0.48), 1.0), head);
+			w = mix(w, vec4(vec3(0.18, 0.12, 0.08), 1.0), hair);
+			w = mix(w, vec4(vec3(0.97), 1.0), towel);
+			w = mix(w, vec4(vec3(0.72, 0.74, 0.77), 1.0), max(tray, max(cloche, knob)));
+			w = mix(w, vec4(vec3(1.0), 1.0), shine);
+			o = mix(o, vec4(w.rgb, 1.0), w.a);
+		}
+		if (k == 1) {   // two tables near the window, laid and lit
+			float cx = (0.5 - r) * 0.6;
+			o = table7(q, cx, h, s, px, glow);
+			vec4 o2 = table7(q, cx + (x > cx ? 2.1 : -2.1), h, s, px, glow);
+			o = mix(o2, o, o.a);
 		}
 	} else if (th == 8) {
 		if (k == 0) {   // a big potted plant
@@ -1105,6 +1268,7 @@ void vertex() {
 	lp = VERTEX * sc;
 	cam = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz * sc;
 	inf = CUSTOM0;
+	pane = CUSTOM1;
 	uint id = uint(CUSTOM0.z);
 	float tonight = float(ih(id * 2654435761u ^ uint(night_no) * 40503u ^ 0x68e31dau) & 0xffffu) / 65535.0;
 	lit_now = (CUSTOM0.y < 1.0 && tonight < 0.45 && night > CUSTOM0.y) ? 1.0 : 0.0;
@@ -1205,7 +1369,7 @@ void fragment() {
 	if (shop) {
 		e += c * 0.08 * (1.0 - on) * (1.0 - smoothstep(0.3, 0.6, night));   // (a shop's lights by day, off after dark)
 	}
-	vec2 eg = min(UV, 1.0 - UV) * size;
+	vec2 eg = max(min(p - pane.xy, pane.zw - p), vec2(0.0));
 	float grime = 1.0 - smoothstep(0.0, 0.08, min(eg.x, eg.y));
 	ALBEDO = pow(c, vec3(2.2)) * 0.55 * (1.0 - 0.7 * on) + vec3(0.01, 0.01, 0.008) * grime;
 	EMISSION = pow(e, vec3(2.2)) * 1.2;
