@@ -22,6 +22,7 @@ const INDEX := {
 	"TallSkeletonRogueBare": ["demon", "Skeleton Rogue (no hood)", "", "", ""],
 	"TallSkeletonMinion": ["demon", "Skeleton Minion", "", "", ""],
 	"Treetopper": ["angel", "Tree-topper angel", "tree_star", "Tree-topper star", "#f5d6c2"],
+	"TreetopperDerpy": ["angel", "Tree-topper (Cattywampus)", "", "", "#f5d6c2"],
 	"Krampus": ["demon", "Krampus", "horns_krampus", "Krampus horns", ""],
 	"Lightkeeper": ["angel", "Lighthouse Keeper", "lighthouse_halo", "Lighthouse halo", "#f3d2bf"],
 	"LightkeeperSolenne": ["angel", "Lighthouse Keeper (Solenne)", "", "", "#f4d2b6"],
