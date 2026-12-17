@@ -5,7 +5,7 @@
 # every other woman's:
 #   - her head (sugarwing_head.gd): a round, cheerful face with a big open smile, light brown hair drawn back into a
 #     bun with loose locks round her face, bold rainbow cat-eye glasses, little white heart earrings;
-#   - a red double-breasted chef's jacket: a black stand collar with a small gold winged-whisk emblem each side, the
+#   - a pink double-breasted chef's jacket (Dec 16, Ted: "a pink top instead"; it was red): a black stand collar with a small gold winged-whisk emblem each side, the
 #     left front lapped over the right with its edge standing proud, two rows of four dark buttons, gold piping down
 #     the front over the bust, black bands at the cuffs, a hem round her hips, a patch pocket on her left sleeve;
 #   - white cotton gloves;
@@ -14,7 +14,9 @@
 #   - baker's-check trousers (cream with a fine sky-blue check), white kitchen clogs on cork-brown soles;
 #   - her crown ("toque_halo", crown()): a tall pleated white chef's toque, its puffed top crowned by a gold halo ring
 #     that floats just above it (the hat itself is the halo's stand); fitted to any head by its hull;
-#   - wings: the Summer angel's feather kit (season_summer.gd's meshes) in soft white.
+#   - wings: the Summer angel's feather kit (season_summer.gd's meshes) in soft white, iced (Dec 16, Ted: "icing and
+#     sprinkles"): pink icing poured over the coverts along the top, dripping down over the flight feathers' roots, with
+#     rainbow sprinkles on it (all in WING_SHADER).
 # The apron is the lower's and hangs on the coat panels (GK.panel_rule: the hips, easing onto the thighs toward its
 # hem), so it swings with her stride; everything else lies on the body with F.rule().
 # brimstone_saucier.gd borrows the small geometry helpers here (lathe, ring, clog, apron_slab, bow, towel, fit).
@@ -36,7 +38,8 @@ const CROWN_LABEL := "Toque halo"
 # Colours as seen (the shader turns them linear once). Her skin is her head's.
 const PALETTE := {
 	"skin": "#efc6a6",
-	"jacket": "#c8232c", "jacket_shade": "#7c1219", "gold": "#e4b24c", "gold_dark": "#8e621c",
+	"jacket": "#ec74a6", "jacket_shade": "#a8446f",   # (Dec 16, Ted: a pink top; was red #c8232c / #7c1219)
+	"gold": "#e4b24c", "gold_dark": "#8e621c",
 	"black": "#1d1b1f", "button": "#221c1e", "glove": "#f6f5f1", "toque": "#fbf9f4",
 	"apron": "#26252a", "apron_shade": "#100f12", "thread": "#4a4850", "string": "#222126",
 	"trouser": "#f6f3ec", "check": "#6f9ccf", "clog": "#f8f6f2", "sole": "#a87a4e",
@@ -391,6 +394,11 @@ static func _legs_mesh() -> ArrayMesh:
 		# (Dec 14) baggy baker's trousers: falling straight from the knee, breaking over the clogs in stacked folds
 		# (lower behind), ripples behind the knee (garment_kit.gd); they were leggings
 		GK.trouser_leg(b, F, side, F.LEG_TOP, TROUSERS.merged({"phase": 0.4 if side > 0.0 else 1.9}), 18)
+		# (Dec 16, Ted: "missing ankles!!") the bare ankle between the hem and the clog: the leg itself, from inside the
+		# trousers down into the clog (they stopped at TROUSER_HEM and the clog's foot at ~0.09: nothing between)
+		b.group()
+		b.paint(Color(1, 1, 1, 1), P_SKIN)
+		F.leg_tube(b, side, TROUSER_HEM + 0.05, F.LEG_BOT, 0.0, 16, false)
 		clog(b, F, side, P_CLOG)
 	_cache["legs"] = b.commit()
 	return _cache["legs"]
@@ -878,7 +886,8 @@ void fragment() {
 const WING_ROOT := Vector3(0.085, 1.7, -0.14)    # (the women's: friskers.gd's, choir_cherub.gd's)
 # (Dec 15: white, as in the picture; were cream warming to gold. The keys keep their old names: "honey" is now the soft
 # warm grey of the shading toward the tips, "gold" and "tip" the flight feathers' ends)
-const WING_PALETTE := {"cream": "#fdfcf9", "honey": "#e6e2dc", "gold": "#d9d5cf", "tip": "#c9c4bd", "under": "#ffffff"}
+const WING_PALETTE := {"cream": "#fdfcf9", "honey": "#e6e2dc", "gold": "#d9d5cf", "tip": "#c9c4bd", "under": "#ffffff",
+		"icing": "#f7a6c7", "icing_hi": "#fde2ee"}    # (Dec 16) the icing, and its thick rim
 
 
 static func wings(_skin := "") -> Node3D:
@@ -919,17 +928,55 @@ const WING_SHADER := """
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
 uniform vec3 cream_col; uniform vec3 honey_col; uniform vec3 gold_col; uniform vec3 tip_col; uniform vec3 under_col;
+uniform vec3 icing_col; uniform vec3 icing_hi_col;
 varying float kind;
 varying vec2 sl;
 varying vec4 vc;
+const float COVERT_LEN = 0.3;    // (Dec 16) feathers shorter than this (m) are coverts (and the leading edge)
 
 void vertex() {
-	kind = CUSTOM0.w;
 	sl = UV2;
 	vc = COLOR;
 }
 
 float h1(float n) { n = fract(n * 0.1031); n *= n + 33.33; n *= n + n; return fract(n); }
+
+// (Dec 16, Ted: "icing and sprinkles") Where the icing poured over a feather stops: rounded drips across the vane (three
+// lobes, each its own length from the feather's seed), u below it iced. base: the icing's edge between drips; amp: how
+// far the longest drip runs on; some: the share of lobes that drip at all.
+float drip_edge(float v, float seed, float base, float amp, float some) {
+	float x = (v + 1.0) * 1.5;
+	float i = floor(x);
+	float f = fract(x);
+	float l = h1(seed * 17.0 + i * 3.1);
+	l = l < some ? 0.35 + 0.65 * l / some : 0.0;
+	// a drip: a narrow neck widening into a round bead at its end
+	float w = sin(3.14159 * f);
+	return base + amp * l * sqrt(max(w * 1.25 - 0.25, 0.0));
+}
+
+// Sprinkles: little rods on the icing, one or none per cell of `p` (metres on the feather), each its own turn and colour.
+// Returns (colour, coverage).
+vec4 sprinkles(vec2 p, float seed) {
+	float cell = 0.016;
+	vec2 g = floor(p / cell);
+	vec2 f = p / cell - g;
+	float r = h1(g.x * 7.13 + g.y * 31.7 + seed * 3.3);
+	if (r > 0.65) { return vec4(0.0); }
+	vec2 c = vec2(0.3 + 0.4 * h1(r * 91.0 + 1.7), 0.3 + 0.4 * h1(r * 53.0 + 4.1));
+	float an = 6.2832 * h1(r * 23.0 + 9.2);
+	vec2 d = (f - c) * cell;
+	vec2 q = vec2(dot(d, vec2(cos(an), sin(an))), dot(d, vec2(-sin(an), cos(an))));
+	// a capsule 10 mm long, 3 mm thick
+	q.x = max(abs(q.x) - 0.0035, 0.0);
+	float dist = length(q) - 0.0015;
+	float aa = max(fwidth(dist), 1e-5);
+	float k = 1.0 - smoothstep(-aa, aa, dist);
+	float ci = floor(h1(r * 71.0 + 0.6) * 6.0);
+	vec3 col = ci < 0.5 ? vec3(0.91, 0.29, 0.36) : ci < 1.5 ? vec3(0.96, 0.6, 0.24) : ci < 2.5 ? vec3(0.97, 0.85, 0.29)
+			: ci < 3.5 ? vec3(0.36, 0.77, 0.43) : ci < 4.5 ? vec3(0.31, 0.56, 0.88) : vec3(0.64, 0.42, 0.84);
+	return vec4(col, k);
+}
 
 void fragment() {
 	float v = UV.x;
@@ -977,11 +1024,34 @@ void fragment() {
 		col *= 1.0 - 0.07 * smoothstep(0.7, 1.0, av);
 		col *= 0.96 + 0.08 * h1(seed * 29.0);
 	}
+	// (Dec 16) the icing: over the coverts and the leading edge on top, dripping on down a few flight feathers' roots
+	float ice = 0.0;
+	// (the wing's top: its front faces, on both wings)
+	if (FRONT_FACING) {
+		// (the coverts all iced, one coat over the top; the drips hang on down the flight feathers past them. Coverts are
+		// told by their length too: in a game CUSTOM0 arrives as 0 on these feathers, UV2 doesn't)
+		float edge = (kind > 1.5 || len < COVERT_LEN) ? 2.0 : drip_edge(v, seed, 0.3, 0.055 / max(len, 0.05), 0.55);
+		float dd = edge - u;
+		float aa = max(fwidth(u), 1e-4);
+		ice = smoothstep(-aa, aa, dd);
+		if (ice > 0.0) {
+			vec3 icing = pow(icing_col, vec3(2.2));
+			vec3 ic = mix(icing, pow(icing_hi_col, vec3(2.2)), 0.55 * (1.0 - smoothstep(0.0, 0.06, dd)));   // its thick rim
+			ic *= 0.97 + 0.05 * h1(seed * 5.0 + floor(u * 40.0));
+			// sprinkles, faded out where a cell is under ~4 px (they would only twinkle there)
+			vec2 sp = vec2(v * 0.022, u * max(len, 0.05));
+			vec4 s = sprinkles(sp + vec2(seed * 0.37, seed * 0.71), seed);
+			float near = 1.0 - smoothstep(0.0035, 0.0055, max(fwidth(sp.x), fwidth(sp.y)));
+			// (none on the leading edge's little feathers: too narrow, they stretch into blobs)
+			ic = mix(ic, pow(s.rgb, vec3(2.2)), s.a * near * smoothstep(0.02, 0.06, dd) * smoothstep(0.09, 0.12, len));
+			col = mix(col, ic, ice);
+		}
+	}
 	ALBEDO = clamp(col, 0.0, 1.0);
-	ROUGHNESS = mix(0.72, 0.4, metal * 2.0);
-	SPECULAR = 0.3 + metal * 0.4;
+	ROUGHNESS = mix(mix(0.72, 0.4, metal * 2.0), 0.38, ice);
+	SPECULAR = 0.3 + metal * 0.4 + 0.12 * ice;
 	METALLIC = metal;
-	BACKLIGHT = honey * 0.18;
+	BACKLIGHT = honey * 0.18 * (1.0 - 0.6 * ice);
 	RIM = 0.25;
 	RIM_TINT = 0.4;
 }

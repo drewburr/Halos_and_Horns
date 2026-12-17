@@ -369,6 +369,11 @@ static func _legs_mesh() -> ArrayMesh:
 		# (Dec 14) baggy chef's trousers: straight from the knee, breaking over the clogs in stacked folds (lower behind),
 		# ripples behind the knee (garment_kit.gd); they were leggings
 		GK.trouser_leg(b, M, side, M.LEG_TOP, TROUSERS.merged({"phase": 1.1 if side > 0.0 else 2.6}), 18)
+		# (Dec 16, Ted: "missing ankles!!") the bare ankle between the hem and the clog: the leg itself, from inside the
+		# trousers down into the clog (they stopped at TROUSER_HEM and the clog's foot at ~0.09: nothing between)
+		b.group()
+		b.paint(Color(1, 1, 1, 1), P_SKIN)
+		M.leg_tube(b, side, TROUSER_HEM + 0.05, M.LEG_BOT, 0.0, 16, false)
 		SW.clog(b, M, side, P_CLOG, 1.04)
 	_cache["legs"] = b.commit()
 	return _cache["legs"]

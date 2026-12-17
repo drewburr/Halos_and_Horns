@@ -435,7 +435,10 @@ static func _base_r(d: Vector3) -> Vector3:
 # the taper at the sides and nape and the top each kept to this share of the angel's depth off the scalp, and his
 # swept-back locks lie lower (SMUG_LOCKS). The same shell, hairline and waves, so it is as tidy as the angel's, only
 # closer cut. The angel ("kind") is unchanged. (His colour is gloat_imp.gd's IMP_HAIR.)
-const SMUG_HAIR := Vector2(0.8, 0.5)
+const SMUG_HAIR := Vector2(0.9, 0.65)    # (Dec 16: was 0.8, 0.5; with HAIR_PUFF, still shorter than the angel's)
+# (Dec 16, Ted: "slightly puffier hair" for both) the hair's depth off the skull, times this: x the taper at the sides and
+# nape, y the long top (both heads; the smug crop's SMUG_HAIR on top of it)
+const HAIR_PUFF := Vector2(1.45, 1.8)
 const SMUG_LOCKS := 0.55
 
 # How much of the long top a direction is (1 the top and the front's long hair, 0 the taper at the sides and nape).
@@ -461,7 +464,7 @@ static func _cap_r(d: Vector3) -> Vector3:
 	top_v += 0.0035 * exp(-pow((d.z - 0.55) / 0.3, 2.0)) * smoothstep(0.45, 0.8, d.y)
 	var tw := _top_w(d, p.y, line)
 	top_v += 0.0026 * sin(d.z * 15.0 + d.x * 2.5 + 0.6) * smoothstep(0.35, 0.75, d.y)
-	var vol := lerpf(side_v, top_v, tw)
+	var vol := lerpf(side_v, top_v, tw) * lerpf(HAIR_PUFF.x, HAIR_PUFF.y, tw)
 	if _v == "smug":
 		vol *= lerpf(SMUG_HAIR.x, SMUG_HAIR.y, tw)
 	vol *= 0.9 + 0.2 * K.noise2(az * 4.2 + (3.1 if d.x < 0.0 else 0.0), d.y * 5.5)

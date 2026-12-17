@@ -942,8 +942,10 @@ static func _build(role: String, outfit: Dictionary, height: float) -> Node3D:
 	rig.add_child(base)
 	if is_tall(outfit["head"]):
 		var sc: Script = load("res://scripts/skin_cycle.gd")   # (moving skins, Dec 15: a STILL head in its own colour, the rest set moving)
-		# (Dec 16: a full set's aura, set_auras.gd: from the outfit alone, nothing sent)
-		return load("res://scripts/set_auras.gd").dress(sc.dress(_build_tall(rig, base, sk, role, sc.fit(outfit)), str(outfit["skin"])), outfit, role)
+		# (Dec 16: a full set's aura, set_auras.gd, and the Infernal Dragon's fire breath, dragon_breath.gd: from the
+		# outfit alone, nothing sent)
+		var built: Node3D = load("res://scripts/set_auras.gd").dress(sc.dress(_build_tall(rig, base, sk, role, sc.fit(outfit)), str(outfit["skin"])), outfit, role)
+		return load("res://scripts/dragon_breath.gd").dress(built, outfit, role)
 	var head: String = outfit["head"]
 	var upper: String = outfit["upper"]
 	var lower: String = outfit["lower"]
