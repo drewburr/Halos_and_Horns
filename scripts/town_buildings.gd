@@ -1593,10 +1593,10 @@ void fragment() {
 	vec2 e = min(UV, 1.0 - UV) * size;
 	float grime = 1.0 - smoothstep(0.0, 0.08, min(e.x, e.y));
 	if (theme == 1) {
-		c = mix(c, vec3(0.97, 0.93, 0.84), 0.55) * (1.05 - 0.2 * into);
+		c = mix(c * vec3(1.08, 1.02, 0.92), vec3(0.97, 0.93, 0.84), 0.1) * (1.0 - 0.15 * into);
 		c = mix(c, vec3(0.95, 0.78, 0.4), step(abs(hit.y - lo.y - 0.95), 0.03) * step(-0.5, -abs(-hit.z - depth)));
 		grime = 0.0;
-		EMISSION = pow(c, vec3(2.2)) * 0.5;
+		EMISSION = pow(c, vec3(2.2)) * 0.3;
 	} else if (theme == 2) {
 		float up = clamp((hit.y - lo.y) / (hi.y - lo.y), 0.0, 1.0);
 		float emb = 0.0;

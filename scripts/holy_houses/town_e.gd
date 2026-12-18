@@ -1,567 +1,404 @@
-# Heavenly / Hellish Town building E (the wide three-storey shop: a shopfront of two display bays either side of a
-# middle door, a canvas awning, five windows on each upper floor, a flat roof behind a coped parapet;
-# town_buildings.gd "E"). holy_houses.gd builds and recolours it, then calls build() here for the ornaments and
-# adjust() for the walls and windows. Placed off town_buildings.gd's own numbers (metres, front +z, origin bottom
-# middle; the built model is exactly those metres): front wall z 2.362, sides x +-4.5, back z -3.038; string courses
-# 3.38..3.83 and 6.53..6.98 (corona face 0.225 out); first-floor windows 4.09..5.39 under gauged-brick heads (to 5.63),
-# second-floor 7.24..8.54 under stone lintels with keystones (to 8.78), both at x -3.6 / -1.8 / 0 / 1.8 / 3.6; the top
-# cornice 9.68..10.125 (corona 0.225 out, the coping's flat top at 10.125 from 0.27 behind the face to 0.175 in
-# front); the shop door at x 0 (1.04 wide, its board 0.307 back), the fascia 2.36..2.72 (its face 2.382); the awning
-# from 3.37 at the wall to its valance 0.9 out.
-#   heaven: the walls white painted brick (Morning) or honey ashlar (Gilded), clean; gilt beads along both string
-#     courses and the cornice's lip, a gilt frieze band under the cornice; a gilt arched hood with a sun boss over each
-#     first-floor window and a haloed sun roundel between them; gilt keystones with little wings on the second floor;
-#     the shop door between two gilt colonnettes, a white panelled door with a halo knocker, a winged halo on the
-#     fascia over it; a sky-blue (or gold) shopfront and awning; on the parapet a marble plinth carrying a gilt
-#     sunburst halo with spread wings, gilt finials along the coping, urn finials with halos on the corners; every
-#     window glows warm (the rooms still seen behind the glass).
-#   hell: the walls black-red (Charred) or blood-red (Hellstone) brick whose mortar and cracks glow ember in patches
-#     (the town shader with an ember pass); bone horns growing out of the parapet's four corners, a row of bone spines
-#     along the front and side copings, a basalt crest in the middle with a skull and two great horns; fangs under
-#     the top cornice and the upper string course; horned skulls on iron cartouches over the second-floor keystones,
-#     iron bars over the first-floor windows; a tusk door frame round a charred, iron-strapped door, lava light under
-#     it, a horned skull on the fascia; chains swagged along the fascia; an oxblood awning; every window lava-lit.
-# Every piece is sunk a few mm into what it stands on or against (no coplanar faces, nothing floating).
+# Heavenly / Hellish Town building E, note #25 rebuild: the bakery (town_buildings.gd "E": three storeys, nine metres
+# wide, x -4.5..4.5, front face z 2.362, back -3.038; a shopfront across the ground floor (-4.32..4.32) with two
+# display windows (-4.10..-0.6 and 0.6..4.10, stallrisers to 0.56, sills out 0.06, glass 0.635..2.02) either side of
+# the door in its lobby at x 0 (-0.52..0.52, the door's face 0.262 back), pilasters at the ends (-4.32..-4.10 and
+# 4.10..4.32), the fascia 2.36..2.72, a striped awning out 0.9 m; five windows a floor upstairs (x -3.6 .. 3.6, sills
+# 4.09 / 7.24 standing over the bands 3.38..3.83 and 6.53..6.98); the coping 10.125 round a felted flat roof (deck
+# 9.93); a back door at x 2.9..3.9). Helpers are town_a.gd's.
+#
+# Heaven: the bakery of Heaven, where the manna is baked. The door stands open into the warm lit shop; white benches
+# along both windows carry wicker baskets heaped with golden loaves, a tall basket of long loaves by the door, white
+# flour sacks with a gold band stacked by the pilaster, a baker's peel leaning on the other; brass lamps on the
+# pilasters; a gilt wheat sheaf on the fascia over the door; doves pecking up the crumbs. Window boxes of white
+# roses and lilies on the first floor and in the middle of the second. On the roof the oven's tall brick flue with its
+# pots, kept clean. Roses up the right side; at the back a neat stack of oven logs and the morning's flour delivery.
+# Brick a warm cream over buff (Gilded: honey over cream), the shopfront sage (Gilded: cream), the awning sage and
+# white (Gilded: gold), all of it clean and polished.
+# Hell: the bakery where the oven fire got out. Soot rolls up the whole front from the shop, the awning burnt to rags,
+# the left window boarded, the right smashed with two planks left; the door shut, charred, chained and padlocked, its
+# glass gone; the benches collapsed, baskets kicked over, loaves burnt to black lumps, the sacks slashed and spilling
+# ash-grey flour, rats at it; a horned skull on the fascia; a sickly lamp, the other smashed. Upstairs boarded and
+# smashed windows, a box hanging off, dead boxes, cobwebs. The flue split, a pot fallen on the roof beside a burnt
+# hole; the log stack at the back burnt to a charcoal heap; dead brambles, ravens, rubble, spalled brick and cracks.
 extends RefCounted
 
 const HH = preload("res://scripts/holy_houses.gd")
+const TA = preload("res://scripts/holy_houses/town_a.gd")
 
-const ZF := 2.362         # the front wall's face
-const ZB := -3.038        # the back wall's face
-const XW := 4.5           # the side walls
-const TOP := 10.125       # the parapet's top
-const CZ := 2.31          # the front coping's middle (2.092..2.537)
-const BZ := -3.0          # the back coping's middle
-const WIN_X := [-3.6, -1.8, 0.0, 1.8, 3.6]
-const W1 := [4.09, 5.39]  # first-floor window opening (sill, head)
-const W2 := [7.24, 8.54]
-const FASCIA_Z := 2.382   # the fascia board's face (2.36..2.72)
-const DOOR_Z := 2.055     # the dark board at the lobby's back (the door's place), x +-0.52, 0.142..2.247
+const ZF := 2.362
+const ZB := -3.038
+const XW := 4.5
+const TOP := 10.125
+const DECK := 9.93
+const UP_X := [-3.6, -1.8, 0.0, 1.8, 3.6]
+const L0 := -0.52
+const L1 := 0.52
+const LZ := -0.262
+const BENCHES := [[-3.85, -0.85], [0.85, 3.85]]
 
 const GOLD := Color(0.96, 0.8, 0.42)
-const MARBLE := Color(0.95, 0.93, 0.89)
-const BONE := Color(0.86, 0.8, 0.68)
-const IVORY := Color(0.92, 0.87, 0.74)
-const HORN_TIP := Color(0.16, 0.12, 0.1)
-const IRON := Color(0.13, 0.11, 0.1)
-const CHAR := Color(0.12, 0.08, 0.07)
-const BASALT := Color(0.16, 0.12, 0.11)
+const WHITE := Color(0.97, 0.96, 0.93)
+const RUST := Color(0.3, 0.14, 0.07)
+const BONE := Color(0.84, 0.79, 0.68)
+const CHAR := Color(0.06, 0.05, 0.045)
+const CRUST := Color(0.78, 0.52, 0.24)
+const WICKER := Color(0.62, 0.46, 0.26)
 
 
-static func build(k, hv: bool, _look: int) -> void:
+static func build(k, hv: bool, look: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2551 + look
 	if hv:
-		_heaven(k)
+		_heaven(k, look, rng)
 	else:
-		_hell(k)
-
-
-static func material(_bucket: String) -> Material:
-	return HH._mat("horn")   # (own_skull: the crypt's relief skulls, in a SurfaceTool of their own: they carry UV2)
-
-
-# ---------------------------------------------------------------- the building itself
-
-# The town building's own colours (as seen) for each part, the walls' kind of surface (the town shader's mode, in the
-# alpha) where it changes, the solid parts' material (heaven: the clean town shader; hell: the town shader with an
-# ember pass in the mortar and cracks) and the glass's (the rooms still drawn, lit warm / lava-red).
-static var _cache := {}
-
-# part -> [heaven Morning, heaven Gilded, hell Charred, hell Hellstone]
-const COLS := {
-	"up": [Color(0.96, 0.95, 0.91), Color(0.93, 0.84, 0.66), Color(0.19, 0.06, 0.05), Color(0.55, 0.14, 0.1)],
-	"down": [Color(0.94, 0.89, 0.76), Color(0.96, 0.93, 0.86), Color(0.15, 0.12, 0.11), Color(0.16, 0.1, 0.09)],
-	"parapet": [Color(0.96, 0.95, 0.91), Color(0.93, 0.84, 0.66), Color(0.22, 0.09, 0.07), Color(0.45, 0.13, 0.1)],
-	"stone": [Color(0.98, 0.97, 0.94), Color(0.98, 0.96, 0.91), Color(0.26, 0.24, 0.23), Color(0.42, 0.39, 0.37)],
-	"frame": [Color(0.98, 0.97, 0.94), Color(0.98, 0.96, 0.91), Color(0.11, 0.08, 0.07), Color(0.09, 0.07, 0.07)],
-	"shop": [Color(0.6, 0.77, 0.95), Color(0.98, 0.96, 0.91), Color(0.42, 0.07, 0.05), Color(0.1, 0.08, 0.08)],
-	"shop_d": [Color(0.42, 0.58, 0.8), Color(0.88, 0.74, 0.44), Color(0.2, 0.05, 0.04), Color(0.4, 0.07, 0.05)],
-	"door_b": [Color(0.86, 0.9, 0.95), Color(0.9, 0.86, 0.76), Color(0.1, 0.08, 0.07), Color(0.1, 0.08, 0.07)],
-	"metal": [Color(0.8, 0.64, 0.32), Color(0.84, 0.67, 0.32), Color(0.1, 0.09, 0.09), Color(0.1, 0.09, 0.09)],
-	"roof": [Color(0.58, 0.58, 0.6), Color(0.6, 0.58, 0.55), Color(0.15, 0.13, 0.12), Color(0.3, 0.09, 0.07)],
-	"lead": [Color(0.88, 0.72, 0.38), Color(0.9, 0.74, 0.38), Color(0.14, 0.12, 0.12), Color(0.32, 0.08, 0.06)],
-	"awn_a": [Color(0.48, 0.69, 0.93), Color(0.93, 0.76, 0.36), Color(0.45, 0.06, 0.04), Color(0.55, 0.08, 0.05)],
-	"awn_b": [Color(0.98, 0.97, 0.94), Color(0.98, 0.97, 0.94), Color(0.1, 0.08, 0.08), Color(0.08, 0.07, 0.07)],
-	"dark": [Color(0.9, 0.92, 0.96), Color(0.96, 0.93, 0.86), Color(0.05, 0.04, 0.04), Color(0.05, 0.04, 0.04)],
-}
-# what each part was in the plain building (its lightness is kept against this)
-const REF := {"up": Color(0.7, 0.32, 0.24), "down": Color(0.8, 0.52, 0.3), "parapet": Color(0.6, 0.59, 0.56),
-	"stone": Color(0.74, 0.72, 0.68), "frame": Color(0.92, 0.91, 0.87), "shop": Color(0.9, 0.87, 0.78),
-	"shop_d": Color(0.675, 0.6525, 0.585), "door_b": Color(0.24, 0.28, 0.26), "metal": Color(0.2, 0.2, 0.2),
-	"roof": Color(0.22, 0.22, 0.23), "lead": Color(0.43, 0.45, 0.47), "awn_a": Color(0.86, 0.28, 0.2),
-	"awn_b": Color(0.92, 0.91, 0.87), "dark": Color(0.07, 0.07, 0.075)}
-
-
-static func adjust(root: Node3D, hv: bool, look: int) -> void:
-	var TB: GDScript = load("res://scripts/town_buildings.gd")
-	var made: Array = TB._meshes.get("E", [])
-	var src := {}
-	if not made.is_empty():
-		for part: Array in made[0]:
-			src[part[0]] = part[1]
-	for mi in root.find_children("Town_*", "MeshInstance3D", true, false):
-		var m: MeshInstance3D = mi
-		var b := String(m.name).trim_prefix("Town_")
-		if b == "glass":
-			m.material_override = _glass_mat(TB, hv)
-			m.material_overlay = null
-			continue
-		if src.has(b):
-			m.mesh = _recolored(src[b], b, hv, look)
-		m.material_override = TB._mat("body", true) if hv else _hell_mat(TB)
-
-
-static func _recolored(src: ArrayMesh, b: String, hv: bool, look: int) -> ArrayMesh:
-	var key := "%s:%s:%d" % [b, hv, look]
-	if _cache.has(key):
-		return _cache[key]
-	var col := (0 if hv else 2) + look
-	var out := ArrayMesh.new()
-	for si in src.get_surface_count():
-		var arrays := src.surface_get_arrays(si)
-		var pc: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
-		for i in pc.size():
-			var c := pc[i]
-			var role := _role(c)
-			if role == "":
-				continue
-			var t: Color = (COLS[role] as Array)[col]
-			var ref: Color = REF[role]
-			var r := clampf(_lum(c) / maxf(_lum(ref), 0.02), 0.55, 1.25)
-			if role == "dark":
-				r = 1.0
-			var a := c.a
-			if hv and role in ["up", "down", "parapet"]:
-				a = 0.9   # (painted brick, clean: white or honey)
-			pc[i] = Color(minf(t.r * r, 1.0), minf(t.g * r, 1.0), minf(t.b * r, 1.0), a)
-		arrays[Mesh.ARRAY_COLOR] = pc
-		out.add_surface_from_arrays(src.surface_get_primitive_type(si), arrays)
-	_cache[key] = out
-	return out
-
-
-static func _lum(c: Color) -> float:
-	return c.r * 0.3 + c.g * 0.59 + c.b * 0.11
-
-
-# Which part a vertex colour belongs to (its alpha is the town shader's kind of surface).
-static func _role(c: Color) -> String:
-	var mode := int(round(c.a * 10.0))
-	match mode:
-		10:
-			return "down" if _dist(c, REF["down"]) < _dist(c, REF["up"]) else "up"
-		9:
-			return "parapet"
-		8, 7:
-			return "stone"
-		6:
-			var best := "frame"
-			for r: String in ["frame", "shop", "shop_d", "door_b"]:
-				if _dist(c, REF[r]) < _dist(c, REF[best]):
-					best = r
-			return best
-		5:
-			return "metal"
-		4:
-			return "roof"
-		3:
-			return "awn_a" if c.r - c.b > 0.25 else "awn_b"
-		2:
-			return "lead"
-		0:
-			return "dark"
-	return ""
-
-
-static func _dist(a: Color, b: Color) -> float:
-	# (by hue and saturation more than lightness: shaded copies of a colour still find it)
-	var la := maxf(_lum(a), 0.02)
-	var lb := maxf(_lum(b), 0.02)
-	var na := Vector3(a.r, a.g, a.b) / la
-	var nb := Vector3(b.r, b.g, b.b) / lb
-	return na.distance_to(nb) + absf(la - lb) * 0.6
-
-
-# The town shader with an ember pass: in patches the brick's mortar glows, and ember veins run across the brick and
-# along the dressed stone's cracks (steady, model space; no instance values).
-static func _hell_mat(TB: GDScript) -> Material:
-	if _cache.has("@hell"):
-		return _cache["@hell"]
-	var code: String = String(TB.SHADER).replace("\r\n", "\n")   # (the file may have been checked out with CRLF)
-	var subs := [
-		["\tfloat metal = 0.0;\n", "\tfloat metal = 0.0;\n\tfloat glow = 0.0;\n"],
-		["\t\tcol = mix(brick * (1.0 - 0.25 * nick), mortar, joint * (painted ? 0.85 : 0.92));\n",
-			"\t\tcol = mix(brick * (1.0 - 0.25 * nick), mortar, joint * (painted ? 0.85 : 0.92));\n" +
-			"\t\tglow = joint * smoothstep(0.52, 0.7, fb(q * 0.42 + 17.0 + seed)) * 0.65;\n" +
-			"\t\tglow = max(glow, st_crack(q + 5.0 + seed, 0.9, 0.3, 0.004 + px * 0.6) * smoothstep(0.42, 0.6, vn(q * 0.3 + 2.0)));\n"],
-		["\t\t\t\tcol *= 1.0 - 0.5 * c;\n", "\t\t\t\tcol *= 1.0 - 0.5 * c;\n\t\t\t\tglow = max(glow, c * 0.8);\n"],
-		["\tALBEDO = pow(clamp(col,", "\tcol = mix(col, vec3(0.1, 0.02, 0.01), glow * 0.8);\n\tALBEDO = pow(clamp(col,"],
-		["\tMETALLIC = metal;\n", "\tMETALLIC = metal;\n\tEMISSION = vec3(1.0, 0.17, 0.02) * glow * 1.5;\n"],
-	]
-	for s: Array in subs:
-		if not code.contains(s[0]):
-			push_warning("town_e: the town shader changed; no ember pass at: " + str(s[0]).strip_edges())
-		code = code.replace(s[0], s[1])
-	var sh := Shader.new()
-	sh.code = code
-	var m := ShaderMaterial.new()
-	m.shader = sh
-	m.set_shader_parameter("clean", 0.0)
-	_cache["@hell"] = m
-	return m
-
-
-# The town glass with its rooms still drawn behind it, lit: warm gold (heaven) or lava-red (hell).
-static func _glass_mat(TB: GDScript, hv: bool) -> Material:
-	var key := "@glass" + str(hv)
-	if _cache.has(key):
-		return _cache[key]
-	var code: String = String(TB.GLASS_SHADER).replace("\r\n", "\n")
-	var line := "\tALBEDO = pow(c, vec3(2.2)) * 0.55 + vec3(0.01, 0.01, 0.008) * grime;\n"
-	var lit := "\tvec3 lin = pow(c, vec3(2.2));\n"
-	if hv:
-		lit += "\tALBEDO = lin * 0.4 + vec3(0.01, 0.01, 0.008) * grime;\n"
-		lit += "\tEMISSION = (lin * vec3(1.0, 0.86, 0.6) * 0.9 + vec3(0.3, 0.19, 0.06)) * (1.0 - grime * 0.5);\n"
-	else:
-		lit += "\tALBEDO = lin * vec3(0.5, 0.15, 0.08) * 0.5;\n"
-		lit += "\tEMISSION = (lin * vec3(1.0, 0.3, 0.08) * 1.4 + vec3(0.36, 0.06, 0.01)) * (1.0 - grime * 0.5);\n"
-	if not code.contains(line):
-		push_warning("town_e: the town glass shader changed; plain panes instead")
-		_cache[key] = HH._mat("pane_holy" if hv else "pane_hell")
-		return _cache[key]
-	var sh := Shader.new()
-	sh.code = code.replace(line, lit)
-	var m := ShaderMaterial.new()
-	m.shader = sh
-	_cache[key] = m
-	return m
+		_hell(k, look, rng)
 
 
 # ---------------------------------------------------------------- heaven
 
-static func _heaven(k) -> void:
-	var g: SurfaceTool = k.st("gilt")
-	# gilt beads along both string courses' coronas and the cornice's lip; a gilt band in the cornice's frieze
-	for y: float in [3.70, 6.85]:
-		k.bar(g, Vector3(-XW + 0.006, y, ZF + 0.25), Vector3(XW - 0.006, y, ZF + 0.25), 0.024, GOLD, 10)
-	k.bar(g, Vector3(-XW + 0.006, 10.065, ZF + 0.249), Vector3(XW - 0.006, 10.065, ZF + 0.249), 0.022, GOLD, 10)
-	k.cbox(g, Vector3(0, 9.775, ZF + 0.046), Vector3(2.0 * XW - 0.1, 0.1, 0.024), 0.008, GOLD)
-	# first floor: a gilt arched hood over each window (on the wall over its gauged-brick head), a sun boss at its crown;
-	# a haloed sun roundel on the wall between each pair of windows
-	for x: float in WIN_X:
-		_hood(k, x, W1[1] + 0.255, 0.52, 0.15)
-	for x: float in [-2.7, -0.9, 0.9, 2.7]:
-		_roundel(k, Vector3(x, 4.74, ZF))
-	# second floor: a gilt face on each keystone, a little wing spread either side of it along the lintel
-	for x: float in WIN_X:
-		k.cbox(g, Vector3(x, W2[1] + 0.105, ZF + 0.057), Vector3(0.1, 0.21, 0.02), 0.006, GOLD)
-		k.blob(g, Vector3(x, W2[1] + 0.21, ZF + 0.07), Vector3(0.035, 0.035, 0.018), GOLD, 5, 10)
-		for s: float in [-1.0, 1.0]:
-			_wing(k, Vector3(x + s * 0.085, W2[1] + 0.075, ZF + 0.02), Vector3(s, 0, 0), Vector3.BACK, 0.4)
-	# the shop door: gilt colonnettes either side, a white panelled door with a halo knocker, a winged halo on the fascia
+static func _heaven(k, look: int, rng: RandomNumberGenerator) -> void:
+	var F := TA.front(ZF)
+	TA.pane(k, F, L0, 0.142, L1, 2.247, LZ - 0.02, 1, true)
+	k.cbox(k.st("paint"), TA.P(F, 0.0, 0.15, -0.13), Vector3(0.82, 0.012, 0.2), 0.004, Color(0.62, 0.5, 0.32))
 	for s: float in [-1.0, 1.0]:
-		k.lathe(g, [[0.0, -0.02, GOLD], [0.07, -0.02], [0.07, 0.05, null, true], [0.055, 0.08], [0.042, 0.12, null, true],
-				[0.04, 1.95], [0.05, 1.99, null, true], [0.068, 2.07], [0.068, 2.11, null, true], [0.0, 2.11]], 12, Vector3(s * 0.7, 0.0, ZF + 0.16))
-		k.blob(g, Vector3(s * 0.7, 2.17, ZF + 0.16), Vector3.ONE * 0.065, GOLD, 6, 12)
-	_door(k, true)
-	var hc := Vector3(0, 2.54, FASCIA_Z)
-	k.torus(g, hc + Vector3.BACK * 0.03, Vector3.BACK, 0.12, 0.02, GOLD, 24, 6)
-	k.blob(g, hc + Vector3.BACK * 0.01, Vector3(0.055, 0.055, 0.03), GOLD, 5, 10)
-	for s: float in [-1.0, 1.0]:
-		_wing(k, hc + Vector3(s * 0.14, -0.07, 0), Vector3(s, 0, 0), Vector3.BACK, 0.42)
-	# the parapet: a marble plinth carrying a gilt sunburst halo with spread wings; gilt finials along the coping;
-	# urn finials with halos on the corners
-	k.cbox(k.st("paint"), Vector3(0, TOP + 0.065, CZ), Vector3(0.74, 0.17, 0.38), 0.02, MARBLE)
-	k.cbox(g, Vector3(0, TOP + 0.155, CZ), Vector3(0.78, 0.03, 0.42), 0.008, GOLD)
-	var sc := Vector3(0, TOP + 0.6, CZ + 0.08)
-	k.torus(g, sc, Vector3.BACK, 0.4, 0.04, GOLD, 32, 6)
-	k.blob(g, sc, Vector3(0.13, 0.13, 0.06), GOLD, 6, 12)
-	for i in 16:
-		var a := TAU * i / 16.0 + PI / 16.0
-		var d := Vector3(cos(a), sin(a), 0.0)
-		if d.y < -0.6:
-			continue
-		_cone(k, g, sc + d * 0.1, d, (0.38 if i % 2 == 0 else 0.25), 0.03, GOLD, 6)
-	for s: float in [-1.0, 1.0]:
-		_wing(k, Vector3(s * 0.3, TOP + 0.2, CZ - 0.1), Vector3(s, 0, 0), Vector3.BACK, 1.35)
-	for x: float in [-3.6, -2.85, -2.1, -1.35, 1.35, 2.1, 2.85, 3.6]:
-		k.lathe(g, [[0.0, -0.02, GOLD], [0.05, -0.02], [0.05, 0.03, null, true], [0.028, 0.06], [0.022, 0.13], [0.0, 0.14]], 10, Vector3(x, TOP, CZ))
-		k.blob(g, Vector3(x, TOP + 0.18, CZ), Vector3.ONE * 0.05, GOLD, 5, 10)
-	for c: Vector3 in [Vector3(-4.33, TOP, CZ), Vector3(4.33, TOP, CZ), Vector3(-4.33, TOP, BZ), Vector3(4.33, TOP, BZ)]:
-		_urn(k, c - Vector3.UP * 0.02, Vector3.BACK if c.z > 0.0 else Vector3.FORWARD)
+		TA.wall_lantern(k, F, s * 4.21, 1.9, 0.06, true, true, 0.0)
+	_sheaf(k, TA.P(F, 0.0, 2.54, 0.026), 0.3)
+	for b: Array in BENCHES:
+		_bench(k, F, b[0], b[1], true, rng)
+	_long_loaves(k, TA.P(F, 0.7, 0.0, 0.34), rng)
+	_sacks(k, F, 4.15, 0.36, true, rng)
+	_peel(k, F, -4.05, true)
+	for e: Array in [[-2.2, 0.85, 0.5], [-1.5, 0.95, -0.9], [2.6, 0.8, 2.2]]:
+		TA.bird(k, TA.P(F, e[0], 0.0, e[1]), Vector3(cos(e[2]), 0, sin(e[2])), true, true)
+	TA.bird(k, TA.P(F, 3.77, 0.42, 0.42), Vector3(0.9, 0, 0.4), true)
+	var box: Color = [Color(0.62, 0.76, 0.62), Color(0.97, 0.95, 0.9)][look]
+	for x: float in UP_X:
+		TA.window_box(k, F, x, 3.836, 1.0, box, true, rng)
+	for x: float in [-1.8, 0.0, 1.8]:
+		TA.window_box(k, F, x, 6.986, 1.0, box, true, rng)
+	_flue(k, true, look)
+	for e: Array in [[-3.3, 0.4], [-0.4, 2.6], [3.0, -0.3]]:
+		TA.bird(k, Vector3(e[0], TOP, ZF - 0.02), Vector3(cos(e[1]), 0, sin(e[1])), true)
+	TA.climber(k, TA.right(XW), -1.6, 0.65, 6.0, true, rng)
+	var Bk := TA.back(ZB)
+	_logs(k, Bk, -1.8, -0.2, true, rng)
+	_sacks(k, Bk, -2.45, 0.3, true, rng)
+	TA.climber(k, Bk, -4.2, 0.2, 2.9, true, rng)
 
 
-# A gilt hood: a half-round moulding along a shallow arch over a window (crown `rise` over its feet at y), flat on the
-# wall (its back 4 mm off it), a little sun boss at the crown and a drop at each foot.
-static func _hood(k, x: float, y: float, half: float, rise: float) -> void:
+# A gilt wheat sheaf on a face at c (h tall): stalks gathered at a band, fanning out to ears above and cut ends below.
+static func _sheaf(k, c: Vector3, h: float) -> void:
 	var g: SurfaceTool = k.st("gilt")
-	var R := (half * half + rise * rise) / (2.0 * rise)
-	var cy := y + rise - R
-	var th := asin(half / R)
-	var path := []
-	var ups := []
-	var n := 14
-	for i in n + 1:
-		var a := lerpf(-th, th, float(i) / n)
-		path.append(Vector3(x + sin(a) * R, cy + cos(a) * R, ZF + 0.004))
-		ups.append(Vector3.BACK)
-	var prof := []
-	var r := 0.032
-	for i in 7:
-		var a := PI * i / 6.0
-		prof.append(Vector2(cos(a) * r, sin(a) * r * 1.15))
-	k.sweep(g, prof, path, ups, GOLD)
-	k.blob(g, Vector3(x, y + rise + 0.01, ZF + 0.03), Vector3(0.055, 0.055, 0.03), GOLD, 5, 10)
-	for s: float in [-1.0, 1.0]:
-		k.blob(g, Vector3(x + s * half, y - 0.02, ZF + 0.026), Vector3(0.03, 0.045, 0.024), GOLD, 4, 8)
+	var n := 9
+	for i in n:
+		var s := (float(i) / (n - 1) - 0.5) * 2.0
+		var dz := 0.012 + 0.006 * (i % 2)
+		var top := c + Vector3(s * h * 0.32, h * 0.5 - absf(s) * h * 0.08, dz)
+		var bot := c + Vector3(s * h * 0.2, -h * 0.48, dz)
+		k.tube(g, [bot, c + Vector3(s * 0.01, 0, dz), top], 0.0045, GOLD, 4)
+		var d := (top - c).normalized()
+		k.lathe(g, [[0.0, 0.0, GOLD], [0.012, 0.02], [0.013, 0.05], [0.0, 0.08]], 6, top, Callable(), TA.yb(d))
+	k.torus(g, c + Vector3(0, -0.01, 0.015), Vector3.UP, 0.035, 0.008, GOLD, 12, 4)
 
 
-# A haloed sun on a wall: a gilt ring, a boss in it, eight short rays between them.
-static func _roundel(k, c: Vector3) -> void:
-	var g: SurfaceTool = k.st("gilt")
-	k.torus(g, c + Vector3.BACK * 0.024, Vector3.BACK, 0.16, 0.02, GOLD, 24, 5)
-	k.blob(g, c + Vector3.BACK * 0.008, Vector3(0.06, 0.06, 0.032), GOLD, 5, 10)
-	for i in 8:
-		var a := TAU * i / 8.0 + PI / 8.0
-		var d := Vector3(cos(a), sin(a), 0.0)
-		_cone(k, g, c + d * 0.055 + Vector3.BACK * 0.008, d, 0.08 if i % 2 == 0 else 0.06, 0.018, GOLD, 4)
-
-
-# A gilt wing at root, spread toward o (level, along a wall) and up, lying flat against the wall whose normal is n:
-# a shoulder and five feathers fanned from nearly upright to level, each turned a few degrees from the next.
-static func _wing(k, root: Vector3, o: Vector3, n: Vector3, sc: float) -> void:
-	var g: SurfaceTool = k.st("gilt")
-	var up := Vector3.UP
-	var at := root + n * 0.026 * sc
-	var small := sc < 0.5   # (the small ones, high on the wall: fewer facets)
-	_ell(k, g, at + o * 0.05 * sc + up * 0.03 * sc, Basis(o, up, n), Vector3(0.12, 0.08, 0.04) * sc, 4 if small else 5, 8 if small else 10)
-	var fan := [[80.0, 0.34], [61.0, 0.45], [42.0, 0.52], [23.0, 0.47], [5.0, 0.36]]
-	for j in fan.size():
-		var ang := deg_to_rad(float(fan[j][0]))
-		var ln: float = float(fan[j][1]) * sc
-		var dir := (o * cos(ang) + up * sin(ang)).normalized()
-		var th := n.rotated(dir, deg_to_rad(4.0 * j - 8.0))
-		var wide := th.cross(dir).normalized()
-		_ell(k, g, at + dir * (ln * 0.5 + 0.03 * sc), Basis(dir, wide, th), Vector3(ln * 0.5, 0.055 * sc, 0.017 * sc), 3 if small else 4, 6 if small else 8)
-
-
-# An ellipsoid at c, half-sizes r along bas's three axes (x the long one, its poles), in gold.
-static func _ell(k, st: SurfaceTool, c: Vector3, bas: Basis, r: Vector3, lat: int, lon: int) -> void:
-	k.grp(st)
-	var grid := []
-	for i in lat + 1:
-		var t := PI * i / lat
-		var row := []
-		for j in lon:
-			var a := TAU * j / lon
-			row.append(c + bas.x * (-cos(t) * r.x) + bas.y * (cos(a) * sin(t) * r.y) + bas.z * (sin(a) * sin(t) * r.z))
-		grid.append(row)
-	for i in lat:
-		for j in lon:
-			var j1 := (j + 1) % lon
-			var v00: Vector3 = grid[i][j]
-			var v01: Vector3 = grid[i][j1]
-			var v10: Vector3 = grid[i + 1][j]
-			var v11: Vector3 = grid[i + 1][j1]
-			var out := (v00 + v11) * 0.5 - c
-			if i == 0:
-				k.tri(st, v00, v10, v11, GOLD, out)
-			elif i == lat - 1:
-				k.tri(st, v00, v10, v01, GOLD, out)
-			else:
-				k.quad(st, v00, v10, v11, v01, GOLD, out)
-
-
-# A cone from a (base radius r) along dir, len long, to a point.
-static func _cone(k, st: SurfaceTool, a: Vector3, dir: Vector3, ln: float, r: float, col: Color, n: int) -> void:
-	var d := dir.normalized()
-	var x := d.cross(Vector3.FORWARD if absf(d.z) < 0.9 else Vector3.RIGHT).normalized()
-	var z := x.cross(d)
-	k.lathe(st, [[0.0, 0.0, col], [r, 0.0], [r * 0.7, ln * 0.45], [0.0, ln]], n, a, Callable(), Basis(x, d, z))
-
-
-# A gilt urn finial on the coping (base sunk 2 cm), a halo standing on its flame, facing `face`.
-static func _urn(k, base: Vector3, face: Vector3) -> void:
-	var g: SurfaceTool = k.st("gilt")
-	k.lathe(g, [[0.0, 0.0, GOLD], [0.13, 0.0], [0.13, 0.06, null, true], [0.085, 0.08, null, true], [0.06, 0.11],
-			[0.11, 0.18], [0.135, 0.25], [0.12, 0.31], [0.07, 0.36], [0.045, 0.385, null, true], [0.065, 0.41],
-			[0.05, 0.47], [0.02, 0.53], [0.0, 0.56]], 14, base)
-	k.torus(g, base + Vector3.UP * (0.56 + 0.13 - 0.03), face, 0.13, 0.022, GOLD, 20, 6)
-
-
-# The shop door: a leaf at the lobby's back (in front of the dark board, inside the lobby's sides), heaven white with
-# raised panels and a gilt halo knocker, hell charred with iron straps, studs and a ring, lava light under it.
-static func _door(k, hv: bool) -> void:
-	var s: SurfaceTool = k.st("paint")
-	var zc := DOOR_Z + 0.032
-	var zf := zc + 0.025
-	var col := MARBLE if hv else CHAR
-	k.cbox(s, Vector3(0, 1.195, zc), Vector3(1.02, 2.09, 0.05), 0.008, col)
+# A white bench along a display window carrying wicker baskets of loaves (heaven); hell: one end's legs gone, the top
+# down on the pavement, baskets tipped, the loaves burnt black, scattered.
+static func _bench(k, F: Dictionary, u0: float, u1: float, hv: bool, rng: RandomNumberGenerator) -> void:
+	var p: SurfaceTool = k.st("paint")
+	var um := (u0 + u1) * 0.5
+	var top := 0.42
+	var dc := 0.33
 	if hv:
-		for p: Array in [[0.62, 0.7], [1.66, 0.95]]:
-			for sx: float in [-1.0, 1.0]:
-				k.cbox(s, Vector3(sx * 0.235, p[0], zf + 0.008), Vector3(0.36, p[1], 0.024), 0.01, col.darkened(0.04))
-				# a gilt bead round the panel
-				var gp: SurfaceTool = k.st("gilt")
-				var hw := 0.2
-				var hh: float = float(p[1]) * 0.5 + 0.02
-				var zz := zf + 0.006
-				var cx := sx * 0.235
-				for e: Array in [[Vector3(cx - hw, p[0] - hh, zz), Vector3(cx + hw, p[0] - hh, zz)], [Vector3(cx - hw, p[0] + hh, zz), Vector3(cx + hw, p[0] + hh, zz)],
-						[Vector3(cx - hw, p[0] - hh, zz), Vector3(cx - hw, p[0] + hh, zz)], [Vector3(cx + hw, p[0] - hh, zz), Vector3(cx + hw, p[0] + hh, zz)]]:
-					k.bar(gp, e[0], e[1], 0.009, GOLD, 6)
-		k.torus(k.st("gilt"), Vector3(0, 1.08, zf + 0.012), Vector3.BACK, 0.06, 0.012, GOLD, 20, 6)
-		k.blob(k.st("gilt"), Vector3(0.4, 1.12, zf + 0.02), Vector3(0.03, 0.03, 0.03), GOLD, 5, 10)
+		k.cbox(p, TA.P(F, um, top - 0.02, dc), Vector3(u1 - u0, 0.04, 0.34), 0.008, WHITE, TA.B(F))
+		for uu: float in [u0 + 0.08, u1 - 0.08]:
+			for dd: float in [dc - 0.13, dc + 0.13]:
+				k.cbox(p, TA.P(F, uu, (top - 0.04) * 0.5, dd), Vector3(0.05, top - 0.04, 0.05), 0.006, WHITE)
+		var n := 4
+		for i in n:
+			var u := lerpf(u0 + 0.38, u1 - 0.38, float(i) / (n - 1))
+			_basket(k, TA.P(F, u, top, dc), 0.19, rng, true)
 	else:
-		var ir: SurfaceTool = k.st("iron")
-		for y: float in [0.42, 1.2, 1.98]:
-			k.cbox(ir, Vector3(0, y, zf + 0.004), Vector3(0.99, 0.075, 0.016), 0.004, IRON)
-			for i in 3:
-				k.blob(ir, Vector3(-0.4 + 0.4 * i, y, zf + 0.012), Vector3(0.018, 0.018, 0.012), IRON, 3, 6)
-		k.torus(ir, Vector3(0.3, 0.98, zf + 0.026), Vector3.BACK, 0.07, 0.013, IRON, 16, 6)
-		k.blob(ir, Vector3(0.3, 1.065, zf + 0.012), Vector3(0.03, 0.03, 0.02), IRON, 4, 8)
-		# lava light under the door (a glowing sill strip on the lobby floor, in front of the leaf)
-		k.cbox(k.st("lava"), Vector3(0, 0.15, zf + 0.015), Vector3(0.96, 0.018, 0.02), 0.004, Color.WHITE)
+		var wd: SurfaceTool = k.st("own_wood")
+		var c := Color(0.2, 0.15, 0.12, 0.45)
+		var tilt := 0.13
+		var bas := TA.B(F) * Basis(Vector3.BACK, tilt)
+		var lift := (u1 - u0) * 0.5 * sin(tilt)
+		k.board(wd, TA.P(F, um, top - 0.02 - lift + 0.03, dc), Vector3(u1 - u0, 0.04, 0.34), c, bas, 0.006)
+		for dd: float in [dc - 0.13, dc + 0.13]:
+			var lt := top - 0.02 - lift + 0.03 + (u1 - 0.1 - um) * tan(tilt) - 0.026
+			k.board(wd, TA.P(F, u1 - 0.1, lt * 0.5, dd), Vector3(0.05, lt, 0.05), c, TA.B(F), 0.004)
+		k.board(wd, TA.P(F, u0 + 0.5, 0.025, dc + 0.4), Vector3(0.05, 0.05, 0.38), c, TA.B(F) * Basis(Vector3.UP, 0.7), 0.004)
+		for i in 3:
+			var at := TA.P(F, lerpf(u0 + 0.3, u1 - 0.6, i / 2.0) + rng.randf_range(-0.15, 0.15), 0.0, dc + 0.4 + rng.randf_range(0.0, 0.3))
+			_tipped_basket(k, at, rng)
+
+
+# A wicker basket (rim radius r) standing at `at`, heaped with loaves.
+static func _basket(k, at: Vector3, r: float, rng: RandomNumberGenerator, hv: bool) -> void:
+	var p: SurfaceTool = k.st("paint")
+	k.lathe(p, [[0.0, 0.0, WICKER.darkened(0.1)], [r * 0.75, 0.0], [r, 0.11, WICKER, true], [r * 1.04, 0.12], [r * 0.97, 0.125], [0.0, 0.07, WICKER.darkened(0.3)]], 12, at)
+	k.torus(p, at + Vector3.UP * 0.118, Vector3.UP, r * 1.0, 0.012, WICKER.lightened(0.08), 14, 3)
+	for i in 6:
+		var a := TAU * i / 5.0 + rng.randf_range(-0.2, 0.2)
+		var rr := r * 0.5 if i < 5 else 0.0
+		var c := at + Vector3(cos(a) * rr, 0.1 + (0.05 if i == 5 else 0.0), sin(a) * rr)
+		_loaf(k, c, rng.randf_range(0.0, TAU), rng.randf() < 0.4, rng, hv)
+
+
+# A loaf: a round cob (or a long bloomer) with a pale scored top; hell burnt black and split.
+static func _loaf(k, c: Vector3, yaw: float, long: bool, rng: RandomNumberGenerator, hv: bool) -> void:
+	var p: SurfaceTool = k.st("paint")
+	var col := TA.jit(CRUST, rng, 0.1) if hv else Color(0.05, 0.04, 0.035).lerp(Color(0.16, 0.08, 0.04), rng.randf() * 0.4)
+	var sz := Vector3(0.13, 0.065, 0.08) if long else Vector3(0.085, 0.06, 0.085)
+	var bas := Basis(Vector3.UP, yaw)
+	var d := bas * Vector3.RIGHT
+	k.blob(p, c + Vector3.UP * sz.y * 0.5, Vector3(sz.x, sz.y, sz.z) if absf(d.x) > 0.7 else Vector3(sz.z, sz.y, sz.x), col, 4, 8, 0.06)
+	var score := col.lightened(0.35) if hv else Color(0.2, 0.1, 0.04)
+	for j in (3 if long else 2):
+		var off := (j - (1.0 if long else 0.5)) * (0.06 if long else 0.05)
+		var a := c + Vector3.UP * sz.y * 1.42 + d * off
+		var ac := Vector3(0, 0, sz.z * 0.5) if absf(d.x) > 0.7 else Vector3(sz.z * 0.5, 0, 0)
+		k.bar(p, a - ac, a + ac, 0.006, score, 3, false)
+
+
+static func _long_loaves(k, at: Vector3, rng: RandomNumberGenerator) -> void:
+	var p: SurfaceTool = k.st("paint")
+	k.lathe(p, [[0.0, 0.0, WICKER.darkened(0.15)], [0.09, 0.0], [0.11, 0.38, WICKER, true], [0.115, 0.4], [0.0, 0.36, WICKER.darkened(0.3)]], 12, at)
+	for i in 6:
+		var a := TAU * i / 6.0
+		var b := at + Vector3(cos(a) * 0.05, 0.15, sin(a) * 0.05)
+		var t := b + Vector3(cos(a) * 0.12, 0.6 + rng.randf_range(-0.05, 0.08), sin(a) * 0.12)
+		k.tube(p, [b, b.lerp(t, 0.5), t], 0.028, TA.jit(CRUST, rng, 0.08), 7)
+		k.blob(p, t, Vector3.ONE * 0.028, CRUST.darkened(0.08), 3, 7)
+
+
+# Flour sacks stacked at u on face f, d out: white with a gold band (heaven); hell slashed, slumped, ash-grey flour
+# spilled round them, a rat at it.
+static func _sacks(k, f: Dictionary, u: float, d: float, hv: bool, rng: RandomNumberGenerator) -> void:
+	var p: SurfaceTool = k.st("paint")
+	var cloth := Color(0.95, 0.93, 0.88) if hv else Color(0.36, 0.33, 0.3)
+	var spots := [[0.0, 0.0, -0.12], [0.0, 0.0, 0.2], [0.0, 0.25, 0.04]]
+	for i in spots.size():
+		var s: Array = spots[i]
+		var c := TA.P(f, u + float(s[0]), 0.16 + float(s[1]), d + float(s[2]))
+		if not hv and i == 2:
+			continue
+		k.blob(p, c, Vector3(0.2, 0.16 if hv else 0.12, 0.15), cloth, 5, 10, 0.12)
+		if hv:
+			k.torus(k.st("gilt"), c + Vector3.UP * 0.02, Vector3.UP, 0.17, 0.008, GOLD, 16, 4)
+		k.blob(p, c + Vector3.UP * (0.15 if hv else 0.1), Vector3(0.06, 0.05, 0.06), cloth.darkened(0.06), 3, 8)
+	if not hv:
+		var ash := Color(0.55, 0.53, 0.5)
+		k.blob(p, TA.P(f, u + 0.05, 0.01, d + 0.25), Vector3(0.32, 0.02, 0.2), ash, 3, 10, 0.4)
+		k.cbox(p, TA.P(f, u - 0.02, 0.17, d + 0.14), Vector3(0.12, 0.08, 0.01), 0.002, CHAR, TA.B(f) * Basis(Vector3.BACK, 0.6))
+		_rat(k, TA.P(f, u - 0.2, 0.0, d + 0.45), (TA.B(f) * Vector3(0.6, 0, -0.8)).normalized())
+
+
+static func _peel(k, F: Dictionary, u: float, hv: bool) -> void:
+	var wd: SurfaceTool = k.st("own_wood")
+	var c := Color(0.66, 0.52, 0.34, 1.0) if hv else Color(0.2, 0.14, 0.1, 0.25)
+	var foot := TA.P(F, u, 0.0, 0.42)
+	var top := TA.P(F, u + 0.03, 1.55, 0.07)
+	var ax := (top - foot).normalized()
+	var bas := Basis(TA.B(F).x, ax, TA.B(F).x.cross(ax).normalized())
+	k.board(wd, foot + ax * 0.2, Vector3(0.3, 0.4, 0.012), c, bas, 0.004)
+	k.board(wd, foot + ax * 0.9, Vector3(0.035, 1.0, 0.03), c, bas, 0.006)
+
+
+# A rat at `at`, facing dir: body, head, ears, a long tail.
+static func _rat(k, at: Vector3, dir: Vector3) -> void:
+	var p: SurfaceTool = k.st("paint")
+	var col := Color(0.12, 0.1, 0.09)
+	var b := at + Vector3.UP * 0.04
+	k.lathe(p, [[0.0, -0.08, col], [0.03, -0.06], [0.042, -0.01], [0.035, 0.04], [0.015, 0.08], [0.0, 0.1]], 8, b, Callable(), TA.yb(dir))
+	var side := dir.cross(Vector3.UP).normalized()
+	for s: float in [-1.0, 1.0]:
+		k.blob(p, b + dir * 0.06 + Vector3.UP * 0.025 + side * s * 0.015, Vector3(0.011, 0.012, 0.004), Color(0.3, 0.18, 0.17), 3, 6)
+	k.tube(p, [b - dir * 0.08, b - dir * 0.15 - Vector3.UP * 0.035 + side * 0.04, b - dir * 0.24 - Vector3.UP * 0.038 + side * 0.02], 0.005, Color(0.3, 0.2, 0.19), 4)
+
+
+# The oven's flue on the roof (back right): a brick stack, a stone cap, two pots. Hell: split down one side, a pot
+# gone (lying on the deck), the other cracked and leaning, bricks off its top on the felt.
+static func _flue(k, hv: bool, look: int) -> void:
+	var p: SurfaceTool = k.st("paint")
+	var c := Vector3(3.0, DECK, -2.0)
+	var brick: Color = [Color(0.95, 0.89, 0.8), Color(0.95, 0.85, 0.64)][look] if hv else [Color(0.1, 0.06, 0.05), Color(0.16, 0.13, 0.12)][look]
+	var stone: Color = [Color(0.94, 0.93, 0.9), Color(0.96, 0.9, 0.78)][look] if hv else Color(0.2, 0.18, 0.17)
+	var pot := Color(0.86, 0.66, 0.5) if hv else Color(0.3, 0.17, 0.12)
+	k.cbox(p, c + Vector3.UP * 0.85, Vector3(0.8, 1.7, 0.6), 0.02, brick)
+	k.cbox(p, c + Vector3.UP * 1.74, Vector3(0.92, 0.08, 0.72), 0.01, stone)
+	# the brick courses (slim dark joints 3 mm proud: drawn bands round it)
+	for i in 6:
+		var y := 0.25 + i * 0.25
+		k.cbox(p, c + Vector3.UP * y, Vector3(0.806, 0.012, 0.606), 0.002, brick.darkened(0.25))
+	if hv:
+		for s: float in [-1.0, 1.0]:
+			k.lathe(p, [[0.0, 0.0, pot], [0.11, 0.0], [0.13, 0.04], [0.09, 0.32], [0.11, 0.36], [0.11, 0.38], [0.075, 0.38], [0.0, 0.2, Color(0.1, 0.08, 0.07)]], 14, c + Vector3(s * 0.2, 1.78, 0))
+		k.lathe(k.st("gilt"), [[0.0, 0.0, GOLD], [0.13, 0.0], [0.13, 0.03], [0.0, 0.12]], 12, c + Vector3(0.2, 2.17, 0))
+	else:
+		k.lathe(p, [[0.0, 0.0, pot], [0.11, 0.0], [0.13, 0.04], [0.09, 0.2], [0.07, 0.2], [0.0, 0.1, CHAR]], 12, c + Vector3(-0.2, 1.78, 0), Callable(), Basis(Vector3.BACK, 0.25))
+		k.lathe(p, [[0.0, 0.0, pot], [0.11, 0.0], [0.13, 0.04], [0.09, 0.32], [0.11, 0.36], [0.11, 0.38], [0.075, 0.38], [0.0, 0.2, CHAR]], 14, c + Vector3(-0.9, 0.13, 0.3), Callable(), TA.yb(Vector3(1.0, 0.05, 0.4)))
+		# the split: a dark gash 4 mm proud down the stack's front, bricks fallen off the top
+		var pts := [c + Vector3(0.1, 1.69, 0.306), c + Vector3(0.05, 1.35, 0.306), c + Vector3(0.14, 1.0, 0.306), c + Vector3(0.08, 0.55, 0.306)]
+		for i in pts.size() - 1:
+			var a: Vector3 = pts[i]
+			var b: Vector3 = pts[i + 1]
+			k.cbox(p, (a + b) * 0.5, Vector3(0.025 - i * 0.006, a.distance_to(b), 0.008), 0.002, Color(0.01, 0.01, 0.01), Basis(Vector3.BACK, atan2(b.x - a.x, a.y - b.y)))
+		for i in 4:
+			k.cbox(p, c + Vector3(-0.5 + i * 0.22, 0.035, 0.45 + (i % 2) * 0.1), Vector3(0.215, 0.065, 0.102), 0.01, Color(0.14, 0.08, 0.06), Basis(Vector3.UP, i * 0.9))
+
+
+# A stack of oven logs against the back wall (Bk u0..u1): heaven neat; hell burnt down to a charcoal heap.
+static func _logs(k, Bk: Dictionary, u0: float, u1: float, hv: bool, rng: RandomNumberGenerator) -> void:
+	var p: SurfaceTool = k.st("paint")
+	if not hv:
+		k.blob(p, TA.P(Bk, (u0 + u1) * 0.5, 0.05, 0.36), Vector3(0.8, 0.18, 0.3), Color(0.04, 0.035, 0.03), 5, 14, 0.4)
+		for i in 9:
+			var a := TA.P(Bk, rng.randf_range(u0, u1), 0.1 + rng.randf_range(0.0, 0.1), rng.randf_range(0.2, 0.55))
+			var d := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.2, 0.3), rng.randf_range(-1, 1)).normalized()
+			k.bar(p, a - d * 0.18, a + d * 0.18, rng.randf_range(0.04, 0.06), Color(0.05, 0.04, 0.035).lerp(Color(0.3, 0.27, 0.25), rng.randf() * 0.3), 7)
+		return
+	var n := int((u1 - u0) / 0.125)
+	for row in 4:
+		var off := 0.06 if row % 2 == 1 else 0.0
+		for i in n - (1 if row % 2 == 1 else 0):
+			var u := u0 + 0.065 + i * 0.125 + off
+			var y := 0.06 + row * 0.108
+			var dd := rng.randf_range(-0.02, 0.02)
+			var col := TA.jit(Color(0.52, 0.38, 0.24), rng, 0.12)
+			k.lathe(p, [[0.0, 0.0, Color(0.8, 0.68, 0.5)], [0.058, 0.0, col, true], [0.06, 0.004], [0.06, 0.376], [0.058, 0.38, Color(0.8, 0.68, 0.5), true], [0.0, 0.38]], 7, TA.P(Bk, u, y, 0.12 + dd), Callable(), TA.yb(Bk["n"]))
+
+
+static func _tipped_basket(k, at: Vector3, rng: RandomNumberGenerator) -> void:
+	var p: SurfaceTool = k.st("paint")
+	var ax := Vector3(rng.randf_range(-1, 1), 0.0, rng.randf_range(0.2, 1.0)).normalized()
+	var w := Color(0.18, 0.12, 0.08)
+	# upside down on the pavement, its rim on the ground, a little askew
+	k.lathe(p, [[0.0, 0.0, w], [0.14, 0.0], [0.19, 0.11, null, true], [0.2, 0.12], [0.18, 0.125], [0.0, 0.07, CHAR]], 12, at + Vector3.UP * 0.128, Callable(), Basis(Vector3.RIGHT, PI) * Basis(Vector3.FORWARD, rng.randf_range(-0.08, 0.08)))
+	for i in 4:
+		var c := at + ax * rng.randf_range(0.26, 0.6) + ax.cross(Vector3.UP) * rng.randf_range(-0.2, 0.2)
+		c.y = 0.0
+		_loaf(k, c, rng.randf_range(0, TAU), rng.randf() < 0.4, rng, false)
 
 
 # ---------------------------------------------------------------- hell
 
-static func _hell(k) -> void:
-	# (the turned pieces go into the horn bucket first: they set UVs, the tubes after them don't)
-	var hs: SurfaceTool = k.st("horn")
-	# bone spines along the front coping (leaning out over the street) and the side copings
-	for i in 6:
-		for sx: float in [-1.0, 1.0]:
-			var x := sx * (0.95 + 0.5 * i)
-			_spine(k, hs, Vector3(x, TOP - 0.03, CZ), 0.62 if i % 2 == 0 else 0.4, 0.08 if i % 2 == 0 else 0.062, Vector3.BACK)
-	for sx: float in [-1.0, 1.0]:
-		for i in 4:
-			_spine(k, hs, Vector3(sx * 4.35, TOP - 0.03, 1.5 - 1.2 * i), 0.42 if i % 2 == 0 else 0.3, 0.06, Vector3(sx, 0, 0))
-	# fangs under the top cornice's corona (between its brackets) and under the upper string course
-	for i in range(1, 16):
-		_fang(k, hs, Vector3(-XW + 0.5625 * i, 9.99, ZF + 0.17), 0.2 if i % 2 == 0 else 0.14, 0.03)
-	for i in 15:
-		_fang(k, hs, Vector3(-4.2 + 0.6 * i, 6.77, ZF + 0.165), 0.19 if i % 2 == 0 else 0.13, 0.03)
-	# horns out of the parapet's four corners (the front two big), sweeping out, up and back in
-	for sx: float in [-1.0, 1.0]:
-		_horn(k, Vector3(sx * 4.2, TOP - 0.08, CZ), Vector3(sx * 0.32, 0.32, 0.06), Vector3(sx * 0.42, 0.95, 0.2), Vector3(sx * 0.1, 1.5, 0.36), 0.17)
-		_horn(k, Vector3(sx * 4.28, TOP - 0.07, BZ), Vector3(sx * 0.22, 0.28, -0.08), Vector3(sx * 0.3, 0.72, -0.2), Vector3(sx * 0.08, 1.08, -0.34), 0.12)
-	# the crest: a basalt block on the coping, a skull set in its face, two great horns out of its top
-	var sk: SurfaceTool = k.st("own_skull")
-	var CC: GDScript = load("res://scripts/crooked_crypt.gd")
-	k.cbox(k.st("paint"), Vector3(0, TOP + 0.28, CZ), Vector3(0.92, 0.6, 0.4), 0.03, BASALT)
-	CC._skull(sk, Vector3(0, TOP + 0.42, CZ + 0.2), Vector3.BACK, 1.5, BONE, 0)
-	for sx: float in [-1.0, 1.0]:
-		_horn(k, Vector3(sx * 0.3, TOP + 0.5, CZ), Vector3(sx * 0.36, 0.22, 0.02), Vector3(sx * 0.78, 0.72, 0.1), Vector3(sx * 0.62, 1.3, 0.18), 0.14)
-	# second floor: a horned skull on an iron cartouche over each keystone
+static func _hell(k, look: int, rng: RandomNumberGenerator) -> void:
+	var F := TA.front(ZF)
+	var p: SurfaceTool = k.st("paint")
+	# the door: shut, charred, its glass gone, chained and padlocked; the dark shop behind
+	TA.pane(k, F, L0, 0.142, L1, 2.247, LZ - 0.04, 2, true)
+	_shut_leaf(k, F, rng)
 	var ir: SurfaceTool = k.st("iron")
-	for i in WIN_X.size():
-		var x: float = WIN_X[i]
-		k.cbox(ir, Vector3(x, W2[1] + 0.115, ZF + 0.044), Vector3(0.28, 0.33, 0.042), 0.012, IRON)
-		CC._skull(sk, Vector3(x, W2[1] + 0.19, ZF + 0.065), Vector3.BACK, 0.8, BONE, i % 2)
-		for s: float in [-1.0, 1.0]:
-			_horn(k, Vector3(x + s * 0.07, W2[1] + 0.2, ZF + 0.1), Vector3(s * 0.08, 0.0, 0.02), Vector3(s * 0.17, 0.05, 0.03), Vector3(s * 0.19, 0.16, 0.02), 0.035)
-	# first floor: iron bars over the windows, bent back into the wall over their heads
-	for x: float in WIN_X:
-		for u: float in [-0.19, 0.0, 0.19]:
-			k.tube(ir, [Vector3(x + u, W1[0] - 0.03, ZF + 0.045), Vector3(x + u, W1[1] + 0.3, ZF + 0.045), Vector3(x + u, W1[1] + 0.3, ZF - 0.02)], 0.013, IRON, 6)
-		k.bar(ir, Vector3(x - 0.47, (W1[0] + W1[1]) * 0.5, ZF + 0.072), Vector3(x + 0.47, (W1[0] + W1[1]) * 0.5, ZF + 0.072), 0.014, IRON, 6)
-		for u: float in [-0.47, 0.47]:
-			k.bar(ir, Vector3(x + u, (W1[0] + W1[1]) * 0.5, ZF + 0.072), Vector3(x + u, (W1[0] + W1[1]) * 0.5, ZF - 0.02), 0.014, IRON, 6)
-	# the shop door: tusks rising either side to a horned skull on the fascia, a charred door, chains along the fascia
-	CC._skull(sk, Vector3(0, 2.62, FASCIA_Z), Vector3.BACK, 0.85, BONE, 1)
 	for s: float in [-1.0, 1.0]:
-		_horn(k, Vector3(s * 0.07, 2.6, FASCIA_Z + 0.05), Vector3(s * 0.08, -0.01, 0.02), Vector3(s * 0.17, 0.03, 0.03), Vector3(s * 0.21, 0.1, 0.02), 0.028)
-		_tusk(k, s)
-	_door(k, false)
-	for s: float in [-1.0, 1.0]:
-		_chain(k, Vector3(s * 3.5, 2.62, FASCIA_Z + 0.1), Vector3(s * 0.98, 2.62, FASCIA_Z + 0.1), 0.18)
-
-
-# A horn from root (sunk into what it grows from: a short stub runs on back along its first direction, closed), along
-# a cubic curve through root + c1, c2, c3; a tapering ribbed tube, bone to a black tip.
-static func _horn(k, root: Vector3, c1: Vector3, c2: Vector3, c3: Vector3, r0: float) -> void:
-	var t0 := c1.normalized()
-	var back := root - t0 * r0 * 1.2
-	var pts := [back - t0 * 0.002, back]
-	var radii := [0.0, r0]
-	var cols := [BONE, BONE]
-	var N := 16 if r0 > 0.06 else 8
-	var ctl := [Vector3.ZERO, c1, c2, c3]
-	for i in N + 1:
-		var t := float(i) / N
-		var u := 1.0 - t
-		var lp: Vector3 = ctl[0] * u * u * u + ctl[1] * 3.0 * u * u * t + ctl[2] * 3.0 * u * t * t + ctl[3] * t * t * t
-		pts.append(root + lp)
-		var rib := sin(t * 34.0) * (1.0 - t) if r0 > 0.06 else 0.0
-		radii.append(r0 * pow(1.0 - t, 0.75) * (1.0 + 0.06 * rib) if i < N else 0.0)
-		cols.append(BONE.lerp(HORN_TIP, smoothstep(0.4, 0.97, t)).darkened(0.12 * maxf(-rib, 0.0)))
-	HH._tube(k.st("horn"), pts, radii, cols, 12 if r0 > 0.06 else 8)
-
-
-# A bone spine on a coping (base sunk 3 cm), leaning a little toward `lean`, bone to a dark tip.
-static func _spine(k, st: SurfaceTool, base: Vector3, h: float, r: float, lean: Vector3) -> void:
-	var ax := Vector3.UP.cross(lean).normalized()
-	var bas := Basis(ax, deg_to_rad(16.0))
-	k.lathe(st, [[0.0, 0.0, BONE], [r, 0.0], [r * 0.82, h * 0.25], [r * 0.45, h * 0.6, BONE.lerp(HORN_TIP, 0.35)], [0.0, h, HORN_TIP]], 10, base, Callable(), bas)
-
-
-# A fang hanging from a moulding (its root closed and sunk in it at `root`), `ln` long below it.
-static func _fang(k, st: SurfaceTool, root: Vector3, ln: float, r: float) -> void:
-	k.lathe(st, [[0.0, 0.0, BONE], [r, 0.03], [r * 0.85, 0.03 + ln * 0.4], [r * 0.4, 0.03 + ln * 0.8, BONE.lerp(HORN_TIP, 0.25)], [0.0, 0.03 + ln, BONE.lerp(HORN_TIP, 0.5)]],
-			6, root, Callable(), Basis(Vector3.RIGHT, Vector3.DOWN, Vector3.FORWARD))
-
-
-# A tusk beside the shop door (s -1 left, +1 right of it): from an iron collar on the pavement, up past the bay's
-# frame, then curving in over the door head toward the skull on the fascia. Ivory, browning to its tip.
-static func _tusk(k, s: float) -> void:
-	var xr := s * 0.72
-	var z := ZF + 0.18
-	var p0 := Vector3(xr, 0.02, z)
-	var p1 := Vector3(xr + s * 0.07, 1.35, z + 0.02)
-	var p2 := Vector3(xr - s * 0.04, 2.42, z + 0.06)
-	var p3 := Vector3(s * 0.2, 2.58, z + 0.01)
+		k.cbox(ir, TA.P(F, s * 0.56, 1.15, 0.032), Vector3(0.05, 0.1, 0.014), 0.003, RUST, TA.B(F))
 	var pts := []
-	var radii := []
-	var cols := []
-	var N := 20
-	for i in N + 1:
-		var t := float(i) / N
-		var u := 1.0 - t
-		pts.append(p0 * u * u * u + p1 * 3.0 * u * u * t + p2 * 3.0 * u * t * t + p3 * t * t * t)
-		radii.append(0.092 * pow(1.0 - t, 0.6) if i < N else 0.0)
-		cols.append(IVORY.lerp(Color(0.6, 0.48, 0.32), smoothstep(0.55, 1.0, t)))
-	HH._tube(k.st("horn"), pts, radii, cols, 10)
-	k.lathe(k.st("iron"), [[0.13, 0.0, IRON], [0.13, 0.05, null, true], [0.112, 0.07], [0.112, 0.17, null, true], [0.128, 0.19],
-			[0.128, 0.23, null, true], [0.1, 0.25], [0.0, 0.25]], 14, Vector3(xr, 0.0, z))
+	for i in 9:
+		var t := float(i) / 8.0
+		pts.append(TA.P(F, lerpf(-0.56, 0.56, t), 1.15 - 0.14 * sin(PI * t), 0.06))
+	TA.chain(k, pts)
+	k.cbox(ir, TA.P(F, 0.0, 0.94, 0.075), Vector3(0.08, 0.09, 0.035), 0.008, Color(0.22, 0.14, 0.08), TA.B(F))
+	# the windows: the left boarded, the right smashed with two planks left on it
+	TA.boards(k, F, -4.05, -0.65, [0.84, 1.15, 1.47, 1.79, 2.1], 0.032, rng, 3)
+	TA.boards(k, F, 0.65, 4.05, [1.06, 1.62], 0.032, rng, 1)
+	TA.rags(k, F, -4.3, 4.3, 3.345, 0.06, 10, 0.24, 0.45, rng)
+	for i in 8:
+		var u := rng.randf_range(-4.2, 4.2)
+		TA.rag(k, Vector3(u, 3.02, ZF + 0.88), Vector3(0.0, 0.0, 0.03), rng.randf_range(0.2, 0.62), rng.randf_range(0.07, 0.16), TA._rag_col(rng), rng, Vector3.RIGHT)
+	for b: Array in BENCHES:
+		_bench(k, F, b[0], b[1], false, rng)
+	_sacks(k, F, 4.15, 0.36, false, rng)
+	_peel(k, F, -4.05, false)
+	_rat(k, TA.P(F, -2.0, 0.0, 0.95), Vector3(0.8, 0, 0.6).normalized())
+	TA.wall_lantern(k, F, -4.21, 1.9, 0.06, false, true, 0.15)
+	TA.wall_lantern(k, F, 4.21, 1.9, 0.06, false, false, -0.5)
+	var CC: GDScript = load("res://scripts/crooked_crypt.gd")
+	CC._skull(k.st("bone"), TA.P(F, 0.0, 2.56, 0.022), Vector3.BACK, 0.8, BONE, 1)
+	for s: float in [-1.0, 1.0]:
+		var r := TA.P(F, s * 0.08, 2.62, 0.06)
+		HH._tube(k.st("horn"), [r, r + Vector3(s * 0.08, 0.04, 0.03), r + Vector3(s * 0.14, -0.04, 0.05), r + Vector3(s * 0.1, -0.12, 0.05)], [0.025, 0.02, 0.013, 0.0], [BONE, BONE.darkened(0.2), Color(0.3, 0.24, 0.2), Color(0.16, 0.12, 0.1)], 6)
+	# upstairs
+	TA.boards(k, F, -3.6 - 0.55, -3.6 + 0.55, [4.32, 4.62, 4.94, 5.24], 0.012, rng, -1)
+	TA.boards(k, F, 1.8 - 0.55, 1.8 + 0.55, [4.32, 4.62, 4.94, 5.24], 0.012, rng, -1)
+	TA.boards(k, F, -0.55, 0.55, [7.47, 7.77, 8.09, 8.36], 0.012, rng, -1)
+	TA.hanging_box(k, F, -1.8, 3.836, 1.0, rng)
+	TA.window_box(k, F, 0.0, 3.836, 1.0, Color(0.2, 0.14, 0.11), false, rng)
+	TA.window_box(k, F, 3.6, 3.836, 1.0, Color(0.2, 0.14, 0.11), false, rng)
+	TA.window_box(k, F, -1.8, 6.986, 1.0, Color(0.2, 0.14, 0.11), false, rng)
+	TA.web(k, TA.P(F, 3.6 - 0.375, 8.54 - 0.006, -0.04), Vector3.RIGHT, Vector3.DOWN, 0.22, 0.18)
+	TA.web(k, TA.P(F, 0.375, 5.39 - 0.006, -0.04), Vector3.LEFT, Vector3.DOWN, 0.2, 0.16)
+	TA.web(k, TA.P(F, L1 - 0.005, 2.247 - 0.006, -0.1), Vector3.LEFT, Vector3.DOWN, 0.22, 0.2)
+	# the roof: the split flue, a burnt hole, ravens
+	_flue(k, false, look)
+	TA.roof_hole(k, Vector3(1.3, DECK, 0.9), 1.4, 1.0, rng)
+	for e: Array in [[-3.6, 0.5], [-1.0, 2.5], [2.2, 0.2], [4.0, -2.0]]:
+		TA.bird(k, Vector3(e[0], TOP, ZF - 0.02), Vector3(cos(e[1]), 0, sin(e[1])), false)
+	TA.climber(k, TA.right(XW), -1.6, 0.65, 5.2, false, rng)
+	var Bk := TA.back(ZB)
+	_logs(k, Bk, -1.8, -0.2, false, rng)
+	TA.boards(k, Bk, -4.05, -2.75, [0.55, 0.98, 1.42, 1.85], 0.03, rng, 2)
+	_rat(k, TA.P(Bk, -1.2, 0.0, 0.75), Vector3(0.5, 0, 0.9).normalized())
+	TA.web(k, TA.P(Bk, -2.9 - 0.005, 2.2 - 0.006, -0.06), Vector3.RIGHT, Vector3.DOWN, 0.2, 0.16)
+	var spots := []
+	for i in 10:
+		spots.append(TA.P(F, rng.randf_range(-4.45, -4.12), 0.0, rng.randf_range(0.1, 0.3)))
+	for i in 18:
+		var sx := -1.0 if i % 2 == 0 else 1.0
+		spots.append(Vector3(sx * rng.randf_range(4.58, 4.8), 0.0, rng.randf_range(-2.9, 2.2)))
+	for i in 12:
+		spots.append(TA.P(Bk, rng.randf_range(0.2, 3.9), 0.0, rng.randf_range(0.1, 0.4)))
+	TA.rubble(k, spots, look, rng)
+	for c: Vector3 in [Vector3(4.7, 0.07, 1.0), Vector3(-4.72, 0.07, -1.4), Vector3(-2.0, 0.07, ZB - 0.32)]:
+		k.cbox(p, c, Vector3(0.48, 0.14, 0.26), 0.01, [Color(0.3, 0.27, 0.26), Color(0.25, 0.14, 0.12)][look], Basis(Vector3.UP, rng.randf_range(0, TAU)) * Basis(Vector3.RIGHT, 0.12))
 
 
-# A chain swagged from a to b (sagging `sag` in the middle), round iron links each turned a quarter from the last,
-# an iron eye plate on the fascia at each end.
-static func _chain(k, a: Vector3, b: Vector3, sag: float) -> void:
-	var ir: SurfaceTool = k.st("iron")
-	var big := 0.065
-	var bar := 0.013
-	var pitch := 2.0 * (big - bar) * 0.94
-	# the curve, finely, then links placed along it by length
-	var fine := []
-	for i in 61:
-		var t := float(i) / 60.0
-		fine.append(a.lerp(b, t) - Vector3.UP * sag * 4.0 * t * (1.0 - t))
-	var along := 0.0
-	var next := 0.0
-	var n := 0
-	for i in fine.size() - 1:
-		var p: Vector3 = fine[i]
-		var q: Vector3 = fine[i + 1]
-		var seg := p.distance_to(q)
-		while next <= along + seg:
-			var c := p.lerp(q, (next - along) / seg)
-			var t := (q - p).normalized()
-			var ax := Vector3.BACK if n % 2 == 0 else t.cross(Vector3.BACK).normalized()
-			k.torus(ir, c, ax, big - bar, bar, IRON, 10, 4)
-			n += 1
-			next += pitch
-		along += seg
-	for e: Vector3 in [a, b]:
-		k.cbox(ir, Vector3(e.x, e.y + 0.03, FASCIA_Z + 0.012), Vector3(0.09, 0.12, 0.016), 0.004, IRON)
-		k.bar(ir, Vector3(e.x, e.y + 0.03, FASCIA_Z + 0.015), Vector3(e.x, e.y + 0.03, e.z), 0.012, IRON, 6)
+# The shop door shut in its lobby (its face at LZ): charred stiles and rails, the lower panel, the glass gone from
+# the upper light.
+static func _shut_leaf(k, F: Dictionary, _rng: RandomNumberGenerator) -> void:
+	var wd: SurfaceTool = k.st("own_wood")
+	var col := Color(0.22, 0.12, 0.09)
+	var th := 0.035
+	var w := 1.03
+	var h := 2.1
+	var d := LZ - th * 0.5
+	for s: float in [-1.0, 1.0]:
+		k.board(wd, TA.P(F, s * (w * 0.5 - 0.06), 0.145 + h * 0.5, d), Vector3(0.12, h, th), Color(col.r, col.g, col.b, 0.35), TA.B(F), 0.006)
+	for e: Array in [[0.11, 0.22], [h * 0.47, 0.14], [h - 0.06, 0.12]]:
+		k.board(wd, TA.P(F, 0.0, 0.145 + float(e[0]), d), Vector3(w - 0.24, float(e[1]), th), Color(col.r, col.g, col.b, 0.3), TA.B(F), 0.006)
+	k.board(wd, TA.P(F, 0.0, 0.145 + (0.22 + h * 0.47 - 0.07) * 0.5, d - 0.004), Vector3(w - 0.24, h * 0.47 - 0.07 - 0.22, 0.022), Color(col.r, col.g, col.b, 0.2), TA.B(F), 0.004)
+	var gp: SurfaceTool = k.st("own_gloss")
+	var gy0 := 0.145 + h * 0.47 + 0.07
+	var gx := w * 0.5 - 0.12
+	for cn: Array in [[-gx, gy0, 1.0, 1.0], [gx, gy0, -1.0, 1.0], [gx, 0.145 + h - 0.12, -1.0, -1.0]]:
+		var a := TA.P(F, cn[0], cn[1], d)
+		var b := a + Vector3(float(cn[2]) * 0.22, 0, 0)
+		var c := a + Vector3(0, float(cn[3]) * 0.3, 0)
+		k.tri(gp, a, b, c, Color(0.08, 0.08, 0.09), Vector3.BACK)
+		k.tri(gp, a, c, b, Color(0.08, 0.08, 0.09), Vector3.FORWARD)
+
+
+# ---------------------------------------------------------------- adjust
+
+const PAL := [
+	[Color(0.8, 0.52, 0.3), 1.0, [Color(0.93, 0.84, 0.72), Color(0.96, 0.9, 0.76), Color(0.2, 0.1, 0.07), Color(0.32, 0.15, 0.11)]],
+	[Color(0.7, 0.32, 0.24), 1.0, [Color(0.95, 0.9, 0.82), Color(0.95, 0.85, 0.62), Color(0.3, 0.1, 0.08), Color(0.22, 0.18, 0.17)]],
+	[Color(0.9, 0.87, 0.78), 0.6, [Color(0.62, 0.76, 0.62), Color(0.96, 0.93, 0.84), Color(0.3, 0.08, 0.05), Color(0.12, 0.1, 0.1)]],
+	[Color(0.86, 0.28, 0.2), 0.3, [Color(0.64, 0.78, 0.64), Color(0.95, 0.78, 0.42), Color(0.2, 0.05, 0.04), Color(0.1, 0.09, 0.09)]],
+]
+
+
+static func adjust(root: Node3D, hv: bool, look: int) -> void:
+	var ops := [[0, -2.35, 1.75, 2.3, 0.6, 1.4], [0, 2.35, 1.75, 2.3, 0.6, 1.1], [0, 0.0, 0.56, 2.25, 0.14, 1.0]]
+	var wts1 := [0.9, 0.8, 0.7, 1.0, 0.8]
+	var wts2 := [0.6, 1.0, 0.8, 0.7, 0.9]
+	for i in UP_X.size():
+		ops.append([0, UP_X[i], 0.38, 5.39, 4.09, wts1[i]])
+		ops.append([0, UP_X[i], 0.38, 8.54, 7.24, wts2[i]])
+	ops.append([1, -3.4, 0.5, 2.2, 0.0, 0.7])
+	var cracks := [[0, 0.9, 4.0, 1.2, 6.4, 0.008], [0, -2.7, 7.2, -2.5, 9.5, 0.007], [2, -0.4, 9.7, 0.6, 5.6, 0.012],
+		[2, 0.6, 5.6, 0.2, 3.2, 0.008], [3, 1.6, 0.1, 0.4, 3.6, 0.01], [1, -1.0, 9.8, 0.2, 6.2, 0.009], [1, 2.6, 0.2, 2.0, 2.8, 0.007]]
+	TA.retheme(root, hv, look, "E", PAL, ops, cracks, TOP, "town_e")
+
+
+static func material(bucket: String) -> Material:
+	return TA.shared_material(bucket)
