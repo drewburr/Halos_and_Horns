@@ -25,8 +25,8 @@
 #   - two leather belts low and slanting on her hips (crossing at her left), stitched, a teal diamond gem glowing
 #     faintly in a silver setting on the upper one, an iron buckle on the lower; a teal potion at her right hip, an
 #     amber one at her left (round flasks, corks, glowing liquid), tied to the lower belt;
-#   - a long ragged teal loincloth in front to about her knees and a shorter one behind (its top cut away round the
-#     tail's root), worn, torn, a few holes, on Krampus's coat panels (GK.panel_rule) so they ride her thighs.
+#   - a long ragged teal loincloth in front to about her knees and a shorter one behind (the tail comes out above the
+#     belts, over it), worn, torn, a few holes, on Krampus's coat panels (GK.panel_rule) so they ride her thighs.
 # Model space at rest (tall_kit.gd: +Z her front, +X her LEFT, so her right hand is side -1), skinned by the Bag.
 extends RefCounted
 
@@ -915,8 +915,8 @@ static func _panel(b, front: bool) -> void:
 		else:
 			hw = 0.092
 			var xa := absf(u * hw)
-			# its top cut away round the tail's root (an arch, torn)
-			top = 1.142 - 0.16 * sqrt(maxf(1.0 - pow(xa / 0.064, 2.0), 0.0)) - _teeth(u * hw, 0.012, 0.012, 5) * smoothstep(0.066, 0.05, xa)
+			# its top tucked under the lower belt, whole (round 9: the tail now comes out above the belts)
+			top = 1.142
 			hem = 0.72 - 0.04 * F.g(u * hw - 0.02, 0.04) + 0.03 * smoothstep(0.04, 0.09, xa) + _teeth(u * hw, 0.018, 0.045, 23)
 		var zr := -1.0 if front else _back_need(clampf(u * hw, -0.08, 0.08), 1.06) - 0.012
 		for i in LOIN_ROWS + 1:
@@ -1087,10 +1087,12 @@ class Sway extends SkeletonModifier3D:
 	# [bone, parent, the stand-in bone the mesh is written with, side range (radians), pitch range (+ forward),
 	#  stiffness, damping, sway amplitude, phase lag]
 	const BONES := [
-		["skunk.tail0", "hips", "kneeIK.l", Vector2(-0.3, 0.3), Vector2(-0.6, 0.12), 34.0, 5.0, 0.05, 0.0],
-		["skunk.tail1", "skunk.tail0", "kneeIK.r", Vector2(-0.35, 0.35), Vector2(-0.4, 0.1), 26.0, 4.0, 0.07, 0.7],
-		["skunk.tail2", "skunk.tail1", "elbowIK.l", Vector2(-0.4, 0.4), Vector2(-0.4, 0.1), 20.0, 3.2, 0.09, 1.4],
-		["skunk.tail3", "skunk.tail2", "elbowIK.r", Vector2(-0.45, 0.45), Vector2(-0.45, 0.12), 16.0, 2.8, 0.11, 2.1],
+		# (round 9: the tail stands up behind her, its rise 11 cm behind her hair: it may lean back a long way but forward
+		# only a little; side to side it swings clear of her elbows, which are well in front of it)
+		["skunk.tail0", "hips", "kneeIK.l", Vector2(-0.25, 0.25), Vector2(-0.5, 0.08), 34.0, 5.0, 0.05, 0.0],
+		["skunk.tail1", "skunk.tail0", "kneeIK.r", Vector2(-0.3, 0.3), Vector2(-0.35, 0.08), 26.0, 4.0, 0.07, 0.7],
+		["skunk.tail2", "skunk.tail1", "elbowIK.l", Vector2(-0.35, 0.35), Vector2(-0.35, 0.1), 20.0, 3.2, 0.09, 1.4],
+		["skunk.tail3", "skunk.tail2", "elbowIK.r", Vector2(-0.4, 0.4), Vector2(-0.4, 0.12), 16.0, 2.8, 0.11, 2.1],
 	]
 
 	var _b := []

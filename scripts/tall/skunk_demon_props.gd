@@ -3,10 +3,12 @@
 # hand, and her crown (teal crescent horns carved with glowing runes). See skunk_demon.gd's header for the whole set.
 #
 # Model space at rest (tall_kit.gd): +Z her front, +X her LEFT (her right side is -X), the T-pose.
-#   - The tail (rebuilt from scratch Dec 18): a round, soft plume rising behind her left side in an S and curling over,
-#     a smooth shape whose fur is all in the shader (the same fine streaky fur as her belly), ending in a soft round
-#     white fan; black with two clean white stripes along it (see "the tail" below). Skinned to the Sway helper bones (written with the stand-ins
-#     kneeIK.l/.r, elbowIK.l/.r, remapped by skunk_demon.gd's Sway.remapped). Its fur is skunk_fur.gd's, lying along it.
+#   - The tail (rebuilt from scratch again Dec 18, round 9): a big bushy plume out of the base of her spine, just above
+#     her belts, rising up behind her in an S and curling over at about her shoulder height, its end closing in one
+#     smooth taper. Black all over, two white stripes along its top with a thin black line between them, widening
+#     into an all-white tip (see "the tail" below). Oval in section, its fur skunk_fur.gd's (her belly's), lying along
+#     it. Skinned to the Sway helper bones (written with the stand-ins kneeIK.l/.r, elbowIK.l/.r, remapped by
+#     skunk_demon.gd's Sway.remapped).
 #   - Ghost fire and smoke (GHOST_SHADER): ribbons whose vertices all sit on one anchor point; the shader stands each
 #     up in WORLD up from its anchor, turned to the camera, and draws a teal tongue of fire or a drifting wisp of
 #     smoke on it. No particles, no instance uniforms, no lights (emission). Shadows off.
@@ -68,63 +70,99 @@ static func put_lower(sk: Skeleton3D, have_sway: bool) -> void:
 	w.extra_cull_margin = 1.0
 
 
-# The Sway bones' pivots (model space at rest), one per skunk.tail0..3: the root, the low bend, the rise, the plume.
+# The Sway bones' pivots (model space at rest), one per skunk.tail0..3: the root (just inside her back, above the
+# belts), the low bend behind her seat, half way up the rise, the start of the curl.
 static func tail_pivots() -> Array:
-	var sp := _spine()
-	var pts: Array = sp[0]
-	var out := [K.at("hips") + Vector3(0, -0.05, -0.12)]
-	for k in range(1, 4):
-		out.append(pts[int(round(float(T_P[k]) * (TAIL_N - 1)))])
+	var out := []
+	for k in 4:
+		out.append(_at(float(T_P[k]))[0])
 	return out
 
 
-# ================================================================ the tail (Dec 18: rebuilt from scratch)
+# ================================================================ the tail (Dec 18, round 9: rebuilt from scratch)
 #
-# The picture: a soft, fluffy plume rising behind her left side in an S, black with clean white stripes running along
-# it, fanning out at the tip. So:
-#   - its spine lies in one upright plane behind her (z about -0.34): out of the small of her back, down and out to
-#     her left to a low bend at her seat, up past her waist leaning in a little, out again over her shoulder, and over
-#     at the top into a drooping, fanned tip;
-#   - it is ROUND in section, never flattened, and SMOOTH: no clumps or locks (Ted, round 6: they read as blobs); the
-#     fur is the shader's, the same fine streaks as her belly, lying along the tail;
-#   - the stripes are measured straight across the tail as seen from in front or behind (cos of the angle round it):
-#     black at the outline, a white band, a black middle, a white band, black at the other outline. The same from in
-#     front and from behind. Black at the root;
-#   - the tip is all white and rounds off in a smooth dome (a little flatter front to back): the soft white fan;
-#   - never bigger than her body: about 0.33 across at its fullest. Under 9k triangles.
+# The picture, and Ted's words: a big bushy skunk's tail from the base of her spine, rising up BEHIND her in an S and
+# curling over at the top; black all over, underside too, with two white stripes along its TOP from the base, a thin
+# but clear black line between them, the stripes widening toward the end and running into an all-white tip. So:
+#   - its spine (TAIL_PTS): out of the middle of her back just above the belts (so the belts and the loincloth stay
+#     under it), back and a little down round a wide low bend behind her seat, straight up behind her back (well clear
+#     of her long hair and her elbows), and over at the top, about her shoulder height, back and out to her left, the
+#     end drooping. It drifts a little to her left as it rises (the picture's plume stands at her left) but never
+#     sweeps out sideways: under 0.44 out from her middle, all of it behind her;
+#   - its TOP is the side facing up where it leaves her back, carried along without a twist: along the rise it faces
+#     her back, over the curl it faces up, at the drooping end out behind. The frame comes from a side axis that turns
+#     with the S's own heading (TAIL_TURN), so the stripes never wind round it;
+#   - its section an oval, wider across than deep (TAIL_R the half-width across, _tail_deep() the depth over that):
+#     thick and bushy at the root and fuller all the way up to the plume. The end is the plume itself, its width
+#     closing in one long smooth rounded taper (no ball, no dome, no ridges);
+#   - the pattern is worked out per pixel in the shader (tail_white() in TAIL_SHADER) from the angle round the tail
+#     and how far along it is, so its edges are clean and crisp at any distance (the old per-vertex stripes blotched);
+#   - the fur is her belly's (skunk_fur.gd), laid out flat round and along the tail as before (round 7).
+# Never bigger than her body: about 0.29 across at the plume, its top near her shoulders. Under 9k triangles.
 # Skinned to the Sway helper bones (the stand-ins in STANDIN, remapped by skunk_demon.gd's Sway.remapped).
 
 const TAIL_PTS := [
-	Vector3(0.0, 1.03, -0.09),
-	Vector3(0.06, 0.95, -0.17),
-	Vector3(0.18, 0.87, -0.25),
-	Vector3(0.33, 0.845, -0.3),
-	Vector3(0.46, 0.91, -0.33),
-	Vector3(0.53, 1.07, -0.34),
-	Vector3(0.53, 1.24, -0.345),
-	Vector3(0.51, 1.4, -0.35),
-	Vector3(0.55, 1.53, -0.355),
-	Vector3(0.64, 1.63, -0.37),
-	Vector3(0.76, 1.68, -0.39),
-	Vector3(0.89, 1.67, -0.42),
-	Vector3(0.99, 1.58, -0.45),
-	Vector3(1.0, 1.48, -0.47),
+	Vector3(0.0, 1.307, -0.035),     # (buried: her back is at z -0.115 here, just above the upper belt's top edge)
+	Vector3(0.0, 1.306, -0.115),
+	Vector3(0.0, 1.295, -0.17),
+	Vector3(0.001, 1.264, -0.215),
+	Vector3(0.004, 1.218, -0.25),
+	Vector3(0.007, 1.16, -0.27),
+	Vector3(0.009, 1.1, -0.28),
+	Vector3(0.017, 1.046, -0.312),
+	Vector3(0.034, 1.017, -0.361),   # the low bend, behind her seat
+	Vector3(0.058, 1.017, -0.416),
+	Vector3(0.079, 1.046, -0.463),
+	Vector3(0.091, 1.1, -0.491),
+	Vector3(0.095, 1.17, -0.5),
+	Vector3(0.095, 1.26, -0.499),    # the rise, behind her back
+	Vector3(0.092, 1.35, -0.492),
+	Vector3(0.091, 1.435, -0.491),
+	Vector3(0.095, 1.515, -0.5),
+	Vector3(0.111, 1.597, -0.533),
+	Vector3(0.146, 1.656, -0.584),
+	Vector3(0.21, 1.681, -0.632),    # over the top of the curl
+	Vector3(0.285, 1.666, -0.666),
+	Vector3(0.343, 1.616, -0.692),
+	Vector3(0.375, 1.542, -0.707),
+	Vector3(0.382, 1.465, -0.71),    # the end, drooping
 ]
-# [t along, radius]: slim at the root, a full round plume from the rise up, rounding off softly at the white tip
-const TAIL_R := [[0.0, 0.038], [0.06, 0.052], [0.15, 0.074], [0.3, 0.105], [0.5, 0.13], [0.7, 0.145], [0.84, 0.155],
-		[0.9, 0.155], [0.93, 0.148], [0.96, 0.128], [0.98, 0.096], [0.993, 0.056], [1.0, 0.011]]
-const TAIL_N := 70
-const TAIL_SIDES := 30
+# [t along, half-width across]: thick at the root, fuller up to the plume (from TIP_T the end closes, _tail_r)
+const TAIL_R := [[0.0, 0.072], [0.05, 0.078], [0.15, 0.084], [0.3, 0.094], [0.45, 0.108], [0.6, 0.123], [0.7, 0.135],
+		[0.78, 0.143], [0.82, 0.145]]
+const TIP_T := 0.82
+# [t along, radians]: how far the S's heading has turned toward her left (the side axis of the frame)
+const TAIL_TURN := [[0.0, 0.0], [0.1, 0.03], [0.3, 0.4], [0.55, 0.42], [0.7, 0.72], [0.8, 1.0], [0.9, 1.12], [1.0, 1.14]]
+const TAIL_N := 241                  # spine samples
+const TAIL_SIDES := 36
+const TAIL_RINGS := 98               # rings up to TIP_T (then TIP_RINGS more over the closing end)
+const TIP_RINGS := 20
 # where each Sway bone takes over (t along the spine)
-const T_P := [0.0, 0.2, 0.46, 0.72]
+const T_P := [0.03, 0.27, 0.5, 0.72]
 # how fluffy its fur (COLOR.g): her belly's, so the tail's fur is the same as hers
 const FLUFF := 0.12
 
 
+# The half-width across at t: the table, then the end closing from the plume's own width over the curl and the droop,
+# slowly at first and then in a soft rounded point, like a brush's (round 9a: a quicker close read as a white club).
+static func _tail_r(t: float) -> float:
+	if t <= TIP_T:
+		return K.curve(TAIL_R, t)
+	var u := clampf((t - TIP_T) / (1.0 - TIP_T), 0.0, 1.0)
+	return float(TAIL_R[TAIL_R.size() - 1][1]) * pow(maxf(1.0 - pow(u, 1.8), 0.0), 0.7)
+
+
+# Its depth (top to underside) over its width at t: a full oval at the root, a little flatter up the plume.
+static func _tail_deep(t: float) -> float:
+	return 0.82 - 0.06 * clampf((t - 0.3) / 0.5, 0.0, 1.0)
+
+
+# The spine: TAIL_N points evenly along it, their tangents, the TOP (the stripes' side) and the side axis (her left at
+# the root) of each, and its length.
 static func _spine() -> Array:
 	if _cache.has("spine"):
 		return _cache["spine"]
-	var raw := K.spline(TAIL_PTS, 240)
+	var raw := K.spline(TAIL_PTS, 600)
 	var acc := [0.0]
 	for i in range(1, raw.size()):
 		acc.append(float(acc[i - 1]) + (raw[i] as Vector3).distance_to(raw[i - 1]))
@@ -138,39 +176,31 @@ static func _spine() -> Array:
 		var f := (want - float(acc[k])) / maxf(float(acc[k + 1]) - float(acc[k]), 1e-6)
 		pts.append((raw[k] as Vector3).lerp(raw[k + 1], clampf(f, 0.0, 1.0)))
 	var tans := []
+	var tops := []
+	var sides := []
 	for i in TAIL_N:
-		tans.append(((pts[mini(i + 1, TAIL_N - 1)] as Vector3) - (pts[maxi(i - 1, 0)] as Vector3)).normalized())
-	_cache["spine"] = [pts, tans]
+		var tg := ((pts[mini(i + 1, TAIL_N - 1)] as Vector3) - (pts[maxi(i - 1, 0)] as Vector3)).normalized()
+		# (the side axis: her left, turned with the S's heading; the top is square to it and to the spine, so it faces
+		# up at the root and over the curl and her back along the rise, and never twists)
+		var a := K.curve(TAIL_TURN, float(i) / (TAIL_N - 1))
+		var top := Vector3(cos(a), 0.0, sin(a)).cross(tg).normalized()
+		tans.append(tg)
+		tops.append(top)
+		sides.append(tg.cross(top).normalized())
+	_cache["spine"] = [pts, tans, tops, sides, total]
 	return _cache["spine"]
 
 
-# The frame round the spine: [side (in the tail's plane, across it), out (toward her back/front: +Z as near as the
-# tail allows)]. A point round the tail at angle th is side * cos(th) + out * sin(th).
-static func _frame(tg: Vector3) -> Array:
-	var o := (Vector3.BACK - tg * tg.z).normalized()
-	return [tg.cross(o).normalized(), o]
-
-
-# The spine point, tangent and frame nearest t.
+# The spine at t (between its samples): [point, tangent, side, top].
 static func _at(t: float) -> Array:
 	var sp := _spine()
-	var i := clampi(int(round(t * (TAIL_N - 1))), 0, TAIL_N - 1)
-	var tg: Vector3 = sp[1][i]
-	var fr := _frame(tg)
-	return [sp[0][i], tg, fr[0], fr[1]]
-
-
-# How white the fur is at t along the tail, `x` straight across it as seen from in front or behind (-1..1, the
-# outline at +-1): black outline, white band, black middle, white band, black outline. Black at the root.
-static func _stripe(t: float, x: float) -> float:
-	var a := absf(x)
-	# (the bands widen a little up the plume: narrow white lines low down, broad up at the top, as in the picture)
-	var i0 := lerpf(0.5, 0.36, smoothstep(0.2, 0.85, t))
-	var o0 := lerpf(0.74, 0.82, smoothstep(0.2, 0.85, t))
-	var w := smoothstep(i0 - 0.05, i0 + 0.05, a) * (1.0 - smoothstep(o0 - 0.05, o0 + 0.05, a))
-	# (Dec 18: the end of the curl is all white, the soft white fan of the picture's tip; round 7: over a short span,
-	# so the black stripes end in one furry edge round the tail, not in blotches where a long fade sat half way)
-	return lerpf(w, 1.0, smoothstep(0.875, 0.895, t)) * smoothstep(0.07, 0.17, t)
+	var f := clampf(t, 0.0, 1.0) * (TAIL_N - 1)
+	var i := mini(int(f), TAIL_N - 2)
+	var w := f - i
+	var tg: Vector3 = (sp[1][i] as Vector3).lerp(sp[1][i + 1], w).normalized()
+	var top: Vector3 = (sp[2][i] as Vector3).lerp(sp[2][i + 1], w)
+	top = (top - tg * top.dot(tg)).normalized()
+	return [(sp[0][i] as Vector3).lerp(sp[0][i + 1], w), tg, tg.cross(top).normalized(), top]
 
 
 # The weights for a point t along the tail: [hips, tail0..3].
@@ -190,57 +220,37 @@ static func _tail_w(t: float) -> Array:
 static func _tail_mesh() -> ArrayMesh:
 	if _cache.has("plume"):
 		return _cache["plume"]
-	var sp := _spine()
-	var pts: Array = sp[0]
-	var tans: Array = sp[1]
+	var L: float = _spine()[4]
 	var b := K.Bag.new()
 	b.use(["hips"])
-	var vt := PackedFloat32Array()        # t along the tail (the skin weights)
+	var vt := PackedFloat32Array()        # t along the tail (the skin weights, the pattern)
 	var vf := PackedVector3Array()        # the fur's own place: round the tail (x, y) and along it (z), in metres
-	var vc := PackedColorArray()          # r white, g fluff
-	# ---- the plume: one smooth round tube (the fur is the shader's). Its rings: one at every spine sample, and more
-	# over the rounded end, so it closes in a smooth round dome (round 6: with too few rings there it pinched to a nub)
+	# ---- one smooth oval tube. Its rings: evenly along it to TIP_T, then closer and closer over the closing end (so it
+	# rounds off smoothly instead of ending in a nub)
 	var ts := []
-	for i in TAIL_N:
-		ts.append(float(i) / (TAIL_N - 1))
-	for t: float in [0.935, 0.945, 0.955, 0.965, 0.973, 0.98, 0.987, 0.992, 0.996, 0.9985]:
-		ts.append(t)
-	ts.sort()
-	var NR := ts.size()
-	var L := 0.0
-	for i in range(1, TAIL_N):
-		L += (pts[i] as Vector3).distance_to(pts[i - 1])
+	for i in TAIL_RINGS + 1:
+		ts.append(TIP_T * float(i) / TAIL_RINGS)
+	for k in range(1, TIP_RINGS + 1):
+		ts.append(TIP_T + (1.0 - TIP_T) * (1.0 - pow(1.0 - float(k) / (TIP_RINGS + 0.5), 1.5)))
 	var rings := []
-	var rc := []
 	var rl := []
-	for i in NR:
-		var t: float = ts[i]
-		var f := t * (TAIL_N - 1)
-		var i0 := mini(int(f), TAIL_N - 2)
-		var pt: Vector3 = (pts[i0] as Vector3).lerp(pts[i0 + 1], f - i0)
-		var tg: Vector3 = (tans[i0] as Vector3).lerp(tans[i0 + 1], f - i0).normalized()
-		var fr := _frame(tg)
-		var R := K.curve(TAIL_R, t)
+	for t: float in ts:
+		var at := _at(t)
+		var a := _tail_r(t)
+		var d := a * _tail_deep(t)
+		# (the fur's way round is the tail's own girth, right to the end: round 9a kept the plume's girth over the
+		# closing end, and its strands all ran together into the tip in ridges, a scallop shell)
+		var rf := a * (1.0 + _tail_deep(t)) * 0.5
 		var ring := []
-		var cols := []
 		var locs := []
 		for j in TAIL_SIDES:
+			# (th 0 the middle of the top, PI the middle of the underside)
 			var th := TAU * j / TAIL_SIDES
-			# (the white tip a little flatter front to back, so it reads broad from in front; never wider in the curl's
-			# own plane, where the tube would fold through itself on the inside of the bend)
-			var fan := smoothstep(0.8, 0.95, t)
-			var sq := 1.0 - 0.12 * fan
-			var e: Vector3 = (fr[0] as Vector3) * cos(th) + (fr[1] as Vector3) * sin(th) * sq
-			ring.append(pt + e * R)
-			# (the fur's way round keeps the plume's full girth over the rounded end, so its strands don't crowd
-			# together there into a smooth cap)
-			var Rf := K.curve(TAIL_R, minf(t, 0.9))
-			locs.append(Vector3(cos(th) * Rf, sin(th) * sq * Rf, t * L))
-			# (FLUFF: her belly's, so it is one fur all over her)
-			cols.append(Color(_stripe(t, cos(th)), FLUFF, 1.0, 1.0))
+			ring.append((at[0] as Vector3) + (at[3] as Vector3) * cos(th) * d + (at[2] as Vector3) * sin(th) * a)
+			locs.append(Vector3(cos(th) * rf, sin(th) * rf, t * L))
 		rings.append(ring)
-		rc.append(cols)
 		rl.append(locs)
+	var NR := ts.size()
 	b.group()
 	var base := b.v.size()
 	b.tube(rings, true)
@@ -251,17 +261,16 @@ static func _tail_mesh() -> ArrayMesh:
 		if q >= NR * TAIL_SIDES:
 			i = 0 if q == NR * TAIL_SIDES else NR - 1
 			j = 0
-		var cc: Color = rc[i][j]
 		vt.append(ts[i])
 		vf.append(rl[i][j] if q < NR * TAIL_SIDES else Vector3(0.0, 0.0, float(ts[i]) * L))
-		vc.append(cc)
 	var m := b.commit()
-	_cache["plume"] = SF.with_rest_normals(_tail_finish(m, vt, vf, vc))
+	_cache["plume"] = SF.with_rest_normals(_tail_finish(m, vt, vf))
 	return _cache["plume"]
 
 
-# Skin weights by t along the tail (the Sway stand-ins), the fur's own place in UV (x, y) and UV2.x (z), its colours.
-static func _tail_finish(m: ArrayMesh, vt: PackedFloat32Array, vf: PackedVector3Array, vc: PackedColorArray) -> ArrayMesh:
+# Skin weights by t along the tail (the Sway stand-ins); the fur's own place in UV (x, y) and UV2.x (z), t in UV2.y;
+# COLOR.g the fluff.
+static func _tail_finish(m: ArrayMesh, vt: PackedFloat32Array, vf: PackedVector3Array) -> ArrayMesh:
 	var arr := m.surface_get_arrays(0)
 	var n: int = (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
 	var ids := [K.bone_index("hips")]
@@ -273,8 +282,10 @@ static func _tail_finish(m: ArrayMesh, vt: PackedFloat32Array, vf: PackedVector3
 	weights.resize(n * 4)
 	var uv := PackedVector2Array()
 	var uv2 := PackedVector2Array()
+	var vc := PackedColorArray()
 	uv.resize(n)
 	uv2.resize(n)
+	vc.resize(n)
 	for i in n:
 		var w := _tail_w(vt[i])
 		var slot := 0
@@ -289,7 +300,8 @@ static func _tail_finish(m: ArrayMesh, vt: PackedFloat32Array, vf: PackedVector3
 		for s in 4:
 			weights[i * 4 + s] /= maxf(sum, 1e-6)
 		uv[i] = Vector2(vf[i].x, vf[i].y)
-		uv2[i] = Vector2(vf[i].z, 0.0)
+		uv2[i] = Vector2(vf[i].z, vt[i])
+		vc[i] = Color(0.0, FLUFF, 1.0, 1.0)
 	arr[Mesh.ARRAY_BONES] = bones
 	arr[Mesh.ARRAY_WEIGHTS] = weights
 	arr[Mesh.ARRAY_TEX_UV] = uv
@@ -310,29 +322,51 @@ static func _tail_mat() -> ShaderMaterial:
 # straight along it. (In model space the lie turned all the way round the curl, and since the strands are drawn from
 # the position along the lie, that squeezed them to a fifth of their length; and on a tube laid out round its own axis
 # the fur's flattening of depth squeezed out the way round it too: blobs, no strands.) Flat, a sheet round a tube has
-# a seam: two sheets with their seams on opposite sides, each used away from its own seam.
-# Then the body's shading, line for line (SF.BODY_SHADER).
+# a seam: two sheets with their seams on opposite sides (the middles of its top and its underside), each used away
+# from its own seam. Then the body's shading, line for line (SF.BODY_SHADER).
+# The pattern (round 9) is drawn here per pixel, so its edges are clean: see tail_white().
 const TAIL_SHADER := """
 varying vec3 lp;
+varying float tv;
 varying vec4 vcol;
 
 void vertex() {
 	vcol = COLOR;
 	lp = vec3(UV.x, UV.y, UV2.x);
+	tv = UV2.y;
+}
+
+// How white the fur is at t along the tail, `a` metres round it from the middle of its top (either way; R the way
+// round over the angle): black, but for two white stripes along the top with a thin black line between them. The
+// stripes run from the root, widen toward the end, and there wrap round under it to meet: the white tip.
+float tail_white(float t, float a, float R) {
+	// the line down the middle of the top: thin but clear (about 1.6 cm at the root, 2 cm up the plume), narrowing
+	// away to nothing just before the tip, where the two stripes run together
+	float line = mix(0.008, 0.0105, smoothstep(0.1, 0.8, t)) - 0.014 * smoothstep(0.91, 0.96, t);
+	// the stripes' outer edges, as an angle round from the top: on the top only, black flanks either side of them
+	// (about 41 degrees each side at the root, 53 over the curl: round 9a-c, wider, the end of the curl read as one
+	// white lobe from behind), widening down the drooping end and sweeping round under it (past PI: no black left)
+	// into the white tip, all white for its last few centimetres
+	float edge = 0.72 + 0.08 * smoothstep(0.05, 0.6, t) + 0.12 * smoothstep(0.6, 0.85, t) + 0.35 * smoothstep(0.85, 0.95, t);
+	edge = mix(edge, 3.4, smoothstep(0.91, 0.985, t)) * R;
+	// (a clean edge: a few millimetres, never finer than a pixel)
+	float e = max(0.0025, fwidth(a) * 0.8);
+	return smoothstep(line - e, line + e, a) * (1.0 - smoothstep(edge - e, edge + e, a));
 }
 
 void fragment() {
 	float R = length(lp.xy);
 	float ta = atan(lp.y, lp.x);
 	float tb = atan(-lp.y, -lp.x);
+	float wh = tail_white(tv, abs(ta) * R, R);
 	vec3 up = vec3(0.0, 1.0, 0.0);
 	vec3 lie = vec3(0.0, 0.0, 1.0);
 	float ha;
 	float ra;
 	float hb;
 	float rb;
-	vec3 ca = skunk_fur(vec3(R * ta, 0.0, lp.z), up, lie, vcol.r, vcol.g, ha, ra);
-	vec3 cb = skunk_fur(vec3(R * tb + 7.3, 0.0, lp.z), up, lie, vcol.r, vcol.g, hb, rb);
+	vec3 ca = skunk_fur(vec3(R * ta, 0.0, lp.z), up, lie, wh, vcol.g, ha, ra);
+	vec3 cb = skunk_fur(vec3(R * tb + 7.3, 0.0, lp.z), up, lie, wh, vcol.g, hb, rb);
 	float w = smoothstep(2.3, 2.9, abs(ta));
 	vec3 c = mix(ca, cb, w);
 	float h = mix(ha, hb, w);
@@ -348,7 +382,7 @@ void fragment() {
 	SPECULAR = 0.26;
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.5);
 	float st = clamp(h / mix(0.0006, 0.0024, vcol.g), 0.0, 1.0);
-	ALBEDO += pow(sheen_col, vec3(2.2)) * fres * 0.16 * (1.0 - vcol.r) * mix(0.15, 1.6, st * st);
+	ALBEDO += pow(sheen_col, vec3(2.2)) * fres * 0.16 * (1.0 - wh) * mix(0.15, 1.6, st * st);
 }
 """
 
@@ -413,27 +447,30 @@ static func _ghost_mat(pend: bool) -> ShaderMaterial:
 		"c_tip": Color(FIRE_TIP), "c_smoke": Color(SMOKE), "pend": pend, "grip": _grip()})
 
 
-# Teal smoke rising off the top of the plume and out of its white tip (the picture: wisps streaming up off it).
+# Teal smoke rising off the top of the plume, from high on the rise over the curl (the picture: wisps streaming up off
+# it). Each anchor sits on the highest part of the tail's outline there (a little either way), so a wisp rises into
+# the air and not back through the tail; not off the drooping end, which hangs under the curl.
 static func _tail_smoke_mesh() -> ArrayMesh:
 	if _cache.has("plume_smoke"):
 		return _cache["plume_smoke"]
 	var specs := []
 	var n := 9
 	for k in n:
-		var t := lerpf(0.6, 1.0, float(k) / (n - 1)) + (K.hash1(k * 2.3) - 0.5) * 0.03
-		var at := _at(clampf(t, 0.0, 1.0))
-		# (off the upper, outer side of the plume, so a wisp rises into the air and not back through the tail)
-		var th := (K.hash1(k * 5.9) - 0.5) * 1.6
-		var e: Vector3 = (at[2] as Vector3) * cos(th) + (at[3] as Vector3) * sin(th)
-		e = (e + Vector3.UP * maxf(0.5 - e.y, 0.0) * 1.6).normalized()
-		var a: Vector3 = (at[0] as Vector3) + e * K.curve(TAIL_R, clampf(t, 0.0, 1.0)) * (1.1 if t < 0.97 else 0.6)
-		var big := 1.0 + 0.5 * smoothstep(0.85, 1.0, t)
-		var wd := _tail_w(clampf(t, 0.0, 1.0))
+		var t := clampf(lerpf(0.6, 0.91, float(k) / (n - 1)) + (K.hash1(k * 2.3) - 0.5) * 0.03, 0.0, 1.0)
+		var at := _at(t)
+		var side: Vector3 = at[2]
+		var top: Vector3 = at[3]
+		var a := _tail_r(t)
+		var d := a * _tail_deep(t)
+		var th := atan2(side.y * a, top.y * d) + (K.hash1(k * 5.9) - 0.5) * 1.4
+		var p: Vector3 = (at[0] as Vector3) + (top * cos(th) * d + side * sin(th) * a) * 1.04
+		var big := 1.0 + 0.5 * smoothstep(0.8, 0.92, t)
+		var wd := _tail_w(t)
 		var w := {}
 		for q in 5:
 			if float(wd[q]) > 0.001:
 				w["hips" if q == 0 else STANDIN[q - 1]] = wd[q]
-		specs.append([a, lerpf(0.09, 0.13, K.hash1(k * 6.1)) * big, lerpf(0.26, 0.4, K.hash1(k * 8.3)) * big, K.hash1(k * 4.7),
+		specs.append([p, lerpf(0.09, 0.13, K.hash1(k * 6.1)) * big, lerpf(0.26, 0.4, K.hash1(k * 8.3)) * big, K.hash1(k * 4.7),
 			lerpf(0.7, 1.0, K.hash1(k * 1.9)), 1.0, 0.0, 12, w])
 	_cache["plume_smoke"] = _ribbons(specs, true)
 	return _cache["plume_smoke"]

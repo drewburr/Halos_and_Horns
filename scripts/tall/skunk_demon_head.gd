@@ -453,14 +453,16 @@ static func _nose(b) -> void:
 # behind the upper lip, its root running up out of sight inside her head, so only its point shows below the lip, and
 # nothing touches the lip. The pocket is pressed into a coarse grid, so its walls are not where mouth_v puts them: near
 # the corners its roof IS the lip (the shader's black line runs a long way back along it). So the fangs hang where the
-# roof is mouth-coloured, about a third of the way out to the corners (as in the picture), and each is placed on the
+# roof is mouth-coloured, a little under half way out to the corners (as in the picture), and each is placed on the
 # shell as built: the lip's front straight ahead of it and the roof straight above it are found by casting rays at the
 # shell's triangles.)
-const FANG_X := 0.0112      # |x| of a fang (from C)
-const FANG_BACK := 0.0032   # its middle, behind the lip's front (measured at the lower edge of the black line)
-const FANG_RX := 0.0015     # its half width where it leaves the roof (side to side; its root above narrows)
-const FANG_RZ := 0.001      # its half depth there (front to back)
-const FANG_SHOW := 0.0036   # how far its point hangs below where its front leaves the roof
+# Each fang: [|x| (from C), how far its middle is behind the lip's front (measured at the lower edge of the black
+# line)]. Not quite mirrored: the grin is higher on her left and the grid cuts the pocket differently on each side, and
+# each is as far out toward its corner and as close behind the lip as the mouth-coloured roof allows.
+const FANG_LEFT := Vector2(0.0127, 0.004)
+const FANG_RIGHT := Vector2(0.0146, 0.0032)
+const FANG_R := 0.0014      # its radius where it leaves the roof (its widest; its root above narrows)
+const FANG_SHOW := 0.0038   # how far its point hangs below where its front leaves the roof
 
 
 static func _teeth(b) -> void:
@@ -501,26 +503,26 @@ static func _roof(tris: PackedVector3Array, x: float, z: float) -> float:
 	return y0 + up
 
 
-# A fang on side s: an oval cone (wider side to side) hanging from the roof, its root running on up into her head, its
-# point a little forward and in toward her middle, its front curving a little.
+# A fang on side s: a round tooth, widest where it leaves the roof, its sides bowing a little as it narrows to a point;
+# its root runs on up into her head, its front curves a little forward and its point a little back (and in toward her
+# middle). UV.y runs root 0 .. point 1 (it leaves the roof a third of the way along): the shader shades it by that.
 static func _fang(b, s: float, tris: PackedVector3Array) -> void:
-	var x := FANG_X * s
+	var at: Vector2 = FANG_LEFT if s > 0.0 else FANG_RIGHT
+	var x := at.x * s
 	var top := mouth_top(x)
 	var ahead := _cast(tris, C + Vector3(x, top - 0.0006, 0.2), Vector3.FORWARD)
-	var zc := (0.2 - ahead if ahead >= 0.0 else surface_at(x, top).z - C.z - 0.004) - FANG_BACK
+	var zc := (0.2 - ahead if ahead >= 0.0 else surface_at(x, top).z - C.z - 0.004) - at.y
 	var yr := _roof(tris, x, zc)
 	var j := C + Vector3(x, yr, zc)
-	var tip := C + Vector3(x - s * 0.0004, _roof(tris, x, zc + FANG_RZ) - FANG_SHOW, zc + 0.0005)
+	var tip := C + Vector3(x - s * 0.0003, _roof(tris, x, zc + FANG_R) - FANG_SHOW, zc - 0.0002)
 	var root := C + Vector3(x, yr + 0.0022, zc - 0.0004)
-	var path := K.spline([root, j, j.lerp(tip, 0.55) + Vector3(0.0, 0.0, 0.00015), tip], 12)
-	var last := float(path.size() - 1)
+	var path := K.spline([root, j, j.lerp(tip, 0.5) + Vector3(0.0, 0.0, 0.0003), tip], 15)
 	b.group()
 	b.paint(Color(1, 1, 1, 1), P_TOOTH)
-	b.sweep(path, Vector3.BACK, 12, func(i: int, k: int) -> Vector2:
-		var t := float(i) / last
-		var w := 0.65 + 1.05 * t if t < 1.0 / 3.0 else maxf(1.0 - (t - 1.0 / 3.0) * 1.5, 0.0)
-		var a := TAU * k / 12.0
-		return Vector2(cos(a) * maxf(FANG_RX * w, 0.00012), sin(a) * maxf(FANG_RZ * w, 0.00012)))
+	b.round_tube(path, Vector3.BACK, 16, func(t: float) -> float:
+		if t <= 1.0 / 3.0:
+			return FANG_R * (0.8 + 0.6 * t)
+		return maxf(FANG_R * pow(maxf(1.0 - (t - 1.0 / 3.0) * 1.5, 0.0), 0.72), 0.00012))
 
 
 # A lock: a soft blade along the points (its face up `nrm`), widest near the root, tapering to a point. COLOR carries
@@ -946,9 +948,19 @@ void fragment() {
 		rough = 0.22;
 		spec = 0.6;
 	} else if (pid == 3) {
-		c = tooth_col;
-		rough = 0.3;
-		spec = 0.5;
+		// a fang (UV.y root 0 .. point 1; it leaves the roof of her mouth a third of the way along): ivory, warmer and
+		// shadowed where it leaves the roof, paler toward its point, its round sides shading off, a small glossy highlight
+		float al = clamp((UV.y - 0.333) / 0.667, 0.0, 1.0);
+		vec3 tn = normalize(NORMAL);
+		vec3 tv = normalize(VIEW);
+		c = mix(tooth_col * vec3(0.92, 0.87, 0.77), tooth_col, smoothstep(0.05, 0.8, al));
+		c *= mix(0.68, 1.0, smoothstep(0.0, 0.28, al));
+		c *= mix(0.74, 1.0, sqrt(clamp(dot(tn, tv), 0.0, 1.0)));
+		float hl = pow(clamp(dot(tn, normalize(tv + vec3(-0.35, 0.55, 0.45))), 0.0, 1.0), 16.0);
+		// (a faint glow of its own, so it still reads in the shade of her mouth)
+		emit = c * 0.3 * smoothstep(0.0, 0.3, al) + vec3(0.85) * hl * smoothstep(0.1, 0.45, al);
+		rough = 0.28;
+		spec = 0.55;
 	} else if (pid == 8) {
 		c = liner_col;
 		rough = 0.6;
