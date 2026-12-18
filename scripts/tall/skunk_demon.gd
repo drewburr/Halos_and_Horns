@@ -226,24 +226,30 @@ const CREAM_W := [[0.93, 0.05], [1.0, 0.075], [1.1, 0.095], [1.25, 0.112], [1.4,
 static func _cream(p: Vector3) -> float:
 	var ax := absf(p.x)
 	var c := 0.0
-	if p.y > 0.92 and ax < 0.2:
+	# her front: throat, chest, belly, ending under the upper belt
+	if p.y > 1.15 and ax < 0.2:
 		var w := K.curve(CREAM_W, p.y)
-		c = smoothstep(w + 0.018, w - 0.018, ax) * smoothstep(0.004, 0.045, p.z)
-	if p.y < 1.1 and p.y > 0.55 and ax > 0.005:
+		c = smoothstep(w + 0.018, w - 0.018, ax) * smoothstep(0.004, 0.045, p.z) * smoothstep(1.165, 1.205, p.y)
+	# a soft patch of its own on each inner thigh, fading out above the knee
+	if p.y < 1.06 and p.y > 0.6 and ax > 0.005:
 		var s := signf(p.x)
 		var yy := clampf(p.y, F.LEG_BOT, F.LEG_TOP)
 		var lc := F.leg_center(s, yy)
 		var r := F.leg_r(yy)
 		var dx := (p.x - lc.x) * s / r
 		var dz := (p.z - lc.z) / r
-		var inner := smoothstep(-0.05, -0.55, dx) * smoothstep(-0.65, -0.2, dz)
-		c = maxf(c, inner * smoothstep(0.6, 0.78, p.y))
+		var inner := smoothstep(-0.15, -0.7, dx) * smoothstep(-0.55, -0.05, dz)
+		c = maxf(c, 0.92 * inner * smoothstep(0.68, 0.82, p.y) * smoothstep(1.03, 0.96, p.y))
 	return c
 
 
 # The tufts' places (shared by the geometry and the fluff paint).
 static func _thigh_mask(y: float, sx: float) -> float:
-	return smoothstep(0.8, 0.845, y) * smoothstep(1.0, 0.955, y) * smoothstep(0.15, 0.65, sx)
+	return smoothstep(0.74, 0.79, y) * smoothstep(1.06, 1.0, y) * smoothstep(0.15, 0.65, sx)
+
+
+static func _calf_mask(y: float, cz: float) -> float:
+	return smoothstep(0.47, 0.5, y) * smoothstep(0.68, 0.64, y) * smoothstep(-0.2, -0.7, cz)
 
 
 static func _ankle_mask(y: float) -> float:
@@ -267,6 +273,7 @@ static func _fluff(p: Vector3, c: float) -> float:
 		var dv := Vector2(p.x - lc.x, p.z - lc.z)
 		var sx := clampf(dv.x * s / maxf(dv.length(), 1e-4), -1.0, 1.0)
 		f = maxf(f, 0.8 * _thigh_mask(p.y, sx))
+		f = maxf(f, 0.75 * _calf_mask(p.y, clampf(dv.y / maxf(dv.length(), 1e-4), -1.0, 1.0)))
 		f = maxf(f, 0.8 * _ankle_mask(p.y))
 	elif ax > F.ARM_JOIN - 0.005 and p.y > 1.6:
 		var ac := F.arm_center(1.0, clampf(ax, F.ARM_JOIN, 0.985))
@@ -290,7 +297,7 @@ static func _upper_mesh() -> ArrayMesh:
 	b.use(F.rule())
 	b.group()
 	b.paint(Color(0, 0, 0, 1), P_FUR)
-	F.torso(b, 36, BRIDGE)
+	F.torso(b, 32, BRIDGE)
 	for side: float in [-1.0, 1.0]:
 		b.group()
 		_arm(b, side)
@@ -311,7 +318,7 @@ static func _upper_mesh() -> ArrayMesh:
 const ARM_SIDES := 20
 static func _arm(b, side: float) -> void:
 	F.arm_tube(b, side, F.ARM_X0, F.ARM_JOIN, 0.0, ARM_SIDES, false)
-	var xs := _dense(F.arm_xs(F.ARM_JOIN, 0.985), [[0.652, 0.73, 0.0098], [0.937, 0.977, 0.01]], false)
+	var xs := _dense(F.arm_xs(F.ARM_JOIN, 0.985), [[0.652, 0.73, 0.0098]], false)
 	var rings := []
 	for x: float in xs:
 		var ring := []
@@ -345,7 +352,7 @@ static func _lower_mesh() -> ArrayMesh:
 	return _cache["lower"]
 
 
-const LEG_SIDES := 20
+const LEG_SIDES := 18
 
 
 # How far her fur stands off the shared leg at (y, a): a round from the front toward her outside; st the column's
@@ -353,22 +360,26 @@ const LEG_SIDES := 20
 static func _leg_d(y: float, a: float, st: float) -> float:
 	var sx := sin(a)
 	var cz := cos(a)
-	var top := smoothstep(1.0, 0.9, y)
-	var inner := lerpf(1.0, 0.55, smoothstep(0.0, -0.8, sx))       # (less between her thighs)
-	var d := 0.03 * F.g(y - 0.8, 0.15) * top * inner                # fuller thighs
-	d += 0.008 * F.g(y - 0.84, 0.1) * maxf(sx, 0.0) * top            # the outer thigh
-	d += 0.024 * F.g(y - 0.41, 0.09) * smoothstep(0.3, -0.7, cz)      # a big calf behind
-	d += 0.011 * F.g(y - 0.45, 0.16) * inner                         # the shank all round
+	var out := smoothstep(0.05, 0.75, sx)                           # her outside
+	# (how high the volume runs: up over her outer hip, faded out under her groin and her seat)
+	var top := smoothstep(lerpf(1.0, 1.13, out), lerpf(0.9, 1.02, out), y)
+	var inner := lerpf(1.0, 0.5, smoothstep(0.0, -0.8, sx))       # (less between her thighs)
+	var d := 0.064 * F.g(y - 0.83, 0.18) * top * inner              # big furry thighs
+	d += 0.014 * F.g(y - 0.97, 0.08) * out * top                    # wide hips: the thigh's fur rounding up over them
+	d += 0.026 * F.g(y - 0.6, 0.1) * inner                          # a thick knee
+	d += 0.03 * F.g(y - 0.41, 0.1) * smoothstep(0.3, -0.7, cz)      # a big calf behind
+	d += 0.018 * F.g(y - 0.43, 0.16) * inner                        # the shank all round
 	d += 0.016 * F.g(y - 0.24, 0.05) * smoothstep(0.1, -0.8, cz)    # the hock: a heel high off the ground
-	d += 0.018 * F.g(y - 0.16, 0.07)                                 # a thick ankle into the paw
-	# tufts: down the outside of her thighs, and a ruff of fur falling over the paws
-	d += 0.012 * _thigh_mask(y, sx) * _clump(fposmod((0.99 - y) / 0.034 + st * 0.7, 1.0))
+	d += 0.02 * F.g(y - 0.16, 0.07)                                 # a thick ankle into the paw
+	# tufts: down the outside of her thighs and hips, behind her knee and calf, a ruff falling over the paws
+	d += 0.015 * _thigh_mask(y, sx) * _clump(fposmod((1.06 - y) / 0.04 + st, 1.0))
+	d += 0.012 * _calf_mask(y, cz) * _clump(fposmod((0.68 - y) / 0.035 + st, 1.0))
 	d += (0.012 + 0.008 * F.g(y - 0.13, 0.03)) * _ankle_mask(y) * _clump(fposmod((0.25 - y) / 0.028 + st * 0.6, 1.0))
 	return d
 
 
 static func _leg(b, side: float) -> void:
-	var ys := _dense(F.leg_ys(F.LEG_TOP, F.LEG_BOT), [[0.85, 0.986, 0.0128], [0.115, 0.24, 0.0105]], true)
+	var ys := _dense(F.leg_ys(F.LEG_TOP, F.LEG_BOT), [[0.76, 1.06, 0.0135], [0.47, 0.68, 0.013], [0.115, 0.24, 0.0105]], true)
 	var rings := []
 	for y: float in ys:
 		var ring := []
@@ -383,7 +394,7 @@ static func _leg(b, side: float) -> void:
 static func _paw(b, side: float) -> void:
 	var x := F.HIP_X * side
 	var path := K.spline([Vector3(x, 0.07, -0.12), Vector3(x, 0.082, -0.05), Vector3(x, 0.066, 0.035),
-			Vector3(x, 0.048, 0.108), Vector3(x, 0.036, 0.152)], 12)
+			Vector3(x, 0.048, 0.108), Vector3(x, 0.036, 0.152)], 10)
 	var n := path.size()
 	b.sweep(path, Vector3.UP, 16, func(i: int, j: int) -> Vector2:
 		var t := float(i) / (n - 1)
@@ -578,7 +589,7 @@ static func _rag(a: float, ax: float) -> float:
 # her (a lip, so it has a thickness). UV.y 0 at the top edge.
 static func _bra(b) -> void:
 	var rows := []
-	var R := 9
+	var R := 8
 	for i in R + 2:
 		rows.append([])
 	for j in TOP_N:
@@ -595,72 +606,89 @@ static func _bra(b) -> void:
 	b.grid(rows, func(p: Vector3) -> Vector3: return Vector3(p.x, 0.0, p.z + 0.01), true)
 
 
-# The harness: the under-bust band, the straps over her shoulders (buckled), leather down the V to the O-ring, rivets.
+# The harness: the under-bust band, wide straps over her shoulders (buckled) down to her cups' outer tops and on round
+# their outer sides to the band (the brown frame the picture shows), leather down the V to a bright O-ring, rivets.
+# (Round 2: the straps sit out at x 0.148 over the shoulder, wider and lighter, so they show beside her hair.)
+const STRAP_X := 0.148
+const STRAP_X0 := 0.1
+
+
+static func _strap_x(y: float, y0: float) -> float:
+	return lerpf(STRAP_X0, STRAP_X, smoothstep(y0, 1.81, y))
+
+
 static func _harness(b) -> void:
 	# the band
 	var band := []
 	for k in 56:
 		band.append(_ts(BAND_Y, TAU * k / 56.0, D_STRAP))
-	_strap(b, band, 0.026, 0.0045, true, true)
-	# the O-ring at her breastbone
-	var rc := _tf(V_Y - 0.006, 0.0, D_STRAP + 0.004)
+	_strap(b, band, 0.028, 0.005, true, true)
+	# the O-ring under her bust, between the cups
+	# (in front of her cups' inner faces: the fitted surface sinks into her cleavage just under the V, and hid it)
+	var ry := BAND_Y + 0.022
+	var rz := maxf(F.torso_front(ry, 0.0, 0.0, BRIDGE).z, maxf(F.torso_front(ry, 0.03, 0.0, BRIDGE).z, F.torso_front(ry, -0.03, 0.0, BRIDGE).z))
+	var rc := [Vector3(0.0, ry, rz + 0.008), Vector3(0.0, 0.2, 1.0).normalized()]
 	b.paint(Color(1, 1, 1, 1), P_IRON)
-	_torus(b, rc[0], rc[1], 0.019, 0.0048, 16, 6)
+	_torus(b, rc[0], rc[1], 0.026, 0.0066, 16, 6)
 	for side: float in [-1.0, 1.0]:
 		# down the V: from the cup's top to the ring
 		var v := []
 		for i in 8:
-			var ax := lerpf(0.009, CUP_X - 0.006, pow(float(i) / 7.0, 1.15))
-			v.append(_tf(_cup_line(ax, 0.1) - 0.0035, ax * side, D_STRAP - 0.001))
+			var ax := lerpf(0.012, CUP_X - 0.006, pow(float(i) / 7.0, 1.15))
+			v.append(_tf(_cup_line(ax, 0.1) - 0.004, ax * side, D_STRAP - 0.0005))
 		v.reverse()
-		_strap(b, v, 0.012, 0.0035, false)
-		# over the shoulder: up from the cup's top, over the trapezius, down her back to the top's back
-		var xs := 0.116
-		var lo := 1.86
+		_strap(b, v, 0.015, 0.004, false)
+		# over the shoulder: up from the cup's outer top, over the trapezius, down her back to the top's back
+		var lo := 1.84
 		var hi := 1.96
 		for k in 24:
 			var ym := (lo + hi) * 0.5
-			if F.torso_point(ym, 0.0, BRIDGE).x > xs:
+			if F.torso_point(ym, 0.0, BRIDGE).x > STRAP_X:
 				lo = ym
 			else:
 				hi = ym
 		var ytop := lo
-		var y0 := _cup_line(CUP_X - 0.006, 0.1) - 0.006
+		var y0 := _cup_line(STRAP_X0, 0.1) - 0.007
 		var s := []
 		for i in 12:
 			var t := float(i) / 11.0
 			var y := lerpf(y0, ytop, 1.0 - pow(1.0 - t, 2.2))
-			var x := lerpf(CUP_X - 0.004, xs, smoothstep(y0, 1.8, y))
-			s.append(_tf(y, x * side, D_STRAP))
+			s.append(_tf(y, _strap_x(y, y0) * side, D_STRAP + 0.0012))
 		for i in range(1, 10):
 			var t := float(i) / 9.0
 			var y := lerpf(ytop, BACK_Y - 0.004, pow(t, 2.2))
-			var x := lerpf(xs, 0.1, smoothstep(1.8, BACK_Y, y))
-			s.append(_tb(y, x * side, D_STRAP))
-		_strap(b, s, 0.022, 0.0045, true)
+			var x := lerpf(STRAP_X, 0.11, smoothstep(1.8, BACK_Y, y))
+			s.append(_tb(y, x * side, D_STRAP + 0.0012))
+		_strap(b, s, 0.032, 0.005, true)
+		# on round the cup's outer side to the band
+		var o := []
+		for i in 7:
+			var t := float(i) / 6.0
+			var ax := lerpf(STRAP_X0, 0.168, t)
+			var y := lerpf(y0 + 0.004, BAND_Y + 0.01, pow(t, 0.8))
+			o.append(_tf(y, ax * side, D_STRAP))
+		_strap(b, o, 0.018, 0.0045, true)
 		# its buckle, up on her chest
-		var yb := 1.772
-		var xb := lerpf(CUP_X - 0.004, xs, smoothstep(y0, 1.8, yb))
-		var e := _tf(yb, xb * side, D_STRAP + 0.0045)
-		var e2 := _tf(yb + 0.01, lerpf(CUP_X - 0.004, xs, smoothstep(y0, 1.8, yb + 0.01)) * side, D_STRAP + 0.0045)
+		var yb := 1.765
+		var e := _tf(yb, _strap_x(yb, y0) * side, D_STRAP + 0.0065)
+		var e2 := _tf(yb + 0.01, _strap_x(yb + 0.01, y0) * side, D_STRAP + 0.0065)
 		var up: Vector3 = ((e2[0] as Vector3) - (e[0] as Vector3)).normalized()
 		var nrm: Vector3 = e[1]
 		var rt := up.cross(nrm).normalized()
-		b.paint(Color(1, 1, 1, 1), P_IRON)
-		_loop(b, _rect_pts(e[0], rt, up, 0.0155, 0.0105), nrm, 0.0024, 5)
-		b.paint(Color(1, 1, 1, 1), P_IRON)
-		var pr := _tf(yb, xb * side, D_STRAP + 0.006)
+		b.paint(Color(1, 1, 1, 1), P_SILVER)
+		_loop(b, _rect_pts(e[0], rt, up, 0.021, 0.012), nrm, 0.0028, 5)
+		b.paint(Color(1, 1, 1, 1), P_SILVER)
 		b.group()
-		b.round_tube([(pr[0] as Vector3) - up * 0.009, (pr[0] as Vector3) + up * 0.009], rt, 4,
-				func(_t: float) -> float: return 0.0016)
+		b.round_tube([(e[0] as Vector3) - up * 0.011 + nrm * 0.0015, (e[0] as Vector3) + up * 0.011 + nrm * 0.0015], rt, 4,
+				func(_t: float) -> float: return 0.0018)
 		# rivets: where the strap meets the cup, and along the band
-		var rv := _tf(y0 + 0.012, (CUP_X - 0.002) * side, D_STRAP + 0.0045)
-		b.paint(Color(1, 1, 1, 1), P_IRON)
-		_rivet(b, rv[0], rv[1])
-		for ax: float in [0.06, 0.135]:
-			var rb := _tf(BAND_Y, ax * side, D_STRAP + 0.0045)
-			b.paint(Color(1, 1, 1, 1), P_IRON)
-			_rivet(b, rb[0], rb[1])
+		var rv := _tf(y0 + 0.008, (STRAP_X0 + 0.002) * side, D_STRAP + 0.0065)
+		b.paint(Color(1, 1, 1, 1), P_SILVER)
+		_rivet(b, rv[0], rv[1], 0.005)
+		for ax: float in [0.06, 0.12]:
+			var rb := _tf(BAND_Y, ax * side, D_STRAP + 0.005)
+			b.paint(Color(1, 1, 1, 1), P_SILVER)
+			_rivet(b, rb[0], rb[1], 0.0045)
 
 
 # Dark claws on her fingertips and thumb (the hand's rule: they close with her fingers).
@@ -692,7 +720,7 @@ static func _lower_outfit_meshes() -> Array:
 static func _belt_y(k: int, th: float) -> float:
 	if k == 0:
 		return 1.205 - 0.03 * sin(th)
-	return 1.125 + 0.035 * sin(th)
+	return 1.135 + 0.03 * sin(th)
 
 
 const BELT_D := [0.0065, 0.0115]
@@ -710,8 +738,8 @@ static func _belts_mesh() -> ArrayMesh:
 	b.use(_belt_rule)
 	for k in 2:
 		var pts := []
-		for i in 64:
-			var th := TAU * i / 64.0
+		for i in 56:
+			var th := TAU * i / 56.0
 			var y := _belt_y(k, th)
 			pts.append(_ts(y, PI * 0.5 - th, BELT_D[k]))
 		_strap(b, pts, 0.036, 0.0062, true, true)
@@ -809,7 +837,7 @@ static func _potion(b, th: float, part: float) -> void:
 	var base := F.torso_out(yb - 0.075, a, 0.0, BRIDGE)
 	var nrm := F.torso_normal(yb - 0.075, a, BRIDGE)
 	nrm = Vector3(nrm.x, 0.0, nrm.z).normalized()
-	var c := base + nrm * 0.05
+	var c := base + nrm * 0.064
 	var R := 0.035
 	# the bulb (UV.y 0 at its bottom .. 1 its top: the shader fills it to a level)
 	b.group()
@@ -853,7 +881,7 @@ static func _potion(b, th: float, part: float) -> void:
 # ---------------- the loincloth: a long ragged panel in front, a shorter one behind ----------------
 
 const LOIN_TOP := 1.217
-const LOIN_ROWS := 22
+const LOIN_ROWS := 18
 const LOIN_COLS := 18
 
 
@@ -1031,8 +1059,8 @@ void fragment() {
 		// brown leather: grain, darker worn edges, pale stitching along both edges of its face
 		float gr = so_aa(so_n3(rp * 170.0), rp * 170.0);
 		float sc = so_aa(so_n3(rp * vec3(30.0, 90.0, 30.0)), rp * 90.0);
-		c = vec3(0.37, 0.235, 0.15) * (0.82 + 0.3 * gr);
-		c = mix(c, vec3(0.5, 0.34, 0.22), smoothstep(0.7, 0.9, sc) * 0.5);
+		c = vec3(0.5, 0.32, 0.19) * (0.82 + 0.3 * gr);
+		c = mix(c, vec3(0.62, 0.43, 0.28), smoothstep(0.7, 0.9, sc) * 0.5);
 		float across = abs(vc.r - 0.5) * 2.0;
 		c *= mix(1.0, 0.6, smoothstep(0.82, 1.0, across));
 		float st = gk_stitch(across - 0.7, UV2.x, 0.06, 0.0075) * step(0.5, vc.b) * smoothstep(0.4, 0.7, vc.g);
@@ -1043,9 +1071,9 @@ void fragment() {
 	} else if (pid == 4) {
 		// blackened iron
 		float gr = so_aa(so_n3(rp * 140.0), rp * 140.0);
-		c = vec3(0.52, 0.48, 0.43) * (0.75 + 0.4 * gr);
-		metal = 0.65;
-		rough = 0.36;
+		c = vec3(0.26, 0.245, 0.23) * (0.75 + 0.4 * gr);
+		metal = 0.8;
+		rough = 0.3;
 		spec = 0.5;
 	} else if (pid == 10) {
 		c = vec3(0.74, 0.74, 0.72);

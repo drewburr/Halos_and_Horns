@@ -53,7 +53,7 @@ const PALETTE := {
 	"mask_col": "#2c2b33", "liner_col": "#0c0b0f", "iris_col": "#34dcd2", "iris_dark_col": "#0a5a63",
 	"iris_glow_col": "#2ee8d8", "pupil_col": "#061417", "sclera_col": "#f1efe9", "nose_col": "#131116",
 	"mouth_col": "#7a2232", "mouth_deep_col": "#2a070e", "tongue_col": "#e07088", "tooth_col": "#f6f2e8",
-	"ear_in_col": "#c99a94", "hair_col": "#3a3942", "hair_dark_col": "#08080a", "hair_hi_col": "#5e6578",
+	"ear_in_col": "#9d9aa3", "hair_col": "#3a3942", "hair_dark_col": "#08080a", "hair_hi_col": "#5e6578",
 	"streak_col": "#f3efe8", "streak_dark_col": "#a8a4a8",
 }
 
@@ -590,10 +590,59 @@ static func fall_mesh() -> ArrayMesh:
 	var hc := grow(C)
 	var cap := DH.cap_from(func(d: Vector3) -> Vector3: return grow(C + d * _dh_len(d)) - hc, hc)
 	var m := DH.sheet(cap, hc, {"part": P_FALL, "paint": Color(0.5, 0.0, 0.0, 0.9), "top": 2.19, "fall_y": 2.04,
-		"back_end": 1.46, "back_side_end": 1.52, "front_end": 1.6, "wave_l": 0.105, "wave": 0.034, "hang": 0.095,
+		"back_end": 1.46, "back_side_end": 1.52, "front_end": 1.6, "wave_l": 0.105, "wave": 0.042, "hang": 0.095,
 		"cols": 44, "rows": 26})
-	_cache["fall"] = SF.with_rest_normals(m)
+	_cache["fall"] = SF.with_rest_normals(_volume(m))
 	return _cache["fall"]
+
+
+# The picture's big hair (Dec 17, round 2): below her ears the sheet swings OUT at her sides, wider than her shoulders
+# at its widest and a little back (behind her arms), in loose S-waves; the middle of her back and the hair lying on
+# her chest move least. Every vertex (both faces) moves by its own place, so the sheet stays one piece; normals redone.
+static func _volume(m: ArrayMesh) -> ArrayMesh:
+	var arr := m.surface_get_arrays(0)
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var cu: PackedFloat32Array = arr[Mesh.ARRAY_CUSTOM0]
+	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	for i in v.size():
+		var p := v[i]
+		var zc := lerpf(grow(C).z, 0.0, smoothstep(2.04, 1.8, p.y))
+		var h := Vector2(p.x, p.z - zc)
+		if h.length() < 1e-5:
+			continue
+		var a := atan2(h.x, h.y)                              # 0 her front, PI her back
+		var ws := absf(sin(a)) * (0.6 if h.y > 0.0 else 1.0)  # her sides most
+		var t := smoothstep(2.03, 1.66, p.y)                  # down the fall
+		var fl := 0.16 * t * ws
+		var out := h.normalized()
+		var sx := signf(p.x) if absf(p.x) > 1e-4 else 0.0
+		var wave := 0.04 * sin((2.04 - p.y) * 26.0 + a * 1.7) * smoothstep(2.0, 1.8, p.y) * ws
+		var d := Vector3(out.x * fl + sx * (fl * 0.55 + wave), 0.0, out.y * fl * 0.5 - 0.05 * t * ws)
+		v[i] = p + d
+		cu[i * 4] = v[i].x
+		cu[i * 4 + 2] = v[i].z
+	# smooth normals again (welded by place, as Bag.commit does)
+	var sums := {}
+	for k in idx.size() / 3:
+		var ia := idx[k * 3]
+		var ib := idx[k * 3 + 1]
+		var ic := idx[k * 3 + 2]
+		var fn := (v[ic] - v[ia]).cross(v[ib] - v[ia])
+		for j: int in [ia, ib, ic]:
+			var key := Vector3i(roundi(v[j].x * 4000.0), roundi(v[j].y * 4000.0), roundi(v[j].z * 4000.0))
+			sums[key] = (sums.get(key, Vector3.ZERO) as Vector3) + fn
+	var nrm: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	for i in v.size():
+		var key := Vector3i(roundi(v[i].x * 4000.0), roundi(v[i].y * 4000.0), roundi(v[i].z * 4000.0))
+		var s: Vector3 = sums.get(key, nrm[i])
+		if s.length_squared() > 1e-20:
+			nrm[i] = s.normalized()
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_CUSTOM0] = cu
+	arr[Mesh.ARRAY_NORMAL] = nrm
+	var out_m := ArrayMesh.new()
+	out_m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	return DH.renormal(out_m)
 
 
 
@@ -858,9 +907,9 @@ void fragment() {
 			s = UV.x * 200.0;
 			seed = 1.0;
 			// the ends cut into wisps: each clump its own length, pointed
-			float cx = UV.x * 38.0 + 0.5 * sin(UV.y * 5.0);
+			float cx = UV.x * 30.0 + 0.6 * sin(UV.y * 5.0);
 			float cid = floor(cx);
-			float tip = 0.96 - 0.2 * sk_h3(vec3(cid, 2.0, 9.0)) - 0.09 * abs(fract(cx) * 2.0 - 1.0);
+			float tip = 0.97 - 0.3 * sk_h3(vec3(cid, 2.0, 9.0)) - 0.12 * abs(fract(cx) * 2.0 - 1.0);
 			if (along > tip) { discard; }
 		}
 		vec3 T = tangent_of(along, VERTEX, NORMAL);

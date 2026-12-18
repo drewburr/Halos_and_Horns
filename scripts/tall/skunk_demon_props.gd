@@ -34,8 +34,8 @@ const IRON := "#2c2b31"
 const GLASS := "#1d8f93"
 const GLASS_GLOW := "#2fe3d3"
 # the horns
-const HORN := "#2a8fa8"
-const HORN_DARK := "#103e55"
+const HORN := "#1f6a7e"
+const HORN_DARK := "#0a2633"
 const RUNE := "#8afff2"
 
 # the Sway stand-in bones (tail0..3)
@@ -85,20 +85,21 @@ static func tail_pivots() -> Array:
 # over outward at the top and the tip drooping
 const TAIL_PTS := [
 	Vector3(0.0, 1.04, -0.06),
-	Vector3(0.03, 0.96, -0.19),
-	Vector3(0.13, 0.9, -0.31),
-	Vector3(0.28, 0.94, -0.4),
-	Vector3(0.4, 1.12, -0.44),
-	Vector3(0.45, 1.4, -0.44),
-	Vector3(0.46, 1.68, -0.41),
-	Vector3(0.5, 1.93, -0.39),
-	Vector3(0.6, 2.08, -0.4),
-	Vector3(0.73, 2.1, -0.43),
-	Vector3(0.82, 2.0, -0.46),
+	Vector3(0.04, 0.95, -0.2),
+	Vector3(0.2, 0.88, -0.32),
+	Vector3(0.42, 0.95, -0.4),
+	Vector3(0.55, 1.15, -0.45),
+	Vector3(0.54, 1.4, -0.46),
+	Vector3(0.45, 1.65, -0.44),
+	Vector3(0.42, 1.9, -0.42),
+	Vector3(0.5, 2.08, -0.43),
+	Vector3(0.64, 2.12, -0.45),
+	Vector3(0.76, 2.02, -0.47),
+	Vector3(0.8, 1.88, -0.48),
 ]
-# [t along, radius]
-const TAIL_R := [[0.0, 0.05], [0.07, 0.08], [0.2, 0.13], [0.38, 0.17], [0.58, 0.182], [0.76, 0.165], [0.9, 0.118],
-		[1.0, 0.03]]
+# [t along, radius]: full and round, a soft rounded end
+const TAIL_R := [[0.0, 0.055], [0.07, 0.1], [0.2, 0.16], [0.38, 0.205], [0.58, 0.215], [0.76, 0.195], [0.88, 0.15],
+		[0.95, 0.1], [1.0, 0.035]]
 const TAIL_N := 72
 const TAIL_SIDES := 28
 # where each Sway bone takes over (t along the spine)
@@ -134,8 +135,8 @@ static func _frame(tg: Vector3) -> Array:
 	return [tg.cross(up).normalized(), up]
 
 
-# How cream the fur is at t along the tail, facing d: two broad stripes running along it either side of its inner
-# edge (toward her), widening up the tail, and a cream fringe at the tip.
+# How cream the fur is at t along the tail, facing d: ONE broad stripe up its middle, on its front-upper side (the
+# picture: a black tail with a white stripe running up the top of it); black everywhere else.
 static func _cream(t: float, tg: Vector3, d: Vector3) -> float:
 	var inn := Vector3(-1.0, 0.8, 0.0)
 	var ip := inn - tg * tg.dot(inn)
@@ -143,13 +144,10 @@ static func _cream(t: float, tg: Vector3, d: Vector3) -> float:
 		ip = Vector3.UP - tg * tg.y
 	ip = ip.normalized()
 	var z := (Vector3.BACK - tg * tg.z).normalized()
-	var a1 := (ip * 0.45 + z * 0.9).normalized()
-	var a2 := (ip * 0.45 - z * 0.9).normalized()
-	var hw := lerpf(0.55, 0.85, smoothstep(0.1, 0.9, t))
-	var c1 := smoothstep(cos(hw + 0.14), cos(hw - 0.14), d.dot(a1))
-	var c2 := smoothstep(cos(hw + 0.14), cos(hw - 0.14), d.dot(a2))
-	var c := maxf(c1, c2) * smoothstep(0.06, 0.2, t)
-	return maxf(c, smoothstep(0.86, 0.97, t))
+	var a1 := (ip * 0.6 + z * 0.8).normalized()
+	var hw := lerpf(0.42, 0.62, smoothstep(0.1, 0.85, t))
+	var c1 := smoothstep(cos(hw + 0.16), cos(hw - 0.16), d.dot(a1))
+	return c1 * smoothstep(0.08, 0.24, t)
 
 
 # A shingled lock of fur in the surface at (t, angle): x how far it stands out (0..1, rising to its tip, then the
@@ -229,43 +227,36 @@ static func _tail_mesh() -> ArrayMesh:
 		vf.append(tans[i])
 		var cc: Color = rc[i][j]
 		if q >= TAIL_N * TAIL_SIDES:
-			cc = Color(1.0 if i > 0 else 0.0, 1.0, 0.6, 1.0)
+			cc = Color(0.0, 1.0, 0.6, 1.0)
 		vc.append(cc)
-	# loose locks standing out of it (a tufted outline), and a fringe at the tip
-	var nl := 64
-	for k in nl + 9:
-		var tip := k >= nl
-		var t := lerpf(0.12, 0.95, (float(k) + 0.5) / nl) + (K.hash1(k * 3.1) - 0.5) * 0.02
+	# soft rounded clumps of long fur lying along it (a full, fluffy outline; no spikes)
+	var nl := 72
+	for k in nl:
+		var t := lerpf(0.12, 0.97, (float(k) + 0.5) / nl) + (K.hash1(k * 3.1) - 0.5) * 0.02
 		var th := float(k) * 2.39996 + K.hash1(k * 5.3) * 0.6
-		if tip:
-			t = 0.955 + K.hash1(k * 1.7) * 0.03
-			th = TAU * float(k - nl) / 9.0
 		var i := clampi(int(round(t * (TAIL_N - 1))), 0, TAIL_N - 1)
 		var tg: Vector3 = tans[i]
 		var fr := _frame(tg)
 		var d: Vector3 = (fr[0] as Vector3) * cos(th) + (fr[1] as Vector3) * sin(th)
 		var R := K.curve(TAIL_R, t)
-		var len := R * lerpf(0.75, 1.15, K.hash1(k * 9.7)) * (1.0 + 0.4 * smoothstep(0.82, 1.0, t))
-		var rb := R * 0.32
-		var dir := (tg * 0.92 + d * 0.38).normalized()
-		var p0: Vector3 = (pts[i] as Vector3) + d * R * 0.72
-		if tip:
-			len = lerpf(0.1, 0.16, K.hash1(k * 4.4))
-			rb = 0.03
-			dir = (tg + d * 0.45).normalized()
-			p0 = (pts[i] as Vector3) + d * 0.02
+		var len := R * lerpf(0.65, 0.95, K.hash1(k * 9.7))
+		var rb := R * 0.36
+		var dir := (tg * 0.92 + d * 0.4).normalized()
+		var p0: Vector3 = (pts[i] as Vector3) + d * R * 0.8
 		var path := []
 		for s in 5:
 			var u := float(s) / 4.0
-			path.append(p0 + dir * len * u + tg * len * 0.35 * u * u - d * len * 0.2 * u * u)
-		var cr := _cream(t, tg, d) if not tip else 1.0
+			path.append(p0 + dir * len * u + tg * len * 0.25 * u * u - d * len * 0.25 * u * u)
+		var cr := _cream(t, tg, d)
 		b.group()
 		var b0 := b.v.size()
 		# (flat: wide across the tail's surface, thin out of it, like a clump of long fur)
 		b.sweep(path, d, 6, func(si: int, sj: int) -> Vector2:
-			var rr := rb * pow(1.0 - float(si) / 4.0, 0.8) + 0.002
+			var uu := float(si) / 4.0
+			# (full, then rounding off to its end: a soft clump, not a spike)
+			var rr := rb * pow(1.0 - uu, 0.6) * (0.8 + 0.2 * (1.0 - uu)) + 0.004
 			var aa := TAU * sj / 6.0
-			return Vector2(cos(aa) * rr, sin(aa) * rr * 0.4), true)
+			return Vector2(cos(aa) * rr, sin(aa) * rr * 0.45), true)
 		for q in range(b0, b.v.size()):
 			vt.append(t)
 			vf.append(dir)
@@ -345,7 +336,7 @@ void fragment() {
 	c *= mix(0.72, 1.0, vcol.b);
 	vec3 nb = bump(NORMAL, VERTEX, h * 1.6);
 	// (where a lock draws to its point the bump has nothing to lean on: keep the plain normal there)
-	if (any(isnan(nb)) || dot(nb, nb) < 0.5) {
+	if (any(isnan(nb)) || any(isinf(nb)) || dot(nb, nb) < 0.5) {
 		nb = NORMAL;
 	}
 	NORMAL = nb;
@@ -436,9 +427,9 @@ static func _tail_smoke_mesh() -> ArrayMesh:
 		var fr := _frame(tg)
 		var th := float(k) * 2.39996
 		var d: Vector3 = (fr[0] as Vector3) * cos(th) + (fr[1] as Vector3) * sin(th)
-		if d.y < 0.0 and t < 0.9:
-			d = (d - Vector3.UP * d.y * 1.6).normalized()
-		var a: Vector3 = (pts[i] as Vector3) + d * K.curve(TAIL_R, t) * 1.0
+		# (off the upper surface only, so a wisp rises into the air and not back through the tail)
+		d = (d + Vector3.UP * (maxf(0.55 - d.y, 0.0) * 1.6)).normalized()
+		var a: Vector3 = (pts[i] as Vector3) + d * K.curve(TAIL_R, t) * 1.12
 		var big := 1.0 + 0.6 * smoothstep(0.85, 1.0, t)
 		var wd := _tail_w(t)
 		var w := {}
@@ -593,8 +584,10 @@ void fragment() {
 		em = (pow(c_smoke, vec3(2.2)) * dens * 0.42 + pow(c_core, vec3(2.2)) * thread * 0.12) * glow * gc.g;
 		cover = dens * 0.22 * gc.g;
 	}
+	// (never a runaway value: bloom would blow it up into a white disc)
+	em = (any(isnan(em)) || any(isinf(em))) ? vec3(0.0) : min(em, vec3(3.0));
 	ALBEDO = em;
-	ALPHA = clamp(cover, 0.0, 1.0);
+	ALPHA = clamp(isnan(cover) ? 0.0 : cover, 0.0, 1.0);
 }
 """
 
@@ -819,19 +812,22 @@ void fragment() {
 # half-width, +Y up, +Z front. Rising from the top front of the head, out and up, then curving back in like a
 # crescent moon, the tips toward each other.
 const HORN_PTS := [
-	Vector3(0.3, -0.3, 0.26),
-	Vector3(0.55, 0.02, 0.2),
-	Vector3(0.88, 0.32, 0.08),
-	Vector3(1.06, 0.72, 0.0),
-	Vector3(1.02, 1.1, 0.0),
-	Vector3(0.82, 1.38, 0.06),
-	Vector3(0.56, 1.48, 0.14),
+	Vector3(0.3, -0.32, 0.2),
+	Vector3(0.5, 0.04, 0.08),
+	Vector3(0.72, 0.36, -0.14),
+	Vector3(0.86, 0.66, -0.4),
+	Vector3(0.88, 0.96, -0.5),
+	Vector3(0.8, 1.18, -0.32),
+	Vector3(0.68, 1.28, -0.04),
+	Vector3(0.58, 1.24, 0.18),
 ]
-const HORN_RIDGES := 12.0
-const HORN_RINGS := 56
-const HORN_SIDES := 12
+const HORN_RINGS := 44
+const HORN_SIDES := 14
 
 
+# Each horn: thick at the root, rising and sweeping BACK, then hooking FORWARD at the tip (a crescent seen from the
+# side), flaring a little outward (a crescent from the front too). Smooth: the runes are carved by the shader.
+# COLOR.r: 0 her right horn, 1 her left.
 static func _horns_mesh() -> ArrayMesh:
 	if _cache.has("horns"):
 		return _cache["horns"]
@@ -846,12 +842,11 @@ static func _horns_mesh() -> ArrayMesh:
 		var rings := []
 		for i in path.size():
 			var t := float(i) / (path.size() - 1)
-			var rg := fmod(t * HORN_RIDGES, 1.0)
-			var r := (0.27 * pow(1.0 - t, 0.75) + 0.012) * (1.0 + 0.09 * (1.0 - pow(2.0 * rg - 1.0, 2.0)) * (1.0 - t))
+			var r := 0.34 * pow(1.0 - t, 0.85) + 0.014
 			var ring := []
 			for j in HORN_SIDES:
 				var a := TAU * j / HORN_SIDES
-				ring.append((path[i] as Vector3) + ((fr[i][0] as Vector3) * cos(a) * 1.08 + (fr[i][1] as Vector3) * sin(a) * 0.92) * r)
+				ring.append((path[i] as Vector3) + ((fr[i][0] as Vector3) * cos(a) * 1.06 + (fr[i][1] as Vector3) * sin(a) * 0.94) * r)
 			rings.append(ring)
 		b.group()
 		b.paint(Color(0.5 + 0.5 * side, 0, 0, 1), 0.0)
@@ -883,6 +878,9 @@ uniform vec3 horn_col;
 uniform vec3 horn_dark;
 uniform vec3 rune_col;
 varying vec2 hu;
+varying vec3 mn;
+varying vec3 mp;
+varying float hside;
 """ + NOISE_GLSL + """
 float seg(vec2 p, vec2 a, vec2 b) {
 	vec2 pa = p - a;
@@ -893,44 +891,48 @@ float seg(vec2 p, vec2 a, vec2 b) {
 
 void vertex() {
 	hu = UV2;
+	mn = NORMAL;
+	mp = VERTEX;
+	hside = COLOR.r * 2.0 - 1.0;
 }
 
 void fragment() {
 	float t = hu.x;
 	float a = hu.y;
-	float ridges = 12.0;
-	float rg = fract(t * ridges);
-	float groove = smoothstep(0.0, 0.2, rg) * (1.0 - smoothstep(0.8, 1.0, rg));
-	vec3 base = mix(horn_dark, horn_col, 0.5 + 0.5 * groove);
-
-	base = mix(base, horn_col * 1.2, smoothstep(0.55, 1.0, t) * 0.5);
-	// a carved rune on each ridge, a few round it
-	vec2 cell = vec2(t * ridges, a * 5.0);
+	// dark teal, a little lighter toward the tip, a fine grain along the horn
+	float grain = n3(vec3(t * 60.0, a * 9.0, hside * 5.0));
+	vec3 base = mix(horn_dark, horn_col, 0.35 + 0.45 * smoothstep(0.0, 1.0, t) + 0.12 * grain);
+	// carved runes: angular glyphs (a stem and two or three strokes), one to a cell, on the outer and front faces
+	vec2 cell = vec2(t * 6.0, a * 5.0);
 	vec2 id = floor(cell);
 	vec2 f = fract(cell) - 0.5;
-	f.x *= 1.25;
-	uvec2 ui = uvec2(ivec2(id) + ivec2(64));
+	uvec2 ui = uvec2(ivec2(id) + ivec2(64, 64 + int(hside * 20.0)));
 	uint h = ui.x * 2654435761u ^ ui.y * 2246822519u;
 	h = (h ^ (h >> 15u)) * 2221713035u;
 	h ^= h >> 13u;
-	float d = 9.0;
-	if ((h & 1u) != 0u) { d = min(d, seg(f, vec2(0.0, -0.32), vec2(0.0, 0.32))); }
-	if ((h & 2u) != 0u) { d = min(d, seg(f, vec2(-0.24, -0.3), vec2(0.24, 0.3))); }
-	if ((h & 4u) != 0u) { d = min(d, seg(f, vec2(-0.24, 0.3), vec2(0.24, -0.3))); }
-	if ((h & 8u) != 0u) { d = min(d, seg(f, vec2(-0.22, 0.3), vec2(0.22, 0.3))); }
-	if ((h & 16u) != 0u) { d = min(d, seg(f, vec2(0.0, 0.0), vec2(0.24, -0.3))); }
-	if ((h & 31u) == 0u) { d = min(d, seg(f, vec2(-0.2, 0.0), vec2(0.2, 0.0))); }
+	float d = seg(f, vec2(0.0, -0.36), vec2(0.0, 0.36));
+	if ((h & 1u) != 0u) { d = min(d, seg(f, vec2(0.0, 0.36), vec2(0.26, 0.12))); }
+	if ((h & 2u) != 0u) { d = min(d, seg(f, vec2(0.0, 0.08), vec2(0.26, -0.16))); }
+	if ((h & 4u) != 0u) { d = min(d, seg(f, vec2(0.0, 0.36), vec2(-0.26, 0.12))); }
+	if ((h & 8u) != 0u) { d = min(d, seg(f, vec2(0.0, -0.1), vec2(-0.26, 0.14))); }
+	if ((h & 16u) != 0u) { d = min(d, seg(f, vec2(-0.22, -0.3), vec2(0.22, 0.3))); }
+	if ((h & 30u) == 0u) { d = min(d, seg(f, vec2(0.0, 0.0), vec2(0.24, 0.24))); }
 	float px = max(fwidth(cell.x), fwidth(cell.y));
-	float rune = 1.0 - smoothstep(0.055, 0.055 + px * 1.5, d);
-	rune *= step(0.25, fract(float(h >> 8u) / 256.0)) * (1.0 - smoothstep(0.9, 0.96, t)) * smoothstep(0.03, 0.08, t);
-	rune *= 1.0 - smoothstep(0.3, 0.6, px);
-	float pulse = 0.85 + 0.3 * n3(vec3(TIME * 0.8, id.x * 0.7, 3.0));
-	ALBEDO = pow(mix(base, rune_col, rune * 0.6), vec3(2.2));
-	ROUGHNESS = 0.3 + 0.15 * (1.0 - groove);
+	float rune = 1.0 - smoothstep(0.045, 0.045 + px * 1.5, d);
+	vec3 n = normalize(mn);
+	float face = clamp(n.x * hside * 1.2 + n.z * 0.8 + 0.2, 0.0, 1.0);
+	float keep = step(0.55, fract(float(h >> 8u) / 256.0));
+	rune *= smoothstep(0.3, 0.6, face) * keep;
+	rune *= smoothstep(0.04, 0.1, t) * (1.0 - smoothstep(0.84, 0.92, t)) * (1.0 - smoothstep(0.3, 0.6, px));
+	// the carving: a dark groove round each glowing line
+	float groove = (1.0 - smoothstep(0.045, 0.1 + px, d)) * keep;
+	float pulse = 0.85 + 0.3 * n3(vec3(TIME * 0.8, id.x * 0.7, hside));
+	base *= 1.0 - 0.45 * groove * smoothstep(0.3, 0.6, face);
+	ALBEDO = pow(mix(base, rune_col, rune * 0.5), vec3(2.2));
+	ROUGHNESS = 0.32 + 0.12 * grain;
 	SPECULAR = 0.55;
-	METALLIC = 0.1;
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.5);
-	EMISSION = pow(rune_col, vec3(2.2)) * (rune * 1.9 * pulse + fres * 0.14 + 0.02);
+	EMISSION = pow(rune_col, vec3(2.2)) * (rune * 2.2 * pulse + fres * 0.1 + 0.012);
 }
 """
 
