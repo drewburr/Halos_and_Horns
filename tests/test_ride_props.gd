@@ -11,6 +11,7 @@ extends SceneTree
 const ORG := Vector3(300, 0, 300)   # (well off the practice map)
 const Carousel = preload("res://scripts/carousel.gd")
 const Rides = preload("res://scripts/rides.gd")
+const PropLib = preload("res://scripts/prop_library.gd")
 
 var main: Node
 var failures := 0
@@ -39,6 +40,37 @@ func frames(n: int) -> void:
 func polar(p: Vector3) -> Array:
 	var l: Vector3 = car.global_transform.affine_inverse() * p
 	return [Vector2(l.x, l.z).length(), atan2(-l.z, l.x), l.y]
+
+
+# Up to four spots on the deck, as [radius, angle on the deck, facing on the deck] (the deck carries whoever stands
+# there, so a spot stays the same spot as it turns; the facing is kept with it, or a long or square disguise meets the
+# drum at another angle by the time it's taken), where `form` stands clear of the drum, the poles and the figures right
+# now, and still would with every figure bobbed all the way down (tried 0.2 and 0.4 m higher too). The figures and
+# their poles fill the ring between 3 and 4 m at every moment of the turn: the clear rings are beside the drum and
+# out by the rim. Spots at least 0.8 rad apart.
+func clear_spots(player, form: String) -> Array:
+	var shape: Shape3D = PropLib.make_shape(form)
+	var h: float = PropLib.height(form)
+	var spin: float = car._spin.rotation.y
+	var out := []
+	for r in [2.7, 4.3, 2.75, 4.25, 2.65]:
+		for j in 72:
+			var b := TAU * j / 72.0
+			var at := ORG + Vector3(r, Carousel.DECK_TOP + 0.01, 0).rotated(Vector3.UP, b)
+			var fits := true
+			for lift in [0.0, 0.2, 0.4]:
+				fits = fits and player._fits(shape, h, true, at + Vector3.UP * lift)
+			if not fits:
+				continue
+			var a := wrapf(b - spin, -PI, PI)
+			var apart := true
+			for o: Array in out:
+				apart = apart and absf(wrapf(float(o[1]) - a, -PI, PI)) > 0.8
+			if apart:
+				out.append([r, a, wrapf(player.rotation.y - spin, -PI, PI)])
+			if out.size() >= 4:
+				return out
+	return out
 
 
 func _run() -> void:
@@ -98,17 +130,28 @@ func _run() -> void:
 	# ---- a demon disguised as a prop, put on the deck, carried and turned ----
 	for form in ["bench", "barrel", "crate"]:
 		var ok_form := false
-		for bearing in [1.1, 2.3, 3.9, 5.2]:   # (a long disguise is refused where the drum is in its way: try another side)
+		player.unpossess()
+		await frames(3)
+		# (a spot on the deck with room for it NOW: the figures and their poles go round with the deck, so the old fixed
+		# bearings 3.3 m out stood under a horse or a sleigh at some moments of the turn and the game rightly refused
+		# the crate there, a third of the runs; Dec 18)
+		var spots := clear_spots(player, form)
+		if spots.size() < 4:
+			print("  (only %d clear spot(s) for the %s this moment)" % [spots.size(), form])
+		for spot in spots:
 			player.unpossess()
 			await frames(3)
-			player.global_position = ORG + Vector3(3.3, Carousel.DECK_TOP + 0.6, 0).rotated(Vector3.UP, bearing)
+			player.global_position = ORG + Vector3(spot[0], Carousel.DECK_TOP + 0.1, 0).rotated(Vector3.UP, spot[1] + car._spin.rotation.y)
 			player.velocity = Vector3.ZERO
 			await frames(25)
+			player.rotation.y = spot[2] + car._spin.rotation.y
 			player.force_possess(form)
 			await frames(30)
 			ok_form = player.possessed_type == form
 			if ok_form:
 				break
+			var q: Array = polar(player.global_position)
+			print("  (no %s at r %.1f, %.2f on the deck: stood at r %.2f, height %.2f, still '%s')" % [form, spot[0], spot[1], q[0], q[2], player.possessed_type])
 		check(ok_form, "a demon becomes the %s on the deck" % form)
 		if not ok_form:
 			continue
