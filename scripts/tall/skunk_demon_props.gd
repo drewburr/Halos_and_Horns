@@ -115,7 +115,7 @@ const TAIL_PTS := [
 # [t along, radius]: slim at the root, a full round plume from the rise up, rounding off softly at the white tip
 const TAIL_R := [[0.0, 0.038], [0.06, 0.052], [0.15, 0.074], [0.3, 0.105], [0.5, 0.13], [0.7, 0.147], [0.84, 0.164],
 		[0.91, 0.167], [0.95, 0.157], [0.98, 0.118], [0.995, 0.066], [1.0, 0.03]]
-const TAIL_N := 60
+const TAIL_N := 70
 const TAIL_SIDES := 30
 # where each Sway bone takes over (t along the spine)
 const T_P := [0.0, 0.2, 0.46, 0.72]
@@ -172,7 +172,6 @@ static func _stripe(t: float, x: float) -> float:
 	var i0 := lerpf(0.5, 0.36, smoothstep(0.2, 0.85, t))
 	var o0 := lerpf(0.74, 0.82, smoothstep(0.2, 0.85, t))
 	var w := smoothstep(i0 - 0.05, i0 + 0.05, a) * (1.0 - smoothstep(o0 - 0.05, o0 + 0.05, a))
-	# (black again over the last of the rounded end: seen from the side the bands met at its pole like a pinwheel)
 	# (Dec 18: the end of the curl is all white, the soft white fan of the picture's tip)
 	return lerpf(w, 1.0, smoothstep(0.86, 0.94, t)) * smoothstep(0.07, 0.17, t)
 
@@ -233,10 +232,12 @@ static func _tail_mesh() -> ArrayMesh:
 		var cols := []
 		for j in TAIL_SIDES:
 			var th := TAU * j / TAIL_SIDES
+			# (the white tip fans out sideways, in the picture's plane, and smooths off: its clumps half as high)
+			var fan := smoothstep(0.8, 0.95, t)
 			var cl := _clumps(t, th)
-			var e: Vector3 = (fr[0] as Vector3) * cos(th) + (fr[1] as Vector3) * sin(th)
+			var e: Vector3 = (fr[0] as Vector3) * cos(th) * (1.0 + 0.22 * fan) + (fr[1] as Vector3) * sin(th) * (1.0 - 0.12 * fan)
 			# (clumps stand out up to a fifth of the radius; none at the root, which goes into her)
-			ring.append((pts[i] as Vector3) + e * R * (0.92 + 0.3 * cl * smoothstep(0.03, 0.12, t)))
+			ring.append((pts[i] as Vector3) + e * R * (0.92 + (0.3 - 0.15 * fan) * cl * smoothstep(0.03, 0.12, t)))
 			cols.append(Color(_stripe(t, cos(th)), 1.0, lerpf(0.55, 1.0, cl), 1.0))
 		rings.append(ring)
 		rc.append(cols)
