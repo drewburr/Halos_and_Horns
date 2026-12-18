@@ -16,9 +16,9 @@ extends RefCounted
 
 const K = preload("res://scripts/tall/tall_kit.gd")
 
-const BLACK := "#34333d"
-const BLACK_DARK := "#0f0e13"
-const BLACK_TIP := "#7a7f95"
+const BLACK := "#423f4b"
+const BLACK_DARK := "#17161c"
+const BLACK_TIP := "#8e93a9"
 const SHEEN := "#8f9bc0"
 const CREAM := "#eee4cf"
 const CREAM_DARK := "#bfae90"
@@ -119,7 +119,8 @@ vec3 skunk_fur(vec3 p, vec3 n, vec3 flow, float cream, float fluff, out float h,
 	// The black is now drawn the way the cream is, from the same strands: a floor and lighter streaks, the strands'
 	// tips catching the light; before, its strands ran between two near-blacks and the fur barely showed)
 	// (dark fur needs more contrast than cream for its strands to show as much: a lower floor, brighter tips; the
-	// black is the picture's charcoal, its strand tips a cool grey)
+	// black is the picture's deep charcoal (round 7: lifted so its streaks read as the belly's do), its strand tips a
+	// cool grey)
 	vec3 bk = mix(fur_dark_col, fur_col, 0.35 + 0.65 * smoothstep(0.12, 0.62, hgt));
 	bk = mix(bk, fur_tip_col, smoothstep(0.58, 0.95, s) * 0.6);
 	vec3 cr = mix(cream_dark_col, cream_col, 0.45 + 0.55 * smoothstep(0.12, 0.62, hgt));

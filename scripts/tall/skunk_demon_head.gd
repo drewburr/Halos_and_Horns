@@ -8,7 +8,7 @@
 #     all drawn by skunk_fur.gd (SF) so the black and cream match her body exactly;
 #   - big glowing teal eyes, heavy lids lined black with a flicked wing and lashes;
 #   - an open fanged grin: the mouth a pocket pressed into the shell (straight back, so the shader paints it from the
-#     same outline), black lips, a row of upper teeth, a pink tongue, two fangs hanging inside it, a smirk higher on her left;
+#     same outline), black lips, a row of real upper teeth with two modest canines, small lower teeth, a pink tongue, a smirk higher on her left;
 #   - round ears high on the sides of her head, black with a dusky pink inside, poking out of her hair;
 #   - her hair: a cap over the skull (its hairline a soft rise out of the fur), a side-swept fringe (a wide WHITE
 #     streak on her right falling beside her face to the jaw, black on her left), and the long fall down past her
@@ -275,6 +275,12 @@ static func mouth_top(x: float) -> float:
 	return M_Y + 0.0018 * u - 0.004 * (1.0 - u * u)
 
 
+# The bottom of the open grin (its lower lip's edge) at x, from C (as in mouth_v).
+static func mouth_bot(x: float) -> float:
+	var u := clampf(x / M_W, -1.0, 1.0)
+	return M_Y + 0.0018 * u - 0.022 * pow(1.0 - u * u, 0.6)
+
+
 static func mouth_v(x: float, y: float) -> float:
 	var u := clampf(x / M_W, -1.0, 1.0)
 	var k := 1.0 - u * u
@@ -428,7 +434,7 @@ static func head_mesh() -> ArrayMesh:
 		_ear(b, s)
 		_tufts(b, s)
 	_nose(b)
-	_fangs(b)
+	_teeth(b)
 	_cap(b)
 	_fringe(b)
 	_cache["head"] = finish(b.commit(), true)
@@ -446,20 +452,64 @@ static func _nose(b) -> void:
 		return Vector3(dd.x * w, dd.y * 0.0076, dd.z * 0.0088))
 
 
-# Two fangs hanging INSIDE the mouth (round 6, Ted: they read as painted on her upper lip, the old ones sat on its
-# surface): each grows out of the gum behind the lip line (its root buried in the roof of the mouth's pocket, 5.5 mm
-# back) and hangs down into the open mouth, curving a little forward and in, so the lip overlaps its root and the dark
-# mouth shows round it, from in front and from the side.
-static func _fangs(b) -> void:
+# ---------------- her teeth ----------------
+# (Round 7, rebuilt from scratch. Ted: the fangs looked "stupid", "sticking out of her gums". Now a whole row set just
+# behind each lip, every tooth's root buried in the head past the lip line, so no gum shows anywhere: from the upper lip
+# six small incisors, squarish and close set, and near the mouth's corners two modest canines curving a little in; from
+# the lower lip two small canines rising (as in the picture).)
+const UPPER_INCISORS := [0.0031, 0.0093, 0.0153]   # |x| of each pair (from C)
+const UPPER_CANINE := 0.0212
+const LOWER_CANINE := 0.0175
+const TOOTH_BACK := 0.0022                          # a tooth's front, behind the lip's front
+const TOOTH_BURY := 0.002                           # how far its root runs on past the lip line, out of sight
+
+
+static func _teeth(b) -> void:
 	for s: float in [-1.0, 1.0]:
-		var x := 0.0168 * s
-		var lip := surface_at(x, mouth_top(x))
-		var root := lip + Vector3(0.0, 0.001, -0.0055)
-		var path := K.spline([root, root + Vector3(-0.0003 * s, -0.006, 0.0006),
-				root + Vector3(-0.0009 * s, -0.0115, 0.0009)], 6)
-		b.group()
-		b.paint(Color(1, 1, 1, 1), P_TOOTH)
-		b.round_tube(path, Vector3(0, 0, 1), 10, func(t: float) -> float: return 0.0026 * pow(1.0 - t, 0.7) + 0.0002)
+		for ax: float in UPPER_INCISORS:
+			_incisor(b, ax * s, true, 0.00305, 0.0024)
+		_canine(b, UPPER_CANINE * s, true, 0.0058, 0.0019)
+		_canine(b, LOWER_CANINE * s, false, 0.0033, 0.0015)
+
+
+# [the lip's front at (x, y), along the lip (to her left), out of her face] there.
+static func _lip_frame(x: float, y: float) -> Array:
+	var tx := (surface_at(x + 0.001, y) - surface_at(x - 0.001, y)).normalized()
+	return [surface_at(x, y), tx, tx.cross(Vector3.UP).normalized()]
+
+
+# An incisor at x: a small squarish blade with softened corners, half width hw, `vis` showing below the upper lip (or
+# above the lower). (Round ones read as a string of beads.)
+static func _incisor(b, x: float, upper: bool, hw: float, vis: float) -> void:
+	var fr := _lip_frame(x, mouth_top(x) if upper else mouth_bot(x))
+	var dn := -1.0 if upper else 1.0
+	var tx: Vector3 = fr[1]
+	var fw: Vector3 = fr[2]
+	var hh := (vis + TOOTH_BURY) * 0.5
+	var ht := 0.0012
+	var cen: Vector3 = (fr[0] as Vector3) + Vector3.UP * dn * (vis - TOOTH_BURY) * 0.5 - fw * (TOOTH_BACK + ht)
+	b.group()
+	b.paint(Color(1, 1, 1, 1), P_TOOTH)
+	blob_fixed(b, cen, 6, 10, func(dd: Vector3) -> Vector3:
+		return tx * signf(dd.x) * pow(absf(dd.x), 0.4) * hw + Vector3.UP * signf(dd.y) * pow(absf(dd.y), 0.5) * hh \
+				+ fw * dd.z * ht)
+
+
+# A canine at x: a round tooth `vis` long past the lip, r0 thick, its point curving a little in toward her middle.
+static func _canine(b, x: float, upper: bool, vis: float, r0: float) -> void:
+	var fr := _lip_frame(x, mouth_top(x) if upper else mouth_bot(x))
+	var dn := -1.0 if upper else 1.0
+	var s := signf(x)
+	var tx: Vector3 = fr[1]
+	var fw: Vector3 = fr[2]
+	var dv := Vector3.UP * dn
+	var root: Vector3 = (fr[0] as Vector3) - fw * (TOOTH_BACK + r0) - dv * TOOTH_BURY
+	var path := K.spline([root, root + dv * TOOTH_BURY, root + dv * (TOOTH_BURY + vis * 0.55) - tx * s * 0.0004,
+			root + dv * (TOOTH_BURY + vis) - tx * s * 0.0012 - fw * 0.0004], 8)
+	b.group()
+	b.paint(Color(1, 1, 1, 1), P_TOOTH)
+	b.round_tube(path, fw, 10, func(t: float) -> float:
+		return r0 * (1.0 if t < 0.3 else pow(1.0 - (t - 0.3) / 0.7, 0.8)) + 0.0002)
 
 
 # A lock: a soft blade along the points (its face up `nrm`), widest near the root, tapering to a point. COLOR carries
@@ -829,8 +879,6 @@ void fragment() {
 				vec3 mc = mix(mouth_col, mouth_deep_col, smoothstep(0.002, 0.011, mv));
 				float tg = gs(q.x, 0.015) * (1.0 - smoothstep(-0.057, -0.051, q.y));
 				mc = mix(mc, tongue_col * (0.82 + 0.18 * smoothstep(0.0, 0.006, abs(q.x))), tg);
-				float teeth = (1.0 - smoothstep(0.0026, 0.0036, mouth_top(q.x) - q.y)) * (1.0 - smoothstep(0.022, 0.027, ax));
-				mc = mix(mc, tooth_col, teeth);
 				float lip = 1.0 - smoothstep(0.0012, 0.0024, abs(mv + 0.0006));
 				c = mix(c, mc, inside);
 				c = mix(c, liner_col, lip * (1.0 - inside));
