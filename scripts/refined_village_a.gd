@@ -1691,7 +1691,9 @@ static func _gable(k: Dictionary, sd: Array, w: float, rise: float, plaster := L
 		_beam(k, at.call(w * 0.5, T * 0.5), at.call(w * 0.5, cy - T * 0.5), T, D * 0.96, out, OAK, seed + 71.0)
 		for sx: float in [-1.0, 1.0]:
 			var xb := w * 0.5 + sx * w * 0.32
-			_beam(k, at.call(xb, T * 0.5), at.call(w * 0.5 + sx * half * 0.4, cy - T * 0.5), T * 0.8, D * 0.94, out, OAK, seed + 72.0 + sx)
+			# (note #25: square ends, half under the gable's foot and one corner hanging below the collar; now cut
+			# along the plate under the gable and the collar's underside, let into both)
+			RM.brace(_s(k, "oak"), o, u, v, out, Vector2(xb, 0.0), Vector2(w * 0.5 + sx * half * 0.4, cy - T * 0.5), Vector2(1, 0), Vector2(1, 0), T * 0.8, D * 0.94, 0.06 - D * 0.5, OAK, seed + 72.0 + sx)
 
 
 # A roof plane with a thickness (eave-left, eave-right, top-right, top-left), into bucket m.
@@ -2084,7 +2086,9 @@ static func _well(root: Node3D, id: String) -> void:
 				_beam(k, e, t, 0.15, 0.13, Vector3(0, 1, -sz * 0.7).normalized(), OAKC, 3.0 + sx + sz)
 				var ty := YE + 0.55
 				_beam(k, Vector3(sx * PX, ty, 0.0), Vector3(sx * PX, ty, sz * (HALF - 0.1) * (1.0 - (ty - YE + 0.1) / (YR - YE + 0.02))), 0.13, 0.12, Vector3(1, 0, 0), OAKC, 5.0 + sz)
-				_beam(k, Vector3(sx * PX, ty - 0.9, sz * 0.08), Vector3(sx * PX, ty - 0.05, sz * 0.75), 0.11, 0.1, Vector3(1, 0, 0), OAKC, 7.0 + sz)
+				# the brace (note #25: its foot's square corner stood out of the post, its head's hung under the collar):
+				# cut along the post's face and the collar's underside, let into both
+				RM.brace(_s(k, "oak"), Vector3(sx * PX, 0, 0), Vector3(0, 0, sz), Vector3.UP, Vector3(1, 0, 0), Vector2(0.095, ty - 0.88), Vector2(0.74, ty - 0.065), Vector2(0, 1), Vector2(1, 0), 0.11, 0.1, 0.0, OAKC, 7.0 + sz)
 		# ridge beam and purlins along x
 		_beam(k, Vector3(-PX - 0.25, YR - 0.18, 0), Vector3(PX + 0.25, YR - 0.18, 0), 0.16, 0.14, Vector3(0, 0, 1), OAKC, 11.0)
 		for sz: float in [-1.0, 1.0]:

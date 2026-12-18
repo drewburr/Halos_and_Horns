@@ -190,7 +190,20 @@ static func _beam(k: Dictionary, a: Vector3, b: Vector3, w: float, h: float, tin
 
 
 # A plain square-edged stick (battens, laths, sail bars, rails): RM._board's surface, without the eased corners.
-static func _bar(st: SurfaceTool, xf: Transform3D, len: float, wide: float, thick: float, tint: Color, seed: float) -> void:
+# A diagonal brace let into what it meets (note #25, Dec 18: "the diagonal ones all look like shit and clip badly"):
+# RM.brace's timber (its ends cut along the members it meets and run 6 mm into them), a square bar in _plain parts.
+# `seed` >= 0: its own grain, leaving the running seeds alone (a brace added where there was none).
+static func _brace(k: Dictionary, o: Vector3, u: Vector3, v: Vector3, out: Vector3, p: Vector2, q: Vector2, cut_p: Vector2, cut_q: Vector2, w: float, d: float, z: float, tint: Color, seed := -1.0) -> void:
+	var b := RM.brace_xf(o, u, v, out, p, q, cut_p, cut_q, z)
+	var sd := seed if seed >= 0.0 else _next_seed()
+	if _plain:
+		_bar(_s(k, "lumber"), b[0], b[1], w, d, tint, sd, b[2], b[3])
+	else:
+		RM._board(_s(k, "lumber"), b[0], b[1], w, d, tint, sd, b[2], b[3])
+
+
+# shear_a / shear_b: the -x / +x end cut on a slant (RM._board's).
+static func _bar(st: SurfaceTool, xf: Transform3D, len: float, wide: float, thick: float, tint: Color, seed: float, shear_a := 0.0, shear_b := 0.0) -> void:
 	var hz := wide * 0.5
 	var hy := thick * 0.5
 	var sec := [Vector2(hz, hy), Vector2(-hz, hy), Vector2(-hz, -hy), Vector2(hz, -hy)]
@@ -208,18 +221,19 @@ static func _bar(st: SurfaceTool, xf: Transform3D, len: float, wide: float, thic
 			st.set_color(Color(tint.r, tint.g, tint.b, 1.0))
 			st.set_uv(Vector2((float(v[0]) + 0.5) * len, float(v[2])))
 			st.set_uv2(Vector2(seed, 0.0))
-			st.add_vertex(xf * Vector3(float(v[0]) * len, pp.y, pp.x))
+			st.add_vertex(xf * Vector3(float(v[0]) * len + pp.x * (shear_b if float(v[0]) > 0.0 else shear_a), pp.y, pp.x))
 		run += step
 	for e: float in [-1.0, 1.0]:
 		var tri := [[0, 1, 2], [0, 2, 3]] if e > 0.0 else [[0, 2, 1], [0, 3, 2]]
+		var sh := shear_b if e > 0.0 else shear_a
 		for t: Array in tri:
 			for i: int in t:
 				var pp: Vector2 = sec[i]
-				st.set_normal(xf.basis * Vector3(e, 0, 0))
+				st.set_normal((xf.basis * Vector3(e, 0, -e * sh)).normalized())
 				st.set_color(Color(tint.r, tint.g, tint.b, 0.0))
 				st.set_uv(pp)
 				st.set_uv2(Vector2(seed, 0.0))
-				st.add_vertex(xf * Vector3(e * len * 0.5, pp.y, pp.x))
+				st.add_vertex(xf * Vector3(e * len * 0.5 + pp.x * sh, pp.y, pp.x))
 
 
 # A quad of lumber facing `out` (a board's face where its thickness never shows).
@@ -1193,11 +1207,23 @@ static func _framed(k: Dictionary, o: Vector3, u: Vector3, w: float, h: float, k
 			if w > 1.6:
 				_beam(k, at.call(w * 0.5, y0, zc), at.call(w * 0.5, mid - t * 0.4, zc), t * 0.8, d, tint, out)
 				_beam(k, at.call(w * 0.5, mid + t * 0.4, zc), at.call(w * 0.5, y1, zc), t * 0.8, d, tint, out)
-			# braces from the posts' feet up to the rail (a little proud of the plaster too)
-			_beam(k, at.call(hx0 + 0.02, y0 + 0.05, zc + 0.001), at.call(w * 0.5 - 0.1, mid - 0.06, zc + 0.001), t * 0.7, d * 0.9, tint.darkened(0.04), out)
-			_beam(k, at.call(hx1 - 0.02, y0 + 0.05, zc + 0.001), at.call(w * 0.5 + 0.1, mid - 0.06, zc + 0.001), t * 0.7, d * 0.9, tint.darkened(0.04), out)
-			_panel(k, at.call(hx0, y0), u, Vector3.UP, hx1 - hx0, mid - t * 0.4 - y0)
-			_panel(k, at.call(hx0, mid + t * 0.4), u, Vector3.UP, hx1 - hx0, y1 - mid - t * 0.4)
+			# braces from the posts' feet up to the rail (note #25, Dec 18: their square ends ran past the post, hung
+			# over the sole and below the rail, and they stood proud of the rail. Now the foot is cut along the sole's
+			# top, its edge in the corner of post and sole, the head along the rail's underside 3 cm short of the
+			# middle stud, both let in; its face 7 mm behind the rail's, the plaster 7 mm further back again.)
+			var wb := t * 0.7
+			var ysl := t * 0.5 - dp + d * 0.5
+			var xfar := w * 0.5 - (t * 0.4 + 0.03 if w > 1.6 else 0.03)
+			for e in 2:
+				var p := Vector2(hx0, ysl)
+				var q := Vector2(xfar, mid - t * 0.4)
+				for it in 4:
+					var s := maxf(absf((q - p).normalized().y), 0.2)
+					p.x = hx0 + wb * 0.5 / s
+					q.x = xfar - wb * 0.5 / s
+				_brace(k, o if e == 0 else o + u * w, u if e == 0 else -u, Vector3.UP, out, p, q, Vector2(1, 0), Vector2(1, 0), wb, d * 0.9, -d * 0.45, tint.darkened(0.04))
+			_panel(k, at.call(hx0, y0, -0.007), u, Vector3.UP, hx1 - hx0, mid - t * 0.4 - y0)
+			_panel(k, at.call(hx0, mid + t * 0.4, -0.007), u, Vector3.UP, hx1 - hx0, y1 - mid - t * 0.4)
 
 
 # A small leaded casement set into a frame: the dark glass, lead cames in squares, the frame.
@@ -1306,7 +1332,13 @@ static func _gallery(k: Dictionary, deck: float) -> void:
 			var foot := Vector3(p.x, deck - 1.1, p.z) + dir * 0.02
 			var tip := Vector3(p.x, deck - 0.2, p.z) + dir * (rg * 0.866 - TR * 0.866 * 0.92)
 			_beam(k, Vector3(p.x, deck - 0.2, p.z) - dir * 0.2, tip, 0.12, 0.16, OAK)
-			_beam(k, foot, tip - dir * 0.12 + Vector3.DOWN * 0.06, 0.1, 0.12, OAK_D, dir)
+			# its brace (note #25: square ends, one hanging under the joist and one over the corbel): the foot cut along
+			# the corbel's top, its edge 2 cm off the wall, the head along the joist's underside, both let in
+			var bq := Vector2(rg * 0.866 - TR * 0.866 * 0.92 - 0.12, deck - 0.28)
+			var bp := Vector2(0.09, deck - 1.1)
+			for it in 4:
+				bp.x = 0.02 + 0.06 / maxf(absf((bq - bp).normalized().y), 0.2)
+			_brace(k, Vector3(p.x, 0, p.z), dir, Vector3.UP, dir.cross(Vector3.UP), bp, bq, Vector2(1, 0), Vector2(1, 0), 0.12, 0.1, 0.0, OAK_D)
 			_box(_s(k, "stone"), foot + Vector3.DOWN * 0.08 + dir * 0.06, Vector3(0.22, 0.16, 0.18), _c(LIME, CUT), Basis(dir.cross(Vector3.UP), Vector3.UP, -dir))
 	# the posts at the corners, the roof plate, the balustrade
 	var rp := 3.42
@@ -1315,10 +1347,13 @@ static func _gallery(k: Dictionary, deck: float) -> void:
 		_post(k, c, 11.25 - deck, 0.18)
 		var c1 := _hc(rp, i + 1, deck)
 		_beam(k, c + Vector3.UP * (11.25 - deck - 0.09), c1 + Vector3.UP * (11.25 - deck - 0.09), 0.16, 0.18, OAK)
-		# knee braces from post to plate
+		# knee braces from post to plate (note #25: the head's square end hung under the plate. Now cut along the
+		# plate's underside and the post, let into both; the foot 7 cm out from the post's axis, inside it whichever
+		# way the hexagon's side runs past the square post)
 		var along := (c1 - c).normalized()
-		_beam(k, c + Vector3.UP * (11.25 - deck - 0.75), c + along * 0.6 + Vector3.UP * (11.25 - deck - 0.17), 0.1, 0.1, OAK_D, Vector3.UP.cross(along))
-		_beam(k, c1 + Vector3.UP * (11.25 - deck - 0.75), c1 - along * 0.6 + Vector3.UP * (11.25 - deck - 0.17), 0.1, 0.1, OAK_D, Vector3.UP.cross(along))
+		var hk := 11.25 - deck
+		for e in 2:
+			_brace(k, c if e == 0 else c1, along if e == 0 else -along, Vector3.UP, Vector3.UP.cross(along), Vector2(0.07, hk - 0.68), Vector2(0.59, hk - 0.18), Vector2(0, 1), Vector2(1, 0), 0.1, 0.1, 0.0, OAK_D)
 		# hand rail, bottom rail, balusters
 		_beam(k, c + Vector3.UP * 1.0 + along * 0.09, c1 + Vector3.UP * 1.0 - along * 0.09, 0.12, 0.07, OAK)
 		_beam(k, c + Vector3.UP * 0.12 + along * 0.09, c1 + Vector3.UP * 0.12 - along * 0.09, 0.08, 0.07, OAK)
@@ -1365,8 +1400,9 @@ static func _mangonel(k: Dictionary) -> void:
 		_beam(k, Vector3(sx, y + 0.12, -1.7), Vector3(sx, y + 0.12, 1.7), 0.22, 0.24, OAK)
 		# the upright, the raking struts, a short cross piece
 		_beam(k, Vector3(sx, y + 0.24, 0.3), Vector3(sx, 11.6, 0.3), 0.22, 0.22, OAK, Vector3.FORWARD)
-		_beam(k, Vector3(sx, y + 0.24, -1.55), Vector3(sx, 10.6, 0.18), 0.16, 0.16, OAK_D, Vector3.RIGHT)
-		_beam(k, Vector3(sx, y + 0.24, 1.55), Vector3(sx, 10.6, 0.42), 0.16, 0.16, OAK_D, Vector3.RIGHT)
+		# (note #25: their square ends hung off the sole's top and short of the upright's face; now cut along both)
+		for e: float in [-1.0, 1.0]:
+			_brace(k, Vector3(sx, 0, 0.3), Vector3.BACK * e, Vector3.UP, Vector3.RIGHT, Vector2(1.85 if e < 0.0 else 1.25, y + 0.24), Vector2(0.11, 10.6), Vector2(1, 0), Vector2(0, 1), 0.16, 0.16, 0.0, OAK_D)
 		_beam(k, Vector3(sx, 9.55, -0.9), Vector3(sx, 9.55, 1.1), 0.14, 0.14, OAK_D)
 	for z: float in [-1.45, 1.45]:
 		_beam(k, Vector3(-fx - 0.11, y + 0.2, z), Vector3(fx + 0.11, y + 0.2, z), 0.2, 0.16, OAK_D)
@@ -2061,10 +2097,12 @@ static func _frame(k: Dictionary, a: Vector3, b: Vector3, y0: float, y1: float, 
 		_beam(k, Vector3(A.x, rail, A.z) + d * sz, Vector3(B.x, rail, B.z) - d * sz, 0.12, 0.15, tint.darkened(0.05))
 	if posts >= 2 and pt - pb > 1.2:
 		var bl := minf(0.9, (pt - pb) * 0.45)
+		# (note #25: the braces' square ends stood off the post and poked through the plate; now cut along the end
+		# post's face and the plate's underside, let into both)
 		for e in 2:
 			var sg := 1.0 if e == 0 else -1.0
-			var pp := (A if e == 0 else B) + d * sg * sz
-			_beam(k, Vector3(pp.x, pt - bl, pp.z) + d * sg * 0.02, Vector3(pp.x, pt, pp.z) + d * sg * bl, 0.11, 0.11, tint.darkened(0.06), side)
+			var xp := sz * 0.5 + sz * 0.46
+			_brace(k, Vector3(a.x, 0, a.z) if e == 0 else Vector3(b.x, 0, b.z), d * sg, UP, side, Vector2(xp, pt - bl), Vector2(xp + bl, pt), Vector2(0, 1), Vector2(1, 0), 0.11, 0.11, 0.0, tint.darkened(0.06))
 
 
 # A floor of boards on joists: boards (along x) from top - 0.04 to top over the rectangle, joists along z under them.
@@ -2632,7 +2670,11 @@ static func _windmill_body(k: Dictionary) -> void:
 		var d := Vector3(cos(a), 0, sin(a))
 		var c := Vector3(0, 0, MZ)
 		_beam(k, c + d * (rb1 - 0.1) + UP * (yd - 0.14), c + d * (rd1 * 0.924 - 0.05) + UP * (yd - 0.14), 0.12, 0.18, OAK_D, UP)
-		_beam(k, c + d * (rb1 + 0.0) + UP * 1.2, c + d * (rd1 * 0.924 - 0.35) + UP * (yd - 0.22), 0.1, 0.1, OAK_D, UP)
+		# its knee brace (note #25: it stood almost upright, its foot buried 10 cm in the base and its head's square
+		# end hanging under the joist; rb1 is the octagon's corner radius, its face is 0.924 of it). Now from the
+		# battered face, cut along it, out to the joist's underside, cut along that, let into both.
+		var yk := 1.2
+		_brace(k, c, d, UP, d.cross(UP), Vector2(lerpf(rb0, rb1, yk / yb) * 0.924, yk), Vector2(rd1 * 0.924 - 0.15, yd - 0.23), Vector2((rb1 - rb0) * 0.924, yb), Vector2(1, 0), 0.1, 0.1, 0.0, OAK_D)
 	for i in 8:
 		var p0 := _oc(2.17, i, yd)
 		var p1 := _oc(2.17, i + 1, yd)
@@ -3149,7 +3191,10 @@ static func _lumbermill_body(k: Dictionary) -> void:
 				if (f == 0.0 and sd < 0.0) or (f == 1.0 and sd > 0.0):
 					continue
 				var bw := 0.088 if f == 1.0 else 0.1   # (two braces meet at a corner: not in one plane)
-				_beam(k, p + UP * (yg - 0.85), p + along * sd * 0.6 + UP * (yg - 0.2), bw, bw, OAK_D, out)
+				# (note #25: the corner braces' feet started on the post's outer edge and poked out of the building;
+				# now each is cut along the post's face and the plate's underside and let into both)
+				var xp := 0.09 if f == 0.5 else 0.18
+				_brace(k, p, along * sd, UP, out, Vector2(xp, yg - 0.82), Vector2(xp + 0.42, yg - 0.27), Vector2(0, 1), Vector2(1, 0), bw, bw, 0.0, OAK_D)
 	_timber_stack(k, Vector3(-1.1, 0, -2.45), Vector3.RIGHT, 2.3, 0.85, yl + 0.95, rng, PINE.darkened(0.1), yl)
 	_timber_stack(k, Vector3(-1.2, 0, -1.25), Vector3.RIGHT, 2.1, 0.7, yl + 0.6, rng, PINE.darkened(0.05), yl)
 	# the gallery round the top room, on brackets; its rail
@@ -3182,7 +3227,12 @@ static func _lumbermill_body(k: Dictionary) -> void:
 			# from the loft's posts (their outer faces) out and up under the gallery's edge
 			var p := a.lerp(b, f) + along * (0.09 if f == 0.0 else 0.0)
 			var reach := 0.36 if absf(out.z) > 0.5 else 0.45
-			_beam(k, p + UP * (yg - 0.95) - out * 0.02, p + out * (reach - 0.06) + UP * (yg - 0.14), 0.1, 0.1, OAK_D, UP.cross(along))
+			# (note #25: its foot's square end ran into the post, its head hung 4 cm under the gallery's floor; now cut
+			# along the post's face and the floor's underside, let into both, its outer edge by the edge board)
+			var gq := Vector2(reach - 0.06, yg - 0.1)
+			for it in 4:
+				gq.x = reach - 0.01 - 0.05 / maxf(absf((gq - Vector2(0.0, yg - 0.9)).normalized().y), 0.2)
+			_brace(k, Vector3(p.x, 0, p.z), out, UP, along, Vector2(0.0, yg - 0.9), gq, Vector2(0, 1), Vector2(1, 0), 0.1, 0.1, 0.0, OAK_D)
 	# the top room
 	for b in 2:
 		_framed(k, Vector3(x0 + 1.4 * b, yg, z1), Vector3.RIGHT, 1.4, ye - yg, "window" if b == 0 else "door")
@@ -3248,10 +3298,17 @@ static func _lean_to(k: Dictionary, xw: float, rng: RandomNumberGenerator) -> vo
 	_slates(k, Vector3(xo, y_lo, za), Vector3(xo, y_lo, zb), Vector3(xw + 0.02, y_hi, za), Vector3(xw + 0.02, y_hi, zb), shingle, 0.18, 0.7)
 	_plain = true
 	var px := 3.82
-	for z: float in [za + 0.12, (za + zb) * 0.5, zb - 0.12]:
+	var zs := [za + 0.12, (za + zb) * 0.5, zb - 0.12]
+	for zi in 3:
+		var z: float = zs[zi]
 		_beam(k, Vector3(px, 0, z), Vector3(px, ry.call(px) - 0.22, z), 0.18, 0.18, GREY_WOOD, Vector3.RIGHT)
 		_box(_s(k, "stone"), Vector3(px, 0.08, z), Vector3(0.34, 0.16, 0.34), _c(LIME, SLAB))
-		_beam(k, Vector3(px, ry.call(px) - 0.9, z), Vector3(px - 0.7, ry.call(px - 0.7) - 0.2, z), 0.1, 0.1, GREY_WOOD.darkened(0.1), Vector3.BACK)
+		# knee braces up to the plate (note #25: one ran from each post toward the tower and stopped 6 cm under the
+		# rafters, the middle one under no rafter at all; now in the plate's plane, cut along the post's face and the
+		# plate's underside and let into both: the end posts' inward, the middle post's both ways)
+		var yu: float = ry.call(px) - 0.24
+		for sg: float in ([1.0] if zi == 0 else ([-1.0] if zi == 2 else [1.0, -1.0])):
+			_brace(k, Vector3(px, 0, z), Vector3.BACK * sg, UP, Vector3.RIGHT, Vector2(0.09, yu - 0.5), Vector2(0.49, yu), Vector2(0, 1), Vector2(1, 0), 0.1, 0.1, 0.0, GREY_WOOD.darkened(0.1), 77.0 if zi == 1 and sg < 0.0 else -1.0)
 	_beam(k, Vector3(px, ry.call(px) - 0.15, za), Vector3(px, ry.call(px) - 0.15, zb), 0.18, 0.16, GREY_WOOD, Vector3.RIGHT)
 	_beam(k, Vector3(xw + 0.07, y_hi - 0.16, za), Vector3(xw + 0.07, y_hi - 0.16, zb), 0.14, 0.18, GREY_WOOD, Vector3.RIGHT)
 	var n := 6
@@ -3408,7 +3465,11 @@ static func _jib_crane(k: Dictionary, gz1: float, yg: float) -> void:
 	var head := Vector3(xc, 9.98, 3.2)
 	_beam(k, Vector3(xc, yg - 0.8, zm), Vector3(xc, 9.55, zm), 0.22, 0.22, OAK_D, Vector3.BACK)
 	_beam(k, Vector3(xc, 9.3, zm - 0.1), head, 0.18, 0.22, OAK_D, UP)
-	_beam(k, Vector3(xc, 7.4, zm + 0.1), Vector3(xc, 9.55, 1.9), 0.14, 0.14, OAK, Vector3.RIGHT)
+	# the strut (note #25: its foot's square end stood out of the mast's face, its head hung under the jib): cut along
+	# the mast's face and the jib's underside, let into both
+	var jd := Vector2(head.z - (zm - 0.1), head.y - 9.3).normalized()
+	var jq := Vector2(1.9, 9.3 + (1.9 - (zm - 0.1)) * jd.y / jd.x - 0.11 / jd.x)
+	_brace(k, Vector3(xc, 0, 0), Vector3.BACK, UP, Vector3.RIGHT, Vector2(zm + 0.11, 7.4), jq, Vector2(0, 1), jd, 0.14, 0.14, 0.0, OAK)
 	var iron := _s(k, "iron")
 	for sx: float in [-1.0, 1.0]:
 		_box(iron, head + Vector3(sx * 0.11, -0.05, -0.05), Vector3(0.02, 0.36, 0.3), IRON)
@@ -3757,7 +3818,10 @@ static func _mn_portal(k: Dictionary, rng: RandomNumberGenerator) -> void:
 				var w := Vector3(sx * 0.96 + e * 0.07, hy + 0.035, z)
 				_beam(k, w + Vector3(0, 0, -0.16), w + Vector3(0, 0.0, 0.16), 0.11, 0.05, NEW_OAK.darkened(0.1), Vector3(e * 0.18, 1, 0).normalized())
 			# the knee brace from the post to the cap
-			_beam(k, Vector3(sx * 0.99, hy - 0.62, z + 0.0), Vector3(sx * 0.5, hy + 0.06, z), 0.14, 0.14, oak.lightened(0.04), Vector3.BACK)
+			# (note #25: its head's square end hung under the cap; now cut along the splayed post's face and the cap's
+			# underside, let into both)
+			var kp := Vector2(sx * (1.04 - 0.08 * (hy - 0.4) / hy - 0.15), hy - 0.4)
+			_brace(k, Vector3(0, 0, z), Vector3.RIGHT, UP, Vector3.BACK, kp, Vector2(sx * 0.5, hy + 0.06), Vector2(-sx * 0.08, hy), Vector2(1, 0), 0.14, 0.14, 0.0, oak.lightened(0.04))
 		# the cap, bearing past both posts
 		_beam(k, Vector3(-1.5, hy + 0.06 + 0.17, z), Vector3(1.5, hy + 0.06 + 0.17, z + rng.randf_range(-0.02, 0.02)), 0.36 if front else 0.32, 0.34, oak, Vector3.UP)
 		# the sill under each post

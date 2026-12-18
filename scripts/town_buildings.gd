@@ -1250,6 +1250,16 @@ static func _mat(b: String, clean := false) -> Material:
 	return m
 
 
+# The town glass themed for the Heavenly (1) or Hellish (2) town buildings (holy_houses/town_*.gd; note #25).
+static func glass_theme(theme: int) -> Material:
+	var key := "glass@%d" % theme
+	if not _mats.has(key):
+		var m := (_mat("glass") as ShaderMaterial).duplicate() as ShaderMaterial
+		m.set_shader_parameter("theme", theme)
+		_mats[key] = m
+	return _mats[key]
+
+
 # For fx_warmup: every material the town buildings draw with.
 static func materials() -> Array:
 	return [_mat("body"), _mat("glass"), _mat("body", true)]
@@ -1483,6 +1493,10 @@ render_mode diffuse_burley, cull_back;
 // A town building's glass (town_buildings.gd): sky and street in it from the angle you look, and behind it a room,
 // seen in depth (its walls, floor and ceiling found along the line of sight), lit a little from the window, with
 // curtains, a blind or nets. UV: where on the pane (0..1); UV2: the pane's size in metres; COLOR.a: 1 a shop window.
+// theme (note #25, the Heavenly / Hellish town buildings; 0 = the town as it is): 1 heaven, a bright room lit from
+// within behind clean glass, white and gold curtains; 2 hell, a dim room lit from below by embers, smoke under the
+// ceiling, the glass sooted and cracked, some panes broken out.
+uniform int theme = 0;
 varying vec3 cam;   // the camera, in the building's own space (metres)
 varying vec3 lp;
 varying vec3 ln;
@@ -1578,6 +1592,28 @@ void fragment() {
 	// a film of dirt toward the frame
 	vec2 e = min(UV, 1.0 - UV) * size;
 	float grime = 1.0 - smoothstep(0.0, 0.08, min(e.x, e.y));
+	if (theme == 1) {
+		c = mix(c, vec3(0.97, 0.93, 0.84), 0.55) * (1.05 - 0.2 * into);
+		c = mix(c, vec3(0.95, 0.78, 0.4), step(abs(hit.y - lo.y - 0.95), 0.03) * step(-0.5, -abs(-hit.z - depth)));
+		grime = 0.0;
+		EMISSION = pow(c, vec3(2.2)) * 0.5;
+	} else if (theme == 2) {
+		float up = clamp((hit.y - lo.y) / (hi.y - lo.y), 0.0, 1.0);
+		float emb = 0.0;
+		if (th == ty && d.y < 0.0) {
+			float en = h21(floor(hit.xz * vec2(4.0, 4.0)) + rid) * 0.5 + h21(floor(hit.xz * vec2(9.0, 9.0)) + rid * 3.0) * 0.5;
+			emb = smoothstep(0.55, 0.9, en) * (0.4 + 0.6 * into);
+		}
+		c = c * vec3(0.18, 0.1, 0.08) + vec3(1.0, 0.3, 0.06) * 0.22 * pow(1.0 - up, 2.0);
+		c = mix(c, vec3(0.04, 0.03, 0.03), smoothstep(0.6, 1.0, up) * 0.7);
+		float pid = h21(floor(UV * vec2(2.0, 2.0)) + rid * 5.0);
+		bool broke = pid < 0.2;
+		float soot = broke ? 0.0 : clamp(smoothstep(0.3, 1.0, UV.y) * 0.6 + step(0.6, h21(floor(UV * 9.0) + rid)) * 0.3, 0.0, 1.0);
+		float see = mix(0.75, 0.15, soot);
+		EMISSION = (pow(c, vec3(2.2)) * 0.6 + vec3(1.0, 0.25, 0.04) * emb * 1.2) * see;
+		c = mix(c * see, vec3(0.06, 0.045, 0.035), soot * 0.6);
+		grime = broke ? 0.0 : grime + soot * 0.6;
+	}
 	ALBEDO = pow(c, vec3(2.2)) * 0.55 + vec3(0.01, 0.01, 0.008) * grime;
 	ROUGHNESS = 0.06 + grime * 0.25;
 	SPECULAR = 0.55;
