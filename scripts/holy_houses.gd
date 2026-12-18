@@ -660,8 +660,11 @@ void fragment() {
 			} else {
 				// a floor of embers: dark ash with hot patches, brightest deep in the room
 				float e = vn(hit.xz * vec2(2.2, 2.2) + rid * 3.0) * 0.7 + vn(hit.xz * 7.0) * 0.3;
-				emb = smoothstep(0.55, 0.9, e) * (0.35 + 0.65 * into);
-				c = vec3(0.06, 0.04, 0.035);
+				// charred floorboards; only a few embers still smoulder in the cracks and deep in the room
+				emb = smoothstep(0.74, 0.95, e) * (0.25 + 0.75 * into);
+				float gap = step(0.92, fract(hit.x / 0.16));
+				c = vec3(0.07, 0.05, 0.04) * (0.8 + 0.4 * vn(vec2(floor(hit.x / 0.16), hit.z * 0.7))) * (1.0 - 0.6 * gap);
+				emb = max(emb, gap * smoothstep(0.6, 0.8, e) * 0.5 * into);
 			}
 		} else {
 			c = wall * 0.8;
@@ -669,7 +672,7 @@ void fragment() {
 		// the embers light the room from below, fading upward; smoke gathers under the ceiling
 		float fromfloor = pow(1.0 - up, 2.0) * (0.35 + 0.65 * into);
 		vec3 ember = vec3(1.0, 0.32, 0.06);
-		c += ember * 0.22 * fromfloor;
+		c += ember * 0.12 * fromfloor;
 		c = mix(c, vec3(0.05, 0.03, 0.03), smoothstep(0.55, 1.0, up) * 0.6);
 		// now and then, two eyes in the dark at the back (goofy, rare)
 		if (th == tz && h1 > 0.9) {
@@ -677,7 +680,7 @@ void fragment() {
 			float eyes = step(length(vec2(abs(eb.x) - 0.09, eb.y * 1.6)), 0.035);
 			glow += vec3(1.0, 0.6, 0.1) * eyes * 1.5;
 		}
-		glow += ember * emb * 0.75 + ember * 0.2 * fromfloor;
+		glow += ember * emb * 0.6 + ember * 0.06 * fromfloor;
 	}
 	vec3 albedo = c * 0.25;
 	vec3 em = glow;
