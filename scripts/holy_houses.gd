@@ -191,7 +191,66 @@ static func make(kind: String, look := 0) -> Node3D:
 		root.add_child(mi)
 	if _has(pair, "adjust"):
 		pair.adjust(root, hv, look)
+	if not hv:
+		_slump(root, key)
 	return root
+
+
+# Hell's houses have settled (note #25: "decrepit"): the roof line sags in the middle of the longer run and the whole
+# house leans a little, every mesh (ornaments too) bent by the same smooth field, so nothing parts. A few cm at most
+# (~1.5 % of its length at the ridge, ~1 cm per metre of height); collision keeps the straight shape. Per base its own
+# lean direction. Cached per mesh and base.
+static var _slumped := {}
+static func _slump(root: Node3D, key: String) -> void:
+	var s := size("hell_" + key)
+	var along_x := s.x >= s.z
+	var L := maxf(s.x, s.z)
+	var H := maxf(s.y, 1.0)
+	var sag := clampf(L * 0.024, 0.05, 0.22)
+	var hsh := float(hash(key) % 1000) / 1000.0
+	var lean := Vector2(cos(hsh * TAU), sin(hsh * TAU)) * 0.011
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		var m: MeshInstance3D = mi
+		if not (m.mesh is ArrayMesh):
+			continue
+		var ck := "%d:%s" % [m.mesh.get_instance_id(), key]
+		if not _slumped.has(ck):
+			var xf: Transform3D = root.global_transform.affine_inverse() * m.global_transform if m.is_inside_tree() else _rel(root, m)
+			var src: ArrayMesh = m.mesh
+			var out := ArrayMesh.new()
+			for si in src.get_surface_count():
+				var arrays := src.surface_get_arrays(si)
+				var vs: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+				var inv := xf.affine_inverse()
+				for i in vs.size():
+					var w := xf * vs[i]
+					var a := (w.x if along_x else w.z) / (L * 0.5)
+					var dy := -sag * maxf(0.0, 1.0 - a * a) * smoothstep(H * 0.35, H, w.y)
+					var h := maxf(w.y, 0.0)
+					w += Vector3(lean.x * h, dy, lean.y * h)
+					vs[i] = inv * w
+				arrays[Mesh.ARRAY_VERTEX] = vs
+				var fmt := src.surface_get_format(si)
+				var flags := 0
+				for ch in 4:
+					var sh := Mesh.ARRAY_FORMAT_CUSTOM_BASE + ch * Mesh.ARRAY_FORMAT_CUSTOM_BITS
+					flags |= ((fmt >> sh) & Mesh.ARRAY_FORMAT_CUSTOM_MASK) << sh
+				out.add_surface_from_arrays(src.surface_get_primitive_type(si), arrays, [], {}, flags)
+				out.surface_set_material(si, src.surface_get_material(si))
+				out.surface_set_name(si, src.surface_get_name(si))
+			_slumped[ck] = out
+		m.mesh = _slumped[ck]
+
+
+# m's transform in root's space, outside the tree.
+static func _rel(root: Node3D, m: Node3D) -> Transform3D:
+	var xf := Transform3D.IDENTITY
+	var n: Node = m
+	while n != null and n != root:
+		if n is Node3D:
+			xf = (n as Node3D).transform * xf
+		n = n.get_parent()
+	return xf
 
 
 # ---------------------------------------------------------------- the swap
@@ -206,11 +265,130 @@ static func _theme_mi(mi: MeshInstance3D, hv: bool, look: int, linear: bool, tow
 	if cls == "":
 		return
 	if cls == "glass":
-		mi.material_override = _mat("pane_holy" if hv else "pane_hell")
+		mi.mesh = _pane_uv(mi.mesh)
+		mi.material_override = _mat(glass_name(hv, look))
 		return
 	mi.mesh = _recolor(mi.mesh, cls, hv, look, linear)
-	if not hv and (cls == "stone" or cls == "plaster" or (cls == "?" and town)):
-		mi.material_overlay = _mat("cracks")
+	_condition(mi, hv)
+
+
+# Heaven's glass by look: Morning clear, Gilded stained. A pair file may pick per window with _mat(glass_name(...)).
+static func glass_name(hv: bool, look: int, stained := -1) -> String:
+	if not hv:
+		return "glass_hell"
+	return "glass_stained" if (stained == 1 or (stained == -1 and look == 1)) else "glass_clear"
+
+
+# The condition (note #25): a village surface shader (refined_village_a.gd's, with its `cond` uniform) swapped for a
+# copy at -1 (heaven: pristine) or +1 (hell: decrepit). Other materials are left alone.
+static var _conds := {}
+static func _condition(mi: MeshInstance3D, hv: bool) -> void:
+	mi.material_override = cond_mat(mi.material_override, -1.0 if hv else 1.0)
+	if mi.mesh is ArrayMesh:
+		var m: ArrayMesh = mi.mesh
+		for si in m.get_surface_count():
+			var sm := m.surface_get_material(si)
+			var cm := cond_mat(sm, -1.0 if hv else 1.0)
+			if cm != sm:
+				mi.set_surface_override_material(si, cm)
+
+
+static func cond_mat(m: Material, c: float) -> Material:
+	if not (m is ShaderMaterial) or (m as ShaderMaterial).shader == null:
+		return m
+	var sm: ShaderMaterial = m
+	if not ("uniform float cond" in sm.shader.code):
+		return m
+	var key := "%d:%f" % [sm.get_instance_id(), c]
+	if not _conds.has(key):
+		var cp := sm.duplicate() as ShaderMaterial
+		cp.set_shader_parameter("cond", c)
+		_conds[key] = cp
+	return _conds[key]
+
+
+# A glass mesh's panes, each given UV (where on the pane, 0..1) and UV2 (its size in metres) for ROOM_SHADER: the
+# triangles are grouped into panes by shared corners, each pane measured across (level, on its own face) and up.
+static var _panes := {}
+static func _pane_uv(src: ArrayMesh) -> ArrayMesh:
+	var key := src.get_instance_id()
+	if _panes.has(key):
+		return _panes[key]
+	var out := ArrayMesh.new()
+	for si in src.get_surface_count():
+		var arrays := src.surface_get_arrays(si)
+		var vs: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var ns: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var idx = arrays[Mesh.ARRAY_INDEX]
+		var tri := PackedInt32Array()
+		if idx == null or (idx as PackedInt32Array).is_empty():
+			for i in vs.size():
+				tri.append(i)
+		else:
+			tri = idx
+		# union corners that share a place (welded or not)
+		var par := PackedInt32Array()
+		par.resize(vs.size())
+		for i in vs.size():
+			par[i] = i
+		var at := {}
+		for i in vs.size():
+			var kk := Vector3i((vs[i] * 500.0).round())
+			if at.has(kk):
+				_u(par, i, at[kk])
+			else:
+				at[kk] = i
+		for i in range(0, tri.size() - 2, 3):
+			_u(par, tri[i], tri[i + 1])
+			_u(par, tri[i], tri[i + 2])
+		var groups := {}
+		for i in vs.size():
+			var r := _f(par, i)
+			if not groups.has(r):
+				groups[r] = []
+			groups[r].append(i)
+		var uv := PackedVector2Array()
+		uv.resize(vs.size())
+		var uv2 := PackedVector2Array()
+		uv2.resize(vs.size())
+		for r in groups:
+			var nn := Vector3.ZERO
+			for i: int in groups[r]:
+				nn += ns[i] if ns.size() > i else Vector3.BACK
+			nn = Vector3(nn.x, 0, nn.z).normalized()
+			if nn.length() < 0.5:
+				nn = Vector3.BACK
+			var t := Vector3.UP.cross(nn).normalized()
+			var mn := Vector2(INF, INF)
+			var mx := Vector2(-INF, -INF)
+			for i: int in groups[r]:
+				var q := Vector2(vs[i].dot(t), vs[i].y)
+				mn = mn.min(q)
+				mx = mx.max(q)
+			var sz := (mx - mn).max(Vector2(0.02, 0.02))
+			for i: int in groups[r]:
+				uv[i] = (Vector2(vs[i].dot(t), vs[i].y) - mn) / sz
+				uv2[i] = sz
+		arrays[Mesh.ARRAY_TEX_UV] = uv
+		arrays[Mesh.ARRAY_TEX_UV2] = uv2
+		out.add_surface_from_arrays(src.surface_get_primitive_type(si), arrays)
+		out.surface_set_name(si, src.surface_get_name(si))
+	_panes[key] = out
+	return out
+
+
+static func _f(par: PackedInt32Array, i: int) -> int:
+	while par[i] != i:
+		par[i] = par[par[i]]
+		i = par[i]
+	return i
+
+
+static func _u(par: PackedInt32Array, a: int, b: int) -> void:
+	var ra := _f(par, a)
+	var rb := _f(par, b)
+	if ra != rb:
+		par[ra] = rb
 
 
 # A walk-in's surface material -> class (hollow_buildings.gd's enum and house_kit.gd's 400s); unlisted: read each colour.
@@ -385,11 +563,201 @@ void fragment() {
 """
 
 
+# Windows (note #25, Dec 18, Ted: "the orange, boring, 100% opaque windows"): glass you see INTO. Behind every pane a
+# room, found in depth along the line of sight (interior mapping: its walls, floor and ceiling; the town glass's trick),
+# lit the theme's way; on the pane the glass itself (leaded quarries where the village had them, the sky's sheen at a
+# glancing look). UV: where on the pane 0..1, UV2: its size in metres (both written by _pane_uv from the pane's own
+# quad); COLOR.a > 0.75: diamond quarries (the village's leaded lights), else squares.
+#   theme 0 heaven: a bright, warm room lit from within (ivory walls, a gilt dado, honey boards, a glowing ceiling, a
+#     gilt-framed icon on the back wall); glass 1 clear crown glass in gilt cames, glass 2 stained glass (jewel
+#     quarries round a gold sun, lit through from inside).
+#   theme 1 hell: a dim room (charred walls, smoke under the ceiling) lit from below by a floor of embers; the glass
+#     smoked, sooted toward the top, cracked here and there, some quarries broken out (the room plain through them).
+#   liner (walk-ins: the lit box behind their own real windows): the room only, no glass, floors every `storey` m.
+const ROOM_SHADER := """
+shader_type spatial;
+render_mode diffuse_burley, cull_back;
+uniform int theme = 0;
+uniform int glass = 1;
+uniform bool liner = false;
+uniform float storey = 3.2;
+uniform float floor0 = 0.3;
+varying vec3 cam;
+varying vec3 lp;
+varying vec3 ln;
+float h21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float vn(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void vertex() {
+	vec3 s = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
+	lp = VERTEX * s;
+	ln = NORMAL;
+	cam = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz * s;
+}
+void fragment() {
+	vec3 n = normalize(ln);
+	vec3 t = abs(n.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : normalize(cross(vec3(0.0, 1.0, 0.0), n));
+	vec3 v = normalize(lp - cam);
+	vec3 d = vec3(dot(v, t), v.y, dot(v, n));
+	vec2 size = liner ? vec2(1.0) : max(UV2, vec2(0.05));
+	vec2 p = liner ? vec2(dot(lp, t), lp.y) : UV * size;
+	vec2 lo;
+	vec2 hi;
+	float depth = 3.4;
+	if (liner) {
+		float fl = floor((lp.y - floor0) / storey) * storey + floor0;
+		lo = vec2(-1e5, fl);
+		hi = vec2(1e5, fl + storey - 0.25);
+	} else {
+		lo = vec2(-1.2, -0.95);
+		hi = vec2(size.x + 1.2, size.y + 0.6);
+	}
+	float tx = d.x > 0.0 ? (hi.x - p.x) / d.x : (lo.x - p.x) / min(d.x, -1e-4);
+	float ty = d.y > 0.0 ? (hi.y - p.y) / d.y : (lo.y - p.y) / min(d.y, -1e-4);
+	float tz = depth / max(-d.z, 1e-4);
+	float th = min(tx, min(ty, tz));
+	vec3 hit = vec3(p, 0.0) + vec3(d.x, d.y, -d.z) * th;
+	vec2 rid = liner ? floor(vec2(hit.x / 2.6, lo.y)) : floor(lp.xz * 0.7) + floor(lp.y / 3.0) * 7.0;
+	float h1 = h21(rid + 1.3);
+	float h2 = h21(rid * 1.7 + 5.1);
+	float up = clamp((hit.y - lo.y) / max(hi.y - lo.y, 0.1), 0.0, 1.0);
+	float into = clamp(-hit.z / depth, 0.0, 1.0);
+	vec3 c;
+	vec3 glow = vec3(0.0);
+	if (theme == 0) {
+		vec3 wall = mix(vec3(0.96, 0.91, 0.8), vec3(0.93, 0.89, 0.95), h1 * 0.5);
+		if (th == tz) {
+			c = wall;
+			// a gilt dado rail, and an icon in a gilt frame (a golden halo on blue) on the back wall
+			c = mix(c, vec3(0.92, 0.72, 0.32), step(abs(hit.y - lo.y - 0.95), 0.03));
+			vec2 b = hit.xy - vec2(liner ? (floor(hit.x / 2.6) + 0.5) * 2.6 : size.x * (0.35 + 0.3 * h2), lo.y + 1.75);
+			float fr = step(abs(b.x), 0.36) * step(abs(b.y), 0.44);
+			float inner = step(abs(b.x), 0.3) * step(abs(b.y), 0.38);
+			float halo = smoothstep(0.03, 0.0, abs(length(b - vec2(0.0, 0.08)) - 0.14));
+			vec3 icon = mix(vec3(0.3, 0.45, 0.78), vec3(1.0, 0.85, 0.45), halo);
+			c = mix(c, mix(vec3(0.95, 0.76, 0.35), icon, inner), fr * step(0.25, h2));
+		} else if (th == ty) {
+			c = d.y > 0.0 ? vec3(1.0, 0.97, 0.9) : vec3(0.86, 0.68, 0.45) * (0.88 + 0.12 * step(0.5, fract(hit.x * 5.0)));
+		} else {
+			c = wall * 0.9;
+		}
+		// lit from within: bright all through, a pool of gold light from the ceiling
+		c *= 0.92 + 0.15 * up;
+		glow = c * 0.55 + vec3(1.0, 0.82, 0.5) * 0.12 * (1.0 - into);
+	} else {
+		vec3 wall = vec3(0.11, 0.05, 0.04) * (0.7 + 0.5 * vn(hit.xy * 3.0 + rid));
+		float emb = 0.0;
+		if (th == tz) {
+			c = wall;
+			// brick courses glimpsed in the glow
+			float br = step(0.9, fract(hit.y / 0.075)) + step(0.94, fract(hit.x / 0.23 + 0.5 * floor(hit.y / 0.075)));
+			c *= 1.0 - 0.4 * min(br, 1.0);
+		} else if (th == ty) {
+			if (d.y > 0.0) {
+				c = vec3(0.03, 0.025, 0.025);   // the ceiling, black with smoke
+			} else {
+				// a floor of embers: dark ash with hot patches, brightest deep in the room
+				float e = vn(hit.xz * vec2(2.2, 2.2) + rid * 3.0) * 0.7 + vn(hit.xz * 7.0) * 0.3;
+				emb = smoothstep(0.45, 0.85, e) * (0.5 + 0.5 * into);
+				c = vec3(0.06, 0.04, 0.035);
+			}
+		} else {
+			c = wall * 0.8;
+		}
+		// the embers light the room from below, fading upward; smoke gathers under the ceiling
+		float fromfloor = pow(1.0 - up, 2.0) * (0.35 + 0.65 * into);
+		vec3 ember = vec3(1.0, 0.32, 0.06);
+		c += ember * 0.22 * fromfloor;
+		c = mix(c, vec3(0.05, 0.03, 0.03), smoothstep(0.55, 1.0, up) * 0.6);
+		// now and then, two eyes in the dark at the back (goofy, rare)
+		if (th == tz && h1 > 0.9) {
+			vec2 eb = hit.xy - vec2(liner ? (floor(hit.x / 2.6) + 0.5) * 2.6 : size.x * 0.5, lo.y + 1.5);
+			float eyes = step(length(vec2(abs(eb.x) - 0.09, eb.y * 1.6)), 0.035);
+			glow += vec3(1.0, 0.6, 0.1) * eyes * 1.5;
+		}
+		glow += ember * emb * 1.6 + ember * 0.35 * fromfloor;
+	}
+	vec3 albedo = c * 0.25;
+	vec3 em = glow;
+	float rough = 0.6;
+	float spec = 0.3;
+	if (!liner && glass > 0) {
+		bool dia = COLOR.a > 0.75;
+		vec2 u = dia ? vec2(p.x / 0.11 + p.y / 0.16, p.y / 0.16 - p.x / 0.11) : vec2(p.x / 0.14, p.y / 0.18);
+		vec2 cid = floor(u);
+		vec2 f = fract(u);
+		float px = max(fwidth(u.x), fwidth(u.y)) * 0.12;
+		float e = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) * (dia ? 0.065 : 0.14);
+		float lead = 1.0 - smoothstep(0.004, 0.0055 + px, e);
+		float pid = h21(cid + 4.0);
+		float fres = pow(1.0 - abs(d.z), 3.0);
+		vec3 sky = vec3(0.7, 0.8, 0.92);
+		vec3 lc;
+		if (theme == 0 && glass == 2) {
+			// stained: jewel quarries, a gold sun in the middle of the light, lit through from inside
+			vec2 q = (UV - 0.5) * size;
+			float r = length(q / vec2(max(size.x, 0.3), max(size.y, 0.3)) * 2.0);
+			vec3 jw = pid < 0.3 ? vec3(0.12, 0.25, 0.75) : (pid < 0.5 ? vec3(0.7, 0.1, 0.15) : (pid < 0.68 ? vec3(0.15, 0.55, 0.3) : (pid < 0.82 ? vec3(0.5, 0.25, 0.7) : vec3(0.95, 0.9, 0.75))));
+			jw = mix(jw, vec3(1.0, 0.8, 0.3), smoothstep(0.42, 0.36, r));
+			jw = mix(jw, vec3(0.15, 0.3, 0.8), smoothstep(0.85, 0.9, r));
+			jw *= 0.85 + 0.3 * vn(u * 1.3 + pid * 9.0);
+			albedo = jw * 0.35;
+			em = jw * (0.55 + 0.35 * dot(glow, vec3(0.33)));
+			lc = vec3(0.12, 0.11, 0.1);
+			rough = 0.1;
+			spec = 0.6;
+		} else if (theme == 0) {
+			// clear crown glass: the room plain behind it, a cool sheen and the sky at a slant
+			albedo = mix(c * 0.25, sky * 0.6, fres);
+			em = glow * (1.0 - 0.6 * fres);
+			lc = vec3(0.95, 0.76, 0.36);
+			rough = 0.05;
+			spec = 0.7;
+		} else {
+			// smoked glass: soot toward the top of each pane and in smudges; cracks; some quarries broken out
+			bool broke = pid < 0.16;
+			float soot = clamp(smoothstep(0.3, 1.0, UV.y) * 0.6 + smoothstep(0.5, 0.85, vn(p * 6.0 + pid * 3.0)) * 0.5, 0.0, 1.0);
+			float see = broke ? 1.0 : mix(0.6, 0.12, soot);
+			albedo = broke ? c * 0.2 : mix(vec3(0.06, 0.045, 0.035), sky * 0.25, fres * (1.0 - soot));
+			em = glow * see;
+			float ck = (1.0 - smoothstep(0.0, 0.012 + px, abs(vn(vec2(dot(p, vec2(0.8, 0.6)) * 9.0, pid * 30.0)) - 0.5))) * step(0.72, pid);
+			albedo += vec3(0.25, 0.22, 0.2) * ck;
+			lc = vec3(0.06, 0.05, 0.05);
+			rough = broke ? 0.9 : mix(0.12, 0.6, soot);
+			spec = broke ? 0.1 : 0.5;
+			// a broken quarry's jagged edge
+			float jag = (1.0 - smoothstep(0.0, 0.03, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)) - 0.05 * vn(u * 8.0))) * float(broke);
+			albedo = mix(albedo, vec3(0.1, 0.09, 0.08), jag * 0.7);
+		}
+		albedo = mix(albedo, lc, lead);
+		em *= 1.0 - lead;
+		rough = mix(rough, 0.5, lead);
+		METALLIC = theme == 0 && glass == 1 ? lead * 0.8 : 0.0;
+	}
+	ALBEDO = pow(clamp(albedo, vec3(0.0), vec3(1.0)), vec3(2.2));
+	EMISSION = pow(clamp(em, vec3(0.0), vec3(4.0)), vec3(2.2));
+	ROUGHNESS = rough;
+	SPECULAR = spec;
+}
+"""
+
+
 static func _mat(m: String) -> Material:
 	if _mats.has(m):
 		return _mats[m]
 	var out: Material
 	match m:
+		"glass_clear", "glass_stained", "glass_hell", "room_holy", "room_hell":
+			var sh := Shader.new()
+			sh.code = ROOM_SHADER
+			var sm := ShaderMaterial.new()
+			sm.shader = sh
+			sm.set_shader_parameter("theme", 1 if m.ends_with("hell") else 0)
+			sm.set_shader_parameter("glass", 2 if m == "glass_stained" else 1)
+			sm.set_shader_parameter("liner", m.begins_with("room"))
+			out = sm
 		"pane_holy", "liner_holy":
 			var p := StandardMaterial3D.new()
 			p.albedo_color = Color(1.0, 0.94, 0.78)
@@ -432,12 +800,14 @@ static func _mat(m: String) -> Material:
 
 static func _close_up(w: Node3D, wkind: String, hv: bool, look: int, body: StaticBody3D) -> void:
 	var gone := []
+	var leaves := []
 	for n in w.find_children("*", "", true, false):
 		if n.has_meta("inside") or String(n.name).ends_with("Inside"):
 			gone.append(n)
 		elif n.get_script() != null and n is Node3D and String((n.get_script() as Script).resource_path).ends_with("door_leaf.gd"):
-			n.call("set_open", false, true)   # (a door the walk-in draws propped open: swung shut first)
-			n.set_script(null)   # (shut for good: no "door" group, nothing to open)
+			n.call("set_open", true, true)   # (note #25, Ted: "the Hellish Townhouse not even having an open front door")
+			n.set_script(null)   # (open for good: no "door" group, nothing to toggle)
+			leaves.append(n)
 	for n in gone:
 		if is_instance_valid(n):
 			n.get_parent().remove_child(n)
@@ -461,18 +831,80 @@ static func _close_up(w: Node3D, wkind: String, hv: bool, look: int, body: Stati
 	var z1: float = box[3] - 0.1
 	var y0 := 0.16
 	var y1: float = box[4] - 0.05
+	# the liner: a box just inside the walls whose faces show a room in depth (ROOM_SHADER, liner mode); behind the
+	# open front door a hall cut out of it (as deep as the open leaves need), and an unseen wall across the doorway
+	# (the house is still solid: you look in, you don't walk in)
+	var boxes := [[Vector3(x0, y0, z0), Vector3(x1, y1, z1)]]
+	var door: Dictionary = load(BASES[_walkin_key(wkind)]["shut"]).door(0)
+	var dat: Vector3 = door["at"]
+	var dw: float = float(door.get("w", float(door["lw"]) * 2.0))
+	var dh: float = float(door["h"]) + float(door["bottom"])
+	var hall := [dat.x - dw * 0.5 - 0.15, dat.x + dw * 0.5 + 0.15, z1 - minf(dw + 0.3, z1 - z0 - 1.0), dat.y + dh + 0.25]
+	for lf in leaves:
+		var lb: Node3D = lf
+		for c in lb.find_children("*", "CollisionShape3D", true, false):
+			var cs0: CollisionShape3D = c
+			if cs0.shape is BoxShape3D:
+				var ex: Vector3 = (cs0.shape as BoxShape3D).size * 0.5
+				var gx: Transform3D = _rel(w, cs0)
+				for sx: float in [-1.0, 1.0]:
+					for sz: float in [-1.0, 1.0]:
+						var pt: Vector3 = gx * Vector3(ex.x * sx, 0, ex.z * sz)
+						hall[0] = minf(hall[0], pt.x - 0.06)
+						hall[1] = maxf(hall[1], pt.x + 0.06)
+						hall[2] = minf(hall[2], pt.z - 0.06)
+	hall[0] = maxf(hall[0], x0 + 0.05)
+	hall[1] = minf(hall[1], x1 - 0.05)
+	hall[2] = maxf(hall[2], z0 + 0.5)
+	boxes = [[Vector3(x0, y0, z0), Vector3(x1, y1, hall[2])],
+		[Vector3(x0, y0, hall[2]), Vector3(hall[0], y1, z1)],
+		[Vector3(hall[1], y0, hall[2]), Vector3(x1, y1, z1)],
+		[Vector3(hall[0], minf(hall[3], y1 - 0.05), hall[2]), Vector3(hall[1], y1, z1)]]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for bx: Array in boxes:
+		if (bx[1] - bx[0]).x > 0.01 and (bx[1] - bx[0]).y > 0.01 and (bx[1] - bx[0]).z > 0.01:
+			_liner_box(st, bx[0], bx[1])
+			var cs := CollisionShape3D.new()
+			var bs := BoxShape3D.new()
+			bs.size = bx[1] - bx[0]
+			cs.shape = bs
+			cs.position = (bx[0] + bx[1]) * 0.5
+			body.add_child(cs)
 	var liner := MeshInstance3D.new()
 	liner.name = "Liner"
-	liner.mesh = _liner(Vector3(x0, y0, z0), Vector3(x1, y1, z1))
-	liner.material_override = _mat("liner_holy" if hv else "liner_hell")
+	liner.mesh = st.commit()
+	liner.material_override = _mat("room_holy" if hv else "room_hell")
 	liner.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	w.add_child(liner)
-	var cs := CollisionShape3D.new()
-	var bs := BoxShape3D.new()
-	bs.size = Vector3(x1 - x0, y1 - y0, z1 - z0)
-	cs.shape = bs
-	cs.position = Vector3((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5)
-	body.add_child(cs)
+	var csd := CollisionShape3D.new()
+	var bsd := BoxShape3D.new()
+	bsd.size = Vector3(hall[1] - hall[0], hall[3] - y0, 0.1)
+	csd.shape = bsd
+	csd.position = Vector3((hall[0] + hall[1]) * 0.5, (y0 + hall[3]) * 0.5, z1 + 0.05)
+	body.add_child(csd)
+	if not hv:
+		# hell: one leaf hangs off its top hinge, dropped and twisted (the house's neglect at its front door)
+		if not leaves.is_empty():
+			var lf: Node3D = leaves[0]
+			lf.rotate_object_local(Vector3.BACK, 0.09)
+			lf.position.y -= 0.05
+
+
+static func _walkin_key(wkind: String) -> String:
+	for k: String in BASES:
+		if BASES[k].get("w", "") == wkind:
+			return k
+	return "cottage"
+
+
+static func _liner_box(st: SurfaceTool, a: Vector3, b: Vector3) -> void:
+	var c := [Vector3(a.x, a.y, a.z), Vector3(b.x, a.y, a.z), Vector3(b.x, a.y, b.z), Vector3(a.x, a.y, b.z),
+		Vector3(a.x, b.y, a.z), Vector3(b.x, b.y, a.z), Vector3(b.x, b.y, b.z), Vector3(a.x, b.y, b.z)]
+	for f: Array in [[3, 2, 6, 7, Vector3.BACK], [1, 0, 4, 5, Vector3.FORWARD], [2, 1, 5, 6, Vector3.RIGHT], [0, 3, 7, 4, Vector3.LEFT], [7, 6, 5, 4, Vector3.UP], [0, 1, 2, 3, Vector3.DOWN]]:
+		st.set_normal(f[4])
+		for i in [0, 1, 2, 0, 2, 3]:
+			st.add_vertex(c[f[i]])
 
 
 static func _liner(a: Vector3, b: Vector3) -> ArrayMesh:
@@ -513,8 +945,7 @@ static func _ornaments(key: String, hv: bool, look: int) -> Array:
 	var k := PG.Kit.new()
 	var b: Dictionary = BASES[key]
 	_pair(key).build(k, hv, look)
-	if b.has("shut"):
-		_shut_door(k, load(b["shut"]).door(0), hv)
+	# (note #25: the walk-ins' front doors stand open now: _open_door in _close_up)
 	var out := []
 	var names: Array = k.sts.keys()
 	names.sort()

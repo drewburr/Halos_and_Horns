@@ -79,6 +79,10 @@ render_mode diffuse_burley;
 uniform int mode = 0;
 uniform bool use_uv = false;   // (round walls: UV is metres round them and up)
 uniform bool clean = false;   // (the walk-in tavern's inside walls, "lime": no bare daub, no cracks)
+// Condition (note #25, Dec 18: the Heavenly and Hellish houses): 0 the village as it is; -1 pristine (heaven: no moss,
+// damp, dirt, cracks or wear, a polished finish, glazed fish-scale slates); +1 decrepit (hell: soot, char, open
+// joints and structural cracks, plaster fallen to the daub, rot, slates missing and slipped, canvas holed).
+uniform float cond = 0.0;
 varying vec3 lp;
 varying vec3 ln;
 varying float ws;
@@ -86,6 +90,17 @@ float h21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
 float vn(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+// decay (cond > 0): soot rising up a wall in streaks, darkest high up; char in patches (black, crazed into blocks)
+float soot_of(vec2 qs, float y) {
+	return smoothstep(0.35, 0.85, vn(vec2(qs.x * 1.8, y * 0.22) + 3.0) * 0.7 + vn(vec2(qs.x * 6.0, y * 0.5) + 8.0) * 0.3) * smoothstep(0.2, 2.6, y);
+}
+float char_of(vec2 qs) { return smoothstep(0.6, 0.7, vn(qs * 0.55 + 40.0) * 0.75 + vn(qs * 3.0 + 41.0) * 0.25); }
+vec3 charred(vec2 qs, float fine) {
+	vec2 g = qs * vec2(11.0, 7.0);
+	vec2 f = fract(g + vec2(0.5 * floor(g.y), 0.0));
+	float seam = 1.0 - smoothstep(0.0, 0.1, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)));
+	return vec3(0.06, 0.055, 0.05) * (0.7 + 0.6 * fine) * (1.0 - 0.6 * seam) + vec3(0.05, 0.05, 0.055) * (1.0 - seam) * h21(floor(g) + 2.0);
 }
 """ + G.LIB + WoodGrain.GLSL + MossGL.LIB + """
 void vertex() {
@@ -197,20 +212,31 @@ void fragment() {
 		col = mix(mortar, stone, face);
 		height = face * 0.012 + smoothstep(0.01, 0.06, d) * 0.004 + (tx - 0.5) * 0.003 * fk - pit * 0.002 + dress_h;
 		if (px < 0.03) {
-			float want = kind > 0.8 ? step(0.88, h21(vec2(id * 91.0, s2 * 37.0))) : smoothstep(0.64, 0.7, vn(qs * 0.9 + 31.0));
+			float want = kind > 0.8 ? step(0.88 - 0.3 * max(cond, 0.0), h21(vec2(id * 91.0, s2 * 37.0))) : smoothstep(0.64 - 0.2 * max(cond, 0.0), 0.7 - 0.2 * max(cond, 0.0), vn(qs * 0.9 + 31.0));
+			want *= 1.0 - step(cond, -0.01);
 			if (want > 0.0) {
 				float crk = st_crack(qs + id * 40.0, 3.4, 0.4, 0.006 + px * 0.5) * want * face;
 				col *= 1.0 - 0.45 * crk;
 				height -= crk * 0.008;
 			}
 		}
-		vec2 ga = st_gash(qs + 4.0) * face * fk;
+		vec2 ga = st_gash(qs + 4.0) * face * fk * (1.0 - step(cond, -0.01));
 		col *= 1.0 + 0.08 * ga.x * (ga.y > 0.0 ? 1.0 : -0.9);
+		if (cond > 0.0) {
+			// a settlement crack: along a wandering line the joints open (stepping course to course) and the
+			// stones it crosses split
+			float path = 1.0 - smoothstep(0.015, 0.05, abs(vn(qs * 0.75 + 21.0) - 0.5));
+			col = mix(col, col * 0.18, path * (1.0 - face) * cond);
+			height -= path * (1.0 - face) * 0.006 * cond;
+			float sc = st_crack(qs * 0.7 + 3.0, 2.2, 0.55, 0.004 + px * 0.5) * path;
+			col *= 1.0 - 0.6 * sc * cond;
+		}
 		// the weather: damp at the foot, moss low down, in the joints and on what faces the sky, streaks run down
-		float low = smoothstep(0.9, 0.0, lp.y + 0.35 * (n - 0.5));
+		float low = smoothstep(0.9 + 0.6 * max(cond, 0.0), 0.0, lp.y + 0.35 * (n - 0.5)) * (1.0 - step(cond, -0.01));
 		col *= 1.0 - 0.25 * low;
-		float moss = smoothstep(0.55, 0.72, vn(qs * 3.7 + 5.0) * 0.8 + 0.2 * vn(qs * 17.0)) * (0.7 * low + 0.35 * (1.0 - face));
+		float moss = smoothstep(0.55 - 0.1 * max(cond, 0.0), 0.72, vn(qs * 3.7 + 5.0) * 0.8 + 0.2 * vn(qs * 17.0)) * (0.7 * low + 0.35 * (1.0 - face));
 		if (n0.y > 0.6) { moss = max(moss, smoothstep(0.52, 0.72, vn(qs * 2.9 + 9.0)) * 0.6); }
+		moss *= 1.0 - step(cond, -0.01);
 		// (Dec 14: fuzzy, moss_glsl.gd. brimstone_forge.gd and crooked_crypt.gd swap the `col = mix(col, mzf.rgb...` line
 		// word for word for their soot and ash: keep it one line, and change their _MOSS_LINE with it)
 		float mzh;
@@ -219,10 +245,14 @@ void fragment() {
 		col = mix(col, mzf.rgb, moss * 0.8);
 		height += mzh * 0.8;
 		float stk = vn(vec2(qs.x * 5.0, q.y * 0.35)) * 0.6 + mix(0.5, vn(vec2(qs.x * 17.0, q.y * 0.7 + 2.0)), fk) * 0.4;
-		if (abs(n0.y) < 0.5) { col *= 0.86 + 0.24 * stk; }
+		if (abs(n0.y) < 0.5) { col *= mix(0.86 + 0.24 * stk, 1.0, max(-cond, 0.0)); }
 		if (n0.y < -0.5) { col *= 0.72; }
-		rough = 0.92;
-		spec = 0.25;
+		rough = mix(0.92, 0.5, max(-cond, 0.0));
+		spec = mix(0.25, 0.45, max(-cond, 0.0));
+		if (cond > 0.0 && abs(n0.y) < 0.5) {
+			col *= 1.0 - 0.6 * soot_of(qs, lp.y) * cond;
+			col = mix(col, charred(qs, fine), char_of(qs) * 0.8 * cond);
+		}
 	} else if (mode == 1) {
 		// PLASTER: lime-washed daub, soft undulations and brush marks, hairline cracks, patches fallen away to the
 		// daub (alpha: how many), dirt run down from above and damp at the foot.
@@ -230,23 +260,32 @@ void fragment() {
 		float brush = mix(0.5, vn(vec2(qs.x * 3.0 + q.y * 1.5, q.y * 40.0 - qs.x * 9.0)), fk);
 		col *= 0.9 + 0.1 * und + 0.05 * brush + 0.03 * fine;
 		float sp = vn(qs * 1.1 + 5.0) * 0.65 + vn(qs * 4.3 + 2.0) * 0.35;
-		float th = 0.8 - 0.22 * COLOR.a;
-		float bare = clean ? 0.0 : smoothstep(th, th + 0.01, sp);
-		float rim = clean ? 0.0 : smoothstep(th - 0.03, th, sp) * (1.0 - bare);
-		vec3 daub = vec3(0.5, 0.41, 0.3) * (0.75 + 0.35 * vn(qs * 25.0));
+		float th = 0.8 - 0.22 * COLOR.a - 0.07 * max(cond, 0.0);
+		bool cln = clean || cond < -0.01;
+		float bare = cln ? 0.0 : smoothstep(th, th + 0.01, sp);
+		float rim = cln ? 0.0 : smoothstep(th - 0.03, th, sp) * (1.0 - bare);
+		vec3 daub = vec3(0.5, 0.41, 0.3) * (0.75 + 0.35 * vn(qs * 25.0)) * (1.0 - 0.55 * max(cond, 0.0));
 		col = mix(col, daub, bare);
 		col *= 1.0 - 0.3 * rim;
-		float c = st_crack(qs + 7.0, 1.1, 0.25, 0.0015 + px * 0.4) * smoothstep(0.55, 0.65, vn(qs * 0.5 + 2.0)) * (1.0 - bare);
-		if (clean) { c = 0.0; }
-		col *= 1.0 - 0.35 * c;
+		float c = st_crack(qs + 7.0, 1.1, 0.25, 0.0015 + px * 0.4) * smoothstep(0.55 - 0.25 * max(cond, 0.0), 0.65 - 0.25 * max(cond, 0.0), vn(qs * 0.5 + 2.0)) * (1.0 - bare);
+		if (cond > 0.0) {
+			// structural cracks: long, open, branching, running up from the foot and out of the daub
+			c = max(c, st_crack(qs * 0.45 + 17.0, 1.4, 0.45, 0.003 + px * 0.5) * smoothstep(0.45, 0.6, vn(qs * 0.35 + 9.0)) * cond);
+		}
+		if (cln) { c = 0.0; }
+		col *= 1.0 - 0.55 * c;
 		float stk = vn(vec2(qs.x * 4.0, q.y * 0.3)) * 0.7 + vn(vec2(qs.x * 13.0, q.y * 0.5)) * 0.3;
-		col *= 0.9 + 0.12 * stk;
-		float foot = smoothstep(1.0, 0.2, lp.y + 0.4 * n);
+		col *= mix(0.9 + 0.12 * stk, 1.0, max(-cond, 0.0));
+		float foot = smoothstep(1.0 + 0.8 * max(cond, 0.0), 0.2, lp.y + 0.4 * n) * (1.0 - step(cond, -0.01));
 		col = mix(col, col * vec3(0.8, 0.8, 0.7), foot * 0.5);
+		if (cond > 0.0) {
+			col *= 1.0 - 0.6 * soot_of(qs, lp.y) * cond;
+			col = mix(col, charred(qs, fine), char_of(qs + 3.0) * 0.75 * cond);
+		}
 		if (n0.y < -0.5) { col *= 0.8; }
 		height = und * 0.003 + brush * 0.0008 * fk - bare * 0.006 + rim * 0.002 - c * 0.0015;
-		rough = 0.95;
-		spec = 0.2;
+		rough = mix(0.95, 0.6, max(-cond, 0.0));
+		spec = mix(0.2, 0.4, max(-cond, 0.0));
 	} else if (mode == 2) {
 		// OAK: old adzed timbers, UV along the grain (RM._board): fibres, drying checks, greyed by the weather in
 		// patches; the sawn ends show their rings.
@@ -255,11 +294,17 @@ void fragment() {
 			float fib = vn(vec2(g.x * 1.3, g.y * 70.0)) * 0.55 + mix(0.5, vn(vec2(g.x * 5.0, g.y * 300.0)), fk) * 0.45;
 			float band = vn(vec2(g.x * 0.35, g.y * 10.0));
 			col *= (0.78 + 0.34 * fib) * (0.9 + 0.2 * band);
-			float grey = smoothstep(0.4, 0.85, vn(g * vec2(0.5, 2.5) + 4.0));
-			col = mix(col, vec3(0.44, 0.42, 0.39) * (0.75 + 0.35 * fib), grey * 0.4);
+			float grey = smoothstep(0.4 - 0.25 * max(cond, 0.0), 0.85, vn(g * vec2(0.5, 2.5) + 4.0)) * (1.0 - step(cond, -0.01));
+			col = mix(col, vec3(0.44, 0.42, 0.39) * (0.75 + 0.35 * fib), grey * (0.4 + 0.3 * max(cond, 0.0)));
 			float cl = abs(vn(vec2(g.x * 0.6, g.y * 9.0 + 3.0)) - 0.5);
-			float ck = (1.0 - smoothstep(0.012, 0.03, cl)) * step(0.55, vn(vec2(g.x * 0.9 + 5.0, g.y * 2.0)));
+			float ck = (1.0 - smoothstep(0.012 + 0.02 * max(cond, 0.0), 0.03 + 0.03 * max(cond, 0.0), cl)) * step(0.55 - 0.3 * max(cond, 0.0), vn(vec2(g.x * 0.9 + 5.0, g.y * 2.0)));
+			ck *= 1.0 - step(cond, -0.01);
 			col *= 1.0 - 0.6 * ck;
+			if (cond > 0.0) {
+				// char along the timber in patches, crazed into blocks across the grain; rot greying the rest
+				float chp = smoothstep(0.55, 0.65, vn(vec2(g.x * 0.45 + UV2.x * 2.0, g.y * 3.0) + 30.0));
+				col = mix(col, charred(vec2(g.x * 0.5, g.y * 1.6), fib), chp * cond);
+			}
 			float adze = vn(vec2(g.x * 5.0, g.y * 2.0));
 			height = fib * 0.0012 * fk - ck * 0.004 + adze * 0.002;
 			px = max(fwidth(UV.x), fwidth(UV.y));
@@ -271,7 +316,8 @@ void fragment() {
 			col = mix(col, col * 0.62, ring * 0.5 * fk);
 			height = ring * 0.0004;
 		}
-		rough = 0.85;
+		rough = mix(0.85, 0.45, max(-cond, 0.0));
+		spec = mix(0.3, 0.5, max(-cond, 0.0));
 	} else if (mode == 3) {
 		// GLASS: leaded lights, small panes of slightly green crown glass in lead cames; diamonds (alpha 1) or squares.
 		bool dia = COLOR.a > 0.75;
@@ -290,9 +336,17 @@ void fragment() {
 		// CANVAS: the weave, water stains and a little mildew.
 		float weave = mix(0.5, 0.5 + 0.25 * sin(q.x * 1900.0) * sin(q.y * 1900.0), fk);
 		col *= 0.9 + 0.12 * weave;
-		float stain = smoothstep(0.55, 0.85, vn(qs * 1.3 + 3.0));
+		float stain = smoothstep(0.55 - 0.2 * max(cond, 0.0), 0.85, vn(qs * 1.3 + 3.0)) * (1.0 - step(cond, -0.01));
 		col = mix(col, col * vec3(0.78, 0.72, 0.6), stain * 0.45);
-		col *= 1.0 - 0.25 * smoothstep(0.72, 0.9, vn(qs * 6.0 + 11.0));
+		col *= 1.0 - 0.25 * smoothstep(0.72, 0.9, vn(qs * 6.0 + 11.0)) * (1.0 - step(cond, -0.01));
+		if (cond > 0.0) {
+			// burnt through in places: holes with charred, browned edges
+			float hole = vn(qs * 2.2 + 50.0) * 0.7 + vn(qs * 9.0 + 51.0) * 0.3;
+			if (hole > 0.8 - 0.06 * cond) { discard; }
+			float burn = smoothstep(0.62, 0.8, hole);
+			col = mix(col, vec3(0.05, 0.04, 0.03), burn * cond);
+			col *= 1.0 - 0.5 * soot_of(qs, lp.y) * cond;
+		}
 		col *= 0.93 + 0.1 * n;
 		height = weave * 0.0003;
 		rough = 0.96;
@@ -318,16 +372,38 @@ void fragment() {
 			float cell = floor(x);
 			float fx = fract(x);
 			float id = h21(vec2(cell, row));
+			float gone = 0.0;
+			if (cond > 0.0) {
+				// slates slipped (the course shows its hole above) and missing in clusters, down to the dark battens
+				float cl2 = vn(vec2(cell * w, row * ex) * 1.3 + 60.0);
+				gone = step(0.62 - 0.12 * cond, cl2) * step(0.35, h21(vec2(cell, row) + 61.0));
+				float slip = step(0.86, h21(vec2(cell, row) + 62.0)) * (1.0 - gone);
+				if (slip > 0.0 && fy > 0.72) { gone = 1.0; }
+				fy = fract(fy - slip * 0.25);
+			}
 			float gapx = 1.0 - smoothstep(0.0, 0.004 + px * 2.0, min(fx, 1.0 - fx) * w);
 			float butt = smoothstep(0.0, 0.09, fy);
-			if (sl) {
+			if (cond < 0.0 && sl) {
+				// heaven: glazed fish-scale slates: rounded tails (the course below shows between them), each one's
+				// own tone, a clean glaze that catches the sky
+				float arc = 0.32 * (1.0 - pow(2.0 * fx - 1.0, 2.0));
+				float under2 = 1.0 - smoothstep(arc - 0.03, arc + 0.03 + px * 3.0, fy);
+				col *= (0.88 + 0.22 * id) * mix(vec3(1.0), vec3(0.94, 0.98, 1.05), step(0.6, fract(id * 5.3)));
+				col = mix(col, col * 0.55, under2);
+				float rim2 = smoothstep(arc + 0.03, arc + 0.06, fy) * (1.0 - smoothstep(arc + 0.06, arc + 0.12, fy));
+				col *= 1.0 + 0.12 * rim2;
+				rough = 0.22 + 0.1 * id;
+				spec = 0.6;
+				height = fy * 0.006 - under2 * 0.004;
+				gapx *= under2;
+			} else if (sl) {
 				float riven = mix(0.5, vn(qs * vec2(40.0, 25.0) + id * 9.0), fk);
 				col *= (0.8 + 0.32 * id) * (0.9 + 0.18 * riven) * (0.9 + 0.15 * n);
 				col *= mix(vec3(1.0), vec3(1.04, 0.98, 0.94), step(0.8, fract(id * 5.3)));
 				float chipc = step(0.86, fract(id * 11.3)) * (1.0 - smoothstep(0.0, 0.05, length(vec2((fx - step(0.5, fract(id * 3.1))) * w, fy * ex) - vec2(0.0, 0.0))));
 				col = mix(col, col * 0.45, chipc);
 				float lich = smoothstep(0.72, 0.9, vn(qs * 2.2 + 11.0)) * smoothstep(0.5, 0.9, vn(qs * 9.0 + id));
-				col = mix(col, vec3(0.62, 0.6, 0.45), lich * 0.55);
+				col = mix(col, vec3(0.62, 0.6, 0.45), lich * 0.55 * (1.0 - step(cond, -0.01)) * (1.0 + 0.6 * max(cond, 0.0)));
 				rough = 0.55 + 0.25 * riven;
 				spec = 0.45;
 				height = fy * 0.007 + riven * 0.0012 * fk;
@@ -342,6 +418,14 @@ void fragment() {
 			col *= 0.5 + 0.5 * butt;
 			col = mix(col, col * 0.2, gapx);
 			height -= gapx * 0.004;
+			if (cond > 0.0) {
+				col *= 1.0 - 0.5 * soot_of(qs, q.y + 2.0) * cond;
+				// a missing slate: the hole, the batten across it, the one below's head showing
+				float bat = step(0.12, fy) * step(fy, 0.32);
+				vec3 hole = mix(vec3(0.015, 0.012, 0.01), vec3(0.2, 0.14, 0.09) * (0.7 + 0.5 * fine), bat);
+				col = mix(col, hole, gone);
+				height -= gone * 0.01;
+			}
 		}
 	} else {
 		// PLANKS: boards side by side (upright, or level when alpha > 0.5), butt joints, gaps, grain, greyed.
@@ -358,7 +442,12 @@ void fragment() {
 		vec3 wg = wood_grain(vec2(bx + h21(vec2(bi, seg)) * 40.0, b.y + h21(vec2(seg, bi)) * 3.0), 0.85);
 		col *= (0.82 + 0.3 * h21(vec2(bi, seg))) * wg.x;
 		float grey = smoothstep(0.4, 0.85, vn(qs * vec2(0.6, 1.5) + 4.0));
-		col = mix(col, vec3(0.42, 0.4, 0.37) * wg.x, grey * 0.35);
+		col = mix(col, vec3(0.42, 0.4, 0.37) * wg.x, grey * (0.35 + 0.35 * max(cond, 0.0)) * (1.0 - step(cond, -0.01)));
+		if (cond > 0.0) {
+			float lost = step(0.88 - 0.1 * cond, h21(vec2(bi, seg) + 70.0));
+			gap = max(gap, lost);
+			col = mix(col, charred(b, fine), char_of(qs + 5.0) * cond);
+		}
 		col = mix(col, col * 0.25, gap * 0.9);
 		height = wg.y - gap * 0.004;
 		rough = 0.88;
@@ -1491,6 +1580,20 @@ static func _beam(k: Dictionary, a: Vector3, b: Vector3, w: float, d: float, fac
 	RM._board(_s(k, "oak"), Transform3D(Basis(x, y, z), (a + b) * 0.5), (b - a).length(), w, d, col, seed)
 
 
+# A brace across one bay of a framed side (sd: _side()), let into the post at x_post under y_top (a rail or plate's
+# underside) and into the sill whose top is y_sole, its foot stopping 3 cm short of x_far (the next post's face). Its
+# top edge meets the corner of post and rail; both ends are cut along the member they meet (RM.brace).
+static func _brace_in_bay(k: Dictionary, sd: Array, x_post: float, y_top: float, x_far: float, y_sole: float, w: float, d: float, z: float, col: Color, seed: float) -> void:
+	var sgn := 1.0 if x_far > x_post else -1.0
+	var P := Vector2(x_post, y_top - w)
+	var Q := Vector2(x_far - sgn * (w + 0.03), y_sole)
+	for it in 4:
+		var dir := (Q - P).normalized()
+		P.y = y_top - w * 0.5 / maxf(absf(dir.x), 0.2)
+		Q.x = x_far - sgn * (w * 0.5 / maxf(absf(dir.y), 0.2) + 0.03)
+	RM.brace(_s(k, "oak"), sd[0], sd[1], sd[2], sd[3], P, Q, Vector2(0, 1), Vector2(1, 0), w, d, z, col, seed)
+
+
 # A side of a building: origin at its bottom-left seen from outside, u along it, the wall facing out.
 static func _side(o: Vector3, u: Vector3) -> Array:
 	return [o, u, Vector3.UP, u.cross(Vector3.UP).normalized()]
@@ -1559,9 +1662,9 @@ static func _framed(k: Dictionary, sd: Array, w: float, hgt: float, holes: Array
 				var corner_left := i == 0
 				var xc := xa if corner_left else xb
 				var xf := xb if corner_left else xa
-				var a: Vector3 = at.call(xc, ry - T * 0.5)
-				var b: Vector3 = at.call(xf, T)
-				_beam(k, a.lerp(b, -0.02), b.lerp(a, -0.02), T * 0.75, D * 0.9, out, OAK, seed + 60.0 + i)
+				# (note #25: its ends were cut square and ran past the post and the sill: "the diagonal ones all look
+				# like shit and clip badly". Now cut along the post's face and the sill's top and let into both.)
+				_brace_in_bay(k, sd, xc, ry - T * 0.425, xf, T, T * 0.75, D * 0.9, 0.015, OAK, seed + 60.0 + i)
 
 
 # A gable's triangle of plaster over a framed wall, with a collar, a king stud and two raking studs.

@@ -943,7 +943,9 @@ void fragment() {
 
 # One board: `len` long (its own x), `wide` (z) and `thick` (y), the long corners eased, lying where `xf` puts
 # its middle. UVs in metres so the grain is the same size on every board; UV2.x is its place in the grain.
-static func _board(st: SurfaceTool, xf: Transform3D, len: float, wide: float, thick: float, tint: Color, seed: float) -> void:
+# shear_a / shear_b (note #25, Dec 18: diagonal braces "clip badly"): the -x / +x end is cut on a slant instead of
+# square, x moved by z * shear there (a brace's end cut along the post or the sill it is let into; cut_shear() below).
+static func _board(st: SurfaceTool, xf: Transform3D, len: float, wide: float, thick: float, tint: Color, seed: float, shear_a := 0.0, shear_b := 0.0) -> void:
 	var r := minf(0.008, thick * 0.3)
 	var prof := []    # [z, y, normal z, normal y], round the section
 	for corner in 4:
@@ -967,7 +969,7 @@ static func _board(st: SurfaceTool, xf: Transform3D, len: float, wide: float, th
 			st.set_color(planed)
 			st.set_uv(Vector2((float(v[0]) + 0.5) * len, float(v[2])))
 			st.set_uv2(Vector2(seed, 0.0))
-			st.add_vertex(xf * Vector3(float(v[0]) * len, pp[1], pp[0]))
+			st.add_vertex(xf * Vector3(float(v[0]) * len + float(pp[0]) * (shear_b if float(v[0]) > 0.0 else shear_a), pp[1], pp[0]))
 		run += step
 	for e: float in [-1.0, 1.0]:
 		for i in range(1, prof.size() - 1):
@@ -977,11 +979,57 @@ static func _board(st: SurfaceTool, xf: Transform3D, len: float, wide: float, th
 			# (Ted, Dec 6: the sawn ends were wound inside out, so no board showed its end grain)
 			for v in tri:
 				var pp: Array = v
-				st.set_normal(xf.basis * Vector3(e, 0, 0))
+				var sh := shear_b if e > 0.0 else shear_a
+				st.set_normal((xf.basis * Vector3(e, 0, -e * sh)).normalized())
 				st.set_color(sawn)
 				st.set_uv(Vector2(pp[0], pp[1]))
 				st.set_uv2(Vector2(seed + e * 0.37, 0.0))
-				st.add_vertex(xf * Vector3(e * len * 0.5, pp[1], pp[0]))
+				st.add_vertex(xf * Vector3(e * len * 0.5 + float(pp[0]) * sh, pp[1], pp[0]))
+
+
+# The shear for _board's end so that end is cut along `cut` (a direction in the board's x-z plane: bx its length,
+# bz its width).
+static func cut_shear(bx: Vector3, bz: Vector3, cut: Vector3) -> float:
+	var ez := cut.dot(bz)
+	return cut.dot(bx) / ez if absf(ez) > 0.001 else 0.0
+
+
+# A diagonal brace in a wall's plane, let into what it braces (note #25): its centre line runs from p to q (wall
+# coordinates: o + u * x + v * y, `out` the wall's face), the p end cut along cut_p and the q end along cut_q (wall
+# directions, e.g. v for a post's face, u for a sill's), and each end runs `into` metres on into that member so
+# nothing shows a square corner past it. w its width on the face, d its depth, centre `z` out of the plane.
+static func brace(st: SurfaceTool, o: Vector3, u: Vector3, v: Vector3, out: Vector3, p: Vector2, q: Vector2, cut_p: Vector2, cut_q: Vector2, w: float, d: float, z: float, tint: Color, seed: float, into := 0.006) -> void:
+	var b := brace_xf(o, u, v, out, p, q, cut_p, cut_q, z, into)
+	_board(st, b[0], b[1], w, d, tint, seed, b[2], b[3])
+
+
+# brace()'s timber without drawing it: [its transform, length, shear at the p end, shear at the q end] (for a
+# builder that draws its own kind of timber: refined_village_b's square bars).
+static func brace_xf(o: Vector3, u: Vector3, v: Vector3, out: Vector3, p: Vector2, q: Vector2, cut_p: Vector2, cut_q: Vector2, z: float, into := 0.006) -> Array:
+	var dir := (q - p).normalized()
+	# push each end along its own cut line's normal, into the member (away from the brace's middle)
+	var np := Vector2(-cut_p.y, cut_p.x)
+	if np.dot(dir) > 0.0:
+		np = -np
+	var nq := Vector2(-cut_q.y, cut_q.x)
+	if nq.dot(dir) < 0.0:
+		nq = -nq
+	# move along the centre line to reach the pushed cut lines
+	var pa := p
+	if absf(np.dot(dir)) > 0.01:
+		pa = p + dir * (into / np.dot(dir))
+	var qa := q
+	if absf(nq.dot(dir)) > 0.01:
+		qa = q + dir * (into / nq.dot(dir))
+	var w3 := func(c: Vector2) -> Vector3: return o + u * c.x + v * c.y
+	var a3: Vector3 = w3.call(pa) + out * z
+	var b3: Vector3 = w3.call(qa) + out * z
+	var bx := (b3 - a3).normalized()
+	var by := out.normalized()
+	var bz := bx.cross(by)
+	var ca: Vector3 = (u * cut_p.x + v * cut_p.y).normalized()
+	var cb: Vector3 = (u * cut_q.x + v * cut_q.y).normalized()
+	return [Transform3D(Basis(bx, by, bz), (a3 + b3) * 0.5), a3.distance_to(b3), cut_shear(bx, bz, ca), cut_shear(bx, bz, cb)]
 
 
 static func _lumber(root: Node3D, _id: String) -> void:
