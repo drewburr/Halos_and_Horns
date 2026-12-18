@@ -395,7 +395,7 @@ static func _mat(m: String) -> Material:
 			var sm := ShaderMaterial.new()
 			sm.shader = sh
 			out = sm
-		"horn":
+		"horn", "bone":   # (bone: Kit-built skulls etc., kept apart from the UV-less horn tubes)
 			out = RM._paint(Color.WHITE, 0.55, 0.0)
 		"iron":
 			out = RM._paint(Color.WHITE, 0.6, 0.45)
@@ -596,7 +596,7 @@ static func _ridge(k, a: Vector3, b: Vector3, step: float, hv: bool) -> void:
 static func _door_skull(k, at: Vector3, out: Vector3, sc: float) -> void:
 	var o := Vector3(out.x, 0, out.z).normalized()
 	var side := o.cross(Vector3.UP).normalized()
-	load("res://scripts/crooked_crypt.gd")._skull(k.st("horn"), at, o, 1.4 * sc, Color(0.84, 0.79, 0.68), 0)
+	load("res://scripts/crooked_crypt.gd")._skull(k.st("bone"), at, o, 1.4 * sc, Color(0.84, 0.79, 0.68), 0)
 	for s: float in [-1.0, 1.0]:
 		_horn(k, at + side * s * 0.16 * sc + Vector3.UP * 0.14 * sc + o * 0.08 * sc, Basis(side * s, Vector3.UP, o), 0.42 * sc)
 
