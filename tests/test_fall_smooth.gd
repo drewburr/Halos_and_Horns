@@ -87,6 +87,7 @@ class Probe extends Node:
 	var p: Node
 	var on := false
 	var start := 0
+	var start_sim := 0.0
 	var ts := []
 	var cam := []
 	var body := []
@@ -94,7 +95,10 @@ class Probe extends Node:
 	func _process(_delta: float) -> void:
 		if not on:
 			return
-		var t := (Time.get_ticks_usec() - start) / 1000000.0
+		# (timed by the game's own clock: the physics step and how far into the next one this picture is. A drawn frame
+		# that stood still while that clock ran on is exactly the old skipping; a busy PC stalling the whole game, so
+		# that its clock falls behind the wall's, is not, and made this test fail now and then)
+		var t := (Engine.get_physics_frames() + Engine.get_physics_interpolation_fraction()) / float(Engine.physics_ticks_per_second) - start_sim
 		if t < 0.15 or p.global_position.y < 1.5:
 			return   # (the start of the drop, and the last moment before touching down: the landing dip is wanted)
 		ts.append(t)
@@ -115,6 +119,7 @@ func drop(fps: int) -> Dictionary:
 	p.teleport_to(open_spot())
 	await frames(2)
 	probe.start = Time.get_ticks_usec()
+	probe.start_sim = Engine.get_physics_frames() / float(Engine.physics_ticks_per_second)
 	probe.on = true
 	var landed := false
 	while Time.get_ticks_usec() - probe.start < 4000000:
