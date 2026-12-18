@@ -71,7 +71,7 @@ const HASHES := {
 	"res://scripts/tall/rainbow_keeper.gd": "c0fab2dfce39f9978be895013f2d1cd98ce227dd",
 	"res://scripts/tall/ferret_witch.gd": "52f4f9950edbd1ced1985517e7d87ee58e203431",
 	"res://scripts/tall/vixen.gd": "8ded5bc99ed2fb88ae732dfdc437845f269d4d83",
-	"res://scripts/tall/friskers.gd": "73eabfb7362d72c53b93382d37368c7fcd151cec",
+	"res://scripts/tall/friskers.gd": "1bdf7fa2c98d5716a14314fcbfe1a520d61d9f06",
 	"res://scripts/tall/boop.gd": "6822a48c96007498f6cd39a3864226175e6d191c",
 	"res://scripts/tall/jess.gd": "1f992bebfa13f6855b5d98ee15c3c5fd09a878d3",
 	"res://scripts/tall/sysop_seraph.gd": "56813c07ed53abd41adb5e9b500380ef8cab23fd",
