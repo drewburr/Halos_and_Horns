@@ -950,6 +950,7 @@ static func dress(root: Node3D, look := -1) -> void:
 		dl.light_volumetric_fog_energy = 0.0
 		dl.position = e[0]
 		root.add_child(dl)
+	root.add_child(_squirrel_node())   # (the DJ squirrel figurine on the booth: his own nodes, he moves now and then)
 
 
 static func _ring(c: Vector3, r: float, n: int, axis := Vector3.UP) -> Array:
@@ -1544,6 +1545,8 @@ const DJ_STANDS := [[Vector3(-4.15, STAGE, -2.1), 0.35], [Vector3(-1.4, STAGE, -
 const DJ_SPEAKER_Y := 1.32   # the speakers' feet above the stage
 const ORANGE := Color("#ff6a13")
 const DJ_TOP := 1.004        # the desk's mat, above the stage
+const DJ_FIGURE := Transform3D(Basis(Vector3.UP, 0.3), DJ_AT + Vector3(-0.83, DJ_TOP, 0.02))   # the figurine's foot (building space)
+const DJ_FIGURE_K := 1.15     # ...and its size
 
 
 static func _dj_booth(q: Dictionary) -> void:
@@ -1594,7 +1597,7 @@ static func _dj_booth(q: Dictionary) -> void:
 	_dj_mixer(q, xf * Transform3D(back, Vector3(0, DJ_TOP, -0.12)))
 	_dj_phones(q, xf * Transform3D(Basis(Vector3.UP, 0.1), Vector3(0.0, DJ_TOP, 0.2)), xf * Vector3(-0.11, DJ_TOP + 0.055, 0.0605))
 	_dj_laptop(q, xf * Transform3D(Basis(), Vector3(0.83, DJ_TOP, -0.13)), xf * Vector3(0.162, DJ_TOP + 0.05, -0.2))
-	_dj_figure(q, xf * Transform3D(Basis(Vector3.UP, 0.3), Vector3(-0.83, DJ_TOP, 0.02)), 1.15)
+	_dj_plinth(q, DJ_FIGURE)   # (the squirrel himself is DJSquirrel: dress() adds him, in parts that move)
 	_dj_tulips(q, xf * Transform3D(Basis(), Vector3(0.84, DJ_TOP, 0.22)))
 	_dj_clogs(q, xf * Transform3D(Basis(Vector3.UP, -0.35), Vector3(-0.6, DJ_TOP, 0.25)))
 	for i in DJ_STANDS.size():
@@ -2056,72 +2059,90 @@ static func _taper(st: SurfaceTool, pts: Array, radii: Array, col: Color, sides 
 			MSP.tri_n(st, [b0, b1, tip], [n0, n1, t], col, [z, z, z])
 
 
-# The mascot as a figurine on the desk (xf: its foot, facing +z; k its size): a squirrel on a round black plinth,
-# standing on his hind paws in an orange shirt, round glasses, headphones with orange caps, one paw holding a cup to
-# his head, the other punched up in the air, ear tufts and a big tail curling up behind him.
-static func _dj_figure(q: Dictionary, xf: Transform3D, k: float) -> void:
+# The figurine's round black plinth (xf: its foot; DJ_FIGURE), part of the booth's own mesh: only the squirrel moves.
+static func _dj_plinth(q: Dictionary, xf: Transform3D) -> void:
+	MSP.lathe(_q(q, "enamel"), xf, [[0.0, 0.024], [0.088, 0.024], [0.094, 0.019], [0.094, 0.0]], Color(0.06, 0.06, 0.065), 24)
+	MSP.lathe(_q(q, "enamel"), xf, [[0.0945, 0.0155], [0.0945, 0.0075]], ORANGE, 24)
+
+
+# Where the figurine's moving parts turn, in his own units (as _dj_figure draws him, before y0 and k): the body on
+# its feet, the head on its neck (the right arm, holding a headphone cup to his head, and its sleeve go with it), the
+# raised left arm at its shoulder, the tail at its root.
+const SQ_PIVOTS := {"body": Vector3(0.0, 0.0, 0.0), "head": Vector3(0.0, 0.18, 0.0), "arm": Vector3(-0.046, 0.165, 0.0), "tail": Vector3(0.0, 0.05, -0.04)}
+
+
+# The mascot as a figurine on the desk (xf: its foot, facing +z; k its size): a squirrel standing on his hind paws in
+# an orange shirt, round glasses, headphones with orange caps, one paw holding a cup to his head, the other punched up
+# in the air, ear tufts and a big tail curling up behind him. Drawn into four parts, each its own bucket dictionary
+# (parts["body"], ["head"], ["arm"], ["tail"]: see SQ_PIVOTS), so DJSquirrel can move them (RL #26, Dec 18).
+static func _dj_figure(parts: Dictionary, xf: Transform3D, k: float) -> void:
 	var fur := Color(0.64, 0.33, 0.15)
 	var fur_d := Color(0.38, 0.18, 0.08)
 	var cream := Color(0.98, 0.9, 0.74)
 	var ink := Color(0.04, 0.035, 0.03)
 	var frame := Color(0.12, 0.08, 0.06)
 	var cupc := Color(0.12, 0.12, 0.13)
-	var st := _q(q, "fur")
+	var qb: Dictionary = parts["body"]
+	var qh: Dictionary = parts["head"]
+	var qa: Dictionary = parts["arm"]
+	var qt: Dictionary = parts["tail"]
+	var st := _q(qb, "fur")
+	var sh := _q(qh, "fur")
 	var L := func(v: Vector3) -> Vector3: return xf * (v * k)
 	var at := func(v: Vector3) -> Transform3D: return Transform3D(xf.basis, xf * (v * k))
 	var atb := func(v: Vector3, b: Basis) -> Transform3D: return Transform3D(xf.basis * b, xf * (v * k))
-	MSP.lathe(_q(q, "enamel"), xf, [[0.0, 0.024], [0.088, 0.024], [0.094, 0.019], [0.094, 0.0]], Color(0.06, 0.06, 0.065), 24)
-	MSP.lathe(_q(q, "enamel"), xf, [[0.0945, 0.0155], [0.0945, 0.0075]], ORANGE, 24)
 	var y0 := 0.024 / k
 	for sx: float in [-1.0, 1.0]:
 		_el(st, at.call(Vector3(sx * 0.034, y0 + 0.012, 0.03)), Vector3(0.024, 0.012, 0.04) * k, fur_d, 5, 10)
 		_el(st, at.call(Vector3(sx * 0.034, y0 + 0.045, 0.0)), Vector3(0.032, 0.038, 0.04) * k, fur, 6, 10)
 	_el(st, at.call(Vector3(0, y0 + 0.115, 0)), Vector3(0.056, 0.072, 0.049) * k, ORANGE, 7, 12)
-	_el(st, at.call(Vector3(0, y0 + 0.225, 0.006)), Vector3(0.06, 0.055, 0.055) * k, fur, 8, 14)
+	_el(sh, at.call(Vector3(0, y0 + 0.225, 0.006)), Vector3(0.06, 0.055, 0.055) * k, fur, 8, 14)
 	for sx: float in [-1.0, 1.0]:
-		_el(st, at.call(Vector3(sx * 0.03, y0 + 0.208, 0.036)), Vector3(0.026, 0.022, 0.022) * k, cream, 5, 9)
-	_el(st, at.call(Vector3(0, y0 + 0.204, 0.043)), Vector3(0.026, 0.02, 0.02) * k, cream, 5, 9)
-	_el(_q(q, "enamel"), at.call(Vector3(0, y0 + 0.216, 0.0625)), Vector3(0.0085, 0.0065, 0.006) * k, Color(0.18, 0.08, 0.07), 4, 8)
+		_el(sh, at.call(Vector3(sx * 0.03, y0 + 0.208, 0.036)), Vector3(0.026, 0.022, 0.022) * k, cream, 5, 9)
+	_el(sh, at.call(Vector3(0, y0 + 0.204, 0.043)), Vector3(0.026, 0.02, 0.02) * k, cream, 5, 9)
+	_el(_q(qh, "enamel"), at.call(Vector3(0, y0 + 0.216, 0.0625)), Vector3(0.0085, 0.0065, 0.006) * k, Color(0.18, 0.08, 0.07), 4, 8)
 	for sx: float in [-1.0, 1.0]:
-		MSP.box(_q(q, "enamel"), at.call(Vector3(sx * 0.0045, y0 + 0.19, 0.0565)), Vector3(0.008, 0.011, 0.003) * k, IVORY)
-	MSP.tube(_q(q, "black"), [L.call(Vector3(-0.012, y0 + 0.199, 0.0585)), L.call(Vector3(0, y0 + 0.196, 0.0615)), L.call(Vector3(0.012, y0 + 0.199, 0.0585))], 0.0012 * k, ink, 4, false, true)
+		MSP.box(_q(qh, "enamel"), at.call(Vector3(sx * 0.0045, y0 + 0.19, 0.0565)), Vector3(0.008, 0.011, 0.003) * k, IVORY)
+	MSP.tube(_q(qh, "black"), [L.call(Vector3(-0.012, y0 + 0.199, 0.0585)), L.call(Vector3(0, y0 + 0.196, 0.0615)), L.call(Vector3(0.012, y0 + 0.199, 0.0585))], 0.0012 * k, ink, 4, false, true)
 	# eyes and round glasses
 	var fwd := (xf.basis * Vector3.BACK).normalized()
 	for sx: float in [-1.0, 1.0]:
-		_el(_q(q, "enamel"), at.call(Vector3(sx * 0.022, y0 + 0.236, 0.05)), Vector3(0.009, 0.012, 0.006) * k, ink, 4, 8)
-		_el(_q(q, "enamel"), at.call(Vector3(sx * 0.022 - 0.003, y0 + 0.24, 0.0555)), Vector3(0.0025, 0.0025, 0.0015) * k, Color.WHITE, 3, 6)
-		MSP.tube(_q(q, "enamel"), _ring(L.call(Vector3(sx * 0.023, y0 + 0.236, 0.061)), 0.017 * k, 14, fwd), 0.0022 * k, frame, 5, true)
-		MSP.tube(_q(q, "enamel"), [L.call(Vector3(sx * 0.04, y0 + 0.238, 0.059)), L.call(Vector3(sx * 0.056, y0 + 0.236, 0.035)), L.call(Vector3(sx * 0.062, y0 + 0.232, 0.008))], 0.0016 * k, frame, 4, false, true)
-	MSP.tube(_q(q, "enamel"), [L.call(Vector3(-0.0065, y0 + 0.238, 0.063)), L.call(Vector3(0, y0 + 0.241, 0.066)), L.call(Vector3(0.0065, y0 + 0.238, 0.063))], 0.0018 * k, frame, 4, false, true)
+		_el(_q(qh, "enamel"), at.call(Vector3(sx * 0.022, y0 + 0.236, 0.05)), Vector3(0.009, 0.012, 0.006) * k, ink, 4, 8)
+		_el(_q(qh, "enamel"), at.call(Vector3(sx * 0.022 - 0.003, y0 + 0.24, 0.0555)), Vector3(0.0025, 0.0025, 0.0015) * k, Color.WHITE, 3, 6)
+		MSP.tube(_q(qh, "enamel"), _ring(L.call(Vector3(sx * 0.023, y0 + 0.236, 0.061)), 0.017 * k, 14, fwd), 0.0022 * k, frame, 5, true)
+		MSP.tube(_q(qh, "enamel"), [L.call(Vector3(sx * 0.04, y0 + 0.238, 0.059)), L.call(Vector3(sx * 0.056, y0 + 0.236, 0.035)), L.call(Vector3(sx * 0.062, y0 + 0.232, 0.008))], 0.0016 * k, frame, 4, false, true)
+	MSP.tube(_q(qh, "enamel"), [L.call(Vector3(-0.0065, y0 + 0.238, 0.063)), L.call(Vector3(0, y0 + 0.241, 0.066)), L.call(Vector3(0.0065, y0 + 0.238, 0.063))], 0.0018 * k, frame, 4, false, true)
 	# ears (tilted out), their insides and tufts
 	for sx: float in [-1.0, 1.0]:
 		var tilt := Basis(Vector3.BACK, -sx * 0.32)
-		_el(st, atb.call(Vector3(sx * 0.034, y0 + 0.274, -0.004), tilt), Vector3(0.0145, 0.022, 0.009) * k, fur, 5, 9)
-		_el(_q(q, "paint"), atb.call(Vector3(sx * 0.0345, y0 + 0.273, 0.0035), tilt), Vector3(0.008, 0.014, 0.003) * k, Color(0.93, 0.66, 0.56), 4, 8)
+		_el(sh, atb.call(Vector3(sx * 0.034, y0 + 0.274, -0.004), tilt), Vector3(0.0145, 0.022, 0.009) * k, fur, 5, 9)
+		_el(_q(qh, "paint"), atb.call(Vector3(sx * 0.0345, y0 + 0.273, 0.0035), tilt), Vector3(0.008, 0.014, 0.003) * k, Color(0.93, 0.66, 0.56), 4, 8)
 		var tip := Vector3(sx * (0.034 + 0.019 * sin(0.32)), y0 + 0.274 + 0.019 * cos(0.32), -0.004)
-		_taper(st, [L.call(tip), L.call(tip + Vector3(sx * 0.006, 0.02, 0)), L.call(tip + Vector3(sx * 0.014, 0.038, -0.002))], [0.007 * k, 0.004 * k, 0.0008 * k], fur_d, 6)
+		_taper(sh, [L.call(tip), L.call(tip + Vector3(sx * 0.006, 0.02, 0)), L.call(tip + Vector3(sx * 0.014, 0.038, -0.002))], [0.007 * k, 0.004 * k, 0.0008 * k], fur_d, 6)
 	# headphones: the band over his head (behind the ears), the cups on the sides of his head
 	var band := []
 	for i in 11:
 		var a := deg_to_rad(8.0 + 164.0 * i / 10.0)
 		band.append(L.call(Vector3(cos(a) * 0.068, y0 + 0.225 + sin(a) * 0.068, -0.022)))
-	MSP.tube(_q(q, "enamel"), band, 0.0045 * k, cupc, 6, false, true)
+	MSP.tube(_q(qh, "enamel"), band, 0.0045 * k, cupc, 6, false, true)
 	for sx: float in [-1.0, 1.0]:
 		var cx := _along(L.call(Vector3(sx * 0.058, y0 + 0.225, -0.006)), xf.basis * Vector3(sx, 0, 0))
 		cx.basis = cx.basis.scaled(Vector3.ONE * k)
-		MSP.lathe(_q(q, "enamel"), cx, [[0.0, 0.024], [0.021, 0.023], [0.026, 0.018], [0.027, 0.006], [0.024, 0.0], [0.0, 0.0]], cupc, 14)
-		MSP.lathe(_q(q, "enamel"), cx, [[0.0, 0.0258], [0.015, 0.0258], [0.016, 0.0232]], ORANGE, 14)
-		MSP.tube(_q(q, "enamel"), [L.call(Vector3(sx * 0.066, y0 + 0.25, -0.012)), L.call(Vector3(sx * 0.068, y0 + 0.27, -0.02))], 0.003 * k, cupc, 5, false, true)
-	# arms: the left punched up (a sleeve, the arm, a fist), the right holding a cup to his head
+		MSP.lathe(_q(qh, "enamel"), cx, [[0.0, 0.024], [0.021, 0.023], [0.026, 0.018], [0.027, 0.006], [0.024, 0.0], [0.0, 0.0]], cupc, 14)
+		MSP.lathe(_q(qh, "enamel"), cx, [[0.0, 0.0258], [0.015, 0.0258], [0.016, 0.0232]], ORANGE, 14)
+		MSP.tube(_q(qh, "enamel"), [L.call(Vector3(sx * 0.066, y0 + 0.25, -0.012)), L.call(Vector3(sx * 0.068, y0 + 0.27, -0.02))], 0.003 * k, cupc, 5, false, true)
+	# arms: the left punched up (a sleeve, the arm, a fist), the right holding a cup to his head. The left sleeve stays
+	# on the body and the arm turns in it; the right arm, sleeve and all, goes with the head.
 	for e: Array in [[-1.0, [Vector3(-0.048, 0.165, 0.0), Vector3(-0.085, 0.205, 0.02), Vector3(-0.08, 0.275, 0.032)], Vector3(-0.078, 0.29, 0.034)],
 			[1.0, [Vector3(0.048, 0.165, 0.0), Vector3(0.095, 0.17, 0.03), Vector3(0.098, 0.22, 0.012)], Vector3(0.092, 0.228, 0.004)]]:
 		var sx: float = e[0]
 		var arm := []
 		for p: Vector3 in e[1]:
 			arm.append(L.call(p + Vector3(0, y0, 0)))
-		_el(st, at.call(Vector3(sx * 0.046, y0 + 0.165, 0)), Vector3(0.022, 0.021, 0.021) * k, ORANGE, 5, 10)
-		_taper(st, arm, [0.0145 * k, 0.012 * k, 0.011 * k], fur, 8)
-		_el(st, at.call((e[2] as Vector3) + Vector3(0, y0, 0)), Vector3(0.014, 0.015, 0.013) * k, fur, 5, 9)
+		var sa := _q(qa, "fur") if sx < 0.0 else sh
+		_el(st if sx < 0.0 else sh, at.call(Vector3(sx * 0.046, y0 + 0.165, 0)), Vector3(0.022, 0.021, 0.021) * k, ORANGE, 5, 10)
+		_taper(sa, arm, [0.0145 * k, 0.012 * k, 0.011 * k], fur, 8)
+		_el(sa, at.call((e[2] as Vector3) + Vector3(0, y0, 0)), Vector3(0.014, 0.015, 0.013) * k, fur, 5, 9)
 	# the tail: up behind him, curling over at the top, a paler tip
 	var tail := [Vector3(0, 0.04, -0.03), Vector3(0, 0.06, -0.075), Vector3(0, 0.12, -0.11), Vector3(0, 0.2, -0.118), Vector3(0, 0.28, -0.103), Vector3(0, 0.335, -0.074), Vector3(0, 0.355, -0.04), Vector3(0, 0.343, -0.016)]
 	var tr := [0.022, 0.034, 0.044, 0.049, 0.047, 0.04, 0.03, 0.019]
@@ -2130,8 +2151,177 @@ static func _dj_figure(q: Dictionary, xf: Transform3D, k: float) -> void:
 	for i in tail.size():
 		tp.append(L.call((tail[i] as Vector3) + Vector3(0, y0, 0)))
 		trs.append(float(tr[i]) * k)
-	_taper(st, tp, trs, Color(0.7, 0.37, 0.16), 12)
-	_el(st, at.call(Vector3(0, y0 + 0.347, -0.02)), Vector3(0.027, 0.026, 0.032) * k, Color(0.84, 0.56, 0.3), 5, 10)
+	_taper(_q(qt, "fur"), tp, trs, Color(0.7, 0.37, 0.16), 12)
+	_el(_q(qt, "fur"), at.call(Vector3(0, y0 + 0.347, -0.02)), Vector3(0.027, 0.026, 0.032) * k, Color(0.84, 0.56, 0.3), 5, 10)
+
+
+# The figurine's parts as meshes (cached), each drawn in the figurine's own space (metres, its foot at the origin).
+static func _squirrel_meshes() -> Dictionary:
+	if _cache.has("squirrel"):
+		return _cache["squirrel"]
+	var parts := {"body": {}, "head": {}, "arm": {}, "tail": {}}
+	_dj_figure(parts, Transform3D.IDENTITY, DJ_FIGURE_K)
+	var out := {}
+	for p: String in parts:
+		var mesh := ArrayMesh.new()
+		for m: String in parts[p]:
+			var st: SurfaceTool = parts[p][m]
+			st.index()
+			st.commit(mesh)
+			mesh.surface_set_material(mesh.get_surface_count() - 1, _mat(m))
+			mesh.surface_set_name(mesh.get_surface_count() - 1, str(m))
+		out[p] = mesh
+	_cache["squirrel"] = out
+	return out
+
+
+# Where part p turns, in the figurine's own space (metres).
+static func squirrel_pivot(p: String) -> Vector3:
+	return (SQ_PIVOTS[p] as Vector3) * DJ_FIGURE_K + Vector3(0, 0.024, 0)
+
+
+# The figurine as nodes, standing on his plinth (dress() adds it to the store): DJSquirrel > Body > Head / Arm / Tail,
+# each a pivot with its mesh under it, set back so that at rest he is exactly as drawn.
+static func _squirrel_node() -> Node3D:
+	var meshes := _squirrel_meshes()
+	var root := DJSquirrel.new()
+	root.name = "DJSquirrel"
+	root.transform = DJ_FIGURE
+	var made := {}
+	for p: String in ["body", "head", "arm", "tail"]:
+		var pivot := Node3D.new()
+		pivot.name = p.capitalize()
+		var at := squirrel_pivot(p)
+		var parent: Node3D = root if p == "body" else made["body"]
+		pivot.position = at - (Vector3.ZERO if p == "body" else squirrel_pivot("body"))
+		parent.add_child(pivot)
+		var mi := MeshInstance3D.new()
+		mi.name = "Mesh"
+		mi.mesh = meshes[p]
+		mi.position = -at
+		pivot.add_child(mi)
+		made[p] = pivot
+	var seen := VisibleOnScreenNotifier3D.new()
+	seen.name = "Seen"
+	seen.aabb = AABB(Vector3(-0.16, -0.02, -0.2), Vector3(0.32, 0.52, 0.34))
+	root.add_child(seen)
+	return root
+
+
+# The figurine's little idle animations (RL #26, Ted, Dec 17: "can you make the little squirrel on the DJ table do
+# little animations once in a while?"). Every few seconds (GAP, at random) one of ANIMS: grooving to the beat, a fist
+# pump, an air scratch, a tail flick, a look round, a couple of hops. Looks only, on each screen's own clock and its
+# own RandomNumberGenerator (never the global one): nothing is sent, nothing decided, and screens needn't agree.
+# Cheap: idle, a timer; in an animation, a handful of floats and four pivots' transforms a frame; nothing allocated.
+# Only while on screen (the "Seen" notifier); off screen he finishes nothing and stands at rest.
+# Every number here is a first guess.
+class DJSquirrel extends Node3D:
+	const ANIMS := ["groove", "pump", "scratch", "flick", "look", "hop"]
+	const LENGTH := {"groove": 4.0, "pump": 2.4, "scratch": 2.6, "flick": 1.4, "look": 2.8, "hop": 1.0}
+	const GAP := [3.0, 8.0]   # seconds between two animations
+	const BEAT := 0.5         # 120 bpm
+	var _rng := RandomNumberGenerator.new()
+	var _anim := -1
+	var _last := -1
+	var _t := 0.0
+	var _wait := 0.0
+	var _body: Node3D
+	var _head: Node3D
+	var _arm: Node3D
+	var _tail: Node3D
+	var _body_at := Vector3.ZERO
+
+	func _ready() -> void:
+		_body = get_node("Body")
+		_head = get_node("Body/Head")
+		_arm = get_node("Body/Arm")
+		_tail = get_node("Body/Tail")
+		_body_at = _body.position
+		_rng.seed = 26171 + get_instance_id()
+		_wait = _rng.randf_range(1.5, GAP[1])
+		set_process(false)
+		var seen := get_node_or_null("Seen") as VisibleOnScreenNotifier3D
+		if seen != null:
+			seen.screen_entered.connect(set_process.bind(true))
+			seen.screen_exited.connect(_off_screen)
+
+	func _off_screen() -> void:
+		set_process(false)
+		if _anim >= 0:
+			_anim = -1
+			_wait = _rng.randf_range(GAP[0], GAP[1])
+			pose("rest", 0.0)
+
+	func _process(delta: float) -> void:
+		if _anim < 0:
+			_wait -= delta
+			if _wait > 0.0:
+				return
+			var n := _rng.randi_range(0, ANIMS.size() - 2)
+			_anim = n if n < _last or _last < 0 else n + 1   # (never the same one twice running)
+			_last = _anim
+			_t = 0.0
+		_t += minf(delta, 0.1)
+		var name: String = ANIMS[_anim]
+		if _t >= float(LENGTH[name]):
+			_anim = -1
+			_wait = _rng.randf_range(GAP[0], GAP[1])
+			pose("rest", 0.0)
+			return
+		pose(name, _t)
+
+	# The figurine `t` seconds into animation `name` ("rest": as drawn). Also for preview tools.
+	func pose(name: String, t: float) -> void:
+		var e := 1.0   # (eases each animation in and out)
+		if LENGTH.has(name):
+			e = smoothstep(0.0, 0.25, t) * (1.0 - smoothstep(float(LENGTH[name]) - 0.35, float(LENGTH[name]), t))
+		var b_rot := Vector3.ZERO
+		var b_up := 0.0
+		var b_squash := 0.0
+		var h_rot := Vector3.ZERO
+		var a_rot := Vector3.ZERO
+		var t_rot := Vector3.ZERO
+		var beat := fposmod(t / BEAT, 1.0)
+		match name:
+			"groove":   # nodding on every beat, bobbing at the knees, the tail swaying over two
+				var dip := 0.5 - 0.5 * cos(TAU * beat)
+				h_rot.x = 0.2 * dip * e
+				b_up = -0.004 * dip * e
+				b_squash = 0.03 * dip * e
+				b_rot.z = 0.05 * sin(PI * t / BEAT) * e
+				t_rot.z = 0.14 * sin(PI * t / BEAT) * e
+			"pump":   # four fist pumps, nodding with them
+				var p := pow(sin(PI * fposmod(t / 0.6, 1.0)), 2.0)
+				a_rot.x = 0.95 * p * e
+				h_rot.x = 0.12 * p * e
+				b_up = 0.004 * p * e
+				t_rot.x = -0.08 * p * e
+			"scratch":   # the raised paw comes down in front of him and scratches an imaginary record, head bobbing
+				var down := smoothstep(0.0, 0.45, t) * (1.0 - smoothstep(float(LENGTH[name]) - 0.5, float(LENGTH[name]) - 0.05, t))
+				a_rot.x = 1.45 * down
+				a_rot.y = 0.32 * sin(TAU * t * 3.2) * smoothstep(0.4, 0.6, t) * down
+				h_rot.x = (0.1 + 0.1 * (0.5 - 0.5 * cos(TAU * t * 3.2))) * down
+				b_rot.x = 0.07 * down
+			"flick":   # the tail flicks side to side, quick and dying away, lifting a little
+				t_rot.z = 0.4 * sin(TAU * t * 2.6) * exp(-2.2 * t) * smoothstep(0.0, 0.08, t)
+				t_rot.x = -0.12 * sin(PI * t / float(LENGTH[name]))
+			"look":   # a look over at the decks (his body turning with it), a glance at the room, then back
+				var y := 0.45 * smoothstep(0.1, 0.55, t) - 0.7 * smoothstep(1.3, 1.7, t) + 0.25 * smoothstep(2.1, 2.6, t)
+				b_rot.y = y * 0.55
+				h_rot.y = y * 0.45
+				h_rot.z = -0.12 * y
+			"hop":   # two little hops, squashing as he lands
+				var u := fposmod(t / 0.5, 1.0)
+				b_up = 0.022 * sin(PI * u) * e
+				b_squash = -0.06 * exp(-pow((u - 0.02) / 0.08, 2.0)) * e
+				t_rot.x = 0.18 * sin(PI * u) * e
+				a_rot.x = 0.25 * sin(PI * u) * e
+		_body.position = _body_at + Vector3(0, b_up, 0)
+		_body.rotation = b_rot
+		_body.scale = Vector3(1.0 - b_squash * 0.5, 1.0 + b_squash * -1.0, 1.0 - b_squash * 0.5) if b_squash != 0.0 else Vector3.ONE
+		_head.rotation = h_rot
+		_arm.rotation = a_rot
+		_tail.rotation = t_rot
 
 
 # A pot of tulips (xf: the pot's foot): a terracotta pot, earth, five tulips in Dutch colours with their leaves.
@@ -2171,15 +2361,106 @@ static func _dj_tulips(q: Dictionary, xf: Transform3D) -> void:
 		MSP.prism(_q(q, "paint"), Transform3D(xf.basis * b, xf * (o * 0.018 + Vector3(0, 0.072, 0))), leaf, -0.001, 0.001, green.darkened(0.08))
 
 
-# A pair of little wooden clogs, yellow, a red band painted round each (xf: between them on the desk).
+# A pair of little Dutch clogs (klompen) on the desk (xf: between them, toes to +z), splayed a touch. RL #26 (Ted,
+# Dec 17: the "clogs" need reshaping: they were two yellow lumps with a red ring round each). Each is now one lofted
+# wooden shell (_clog): a rounded heel, a hollow foot opening with a red-painted rim and a raw-wood inside, the vamp
+# rising over the instep and running down to a pointed, upturned toe, a flat sole. ~395 triangles each (the store is
+# at 59,838 of its 60,000 after them).
 static func _dj_clogs(q: Dictionary, xf: Transform3D) -> void:
-	var yellow := Color(0.96, 0.78, 0.26)
 	for sx: float in [-1.0, 1.0]:
-		var c := xf * Transform3D(Basis(Vector3.UP, sx * 0.12), Vector3(sx * 0.024, 0, 0))
-		_el(_q(q, "enamel"), c * Transform3D(Basis(), Vector3(0, 0.016, -0.004)), Vector3(0.019, 0.016, 0.036), yellow, 5, 10)
-		_el(_q(q, "enamel"), c * Transform3D(Basis(Vector3.RIGHT, -0.35), Vector3(0, 0.017, 0.026)), Vector3(0.014, 0.011, 0.016), yellow, 4, 8)
-		_el(_q(q, "black"), c * Transform3D(Basis(), Vector3(0, 0.0315, -0.016)), Vector3(0.012, 0.0012, 0.017), Color(0.12, 0.07, 0.03), 2, 10)
-		MSP.tube(_q(q, "enamel"), _ring(c * Vector3(0, 0.0165, 0.006), 0.0183, 12, (c.basis * Vector3.BACK).normalized()), 0.0018, Color(0.85, 0.12, 0.12), 3, true)
+		_clog(q, xf * Transform3D(Basis(Vector3.UP, sx * 0.1), Vector3(sx * 0.0245, 0, sx * 0.004)))
+
+
+const CLOG_LEN := 0.096
+const CLOG_W := 0.0185        # half its width at the widest
+const CLOG_S := [0.0, 0.035, 0.09, 0.15, 0.23, 0.33, 0.43, 0.52, 0.59, 0.645, 0.72, 0.81, 0.9, 0.96, 1.0]   # stations, heel to toe
+const CLOG_OUT := 14          # points round the outside of a station, rim to rim
+const CLOG_IN := 4            # ...and down into the foot opening and up again
+const CLOG_N := 2.5           # the outside's squareness (a superellipse)
+
+
+# One clog (xf: the middle of its sole, toe to +z). A loft of stations: each the outside (a superellipse from the
+# right rim of the opening, round under the sole, up to the left rim) and then the opening's inside (a U down to the
+# insole and back), which closes to nothing where there is no opening; the heel and toe close to a point.
+static func _clog(q: Dictionary, xf: Transform3D) -> void:
+	var yellow := Color(0.97, 0.79, 0.22)
+	var red := Color(0.84, 0.1, 0.09)
+	var wood := Color(0.36, 0.22, 0.1)
+	var rings := []
+	var open := []
+	for s: float in CLOG_S:
+		var r := _clog_ring(s)
+		rings.append(r[0])
+		open.append(r[1])
+	var ns := rings.size()
+	var m: int = (rings[0] as Array).size()
+	# normals from the neighbours (across the stations and round each), turned to face out
+	var nrm := []
+	for i in ns:
+		var row := []
+		for j in m:
+			var dz: Vector3 = (rings[mini(i + 1, ns - 1)] as Array)[j] - (rings[maxi(i - 1, 0)] as Array)[j]
+			var dj: Vector3 = (rings[i] as Array)[(j + 1) % m] - (rings[i] as Array)[(j + m - 1) % m]
+			var n := dj.cross(dz)
+			if n.length() < 1e-9:
+				n = Vector3.BACK if i == ns - 1 else (Vector3.FORWARD if i == 0 else Vector3.UP)
+			row.append(n.normalized())
+		nrm.append(row)
+	var mid: int = ns / 2   # (the bottom of the middle station faces down: if not, every normal is the wrong way round)
+	var flip := -1.0 if ((nrm[mid] as Array)[CLOG_OUT / 2] as Vector3).y > 0.0 else 1.0
+	var z := Vector2.ZERO
+	for i in ns - 1:
+		for j in m:
+			var j1 := (j + 1) % m
+			var p := [xf * ((rings[i] as Array)[j] as Vector3), xf * ((rings[i + 1] as Array)[j] as Vector3), xf * ((rings[i + 1] as Array)[j1] as Vector3), xf * ((rings[i] as Array)[j1] as Vector3)]
+			var n := []
+			for e: Vector2i in [Vector2i(i, j), Vector2i(i + 1, j), Vector2i(i + 1, j1), Vector2i(i, j1)]:
+				n.append(xf.basis * (((nrm[e.x] as Array)[e.y] as Vector3) * flip))
+			var inside := j >= CLOG_OUT - 1
+			var rim: bool = (j == 0 or j == CLOG_OUT - 2) and (open[i] or open[i + 1])
+			var st := _q(q, "paint") if inside else _q(q, "enamel")
+			var col := wood if inside else (red if rim else yellow)
+			for tri: Array in [[0, 1, 2], [0, 2, 3]]:
+				var a: Vector3 = p[tri[0]]
+				var b: Vector3 = p[tri[1]]
+				var c: Vector3 = p[tri[2]]
+				if (b - a).cross(c - a).length() < 1e-10:
+					continue   # (where a station closes up)
+				MSP.tri_n(st, [a, b, c], [n[tri[0]], n[tri[1]], n[tri[2]]], col, [z, z, z])
+
+
+# One station of a clog, s from the heel (0) to the toe (1): [its points, whether the opening is there].
+static func _clog_ring(s: float) -> Array:
+	var zz := (s - 0.5) * CLOG_LEN
+	var heel := sqrt(clampf(1.0 - pow((0.13 - minf(s, 0.13)) / 0.13, 2.0), 0.0, 1.0))
+	var toe := pow(cos(clampf((s - 0.5) / 0.5, 0.0, 1.0) * PI * 0.5), 0.75)
+	var a := CLOG_W * heel * toe * (0.9 + 0.1 * sin(PI * clampf(s / 0.8, 0.0, 1.0)))
+	var bot := 0.011 * pow(clampf((s - 0.6) / 0.4, 0.0, 1.0), 2.0)   # the toe turns up
+	var rim := 0.0235 + 0.003 * s
+	var vamp := 0.033 - 0.02 * smoothstep(0.66, 1.0, s)
+	var top := maxf(lerpf(rim, vamp, smoothstep(0.5, 0.63, s)), bot + 0.006)
+	var hb := (top - bot) * 0.5 * pow(heel, 0.5) * pow(toe, 0.35)
+	var yc := (top + bot) * 0.5
+	var ell := 1.0 - pow((s - 0.33) / 0.235, 2.0)
+	var c := clampf(0.0118 * pow(maxf(ell, 0.0), 0.4), 0.0, maxf(a - 0.0035, 0.0))
+	var tr := PI * 0.5 if a <= 0.0 else acos(clampf(pow(c / a, CLOG_N * 0.5), 0.0, 1.0))
+	var e := 2.0 / CLOG_N
+	var y_rim := yc + hb * pow(sin(tr), e)
+	var floor_y := bot + 0.0055
+	var d := maxf(y_rim - floor_y, 0.0) * pow(maxf(ell, 0.0), 0.3) if c > 0.0 else 0.0
+	var pts := []
+	var span := PI + 2.0 * tr
+	for k in CLOG_OUT:
+		var t := tr - span * k / (CLOG_OUT - 1)
+		pts.append(Vector3(a * _spow(cos(t), e), yc + hb * _spow(sin(t), e), zz))
+	for k in range(1, CLOG_IN + 1):
+		var u := PI * k / (CLOG_IN + 1)
+		pts.append(Vector3(-c * _spow(cos(u), 2.0 / 3.0), y_rim - d * pow(sin(u), 2.0 / 3.0), zz))
+	return [pts, c > 0.0 and d > 0.0]
+
+
+static func _spow(v: float, e: float) -> float:
+	return signf(v) * pow(absf(v), e)
 
 
 # A monitor speaker on a tripod (at: the tripod's foot on the stage; yaw: which way the speaker faces).
