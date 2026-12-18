@@ -309,13 +309,15 @@ static func _leg_d(y: float, a: float) -> float:
 	var out := smoothstep(0.05, 0.8, sx)                            # her outside
 	var inn := smoothstep(0.0, -0.8, sx)                            # between her thighs
 	# (how high the volume runs: up over her outer hip, faded out under her groin and her seat)
-	# (Dec 18: on her outside it now eases out from 0.9 to 1.2, into the waist under the belts; it fell from full to
-	# nothing between 1.0 and 1.13 before, a small step where the hip fur met the torso)
-	var top := smoothstep(lerpf(1.0, 1.2, out), lerpf(0.9, 0.9, out), y)
+	# (Dec 18: on her outside it eased out from 0.9 to 1.2, into the waist under the belts. Round 10, Ted: that left
+	# a lump the size of a cantaloupe on her hip: up to 10 cm of fur above the hip joint, on the thigh's skin, swung
+	# out by her stance. Now it is all gone by the hip joint (from 0.72 to 1.0 on her outside), so her hip follows the
+	# shared body's own curve and the fur stays on her thigh; nothing is left to step against the torso.)
+	var top := smoothstep(1.0, lerpf(0.9, 0.72, out), y)
 	# Round 3 (the coordinator, from the picture: "her thighs at their widest about as wide as her waist each, the
 	# outer thigh line bulging well past the hips"): a thick fur shell, fullest on her outside, less in front and
 	# behind, little between her thighs.
-	var w := (0.068 + 0.06 * out) * lerpf(1.0, 0.36, inn)
+	var w := (0.068 + 0.04 * out) * lerpf(1.0, 0.36, inn)
 	var d := w * F.g(y - 0.86, 0.2) * top                           # big furry thighs and wide hips
 	d += 0.04 * F.g(y - 0.6, 0.1) * lerpf(1.0, 0.5, inn)            # a thick knee
 	d += 0.05 * F.g(y - 0.41, 0.11) * smoothstep(0.3, -0.7, cz)     # a big calf behind
