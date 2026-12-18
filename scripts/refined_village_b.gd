@@ -124,9 +124,15 @@ static func _make(root: Node3D, id: String, build: Callable, at := Transform3D.I
 			var mesh: ArrayMesh = st.commit() if m in OWN_NORMALS else CP._end(st, true)
 			if mesh.get_surface_count() > 0:
 				out.append([m, mesh])
+		var so: ArrayMesh = load("res://scripts/refined_village_a.gd").sole(out, ["unseen", "bounds", "wheat", "cloth", "water", "rope", "loose"])
+		if so != null:   # (closed from below: refined_village_a.gd `sole`)
+			out.append(["sole", so])
 		return out)
 	for e: Array in made:
 		var m: String = e[0]
+		if m == "sole":
+			load("res://scripts/refined_village_a.gd").put_sole(root, e[1], at)
+			continue
 		var mi := RM._put(root, e[1], _mat(m), not m in NO_COLLIDE, at)
 		mi.name = "m_" + m
 		mi.visible = not m in ["unseen", "bounds"]
@@ -1141,9 +1147,15 @@ static func _framed(k: Dictionary, o: Vector3, u: Vector3, w: float, h: float, k
 	var d := 0.16   # its depth
 	var at := func(x: float, y: float, z := 0.0) -> Vector3: return o + u * x + Vector3.UP * y + out * z
 	var zc := 0.02 - d * 0.5
+	# (Dec 17, Ted saw the lumber mill flicker round its windows: the rails lay in the plaster's own plane. Faces now
+	# step out: plaster 0, rails 7 mm, braces 13 mm, posts 20 mm. The plates of a wall along z sit 6 mm further out of
+	# the wall (the sole lower, the head higher), so two walls' plates crossing at a corner don't share their tops.)
+	var zr := zc + 0.007
+	var dp := 0.006 if absf(u.z) > 0.5 else 0.0
 	# sole plate, head plate, the end posts
-	_beam(k, at.call(0, t * 0.5, zc), at.call(w, t * 0.5, zc), d, t, tint, out)
-	_beam(k, at.call(0, h - t * 0.5, zc), at.call(w, h - t * 0.5, zc), d, t, tint, out)
+	var e8 := dp * 1.4   # (and they stop 8 mm short of the corner, inside the other wall's plates)
+	_beam(k, at.call(e8, t * 0.5 - dp, zc), at.call(w - e8, t * 0.5 - dp, zc), d, t, tint, out)
+	_beam(k, at.call(e8, h - t * 0.5 + dp, zc), at.call(w - e8, h - t * 0.5 + dp, zc), d, t, tint, out)
 	for x: float in [t * 0.5, w - t * 0.5]:
 		_beam(k, at.call(x, t, zc), at.call(x, h - t, zc), t, d, tint, out)
 	var hx0 := t
@@ -1159,8 +1171,8 @@ static func _framed(k: Dictionary, o: Vector3, u: Vector3, w: float, h: float, k
 			for x: float in [cx - ww * 0.5 - t * 0.5, cx + ww * 0.5 + t * 0.5]:
 				_beam(k, at.call(x, y0, zc), at.call(x, y1, zc), t * 0.85, d, tint, out)
 			if kind == "window":
-				_beam(k, at.call(hx0, sill - t * 0.4, zc), at.call(hx1, sill - t * 0.4, zc), d, t * 0.8, tint, out)
-			_beam(k, at.call(hx0, head + t * 0.4, zc), at.call(hx1, head + t * 0.4, zc), d, t * 0.8, tint, out)
+				_beam(k, at.call(hx0, sill - t * 0.4, zr), at.call(hx1, sill - t * 0.4, zr), d, t * 0.8, tint, out)
+			_beam(k, at.call(hx0, head + t * 0.4, zr), at.call(hx1, head + t * 0.4, zr), d, t * 0.8, tint, out)
 			var sx0 := cx - ww * 0.5 - t * 0.925
 			var sx1 := cx + ww * 0.5 + t * 0.925
 			# panels: the two sides, the strip under the sill, the strip above the head
@@ -1176,13 +1188,13 @@ static func _framed(k: Dictionary, o: Vector3, u: Vector3, w: float, h: float, k
 			_panel(k, at.call(sx0 + t * 0.85, head + t * 0.8), u, Vector3.UP, ww, y1 - head - t * 0.8)
 		_:
 			var mid := y0 + (y1 - y0) * 0.48
-			_beam(k, at.call(hx0, mid, zc), at.call(hx1, mid, zc), d, t * 0.8, tint, out)
+			_beam(k, at.call(hx0, mid, zr), at.call(hx1, mid, zr), d, t * 0.8, tint, out)
 			if w > 1.6:
 				_beam(k, at.call(w * 0.5, y0, zc), at.call(w * 0.5, mid - t * 0.4, zc), t * 0.8, d, tint, out)
 				_beam(k, at.call(w * 0.5, mid + t * 0.4, zc), at.call(w * 0.5, y1, zc), t * 0.8, d, tint, out)
 			# braces from the posts' feet up to the rail (a little proud of the plaster too)
-			_beam(k, at.call(hx0 + 0.02, y0 + 0.05, zc + 0.005), at.call(w * 0.5 - 0.1, mid - 0.06, zc + 0.005), t * 0.7, d * 0.9, tint.darkened(0.04), out)
-			_beam(k, at.call(hx1 - 0.02, y0 + 0.05, zc + 0.005), at.call(w * 0.5 + 0.1, mid - 0.06, zc + 0.005), t * 0.7, d * 0.9, tint.darkened(0.04), out)
+			_beam(k, at.call(hx0 + 0.02, y0 + 0.05, zc + 0.001), at.call(w * 0.5 - 0.1, mid - 0.06, zc + 0.001), t * 0.7, d * 0.9, tint.darkened(0.04), out)
+			_beam(k, at.call(hx1 - 0.02, y0 + 0.05, zc + 0.001), at.call(w * 0.5 + 0.1, mid - 0.06, zc + 0.001), t * 0.7, d * 0.9, tint.darkened(0.04), out)
 			_panel(k, at.call(hx0, y0), u, Vector3.UP, hx1 - hx0, mid - t * 0.4 - y0)
 			_panel(k, at.call(hx0, mid + t * 0.4), u, Vector3.UP, hx1 - hx0, y1 - mid - t * 0.4)
 
@@ -1197,9 +1209,9 @@ static func _window_light(k: Dictionary, c: Vector3, u: Vector3, w: float, h: fl
 	var nx := maxi(2, int(round(w / 0.12)))
 	var ny := maxi(2, int(round(h / 0.15)))
 	for i in range(1, nx):
-		_box(iron, c + u * (-w * 0.5 + w * i / nx) + Vector3.UP * (h * 0.5) + out * 0.004, Vector3(0.008, h, 0.006), IRON, Basis(u, Vector3.UP, out))
+		_box(iron, c + u * (-w * 0.5 + w * i / nx) + Vector3.UP * (h * 0.5) + out * 0.009, Vector3(0.008, h, 0.006), IRON, Basis(u, Vector3.UP, out))
 	for j in range(1, ny):
-		_box(iron, c + Vector3.UP * (h * j / ny) + out * 0.004, Vector3(w, 0.008, 0.006), IRON, Basis(u, Vector3.UP, out))
+		_box(iron, c + Vector3.UP * (h * j / ny) + out * 0.009, Vector3(w, 0.008, 0.006), IRON, Basis(u, Vector3.UP, out))
 	# the reveal from the frame out to the timbers
 	for e: float in [-1.0, 1.0]:
 		_lq(k, c + u * (w * 0.5 * e), c + u * (w * 0.5 * e) + Vector3.UP * h, c + u * (w * 0.5 * e) + Vector3.UP * h + out * 0.12, c + u * (w * 0.5 * e) + out * 0.12, OAK_D, -u * e)
@@ -3126,15 +3138,17 @@ static func _lumbermill_body(k: Dictionary) -> void:
 		for f: float in [0.0, 0.5]:
 			var p := a.lerp(b, f) + inset + along * (0.09 if f == 0.0 else 0.0)
 			_beam(k, p + UP * yl, p + UP * (yg - 0.1), 0.18, 0.18, OAK, along)
-		_beam(k, a + inset + UP * (yg - 0.18), b + inset + UP * (yg - 0.18), 0.18, 0.16, OAK_D, out)
+		var e8 := along * 0.008   # (Dec 17: the ends 8 mm inside the corner posts, not in their faces)
+		_beam(k, a + inset + e8 + UP * (yg - 0.18), b + inset - e8 + UP * (yg - 0.18), 0.18, 0.16, OAK_D, out)
 		if i != 2:
-			_beam(k, a + inset + UP * (yl + 0.95), b + inset + UP * (yl + 0.95), 0.1, 0.08, OAK, out)
+			_beam(k, a + inset + e8 + UP * (yl + 0.95), b + inset - e8 + UP * (yl + 0.95), 0.1, 0.08, OAK, out)
 		for f: float in [0.0, 0.5, 1.0]:
 			var p := a.lerp(b, f) + inset
 			for sd: float in [-1.0, 1.0]:
 				if (f == 0.0 and sd < 0.0) or (f == 1.0 and sd > 0.0):
 					continue
-				_beam(k, p + UP * (yg - 0.85), p + along * sd * 0.6 + UP * (yg - 0.2), 0.1, 0.1, OAK_D, out)
+				var bw := 0.088 if f == 1.0 else 0.1   # (two braces meet at a corner: not in one plane)
+				_beam(k, p + UP * (yg - 0.85), p + along * sd * 0.6 + UP * (yg - 0.2), bw, bw, OAK_D, out)
 	_timber_stack(k, Vector3(-1.1, 0, -2.45), Vector3.RIGHT, 2.3, 0.85, yl + 0.95, rng, PINE.darkened(0.1), yl)
 	_timber_stack(k, Vector3(-1.2, 0, -1.25), Vector3.RIGHT, 2.1, 0.7, yl + 0.6, rng, PINE.darkened(0.05), yl)
 	# the gallery round the top room, on brackets; its rail
@@ -3152,11 +3166,12 @@ static func _lumbermill_body(k: Dictionary) -> void:
 		var ln := a.distance_to(b)
 		_beam(k, a + out * 0.025 + UP * -0.12, b + out * 0.025 + UP * -0.12, 0.05, 0.22, OAK_D, UP)
 		var np := maxi(2, int(round(ln / 1.1)))
-		for j in np + 1:
-			var p := a.lerp(b, float(j) / np) - out * 0.05 - along * (0.05 if j == np else -0.05 if j == 0 else 0.0)
+		for j in np:   # (Dec 17: the corner post at j == np was the next side's j == 0 again, drawn twice: it flickered)
+			var p := a.lerp(b, float(j) / np) - out * 0.05 - along * (-0.05 if j == 0 else 0.0)
 			_beam(k, p, p + UP * 0.92, 0.09, 0.09, OAK, along)
-		_beam(k, a - out * 0.05 + UP * 0.92, b - out * 0.05 + UP * 0.92, 0.11, 0.06, OAK, UP)
-		_beam(k, a - out * 0.05 + UP * 0.45, b - out * 0.05 + UP * 0.45, 0.07, 0.05, OAK, out)
+		var ry := 0.008 * (i % 2)   # (the rails cross at the corners: not in one plane)
+		_beam(k, a - out * 0.05 + UP * (0.92 + ry), b - out * 0.05 + UP * (0.92 + ry), 0.11, 0.06, OAK, UP)
+		_beam(k, a - out * 0.05 + UP * (0.45 + ry), b - out * 0.05 + UP * (0.45 + ry), 0.07, 0.05, OAK, out)
 	for i in 4:
 		var a: Vector3 = corners[i]
 		var b: Vector3 = corners[(i + 1) % 4]
@@ -3188,10 +3203,11 @@ static func _lumbermill_body(k: Dictionary) -> void:
 			pl.set_uv2(Vector2(z1 - z0, yr - ye))
 			pl.add_vertex(p + out * 0.01)
 		var o4 := out * 0.04
+		# (Dec 17: king post, rafters and tie beam crossed in one plane: now 6 mm apart in depth)
 		_beam(k, Vector3(xg, ye, zr) + o4, Vector3(xg, yr - 0.15, zr) + o4, 0.14, 0.14, OAK, out)
-		_beam(k, Vector3(xg, ye, z0 + 0.1) + o4, Vector3(xg, yr - 0.1, zr) + o4, 0.13, 0.13, OAK, out)
-		_beam(k, Vector3(xg, ye, z1 - 0.1) + o4, Vector3(xg, yr - 0.1, zr) + o4, 0.13, 0.13, OAK, out)
-		_beam(k, Vector3(xg, ye + 0.07, z0) + o4, Vector3(xg, ye + 0.07, z1) + o4, 0.15, 0.14, OAK_D, out)
+		_beam(k, Vector3(xg, ye, z0 + 0.1) + o4, Vector3(xg, yr - 0.1, zr) + o4, 0.13, 0.128, OAK, out)
+		_beam(k, Vector3(xg, ye, z1 - 0.1) + o4, Vector3(xg, yr - 0.1, zr) + o4, 0.13, 0.104, OAK, out)
+		_beam(k, Vector3(xg, ye + 0.07, z0) + o4, Vector3(xg, ye + 0.07, z1) + o4, 0.15, 0.116, OAK_D, out)
 	_plain = false
 	var ra := Vector3(x0 - 0.22, yr, zr)
 	var rb := Vector3(x1 + 0.22, yr, zr)
@@ -3201,8 +3217,8 @@ static func _lumbermill_body(k: Dictionary) -> void:
 		_slates(k, e0, e1, ra, rb, SLATE, 0.2, 1.0)
 		var out := Vector3(0, 0, signf(ez - zr))
 		_beam(k, e0 + Vector3(0, -0.08, 0) - out * 0.02, e1 + Vector3(0, -0.08, 0) - out * 0.02, 0.04, 0.16, OAK_D, UP)
-		for xb: float in [ra.x + 0.03, rb.x - 0.03]:
-			_beam(k, Vector3(xb, 7.93, ez), Vector3(xb, yr, zr), 0.05, 0.2, OAK_D, UP)
+		for xb: float in [ra.x + 0.03, rb.x - 0.03]:   # (the two slopes' verge boards cross at the ridge: 6 mm apart)
+			_beam(k, Vector3(xb, 7.93, ez), Vector3(xb, yr, zr), 0.05 if ez < zr else 0.038, 0.2, OAK_D, UP)
 	_roll(k, ra + UP * 0.04, rb + UP * 0.04, 0.05)
 	_lean_to(k, x1, rng)
 	_jib_crane(k, gz1, yg)
@@ -3253,33 +3269,65 @@ static func _lean_to(k: Dictionary, xw: float, rng: RandomNumberGenerator) -> vo
 	for z: float in [bz0 + 0.3, -0.9, bz1 - 0.3]:
 		_beam(k, Vector3(bx - 0.66, 0.6, z), Vector3(bx + 0.66, 0.6, z), 0.14, 0.14, OAK_D, Vector3.BACK)
 	_plain = false
+	# (Ted, Dec 17: "could use a little more detail on the saw blade and assembly". The blade now has hooked teeth
+	# with gullets, every tooth's tip set out to one side or the other, collars and a nut on the arbor; the arbor runs
+	# in iron pillow blocks on the posts; a pulley on its end takes a leather belt up to the line shaft, which comes out
+	# of the tower's wall under the lean-to on hangers; the log rides a carriage on iron rails, held by dogs.)
 	var c := Vector3(bx, 1.5, -0.45)
 	_saw_blade(k, c, 1.25, 40)
-	_rod(_s(k, "iron"), [c + Vector3(-0.75, 0, 0), c + Vector3(1.15, 0, 0)], 0.05, IRON, 8)
+	var iron := _s(k, "iron")
+	_rod(iron, [c + Vector3(-0.75, 0, 0), c + Vector3(1.12, 0, 0)], 0.05, IRON, 8)
 	for sx: float in [-1.0, 1.0]:
-		_box(_s(k, "lumber"), c + Vector3(sx * 0.66, -0.35, 0), Vector3(0.16, 0.6, 0.24), OAK_D) if false else _beam(k, c + Vector3(sx * 0.66, -0.9, 0), c + Vector3(sx * 0.66, 0.1, 0), 0.16, 0.2, OAK_D, Vector3.RIGHT)
-	# the drum on the axle's end, and its crank
-	var drum := []
-	for i in 2:
-		drum.append(c + Vector3(0.85 + i * 0.25, 0, 0))
-	_rod(_s(k, "lumber"), drum, 0.42, OAK, 14)
-	_beam(k, c + Vector3(1.12, 0, 0), c + Vector3(1.12, 0.35, 0), 0.06, 0.04, IRON, Vector3.RIGHT)
-	# a log on the table, fed to the blade
-	_log(k, Vector3(bx, 1.22, bz0 + 0.1), Vector3(bx, 1.22, -1.62), 0.26)
+		_beam(k, c + Vector3(sx * 0.66, -0.9, 0), c + Vector3(sx * 0.66, 0.1, 0), 0.16, 0.2, OAK_D, Vector3.RIGHT)
+		# the pillow block on the post's top: a cast body, its cap, two bolts
+		_box(iron, c + Vector3(sx * 0.66, -0.02, 0), Vector3(0.26, 0.17, 0.24), IRON)
+		_box(iron, c + Vector3(sx * 0.66, 0.085, 0), Vector3(0.22, 0.05, 0.3), RUST)
+		for bz: float in [-0.11, 0.11]:
+			_rod(iron, [c + Vector3(sx * 0.66, 0.05, bz), c + Vector3(sx * 0.66, 0.15, bz)], 0.018, IRON, 6)
+	# the pulley on the arbor's end, the line shaft's big pulley above it, the belt between
+	var pux := bx + 1.0
+	var c1 := Vector3(pux, c.y, c.z)
+	var c2 := Vector3(pux, 3.22, -0.96)
+	_pulley(k, c1, 0.2, 0.16)
+	_pulley(k, c2, 0.46, 0.16)
+	_belt(k, c1, 0.2, c2, 0.46, 0.12)
+	# the line shaft: out of the tower's wall through an iron plate, on two hangers from the lean-to's rafter
+	_rod(iron, [Vector3(xw - 0.08, c2.y, c2.z), Vector3(pux + 0.2, c2.y, c2.z)], 0.045, IRON, 8)
+	_box(iron, Vector3(xw + 0.035, c2.y, c2.z), Vector3(0.03, 0.26, 0.3), RUST)
+	for hx: float in [1.1, 2.2]:
+		var top := 5.7 - (hx - xw) * (5.7 - 4.0) / (4.05 - xw) - 0.08
+		_beam(k, Vector3(hx, top, c2.z), Vector3(hx, c2.y + 0.06, c2.z), 0.12, 0.12, GREY_WOOD, Vector3.RIGHT)
+		_box(iron, Vector3(hx, c2.y, c2.z), Vector3(0.18, 0.16, 0.2), IRON)
+	# the log carriage: two iron rails on the table, two head blocks riding them, the log on the blocks, its dogs
+	for rx: float in [bx - 0.4, bx + 0.4]:
+		_box(iron, Vector3(rx, 0.958, (bz0 + 0.05 - 1.75) * 0.5), Vector3(0.05, 0.035, -1.75 - bz0 - 0.05), IRON)
+	var ly := 1.36
+	for hz: float in [bz0 + 0.3, -2.0]:
+		_beam(k, Vector3(bx - 0.48, 1.04, hz), Vector3(bx + 0.48, 1.04, hz), 0.15, 0.13, OAK_D, UP)
+		for sx: float in [-1.0, 1.0]:
+			var x0 := bx + sx * 0.42
+			var hook := []
+			for e: Vector3 in [Vector3(x0, 1.1, hz), Vector3(x0, 1.41, hz), Vector3(bx + sx * 0.255, 1.455, hz), Vector3(bx + sx * 0.2, 1.415, hz)]:
+				hook.append(e)
+			_rod(iron, hook, 0.016, IRON, 6)
+	_log(k, Vector3(bx, ly, bz0 + 0.1), Vector3(bx, ly, -1.6), 0.26)
 	# boards under the lean-to
 	_timber_stack(k, Vector3(2.95, 0, -2.0), Vector3.BACK, 2.2, 0.75, 0.75, rng, PINE.darkened(0.08))
 
 
-# A big circular saw: thin steel, toothed round its edge, a boss at its middle. In the y-z plane at c.
+# A big circular saw in the y-z plane at c: a thin steel plate cut into hooked teeth (a steep face, a round gullet,
+# a long back), each tooth's tip a little wider than the plate and set out to one side or the other (left, right,
+# straight); collars either side of the plate and a hex nut on the arbor.
 static func _saw_blade(k: Dictionary, c: Vector3, r: float, teeth: int) -> void:
 	var st := _s(k, "iron")
-	var n := teeth * 2
-	var ring := []
-	for i in n:
-		var a := TAU * i / n
-		var rr := r if i % 2 == 0 else r - 0.06
-		ring.append(c + Vector3(0, sin(a), cos(a)) * rr)
 	var steel := Color(0.62, 0.62, 0.63)
+	var step := TAU / teeth
+	var ring := []
+	for i in teeth:
+		var a := step * i
+		for e: Vector2 in [Vector2(0.0, r), Vector2(0.07, r - 0.085), Vector2(0.16, r - 0.115), Vector2(0.3, r - 0.1), Vector2(0.55, r - 0.06)]:
+			ring.append(c + Vector3(0, sin(a + e.x * step), cos(a + e.x * step)) * e.y)
+	var n := ring.size()
 	for sx: float in [-1.0, 1.0]:
 		var off := Vector3(sx * 0.005, 0, 0)
 		P.grp(st)
@@ -3288,10 +3336,66 @@ static func _saw_blade(k: Dictionary, c: Vector3, r: float, teeth: int) -> void:
 	for i in n:
 		var a: Vector3 = ring[i]
 		var b: Vector3 = ring[(i + 1) % n]
-		var mid := (a + b) * 0.5 - c
 		P.grp(st)
-		CP._quad(st, a + Vector3(-0.005, 0, 0), b + Vector3(-0.005, 0, 0), b + Vector3(0.005, 0, 0), a + Vector3(0.005, 0, 0), RUST, mid)
-	_rod(st, [c + Vector3(-0.06, 0, 0), c + Vector3(0.06, 0, 0)], 0.16, IRON, 10)
+		CP._quad(st, a + Vector3(-0.005, 0, 0), b + Vector3(-0.005, 0, 0), b + Vector3(0.005, 0, 0), a + Vector3(0.005, 0, 0), RUST, (a + b) * 0.5 - c)
+	# the set tips: 14 mm wide on a 10 mm plate, 6 mm off to a side (their inner faces 4 mm inside the plate's)
+	for i in teeth:
+		var a := step * i
+		var sd: float = [-1.0, 1.0, 0.0][i % 3]
+		var tip: Vector3 = ring[i * 5]
+		var dn := Vector3(0, sin(a), cos(a))
+		var fw := Vector3(0, cos(a), -sin(a))
+		var bas := Basis(Vector3.RIGHT, dn, Vector3.RIGHT.cross(dn))
+		_box(st, tip - dn * 0.02 - fw * 0.008 + Vector3(sd * 0.006, 0, 0), Vector3(0.014 if sd != 0.0 else 0.018, 0.04, 0.02), steel.darkened(0.1), bas)
+	# collars either side of the plate, a hex nut outside the near one
+	_rod(st, [c + Vector3(-0.04, 0, 0), c + Vector3(-0.004, 0, 0)], 0.17, IRON, 12)
+	_rod(st, [c + Vector3(0.004, 0, 0), c + Vector3(0.04, 0, 0)], 0.17, IRON, 12)
+	_rod(st, [c + Vector3(0.04, 0, 0), c + Vector3(0.085, 0, 0)], 0.085, RUST, 6)
+	P.grp0(st)
+
+
+# A wooden pulley on an axle along x: a rim (crowned a little), flanged at both edges in iron, a hub.
+static func _pulley(k: Dictionary, c: Vector3, r: float, w: float) -> void:
+	_rod(_s(k, "lumber"), [c - Vector3(w * 0.5, 0, 0), c + Vector3(w * 0.5, 0, 0)], r, OAK_D, 16)
+	for sx: float in [-1.0, 1.0]:
+		_rod(_s(k, "iron"), [c + Vector3(sx * (w * 0.5 - 0.004), 0, 0), c + Vector3(sx * (w * 0.5 + 0.016), 0, 0)], r + 0.03, IRON, 16)
+	_rod(_s(k, "iron"), [c - Vector3(w * 0.5 + 0.05, 0, 0), c + Vector3(w * 0.5 + 0.05, 0, 0)], 0.08, IRON, 8)
+
+
+# An open leather belt round two pulleys on axles along x (centres c1, c2 in one x plane, radii r1 < r2), w wide.
+static func _belt(k: Dictionary, c1: Vector3, r1: float, c2: Vector3, r2: float, w: float) -> void:
+	var st := _s(k, "rope")
+	var col := Color(0.3, 0.19, 0.12)
+	var d := Vector2(c2.z - c1.z, c2.y - c1.y)
+	var phi := atan2(d.y, d.x)
+	var beta := acos(clampf((r1 - r2) / d.length(), -1.0, 1.0))
+	var loop := []   # [point on the inner face, outward normal] (in z, y)
+	var arcs := [[c1, r1, phi + beta, phi + TAU - beta], [c2, r2, phi - beta, phi + beta]]
+	for e: Array in arcs:
+		var cc: Vector3 = e[0]
+		var nseg := maxi(4, int((float(e[3]) - float(e[2])) * float(e[1]) / 0.05))
+		for i in nseg + 1:
+			var a := lerpf(e[2], e[3], float(i) / nseg)
+			var nr := Vector2(cos(a), sin(a))
+			loop.append([Vector2(cc.z, cc.y) + nr * (float(e[1]) + 0.006), nr])
+	var x0 := c1.x - w * 0.5
+	var x1 := c1.x + w * 0.5
+	var tb := 0.012
+	var v := func(p: Vector2, x: float) -> Vector3: return Vector3(x, p.y, p.x)
+	P.grp(st)
+	for i in loop.size():
+		var a: Array = loop[i]
+		var b: Array = loop[(i + 1) % loop.size()]
+		var pa: Vector2 = a[0]
+		var pb: Vector2 = b[0]
+		var qa: Vector2 = pa + (a[1] as Vector2) * tb
+		var qb: Vector2 = pb + (b[1] as Vector2) * tb
+		var nm := ((a[1] as Vector2) + (b[1] as Vector2)).normalized()
+		var out := Vector3(0, nm.y, nm.x)
+		CP._quad(st, v.call(qa, x0), v.call(qb, x0), v.call(qb, x1), v.call(qa, x1), col, out)
+		CP._quad(st, v.call(pa, x0), v.call(pb, x0), v.call(pb, x1), v.call(pa, x1), col, -out)
+		CP._quad(st, v.call(pa, x0), v.call(pb, x0), v.call(qb, x0), v.call(qa, x0), col, Vector3.LEFT)
+		CP._quad(st, v.call(pa, x1), v.call(pb, x1), v.call(qb, x1), v.call(qa, x1), col, Vector3.RIGHT)
 	P.grp0(st)
 
 

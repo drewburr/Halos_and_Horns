@@ -125,6 +125,11 @@ var verbose := false
 var near := Vector3.INF   # --near=x,y,z: only what is within 0.5 m of there, every ray printed
 var swap := ""   # --swap=res://path.gd: draw the dressing with that copy of the kind's script (e.g. one from git)
 var show_all := false
+var under := false   # (set per kind: structures also get the underside check, `_underside`)
+var flat := false    # (set per kind: FLAT_KINDS also get the same-plane check, `_same_plane`)
+var flat_box := {}    # (_flat_seen: each welded part's box and triangles)
+var flat_tris := {}
+var flat_list := false   # --flat: the same-plane check on every kind (to count them; FLAT_KINDS fail on any)
 var detail := false   # --detail: each finding's loop and the box of the part it is on (to find it in the code)
 var known_hit := {}   # which KNOWN lines matched something this run
 var dirs: Array[Vector3] = []
@@ -181,6 +186,8 @@ func _run() -> void:
 			show_all = true
 		elif a == "--detail":
 			detail = true
+		elif a == "--flat":
+			flat_list = true
 		elif a.begins_with("--swap="):
 			swap = a.substr(7)
 	var t_all := Time.get_ticks_msec()
@@ -194,6 +201,8 @@ func _run() -> void:
 				b.add_child(PropLib.make_visual(kind.substr(5)))
 			else:
 				b = Models.make_structure(kind, Vector3.ONE, look) if "/" in kind else HB.make(kind, look)
+			under = kind in UNDER_KINDS
+			flat = kind in FLAT_KINDS or flat_list
 			if swap != "":   # (an older copy of the kind's script draws the dressing: does the check find what Ted saw?)
 				for c in b.get_children():
 					if c.name != "Mesh" and c.name != "Body":
@@ -221,7 +230,7 @@ func _run() -> void:
 				if why == "":
 					bad += 1
 				if why == "" or show_all:
-					print("  %s %s look %d: %s at %s (%s), %.0f cm across, seen through from %s%s" % ["SEE-THROUGH" if why == "" else tag, kind, look, f["what"],
+					print("  %s %s look %d: %s at %s (%s), %.0f cm across, seen through from %s%s" % [("FLICKER" if f["what"] == "same plane" else "SEE-THROUGH") if why == "" else tag, kind, look, f["what"],
 							_v(f["at"]), f["src"], f["size"] * 100.0, f["from"], "" if why == "" else " [" + why + "]"])
 					if detail and f.has("comp"):
 						print("      %s; part %s" % [f.get("info", ""), _part_box(f["comp"])])
@@ -263,6 +272,8 @@ func _known(kind: String, f: Dictionary) -> String:
 
 
 func _allowed(kind: String, f: Dictionary) -> String:
+	if f["what"] == "open underneath" and UNDER_KNOWN.has(kind):
+		return UNDER_KNOWN[kind]
 	for a in ALLOWED:
 		if a[0] == kind and a[1] == f["what"] and (f["at"] as Vector3).distance_to(a[2]) <= a[3]:
 			return a[4]
@@ -483,6 +494,9 @@ func _scan(b: Node3D) -> Array:
 					pts.append(cen.lerp(pos[e[0]], 0.96))
 		if near != Vector3.INF and cen.distance_to(near) > 0.5:
 			continue
+		if cen.y < 0.0 and srcs[tsrc[es[0][2]]].contains("/Sole/"):
+			continue   # (a village sole's outline lies under the ground: it is open on purpose, and probing round it only
+			           # finds what was never in reach of a camera; the underside rays check it)
 		if verbose:
 			print("  hole at %s, %d edges, area %.4f, normal %s, src %s, first edge %s - %s" % [_v(cen), es.size(), area, _v(nrm.normalized()), srcs[tsrc[es[0][2]]], _v(pos[es[0][0]]), _v(pos[es[0][1]])])
 		var hit := _look(space, b, pts, nrm.normalized(), tcomp[es[0][2]], ext)
@@ -566,8 +580,185 @@ func _scan(b: Node3D) -> Array:
 			var hit := _look(space, b, [bx.get_center()], Vector3.ZERO, cp, bx.size.length())
 			if hit != "":
 				found.append({"what": "inverted", "at": bx.get_center(), "size": bx.size.length(), "src": srcs[tsrc[t0]], "from": hit, "cam": last_cam})
+	if under:
+		found.append_array(_underside(space))
+	if flat:
+		found.append_array(_same_plane())
 	body.free()
 	return found
+
+
+# Flicker (Ted, Dec 17: the lumber mill "flickers a little between different wall-states ... coloring differences
+# around the window and framing": its window sills and heads, and the rails, lay in the plaster's own plane; the
+# gallery's corner posts were drawn twice; beams crossing at the corners shared their faces). Two triangles facing
+# the same way, within 3 mm of one plane, that overlap by more than 4 cm2 fight in the depth buffer. A pair only
+# counts where a camera could see it: not inside another closed part (two beams crossing in a post never show).
+# One finding per 0.5 m and facing. FLAT_KINDS fail on any; --flat counts them on every kind.
+const FLAT_KINDS := ["medieval/building_lumbermill_blue"]
+
+
+func _same_plane() -> Array:
+	var nt := tv.size() / 3
+	flat_box = {}
+	flat_tris = {}
+	var buckets := {}
+	for t in nt:
+		var n := tn[t]
+		if n == Vector3.ZERO or tcull[t] == 1:
+			continue
+		var key := Vector4i(roundi(n.x * 40.0), roundi(n.y * 40.0), roundi(n.z * 40.0), floori(n.dot(pos[tv[t * 3]]) / 0.003))
+		if not buckets.has(key):
+			buckets[key] = PackedInt32Array()
+		buckets[key].append(t)
+	var cells := {}
+	for key: Vector4i in buckets:
+		var mine: PackedInt32Array = buckets[key]
+		var near := mine.duplicate()
+		var up := Vector4i(key.x, key.y, key.z, key.w + 1)
+		if buckets.has(up):
+			near.append_array(buckets[up])
+		for i in mine.size():
+			var t1 := mine[i]
+			var n := tn[t1]
+			var a1 := pos[tv[t1 * 3]]
+			var d1 := n.dot(a1)
+			if n.y < -0.9 and a1.y < 0.01:
+				continue   # (undersides on the ground: never seen)
+			var ax := n.cross(Vector3.UP if absf(n.y) < 0.9 else Vector3.RIGHT).normalized()
+			var ay := n.cross(ax)
+			var q1 := PackedVector2Array()
+			for k in 3:
+				q1.append(Vector2(pos[tv[t1 * 3 + k]].dot(ax), pos[tv[t1 * 3 + k]].dot(ay)))
+			for j in range(i + 1, near.size()):
+				var t2 := near[j]
+				if n.dot(tn[t2]) < 0.9995 or absf(n.dot(pos[tv[t2 * 3]]) - d1) > 0.003:
+					continue
+				var q2 := PackedVector2Array()
+				for k in 3:
+					q2.append(Vector2(pos[tv[t2 * 3 + k]].dot(ax), pos[tv[t2 * 3 + k]].dot(ay)))
+				for poly: PackedVector2Array in Geometry2D.intersect_polygons(q1, q2):
+					var area := 0.0
+					var cen := Vector2.ZERO
+					for k in poly.size():
+						area += poly[k].cross(poly[(k + 1) % poly.size()]) * 0.5
+						cen += poly[k]
+					area = absf(area)
+					if area < 0.0004:
+						continue
+					cen /= poly.size()
+					var p := ax * cen.x + ay * cen.y + n * d1
+					var ck := Vector4i(floori(p.x * 2.0), floori(p.y * 2.0), floori(p.z * 2.0), key.x * 10000 + key.y * 100 + key.z)
+					if cells.has(ck):
+						cells[ck]["size"] += area
+						continue
+					if not _flat_seen(p, n):
+						continue
+					cells[ck] = {"what": "same plane", "at": p, "size": area, "src": "%s | %s" % [srcs[tsrc[t1]], srcs[tsrc[t2]]], "from": "facing " + _v(n), "cam": [p + n, p]}
+	var out := []
+	for ck in cells:
+		cells[ck]["size"] = sqrt(cells[ck]["size"])   # (reported as the side of a square of that area)
+		out.append(cells[ck])
+	return out
+
+
+# Seen unless 4 mm in front of it is inside a closed part (two beams crossing in a post; a rail's end in a wall):
+# crossings of that part's faces counted along two rays, odd both ways. (Rays out from it to open air were fooled by
+# parts that overlap: from inside a post the first face met can be the front of the plate the post stands in.)
+func _flat_seen(p: Vector3, n: Vector3) -> bool:
+	var o := p + n * 0.004
+	if o.y < -0.001:
+		return false   # (under the ground)
+	if flat_box.is_empty():
+		for t in tv.size() / 3:
+			var cp := tcomp[t]
+			if not flat_box.has(cp):
+				flat_box[cp] = AABB(pos[tv[t * 3]], Vector3.ZERO)
+				flat_tris[cp] = PackedInt32Array()
+			for k in 3:
+				flat_box[cp] = (flat_box[cp] as AABB).expand(pos[tv[t * 3 + k]])
+			flat_tris[cp].append(t)
+	for cp in flat_box:
+		if not (flat_box[cp] as AABB).grow(0.001).has_point(o):
+			continue
+		var inside := true
+		for d: Vector3 in [Vector3(0.31, 0.83, 0.46).normalized(), Vector3(-0.52, 0.27, -0.81).normalized()]:
+			var hits := 0
+			for t: int in flat_tris[cp]:
+				if Geometry3D.ray_intersects_triangle(o, d, pos[tv[t * 3]], pos[tv[t * 3 + 1]], pos[tv[t * 3 + 2]]) != null:
+					hits += 1
+			if hits % 2 == 0:
+				inside = false
+				break
+		if inside:
+			return false
+	return true
+
+
+# Seen from below (Ted, Dec 17: the archery range "does not render properly from beneath": on a sculpted slope the land
+# drops away under a building's edge and Creative's camera looks up into it). The rest of this check treats the ground
+# as closed; here rays come up through y = 0 under the model, straight up and at 45 degrees, and a spot where two or
+# more of them meet the BACK of a single-sided face first is open underneath. Reported once per square metre.
+# Closed from below so far: the village buildings built by refined_village_a/b.gd (their shared `sole`). Still open
+# underneath (Dec 17, not fixed): the town buildings A-H, the crypt, refined_village_c's walls and fences, the dungeon's
+# walls and rubble, the coin hoard. Add a kind here once it is closed.
+const UNDER_KINDS := ["medieval/tent", "medieval/building_well_blue", "medieval/building_home_A_blue",
+		"medieval/building_home_B_blue", "medieval/building_church_blue", "medieval/building_tavern_blue",
+		"medieval/building_market_blue", "medieval/building_barracks_blue", "medieval/building_blacksmith_blue",
+		"medieval/building_archeryrange_blue", "medieval/building_castle_blue", "medieval/building_tower_A_blue",
+		"medieval/building_tower_B_blue", "medieval/building_tower_base_blue", "medieval/building_tower_catapult_blue",
+		"medieval/building_windmill_blue", "medieval/building_watermill_blue", "medieval/building_lumbermill_blue",
+		"medieval/building_mine_blue", "medieval/building_grain", "medieval/building_bridge_A", "medieval/building_bridge_B",
+		"medieval/building_scaffolding", "medieval/building_stage_A", "medieval/building_stage_B", "medieval/building_stage_C",
+		"medieval/building_destroyed", "medieval/building_dirt"]
+# Still open from below after the sole, on purpose or not fixed yet (Dec 17): a known finding, not a failure.
+const UNDER_KNOWN := {
+	"medieval/building_mine_blue": "the hill is a shell: the sole covers its foot, its slant shows from below",
+	"medieval/building_church_blue": "three spots by the porch steps at a slant (not fixed)",
+	"medieval/building_scaffolding": "open plank decks high up are seen from below at a slant",
+	"medieval/building_destroyed": "two spots under the fallen wall at a slant (not fixed)",
+	"medieval/building_bridge_B": "one spot under the ivy at a slant (not fixed)",
+}
+const UNDER_DIRS := [Vector3(0, 1, 0), Vector3(0.7071, 0.7071, 0), Vector3(-0.7071, 0.7071, 0), Vector3(0, 0.7071, 0.7071), Vector3(0, 0.7071, -0.7071)]
+func _underside(space: PhysicsDirectSpaceState3D) -> Array:
+	var lo := Vector3.INF
+	var hi := -Vector3.INF
+	for q in pos:
+		lo = lo.min(q)
+		hi = hi.max(q)
+	var cells := {}
+	var step := 0.25
+	var x := lo.x + step * 0.5
+	while x < hi.x:
+		var z := lo.z + step * 0.5
+		while z < hi.z:
+			var p := Vector3(x, 0.0, z)
+			var backs := 0
+			var tri := -1
+			for d: Vector3 in UNDER_DIRS:
+				var q := PhysicsRayQueryParameters3D.create(p - d * 0.6, p + d * (hi.y + 1.0) * 1.5, RAY_LAYER)
+				q.hit_back_faces = true
+				var r := space.intersect_ray(q)
+				if r.is_empty():
+					continue
+				var t: int = r["face_index"]
+				var c := tcull[t]
+				var front := tn[t].dot(d) < 0.0   # (the ray going up meets the front)
+				if c == 2 or (c == 0 and front) or (c == 1 and not front) or tn[t] == Vector3.ZERO:
+					continue
+				backs += 1
+				tri = t
+			if backs >= 2:
+				var key := Vector2i(floori(x), floori(z))
+				if not cells.has(key):
+					cells[key] = {"what": "open underneath", "at": p, "size": 1.0, "src": srcs[tsrc[tri]], "from": "below", "cam": [p - Vector3.UP, p], "n": 0}
+				cells[key]["n"] += 1
+			z += step
+		x += step
+	var out := []
+	for k in cells:
+		if cells[k]["n"] >= 2:   # (one spot in a metre: a ray down a seam)
+			out.append(cells[k])
+	return out
 
 
 func _bfind(par: Dictionary, i: int) -> int:

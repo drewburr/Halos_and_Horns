@@ -16,6 +16,10 @@
 #   1 Hellish      charred timber with faint embers in its cracks, ember-hot iron, basalt, horned finials, a horned
 #                  skull crest on the gallows, horns on the cage.
 #   2 Repentance   whitewashed timber worn to the grain, gilt iron, marble, haloed gold finials, a halo plaque with wings.
+#   3 Medieval     (Ted, Dec 17: "another option to match the medieval style of buildings ... with the same wood and
+#                  stonework so it matches better") the village buildings' own materials: their dark old oak in the
+#                  village lumber shader (refined_models.gd), their iron, their coursed limestone (refined_masonry.gd's
+#                  stone, refined_village_b.gd's colour); the shapes are look 0's.
 # Nothing usable-looking but the stair (it works); no baked props (Ted's Market rule).
 # Flicker safety: no lights; the embers (char cracks under 0.2 linear, hot iron under 0.5) pulse at 0.2 Hz, the
 # basalt's cracks are the fountains' at alpha 0.85, the skull's eyes holy_lights' "glow". No two faces of one facing
@@ -32,7 +36,7 @@ const WG = preload("res://scripts/wood_grain.gd")
 const KINDS := {"gallows": "Gallows (empty, climbable)", "stocks": "Stocks for two (pillory)",
 		"pillory_cage": "Gibbet cage on a post (empty)"}
 const LOOKS := ["Weathered: grey oak, black iron", "Hellish: charred timber, ember iron, horns",
-		"Repentance: whitewash and gold, halo"]
+		"Repentance: whitewash and gold, halo", "Medieval: the village's dark oak, iron and stone"]
 
 # Vertex colours, as seen. Char's alpha: 1 - how much its cracks glow. Ember iron's alpha: 1 - heat.
 const OAK := Color(0.5, 0.46, 0.41)
@@ -49,6 +53,12 @@ const BRONZE := Color(0.62, 0.43, 0.24)
 const HORN := Color(0.2, 0.16, 0.14)
 const EYE := Color(1.0, 0.3, 0.06)
 const SOCKET := Color(0.06, 0.05, 0.05)
+# Look 3's: refined_village_b.gd's OAK, IRON, and LIME in courses (ROWS, the masonry shader's alpha)
+const V_OAK := Color(0.5, 0.4, 0.31)
+const V_IRON := Color(0.2, 0.2, 0.21)
+const V_STONE := Color(0.64, 0.63, 0.6, 0.75)
+# bucket -> the village's own material (loaded when first used: refined_models.gd reaches back to this file)
+const VILLAGE := ["vtimber", "viron", "vstone"]
 
 # bucket -> material: own shaders [shader, mode], fountains' stone modes, the rest borrowed.
 const OWN := {"timber": ["wood", 0], "char": ["wood", 1], "white": ["wood", 2], "iron": ["iron", 0], "ember": ["iron", 1]}
@@ -129,7 +139,7 @@ static func make(kind := "gallows", look := 0) -> Node3D:
 # Every material these use (fx_warmup.gd can compile them before a round).
 static func materials() -> Array:
 	var out := []
-	for b in OWN.keys() + FT_MODES.keys() + ["rope", "glow"]:
+	for b in OWN.keys() + FT_MODES.keys() + ["rope", "glow"] + VILLAGE:
 		out.append(material(b))
 	return out
 
@@ -141,6 +151,10 @@ static func material(bucket: String) -> Material:
 		return PG.mat("rope")
 	if bucket == "glow":
 		return HL.material("glow")
+	match bucket:
+		"vtimber": return load("res://scripts/refined_models.gd").lumber_mat()
+		"viron": return load("res://scripts/refined_models.gd")._paint(Color.WHITE, 0.55, 0.55)
+		"vstone": return load("res://scripts/refined_masonry.gd")._mat("stone")
 	if not _mats.has(bucket):
 		var e: Array = OWN.get(bucket, ["wood", 0])
 		var m := ShaderMaterial.new()
@@ -167,6 +181,9 @@ static func _data(kind: String, look: int) -> Dictionary:
 
 static func _pal(look: int) -> Dictionary:
 	match look:
+		3:
+			return {"wood": "vtimber", "wc": V_OAK, "iron": "viron", "ic": V_IRON, "hot": V_IRON, "stone": "vstone", "sc": V_STONE,
+					"rope": Color(0.6, 0.5, 0.36), "bell": "bronze", "bc": BRONZE}
 		1:
 			return {"wood": "char", "wc": CHAR, "iron": "ember", "ic": EMBER, "hot": HOT, "stone": "basalt", "sc": BASALT,
 					"rope": Color(0.3, 0.22, 0.15), "bell": "ember", "bc": Color(0.24, 0.15, 0.12, 0.5)}
@@ -686,7 +703,7 @@ static func _beam(k, P: Dictionary, a: Vector3, b: Vector3, w: float, h: float, 
 
 # A chamfered block (wood buckets get grain), with collision unless told.
 static func _blk(k, bucket: String, c: Vector3, sz: Vector3, col: Color, bas := Basis(), solid := true, ch := 0.012) -> void:
-	if bucket in ["timber", "char", "white"]:
+	if bucket in ["timber", "char", "white", "vtimber"]:
 		k.board(k.st(bucket), c, sz, col, bas, ch)
 	else:
 		k.cbox(k.st(bucket), c, sz, ch, col, bas)

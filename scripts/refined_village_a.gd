@@ -522,8 +522,15 @@ static func _build(root: Node3D, id: String, make: Callable) -> void:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash(id)
 		make.call(k, rng)
-		return _finish(k))
+		var out := _finish(k)
+		var so := sole(out, ["canvas", "water", "glow", "beer"])
+		if so != null:
+			out.append(["sole", so])
+		return out)
 	for e: Array in made:
+		if e[0] == "sole":
+			put_sole(root, e[1])
+			continue
 		var mi := RM._put(root, e[1], _mat(e[0]))
 		mi.name = str(e[0]).replace(":", "_").capitalize()
 		if e[0] in ["glass", "water", "glow", "gold", "beer", "coal", "fruit"] or str(e[0]).begins_with("arm:"):
@@ -550,8 +557,230 @@ static func _fit(root: Node3D, id: String) -> void:
 	var s := Vector3(want.x / box.size.x, want.y / box.size.y, want.z / box.size.z)
 	var o := Vector3(-want.x * 0.5 - box.position.x * s.x, -box.position.y * s.y, -want.z * 0.5 - box.position.z * s.z)
 	for c in root.get_children():
-		if c is MeshInstance3D:
-			(c as MeshInstance3D).transform = Transform3D(Basis.from_scale(s), o)
+		if c is MeshInstance3D or c.name == "Sole":
+			(c as Node3D).transform = Transform3D(Basis.from_scale(s), o)
+
+
+# The sole (Ted, Dec 17: the archery range "does not render properly from beneath"). These buildings were drawn to be
+# seen from above the ground: plinths, floors and steps have tops and no bottoms, so where a sculpted slope drops
+# away under one, the camera looks up through it into the backs of its walls (and, in a hollow tower, up into the
+# void between the ground and its first floor). `sole(made)` looks straight down through the finished meshes on a
+# SOLE_CELL grid. Every spot whose lowest surface is within SOLE_GROUND of the model's foot, and every spot walled in
+# on all four sides by walls that come down near the ground (inside a hollow tower), gets a downward-facing cap at the
+# ground (4 mm under the foot, so `_fit` and the flicker check never see it), unless its lowest surface is already a
+# bottom lying on the ground; the caps are merged into rectangles and grown one cell into bare ground round the
+# edge, so no sliver stays open. Higher open undersides are left as drawn: reversed copies of the surfaces (tried:
+# all of them, the high ones, the steep ones; 4 mm under or on the same corners) each made new see-through edges
+# round the copies. The mine's hill is a shell whose slant shows from below (tests/test_faces.gd UNDER_KNOWN). Returns null when nothing
+# is open. Shared: refined_village_b.gd's `_make` calls it too.
+# `skip`: buckets drawn two-sided or not solid (canvas, water...). Checked by tests/test_faces.gd's underside rays.
+const SOLE_CELL := 0.1
+const SOLE_GROUND := 1.2
+const SOLE_COL := Color(0.3, 0.28, 0.25, RUBBLE)
+
+static func sole(made: Array, skip := []) -> ArrayMesh:
+	var tris := PackedVector3Array()
+	var ups := PackedByteArray()
+	var walls := PackedVector3Array()   # (upright triangles, for which spots are walled in)
+	var lo := Vector3.INF
+	var hi := -Vector3.INF
+	for e: Array in made:
+		if e[0] in skip:
+			continue
+		var mesh: ArrayMesh = e[1]
+		for si in mesh.get_surface_count():
+			if mesh.surface_get_primitive_type(si) != Mesh.PRIMITIVE_TRIANGLES:
+				continue
+			var arr := mesh.surface_get_arrays(si)
+			var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var nn = arr[Mesh.ARRAY_NORMAL]
+			var idx = arr[Mesh.ARRAY_INDEX]
+			var n_i: int = idx.size() if idx != null else v.size()
+			for t in n_i / 3:
+				var ia: int = idx[t * 3] if idx != null else t * 3
+				var ib: int = idx[t * 3 + 1] if idx != null else t * 3 + 1
+				var ic: int = idx[t * 3 + 2] if idx != null else t * 3 + 2
+				var a := v[ia]
+				var b := v[ib]
+				var c := v[ic]
+				lo = lo.min(a).min(b).min(c)
+				hi = hi.max(a).max(b).max(c)
+				var g := (b - a).cross(c - a)
+				if nn != null and (nn as PackedVector3Array).size() > ic:
+					if g.dot(nn[ia] + nn[ib] + nn[ic]) < 0.0:
+						g = -g
+				else:
+					g = -g   # (Godot's front is clockwise)
+				var gl := g.length()
+				if gl < 1e-9:
+					continue
+				if absf(g.y / gl) < 0.3:
+					walls.append(a)
+					walls.append(b)
+					walls.append(c)
+				if absf(g.y / gl) < 0.05:
+					continue   # (upright: it covers no ground)
+				tris.append(a)
+				tris.append(b)
+				tris.append(c)
+				ups.append(1 if g.y > 0.0 else 0)
+	if tris.is_empty():
+		return null
+	var C := SOLE_CELL
+	var nx := ceili((hi.x - lo.x) / C)
+	var nz := ceili((hi.z - lo.z) / C)
+	var low := PackedFloat32Array()
+	low.resize(nx * nz)
+	low.fill(INF)
+	var up := PackedByteArray()
+	up.resize(nx * nz)
+	up.fill(0)
+	for t in tris.size() / 3:
+		var a := tris[t * 3]
+		var b := tris[t * 3 + 1]
+		var c := tris[t * 3 + 2]
+		var i0 := maxi(0, floori((minf(a.x, minf(b.x, c.x)) - lo.x) / C - 0.5))
+		var i1 := mini(nx - 1, ceili((maxf(a.x, maxf(b.x, c.x)) - lo.x) / C - 0.5))
+		var j0 := maxi(0, floori((minf(a.z, minf(b.z, c.z)) - lo.z) / C - 0.5))
+		var j1 := mini(nz - 1, ceili((maxf(a.z, maxf(b.z, c.z)) - lo.z) / C - 0.5))
+		var d := (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z)
+		if absf(d) < 1e-12:
+			continue
+		for i in range(i0, i1 + 1):
+			var px := lo.x + (i + 0.5) * C
+			for j in range(j0, j1 + 1):
+				var pz := lo.z + (j + 0.5) * C
+				var w1 := ((px - a.x) * (c.z - a.z) - (c.x - a.x) * (pz - a.z)) / d
+				var w2 := ((b.x - a.x) * (pz - a.z) - (px - a.x) * (b.z - a.z)) / d
+				if w1 < -1e-6 or w2 < -1e-6 or w1 + w2 > 1.0 + 1e-6:
+					continue
+				var y := a.y + w1 * (b.y - a.y) + w2 * (c.y - a.y)
+				var q := j * nx + i
+				if y < low[q]:
+					low[q] = y
+					up[q] = ups[t]
+	# what each open cell's cap is: its height (ground or just under the surface), or NAN for none
+	var cap := PackedFloat32Array()
+	cap.resize(nx * nz)
+	cap.fill(NAN)
+	# walled-in spots: a wall that comes down within SOLE_GROUND of the foot on its row both ways and its column both ways
+	var wall := PackedByteArray()
+	wall.resize(nx * nz)
+	wall.fill(0)
+	for t in walls.size() / 3:
+		var tri := [walls[t * 3], walls[t * 3 + 1], walls[t * 3 + 2]]
+		if minf(tri[0].y, minf(tri[1].y, tri[2].y)) - lo.y > SOLE_GROUND:
+			continue
+		for e in 3:
+			var a: Vector3 = tri[e]
+			var b: Vector3 = tri[(e + 1) % 3]
+			var steps := maxi(1, ceili(Vector2(b.x - a.x, b.z - a.z).length() / (C * 0.5)))
+			for k in steps + 1:
+				var p := a.lerp(b, float(k) / steps)
+				var i := clampi(floori((p.x - lo.x) / C), 0, nx - 1)
+				var j := clampi(floori((p.z - lo.z) / C), 0, nz - 1)
+				wall[j * nx + i] = 1
+	var inside := PackedByteArray()
+	inside.resize(nx * nz)
+	inside.fill(0)
+	var seen := PackedByteArray()
+	seen.resize(nx * nz)
+	for pass_ in 4:   # (-x, +x, -z, +z: has a wall been met on the way here?)
+		seen.fill(0)
+		var along_x := pass_ < 2
+		var back := pass_ % 2 == 1
+		var outer := nz if along_x else nx
+		var inner := nx if along_x else nz
+		for o in outer:
+			var met := false
+			for m in inner:
+				var mm := inner - 1 - m if back else m
+				var q := o * nx + mm if along_x else mm * nx + o
+				if wall[q] == 1:
+					met = true
+				if met:
+					seen[q] = 1
+		for q in nx * nz:
+			if pass_ == 0:
+				inside[q] = seen[q]
+			else:
+				inside[q] = inside[q] & seen[q]
+	var ground := lo.y - 0.004
+	for q in nx * nz:
+		if low[q] == INF:
+			if inside[q] == 1:
+				cap[q] = ground
+			continue
+		if low[q] - lo.y <= SOLE_GROUND or inside[q] == 1:
+			if up[q] == 1 or low[q] - lo.y > 0.02:
+				cap[q] = ground
+	for q in nx * nz:   # (grow the ground caps one cell into uncovered ground)
+		if low[q] == INF:
+			var i := q % nx
+			var j := q / nx
+			for o: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var ii := i + o.x
+				var jj := j + o.y
+				if ii >= 0 and jj >= 0 and ii < nx and jj < nz and low[jj * nx + ii] != INF and cap[jj * nx + ii] == ground:
+					cap[q] = ground
+					break
+	var st := P.begin()
+	var done := PackedByteArray()
+	done.resize(nx * nz)
+	done.fill(0)
+	var n := 0
+	for j in nz:
+		for i in nx:
+			var q := j * nx + i
+			if done[q] == 1 or is_nan(cap[q]):
+				continue
+			var h := cap[q]
+			var i2 := i
+			while i2 + 1 < nx and done[j * nx + i2 + 1] == 0 and is_equal_approx(cap[j * nx + i2 + 1], h):
+				i2 += 1
+			var j2 := j
+			var grow := true
+			while grow and j2 + 1 < nz:
+				for ii in range(i, i2 + 1):
+					var qq := (j2 + 1) * nx + ii
+					if done[qq] == 1 or not is_equal_approx(cap[qq], h):
+						grow = false
+						break
+				if grow:
+					j2 += 1
+			for jj in range(j, j2 + 1):
+				for ii in range(i, i2 + 1):
+					done[jj * nx + ii] = 1
+			var x0 := lo.x + i * C
+			var x1 := lo.x + (i2 + 1) * C
+			var z0 := lo.z + j * C
+			var z1 := lo.z + (j2 + 1) * C
+			P.grp(st)
+			CP._quad(st, Vector3(x0, h, z0), Vector3(x1, h, z0), Vector3(x1, h, z1), Vector3(x0, h, z1), SOLE_COL, Vector3.DOWN)
+			n += 1
+	P.grp0(st)
+	if n == 0:
+		return null
+	return CP._end(st, true)
+
+
+# The sole goes in as a one-copy MultiMeshInstance3D named "Sole": `RM._stand` and `_fit` stand a model on the lowest of
+# its MeshInstances, and the sole (4 mm under the foot, a cell past its edges) must not lift or shift the building; it
+# is moved along with the rest. No collision (Models builds that from MeshInstances), no shadow.
+static func put_sole(root: Node3D, mesh: ArrayMesh, at := Transform3D.IDENTITY) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = 1
+	mm.set_instance_transform(0, Transform3D.IDENTITY)
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = _mat("stone")
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.transform = at
+	mmi.name = "Sole"
+	root.add_child(mmi)
+	return mmi
 
 
 # ---------------------------------------------------------------- the kit: flat shapes
