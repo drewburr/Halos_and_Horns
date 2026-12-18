@@ -185,8 +185,10 @@ static func _dense(base: Array, spans: Array, descending: bool) -> Array:
 
 
 # A soft fur clump's lift: f runs 0..1 along a clump from its root to its free tip (which stands out most).
+# (Dec 18, Ted: "small, even, smooth tufts", not ones that "randomly stick out all over": a rounded scallop, smooth at
+# both ends and fullest a little past its middle, instead of a sawtooth that dropped off a cliff at its tip.)
 static func _clump(f: float) -> float:
-	return pow(f, 1.5) * smoothstep(1.0, 0.93, f)
+	return pow(sin(PI * f), 1.4) * (0.75 + 0.25 * f)
 
 
 # [point, normal] on her fitted torso at angle a, height y, d out; on her front / back at x.
@@ -324,7 +326,7 @@ static func _arm(b, side: float) -> void:
 		var ring := []
 		for j in ARM_SIDES:
 			var phi := TAU * j / float(ARM_SIDES)
-			var st := _h(j * 31 + (5 if side > 0.0 else 9))
+			var st := 0.5 * float(j % 2) / 0.7   # (even: each column half a tuft off the next, as on the legs)
 			var m := _arm_masks(x, phi)
 			var d := 0.0
 			d += 0.0 * m.x * _clump(fposmod((x - 0.3) / 0.024 + st * 0.7, 1.0))
@@ -376,23 +378,26 @@ static func _leg_d(y: float, a: float, st: float) -> float:
 	d += 0.03 * F.g(y - 0.43, 0.17) * lerpf(1.0, 0.55, inn)         # the shank all round
 	d += 0.018 * F.g(y - 0.24, 0.05) * smoothstep(0.1, -0.8, cz)    # the hock: a heel high off the ground
 	d += 0.03 * F.g(y - 0.17, 0.07)                                 # a thick ankle into the paw
-	# tufts only where the leg is its own outline (outside, behind the calf, the ankle's ruff), and only on some
-	# columns (each its own beat): a soft, broken edge, not rings round the leg
-	var sparse := smoothstep(0.3, 0.6, fposmod(st * 7.31, 1.0))
-	d += 0.022 * sparse * _thigh_mask(y, sx) * _clump(fposmod((1.06 - y) / 0.045 + st, 1.0))
-	d += 0.018 * sparse * _calf_mask(y, cz) * _clump(fposmod((0.68 - y) / 0.04 + st, 1.0))
-	d += (0.01 + 0.012 * sparse * F.g(y - 0.13, 0.03)) * _ankle_mask(y) * _clump(fposmod((0.25 - y) / 0.028 + st * 0.6, 1.0))
+	# tufts only where the leg is its own outline (outside, behind the calf, the ankle's ruff): a soft, broken edge,
+	# not rings round the leg
+	# (Dec 18, Ted's note: every column now carries tufts of one size on one spacing, each column half a tuft off its
+	# neighbour (st is 0 or 0.5), with only a small wobble in size: even, slightly ragged, no random spikes)
+	var wob := 0.88 + 0.24 * fposmod(st * 7.31, 1.0)
+	d += 0.013 * wob * _thigh_mask(y, sx) * _clump(fposmod((1.06 - y) / 0.05 + st, 1.0))
+	d += 0.011 * wob * _calf_mask(y, cz) * _clump(fposmod((0.68 - y) / 0.045 + st, 1.0))
+	d += 0.008 * wob * _ankle_mask(y) * _clump(fposmod((0.25 - y) / 0.032 + st, 1.0))
 	return d
 
 
 static func _leg(b, side: float) -> void:
-	var ys := _dense(F.leg_ys(F.LEG_TOP, F.LEG_BOT), [[0.72, 1.06, 0.016], [0.36, 0.68, 0.016], [0.115, 0.24, 0.0115]], true)
+	# (rings close enough in the tufted bands that a tuft is drawn round, not stepped: five or more rings each)
+	var ys := _dense(F.leg_ys(F.LEG_TOP, F.LEG_BOT), [[0.72, 1.06, 0.01], [0.36, 0.68, 0.009], [0.115, 0.24, 0.0064]], true)
 	var rings := []
 	for y: float in ys:
 		var ring := []
 		for j in LEG_SIDES:
 			var a := TAU * j / LEG_SIDES
-			ring.append(F.leg_point(side, y, a, _leg_d(y, a, _h(j * 17 + (3 if side > 0.0 else 8)))))
+			ring.append(F.leg_point(side, y, a, _leg_d(y, a, 0.5 * float(j % 2))))
 		rings.append(ring)
 	b.tube(rings, false, [], true)
 

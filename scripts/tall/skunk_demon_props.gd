@@ -4,7 +4,7 @@
 #
 # Model space at rest (tall_kit.gd): +Z her front, +X her LEFT (her right side is -X), the T-pose.
 #   - The tail (rebuilt from scratch Dec 18): a round, soft plume rising behind her left side in an S, its surface soft
-#     overlapping clumps, fine locks lying along its outline and a splayed brush at the tip; black with two clean white
+#     overlapping clumps, fine locks lying along its outline and a soft round white fan at the tip; black with two clean white
 #     stripes along it (see "the tail" below). Skinned to the Sway helper bones (written with the stand-ins
 #     kneeIK.l/.r, elbowIK.l/.r, remapped by skunk_demon.gd's Sway.remapped). Its fur is skunk_fur.gd's, lying along it.
 #   - Ghost fire and smoke (GHOST_SHADER): ribbons whose vertices all sit on one anchor point; the shader stands each
@@ -103,24 +103,24 @@ const TAIL_PTS := [
 	Vector3(0.33, 0.845, -0.3),
 	Vector3(0.46, 0.91, -0.33),
 	Vector3(0.53, 1.07, -0.34),
-	Vector3(0.53, 1.28, -0.345),
-	Vector3(0.5, 1.48, -0.35),
-	Vector3(0.51, 1.67, -0.35),
-	Vector3(0.58, 1.84, -0.35),
-	Vector3(0.69, 1.95, -0.37),
-	Vector3(0.81, 1.985, -0.4),
-	Vector3(0.9, 1.93, -0.44),
+	Vector3(0.53, 1.24, -0.345),
+	Vector3(0.51, 1.4, -0.35),
+	Vector3(0.55, 1.53, -0.355),
+	Vector3(0.64, 1.63, -0.37),
+	Vector3(0.76, 1.68, -0.39),
+	Vector3(0.87, 1.65, -0.42),
+	Vector3(0.93, 1.57, -0.45),
+	Vector3(0.92, 1.49, -0.47),
 ]
-# [t along, radius]: slim at the root, a full round plume from the rise up, closing into the brush at the tip
+# [t along, radius]: slim at the root, a full round plume from the rise up, rounding off softly at the white tip
 const TAIL_R := [[0.0, 0.038], [0.06, 0.052], [0.15, 0.074], [0.3, 0.105], [0.5, 0.13], [0.7, 0.147], [0.84, 0.164],
-		[0.91, 0.167], [0.96, 0.133], [0.99, 0.065], [1.0, 0.02]]
+		[0.91, 0.167], [0.95, 0.157], [0.98, 0.118], [0.995, 0.066], [1.0, 0.03]]
 const TAIL_N := 60
 const TAIL_SIDES := 30
 # where each Sway bone takes over (t along the spine)
 const T_P := [0.0, 0.2, 0.46, 0.72]
-# fine locks along the outline, and the brush at the tip
+# fine locks along the outline
 const FRINGE := 66
-const BRUSH := 22
 const LOCK_RINGS := 5
 const LOCK_SIDES := 6
 
@@ -173,7 +173,8 @@ static func _stripe(t: float, x: float) -> float:
 	var o0 := lerpf(0.74, 0.82, smoothstep(0.2, 0.85, t))
 	var w := smoothstep(i0 - 0.05, i0 + 0.05, a) * (1.0 - smoothstep(o0 - 0.05, o0 + 0.05, a))
 	# (black again over the last of the rounded end: seen from the side the bands met at its pole like a pinwheel)
-	return w * smoothstep(0.07, 0.17, t) * (1.0 - smoothstep(0.955, 0.99, t))
+	# (Dec 18: the end of the curl is all white, the soft white fan of the picture's tip)
+	return lerpf(w, 1.0, smoothstep(0.86, 0.94, t)) * smoothstep(0.07, 0.17, t)
 
 
 # Smooth 3D value noise, 0..1 (deterministic: every screen builds the same tail).
@@ -258,16 +259,13 @@ static func _tail_mesh() -> ArrayMesh:
 	# Each FOLLOWS the tail's curve (a straight lock left the outside of every bend as a point) and rises off it only a
 	# little toward its end: a soft, broken outline, never spikes.
 	for k in FRINGE:
-		var t := lerpf(0.12, 0.88, (float(k) + K.hash1(k * 3.1)) / FRINGE)
+		# (Dec 18, Ted: small, even, smooth tufts: one size, evenly spaced along it, alternating sides)
+		var t := lerpf(0.12, 0.84, (float(k) + 0.5) / FRINGE)
 		var th := _band_th(0 if k % 3 != 2 else 1, k)
 		var R := K.curve(TAIL_R, t)
-		_lock(b, vt, vf, vc, t, R * lerpf(0.7, 1.15, K.hash1(k * 9.7)), th, 0.86, 1.14, 0.0, R * 0.42, 0.55)
-	# ---- the fanned tip: the plume flares (TAIL_R) and rounds off, and broader soft locks run on past its end, spreading
-	# out at the two edges seen from in front (so it fans in the picture's plane); the stripes carry on over them
-	for k in BRUSH:
-		var t := lerpf(0.8, 0.96, (float(k) + K.hash1(k * 1.7)) / BRUSH)
-		var th := _band_th(k % 3, k + 101)
-		_lock(b, vt, vf, vc, t, lerpf(0.1, 0.15, K.hash1(k * 4.4)), th, 0.72, 1.18, 0.12, 0.062, 0.65)
+		_lock(b, vt, vf, vc, t, R * 0.8, th, 0.86, 1.12, 0.0, R * 0.36, 0.55)
+	# ---- the tip: no locks of its own (Dec 18, Ted: no spikes there): the plume rounds off softly (TAIL_R) and its
+	# end is all white (_stripe), the soft white fan of the picture
 	var m := b.commit()
 	_cache["plume"] = SF.with_rest_normals(_tail_finish(m, vt, vf, vc))
 	return _cache["plume"]
@@ -324,7 +322,7 @@ static func _lock(b, vt: PackedFloat32Array, vf: PackedVector3Array, vc: PackedC
 		var e: Vector3 = (at[2] as Vector3) * cos(th) + (at[3] as Vector3) * sin(th)
 		if s == 0:
 			e0 = e
-		# (past where the plume rounds off its radius is held at the flare's, so the brush spreads instead of closing)
+		# (a lock running on to where the plume rounds off keeps its own radius instead of sinking in with it)
 		var R := maxf(K.curve(TAIL_R, minf(tt, 1.0)), R0 * lerpf(1.0, 0.9, u)) if tt > 0.9 else K.curve(TAIL_R, tt)
 		var p: Vector3 = (at[0] as Vector3) + e * R * lerpf(r0, r1, u * u)
 		p += e * splay * len * u * u
@@ -493,7 +491,7 @@ static func _ghost_mat(pend: bool) -> ShaderMaterial:
 		"c_tip": Color(FIRE_TIP), "c_smoke": Color(SMOKE), "pend": pend, "grip": _grip()})
 
 
-# Teal smoke rising off the top of the plume and out of the brush at its tip (the picture: wisps streaming up off it).
+# Teal smoke rising off the top of the plume and out of its white tip (the picture: wisps streaming up off it).
 static func _tail_smoke_mesh() -> ArrayMesh:
 	if _cache.has("plume_smoke"):
 		return _cache["plume_smoke"]

@@ -195,23 +195,25 @@ static func _ell(d: Vector3, c: Vector3, r: Vector3) -> float:
 	return (-bq + sqrt(disc)) / (2.0 * a)
 
 
-# The muzzle: short, from between the cheeks to a rounded end under the nose (< 1 inside).
+# The muzzle: a short skunk snout, from between the cheeks tapering to a rounded end under the nose (< 1 inside).
+# (Dec 18, Ted: the first was pushed in so flat it made her look dim. It now reaches 2.8 cm further forward, the nose
+# clearly ahead of her eyes, the cheeks tapering into it.)
 static func _muzzle_f(q: Vector3) -> float:
-	var tz := clampf(q.z / 0.12, 0.0, 1.0)
-	var rx := lerpf(0.042, 0.019, pow(tz, 0.9))
-	var ry := lerpf(0.037, 0.019, tz)
-	var yc := lerpf(0.0, -0.017, tz)
-	var z := (q.z - 0.054) / 0.068
+	var tz := clampf(q.z / 0.15, 0.0, 1.0)
+	var rx := lerpf(0.042, 0.0175, pow(tz, 0.8))
+	var ry := lerpf(0.037, 0.0185, pow(tz, 0.9))
+	var yc := lerpf(0.0, -0.019, tz)
+	var z := (q.z - 0.066) / 0.084
 	return pow(absf(q.x) / rx, 2.2) + pow(absf(q.y - yc) / ry, 2.2) + pow(absf(z), 4.0)
 
 
 # The lower jaw: under the muzzle, rounding to a soft U chin.
 static func _jaw_f(q: Vector3) -> float:
-	var tz := clampf(q.z / 0.1, 0.0, 1.0)
-	var rx := lerpf(0.044, 0.024, pow(tz, 0.85))
-	var ry := lerpf(0.045, 0.024, tz)
-	var yc := lerpf(-0.035, -0.056, tz)
-	var z := (q.z - 0.04) / 0.062
+	var tz := clampf(q.z / 0.12, 0.0, 1.0)
+	var rx := lerpf(0.044, 0.022, pow(tz, 0.85))
+	var ry := lerpf(0.045, 0.023, tz)
+	var yc := lerpf(-0.035, -0.058, tz)
+	var z := (q.z - 0.048) / 0.07
 	return pow(absf(q.x) / rx, 2.0) + pow(absf(q.y - yc) / ry, 2.0) + pow(absf(z), 3.0)
 
 
