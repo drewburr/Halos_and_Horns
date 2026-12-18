@@ -8,7 +8,8 @@
 #     all drawn by skunk_fur.gd (SF) so the black and cream match her body exactly;
 #   - big glowing teal eyes, heavy lids lined black with a flicked wing and lashes;
 #   - an open fanged grin: the mouth a pocket pressed into the shell (straight back, so the shader paints it from the
-#     same outline), black lips, a row of real upper teeth with two modest canines, small lower teeth, a pink tongue, a smirk higher on her left;
+#     same outline), black lips, two small upper fangs hanging from the roof of her mouth (only their points show
+#     below the upper lip), a pink tongue, a smirk higher on her left;
 #   - round ears high on the sides of her head, black with a dusky pink inside, poking out of her hair;
 #   - her hair: a cap over the skull (its hairline a soft rise out of the fur), a side-swept fringe (a wide WHITE
 #     streak on her right falling beside her face to the jaw, black on her left), and the long fall down past her
@@ -275,12 +276,6 @@ static func mouth_top(x: float) -> float:
 	return M_Y + 0.0018 * u - 0.004 * (1.0 - u * u)
 
 
-# The bottom of the open grin (its lower lip's edge) at x, from C (as in mouth_v).
-static func mouth_bot(x: float) -> float:
-	var u := clampf(x / M_W, -1.0, 1.0)
-	return M_Y + 0.0018 * u - 0.022 * pow(1.0 - u * u, 0.6)
-
-
 static func mouth_v(x: float, y: float) -> float:
 	var u := clampf(x / M_W, -1.0, 1.0)
 	var k := 1.0 - u * u
@@ -452,64 +447,80 @@ static func _nose(b) -> void:
 		return Vector3(dd.x * w, dd.y * 0.0076, dd.z * 0.0088))
 
 
-# ---------------- her teeth ----------------
-# (Round 7, rebuilt from scratch. Ted: the fangs looked "stupid", "sticking out of her gums". Now a whole row set just
-# behind each lip, every tooth's root buried in the head past the lip line, so no gum shows anywhere: from the upper lip
-# six small incisors, squarish and close set, and near the mouth's corners two modest canines curving a little in; from
-# the lower lip two small canines rising (as in the picture).)
-const UPPER_INCISORS := [0.0031, 0.0093, 0.0153]   # |x| of each pair (from C)
-const UPPER_CANINE := 0.0212
-const LOWER_CANINE := 0.0175
-const TOOTH_BACK := 0.0022                          # a tooth's front, behind the lip's front
-const TOOTH_BURY := 0.002                           # how far its root runs on past the lip line, out of sight
+# ---------------- her fangs ----------------
+# (Round 8, rebuilt from scratch. Ted: the row of regular teeth made her look goofy, and "the canines STILL come from
+# the lips". Now only two small upper fangs and nothing else: each hangs from the roof of her mouth a few millimetres
+# behind the upper lip, its root running up out of sight inside her head, so only its point shows below the lip, and
+# nothing touches the lip. The pocket is pressed into a coarse grid, so its walls are not where mouth_v puts them: near
+# the corners its roof IS the lip (the shader's black line runs a long way back along it). So the fangs hang where the
+# roof is mouth-coloured, about a third of the way out to the corners (as in the picture), and each is placed on the
+# shell as built: the lip's front straight ahead of it and the roof straight above it are found by casting rays at the
+# shell's triangles.)
+const FANG_X := 0.0112      # |x| of a fang (from C)
+const FANG_BACK := 0.0032   # its middle, behind the lip's front (measured at the lower edge of the black line)
+const FANG_RX := 0.0015     # its half width where it leaves the roof (side to side; its root above narrows)
+const FANG_RZ := 0.001      # its half depth there (front to back)
+const FANG_SHOW := 0.0036   # how far its point hangs below where its front leaves the roof
 
 
 static func _teeth(b) -> void:
+	# the shell's triangles round the mouth (the shell is the bag's first smoothing group)
+	var tris := PackedVector3Array()
+	for i in range(0, b.idx.size(), 3):
+		var a: int = b.idx[i]
+		if b.grp[a] != 0:
+			continue
+		var q: Vector3 = b.v[a] - C
+		if absf(q.x) < 0.045 and q.y < -0.015 and q.y > -0.075 and q.z > 0.04:
+			tris.append(b.v[a])
+			tris.append(b.v[b.idx[i + 1]])
+			tris.append(b.v[b.idx[i + 2]])
 	for s: float in [-1.0, 1.0]:
-		for ax: float in UPPER_INCISORS:
-			_incisor(b, ax * s, true, 0.00305, 0.0024)
-		_canine(b, UPPER_CANINE * s, true, 0.0058, 0.0019)
-		_canine(b, LOWER_CANINE * s, false, 0.0033, 0.0015)
+		_fang(b, s, tris)
 
 
-# [the lip's front at (x, y), along the lip (to her left), out of her face] there.
-static func _lip_frame(x: float, y: float) -> Array:
-	var tx := (surface_at(x + 0.001, y) - surface_at(x - 0.001, y)).normalized()
-	return [surface_at(x, y), tx, tx.cross(Vector3.UP).normalized()]
+# How far along a ray the nearest of the triangles is (-1 if none).
+static func _cast(tris: PackedVector3Array, from: Vector3, dir: Vector3) -> float:
+	var best := -1.0
+	for i in range(0, tris.size(), 3):
+		var hit = Geometry3D.ray_intersects_triangle(from, dir, tris[i], tris[i + 1], tris[i + 2])
+		if hit != null:
+			var d := ((hit as Vector3) - from).length()
+			if best < 0.0 or d < best:
+				best = d
+	return best
 
 
-# An incisor at x: a small squarish blade with softened corners, half width hw, `vis` showing below the upper lip (or
-# above the lower). (Round ones read as a string of beads.)
-static func _incisor(b, x: float, upper: bool, hw: float, vis: float) -> void:
-	var fr := _lip_frame(x, mouth_top(x) if upper else mouth_bot(x))
-	var dn := -1.0 if upper else 1.0
-	var tx: Vector3 = fr[1]
-	var fw: Vector3 = fr[2]
-	var hh := (vis + TOOTH_BURY) * 0.5
-	var ht := 0.0012
-	var cen: Vector3 = (fr[0] as Vector3) + Vector3.UP * dn * (vis - TOOTH_BURY) * 0.5 - fw * (TOOTH_BACK + ht)
+# The height of the roof of her mouth straight above face position (x, z) (from C).
+static func _roof(tris: PackedVector3Array, x: float, z: float) -> float:
+	var top := mouth_top(x)
+	var y0 := top - 0.004
+	var up := _cast(tris, C + Vector3(x, y0, z), Vector3.UP)
+	if up < 0.0 or y0 + up > top + 0.002:
+		return top - 0.002
+	return y0 + up
+
+
+# A fang on side s: an oval cone (wider side to side) hanging from the roof, its root running on up into her head, its
+# point a little forward and in toward her middle, its front curving a little.
+static func _fang(b, s: float, tris: PackedVector3Array) -> void:
+	var x := FANG_X * s
+	var top := mouth_top(x)
+	var ahead := _cast(tris, C + Vector3(x, top - 0.0006, 0.2), Vector3.FORWARD)
+	var zc := (0.2 - ahead if ahead >= 0.0 else surface_at(x, top).z - C.z - 0.004) - FANG_BACK
+	var yr := _roof(tris, x, zc)
+	var j := C + Vector3(x, yr, zc)
+	var tip := C + Vector3(x - s * 0.0004, _roof(tris, x, zc + FANG_RZ) - FANG_SHOW, zc + 0.0005)
+	var root := C + Vector3(x, yr + 0.0022, zc - 0.0004)
+	var path := K.spline([root, j, j.lerp(tip, 0.55) + Vector3(0.0, 0.0, 0.00015), tip], 12)
+	var last := float(path.size() - 1)
 	b.group()
 	b.paint(Color(1, 1, 1, 1), P_TOOTH)
-	blob_fixed(b, cen, 6, 10, func(dd: Vector3) -> Vector3:
-		return tx * signf(dd.x) * pow(absf(dd.x), 0.4) * hw + Vector3.UP * signf(dd.y) * pow(absf(dd.y), 0.5) * hh \
-				+ fw * dd.z * ht)
-
-
-# A canine at x: a round tooth `vis` long past the lip, r0 thick, its point curving a little in toward her middle.
-static func _canine(b, x: float, upper: bool, vis: float, r0: float) -> void:
-	var fr := _lip_frame(x, mouth_top(x) if upper else mouth_bot(x))
-	var dn := -1.0 if upper else 1.0
-	var s := signf(x)
-	var tx: Vector3 = fr[1]
-	var fw: Vector3 = fr[2]
-	var dv := Vector3.UP * dn
-	var root: Vector3 = (fr[0] as Vector3) - fw * (TOOTH_BACK + r0) - dv * TOOTH_BURY
-	var path := K.spline([root, root + dv * TOOTH_BURY, root + dv * (TOOTH_BURY + vis * 0.55) - tx * s * 0.0004,
-			root + dv * (TOOTH_BURY + vis) - tx * s * 0.0012 - fw * 0.0004], 8)
-	b.group()
-	b.paint(Color(1, 1, 1, 1), P_TOOTH)
-	b.round_tube(path, fw, 10, func(t: float) -> float:
-		return r0 * (1.0 if t < 0.3 else pow(1.0 - (t - 0.3) / 0.7, 0.8)) + 0.0002)
+	b.sweep(path, Vector3.BACK, 12, func(i: int, k: int) -> Vector2:
+		var t := float(i) / last
+		var w := 0.65 + 1.05 * t if t < 1.0 / 3.0 else maxf(1.0 - (t - 1.0 / 3.0) * 1.5, 0.0)
+		var a := TAU * k / 12.0
+		return Vector2(cos(a) * maxf(FANG_RX * w, 0.00012), sin(a) * maxf(FANG_RZ * w, 0.00012)))
 
 
 # A lock: a soft blade along the points (its face up `nrm`), widest near the root, tapering to a point. COLOR carries
@@ -530,18 +541,25 @@ static func _lock(b, pts: Array, wid: float, thick: float, white: float, part: f
 		return Vector2(cos(a) * w, y))
 
 
-# Lashes: three flicked up and out from the outer end of each upper lid, longer toward the corner.
+# Lashes: three flicked up and out from the outer end of each upper lid, longer toward the corner. (Round 8, Ted: one
+# grew out of her eyeball. They now root on the lid itself, just above the lid line the eye shader draws, on the eye's
+# real (wider, turned out) shape, and leave it outward, so none comes out of the white.)
 static func _lashes(b, s: float, ec: Vector3) -> void:
 	var gz := Vector3(0.05 * s, 0.02, 1.0).normalized()
 	var sx := Vector3(0, 1, 0).cross(gz).normalized()
 	var sy := gz.cross(sx)
+	var ax := Vector3(0.3 * s, 0.03, 0.95).normalized()
+	var side := Vector3(0, 1, 0).cross(ax).normalized()
 	for k in 3:
-		var lx := s * (0.5 + 0.17 * k)
-		var ly := 0.68 - 0.14 * k
+		var ux := 0.42 + 0.17 * k
+		var lx := s * ux
+		var ly := 0.46 + 0.14 * ux + 0.07
 		var fz := sqrt(maxf(1.0 - lx * lx - ly * ly, 0.0))
-		var root := ec + (gz * fz + sx * lx + sy * ly).normalized() * EYE_R * 1.02
+		var d := (gz * fz + sx * lx + sy * ly).normalized()
+		var r := EYE_R / sqrt(pow(d.dot(side) / 1.08, 2.0) + d.y * d.y + pow(d.dot(ax), 2.0))
+		var root := ec + d * r * 0.99
 		var L := 0.008 + 0.003 * k
-		var out := Vector3(s, 0.0, -0.15).normalized()
+		var out := (Vector3(s, 0.0, -0.15).normalized() * 0.7 + d * 0.7).normalized()
 		var pts := [root, root + out * L * 0.45 + Vector3(0, L * 0.3, 0.002), root + out * L + Vector3(0, L * 0.75, 0.0)]
 		_lock(b, pts, 0.0021, 0.0007, 0.0, P_LASH, 4, 4)
 
