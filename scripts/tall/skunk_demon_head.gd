@@ -8,7 +8,7 @@
 #     all drawn by skunk_fur.gd (SF) so the black and cream match her body exactly;
 #   - big glowing teal eyes, heavy lids lined black with a flicked wing and lashes;
 #   - an open fanged grin: the mouth a pocket pressed into the shell (straight back, so the shader paints it from the
-#     same outline), black lips, a row of upper teeth, a pink tongue, two little fangs, a smirk higher on her left;
+#     same outline), black lips, a row of upper teeth, a pink tongue, two fangs hanging inside it, a smirk higher on her left;
 #   - round ears high on the sides of her head, black with a dusky pink inside, poking out of her hair;
 #   - her hair: a cap over the skull (its hairline a soft rise out of the fur), a side-swept fringe (a wide WHITE
 #     streak on her right falling beside her face to the jaw, black on her left), and the long fall down past her
@@ -445,16 +445,20 @@ static func _nose(b) -> void:
 		return Vector3(dd.x * w, dd.y * 0.0076, dd.z * 0.0088))
 
 
-# Two little fangs down from the upper lip.
+# Two fangs hanging INSIDE the mouth (round 6, Ted: they read as painted on her upper lip, the old ones sat on its
+# surface): each grows out of the gum behind the lip line (its root buried in the roof of the mouth's pocket, 5.5 mm
+# back) and hangs down into the open mouth, curving a little forward and in, so the lip overlaps its root and the dark
+# mouth shows round it, from in front and from the side.
 static func _fangs(b) -> void:
 	for s: float in [-1.0, 1.0]:
 		var x := 0.0168 * s
-		var lip := surface_at(x, mouth_top(x) + 0.0015)
-		var root := lip - Vector3(0.0, 0.0, 0.0035)
-		var path := K.spline([root, root + Vector3(0.0, -0.0045, 0.0012), root + Vector3(-0.0006 * s, -0.0085, 0.0016)], 5)
+		var lip := surface_at(x, mouth_top(x))
+		var root := lip + Vector3(0.0, 0.001, -0.0055)
+		var path := K.spline([root, root + Vector3(-0.0003 * s, -0.006, 0.0006),
+				root + Vector3(-0.0009 * s, -0.0115, 0.0009)], 6)
 		b.group()
 		b.paint(Color(1, 1, 1, 1), P_TOOTH)
-		b.round_tube(path, Vector3(0, 0, 1), 8, func(t: float) -> float: return 0.0027 * pow(1.0 - t, 0.75) + 0.0002)
+		b.round_tube(path, Vector3(0, 0, 1), 10, func(t: float) -> float: return 0.0026 * pow(1.0 - t, 0.7) + 0.0002)
 
 
 # A lock: a soft blade along the points (its face up `nrm`), widest near the root, tapering to a point. COLOR carries

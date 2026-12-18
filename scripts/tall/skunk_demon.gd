@@ -13,9 +13,9 @@
 #     right hand with teal ghost fire, the teal flame over her left hand, and her crown (teal runed crescent horns).
 # Her body, all on the shared figure's surfaces and weights (F.rule()), so every joint bends as the other women's do:
 #   - black fur everywhere, cream down her throat, chest and belly and on her inner thighs (painted per vertex for
-#     SF: COLOR.r cream, COLOR.g fluff), soft fur tufts breaking the silhouette at her shoulders, elbows, wrists, outer
-#     thighs and ankles (geometry: clumps lying along the fur, each a beat out of step with its neighbour);
-#   - her arms the figure's contoured arms (the tufts laid on them), black hands with dark claws;
+#     SF: COLOR.r cream, COLOR.g fluff); smooth silhouettes, the fur all in the shader: one fur all over her, her
+#     belly's fine streaks (Ted, round 6: the geometry tufts read as blobs, the belly "actually looks like fur");
+#   - her arms the figure's contoured arms, black hands with dark claws;
 #   - thick furry legs with a digitigrade LOOK on the shared legs (fuller thighs, a big calf, a hock standing out
 #     behind above a thick furred ankle) and big black paws over the shared feet: four toes, dark claws, planted flat,
 #     bending at the toes as the shared feet do (the paws and toes take the figure's weights by position);
@@ -162,10 +162,6 @@ static func _h(i: int) -> float:
 	return float(x & 0xffff) / 65535.0
 
 
-static func _ang(a: float, b: float) -> float:
-	return wrapf(a - b, -PI, PI)
-
-
 # A sorted list of heights (or xs): `base` plus close steps over each [from, to, step] span.
 static func _dense(base: Array, spans: Array, descending: bool) -> Array:
 	var all := base.duplicate()
@@ -182,13 +178,6 @@ static func _dense(base: Array, spans: Array, descending: bool) -> Array:
 	if descending:
 		out.reverse()
 	return out
-
-
-# A soft fur clump's lift: f runs 0..1 along a clump from its root to its free tip (which stands out most).
-# (Dec 18, Ted: "small, even, smooth tufts", not ones that "randomly stick out all over": a rounded scallop, smooth at
-# both ends and fullest a little past its middle, instead of a sawtooth that dropped off a cliff at its tip.)
-static func _clump(f: float) -> float:
-	return pow(sin(PI * f), 1.4) * (0.75 + 0.25 * f)
 
 
 # [point, normal] on her fitted torso at angle a, height y, d out; on her front / back at x.
@@ -245,49 +234,12 @@ static func _cream(p: Vector3) -> float:
 	return c
 
 
-# The tufts' places (shared by the geometry and the fluff paint).
-static func _thigh_mask(y: float, sx: float) -> float:
-	return smoothstep(0.72, 0.78, y) * smoothstep(1.06, 1.0, y) * smoothstep(0.55, 0.9, sx)
-
-
-static func _calf_mask(y: float, cz: float) -> float:
-	return smoothstep(0.36, 0.42, y) * smoothstep(0.68, 0.62, y) * smoothstep(-0.55, -0.9, cz)
-
-
-static func _ankle_mask(y: float) -> float:
-	return smoothstep(0.1, 0.125, y) * smoothstep(0.25, 0.185, y)
-
-
-static func _arm_masks(x: float, phi: float) -> Vector3:
-	var sh := smoothstep(0.3, 0.315, x) * smoothstep(0.375, 0.35, x) * F.g(_ang(phi, 0.2), 0.9)
-	var el := smoothstep(0.64, 0.655, x) * smoothstep(0.735, 0.71, x) * F.g(_ang(phi, -2.0), 0.85)
-	var wr := smoothstep(0.925, 0.94, x) * smoothstep(0.985, 0.972, x)
-	return Vector3(sh, el, wr)
-
-
-static func _fluff(p: Vector3, c: float) -> float:
-	var f := 0.12 + 0.45 * c * smoothstep(1.6, 1.76, p.y)
-	var ax := absf(p.x)
-	if p.y < 1.1:
-		var s := signf(p.x) if ax > 0.001 else 1.0
-		var yy := clampf(p.y, F.LEG_BOT, F.LEG_TOP)
-		var lc := F.leg_center(s, yy)
-		var dv := Vector2(p.x - lc.x, p.z - lc.z)
-		var sx := clampf(dv.x * s / maxf(dv.length(), 1e-4), -1.0, 1.0)
-		f = maxf(f, 0.8 * _thigh_mask(p.y, sx))
-		f = maxf(f, 0.75 * _calf_mask(p.y, clampf(dv.y / maxf(dv.length(), 1e-4), -1.0, 1.0)))
-		f = maxf(f, 0.8 * _ankle_mask(p.y))
-	elif ax > F.ARM_JOIN - 0.005 and p.y > 1.6:
-		var ac := F.arm_center(1.0, clampf(ax, F.ARM_JOIN, 0.985))
-		var phi := atan2(p.z - ac.z, p.y - ac.y)
-		var m := _arm_masks(ax, phi)
-		f = maxf(f, 0.75 * maxf(m.x, maxf(m.y, m.z)))
-	return f
+# How fluffy her fur is (COLOR.g), everywhere: her belly's, the fur Ted likes (round 6); the tail uses it too.
+const FUR_FLUFF := 0.12
 
 
 static func _fur_col(p: Vector3) -> Color:
-	var c := _cream(p)
-	return Color(c, _fluff(p, c), 0.0, 1.0)
+	return Color(_cream(p), FUR_FLUFF, 0.0, 1.0)
 
 
 # ---------------- the upper body: torso, arms, hands ----------------
@@ -316,7 +268,7 @@ static func _upper_mesh() -> ArrayMesh:
 	return _cache["upper"]
 
 
-# Her arm: the figure's root, then its contoured tube with the fur tufts laid on it (shoulder, elbow, wrist).
+# Her arm: the figure's root, then its contoured tube.
 const ARM_SIDES := 20
 static func _arm(b, side: float) -> void:
 	F.arm_tube(b, side, F.ARM_X0, F.ARM_JOIN, 0.0, ARM_SIDES, false)
@@ -325,14 +277,7 @@ static func _arm(b, side: float) -> void:
 	for x: float in xs:
 		var ring := []
 		for j in ARM_SIDES:
-			var phi := TAU * j / float(ARM_SIDES)
-			var st := 0.5 * float(j % 2) / 0.7   # (even: each column half a tuft off the next, as on the legs)
-			var m := _arm_masks(x, phi)
-			var d := 0.0
-			d += 0.0 * m.x * _clump(fposmod((x - 0.3) / 0.024 + st * 0.7, 1.0))
-			d += 0.0 * m.y * _clump(fposmod((x - 0.64) / 0.026 + st * 0.7, 1.0))
-			d += 0.0055 * m.z * _clump(fposmod((x - 0.925) / 0.02 + st * 0.7, 1.0))
-			ring.append(F.arm_point(side, x, phi, d))
+			ring.append(F.arm_point(side, x, TAU * j / float(ARM_SIDES), 0.0))
 		rings.append(ring)
 	b.tube(rings, false)
 
@@ -357,9 +302,8 @@ static func _lower_mesh() -> ArrayMesh:
 const LEG_SIDES := 22
 
 
-# How far her fur stands off the shared leg at (y, a): a round from the front toward her outside; st the column's
-# own beat (so the tufts' clumps don't line up round the leg).
-static func _leg_d(y: float, a: float, st: float) -> float:
+# How far her fur stands off the shared leg at (y, a): a round from the front toward her outside. Smooth: no tufts.
+static func _leg_d(y: float, a: float) -> float:
 	var sx := sin(a)
 	var cz := cos(a)
 	var out := smoothstep(0.05, 0.8, sx)                            # her outside
@@ -378,26 +322,18 @@ static func _leg_d(y: float, a: float, st: float) -> float:
 	d += 0.03 * F.g(y - 0.43, 0.17) * lerpf(1.0, 0.55, inn)         # the shank all round
 	d += 0.018 * F.g(y - 0.24, 0.05) * smoothstep(0.1, -0.8, cz)    # the hock: a heel high off the ground
 	d += 0.03 * F.g(y - 0.17, 0.07)                                 # a thick ankle into the paw
-	# tufts only where the leg is its own outline (outside, behind the calf, the ankle's ruff): a soft, broken edge,
-	# not rings round the leg
-	# (Dec 18, Ted's note: every column now carries tufts of one size on one spacing, each column half a tuft off its
-	# neighbour (st is 0 or 0.5), with only a small wobble in size: even, slightly ragged, no random spikes)
-	var wob := 0.88 + 0.24 * fposmod(st * 7.31, 1.0)
-	d += 0.013 * wob * _thigh_mask(y, sx) * _clump(fposmod((1.06 - y) / 0.05 + st, 1.0))
-	d += 0.011 * wob * _calf_mask(y, cz) * _clump(fposmod((0.68 - y) / 0.045 + st, 1.0))
-	d += 0.008 * wob * _ankle_mask(y) * _clump(fposmod((0.25 - y) / 0.032 + st, 1.0))
 	return d
 
 
 static func _leg(b, side: float) -> void:
-	# (rings close enough in the tufted bands that a tuft is drawn round, not stepped: five or more rings each)
-	var ys := _dense(F.leg_ys(F.LEG_TOP, F.LEG_BOT), [[0.72, 1.06, 0.01], [0.36, 0.68, 0.009], [0.115, 0.24, 0.0064]], true)
+	# (rings every 2 cm at most, so the knee, calf, hock and ankle swells stay round in outline)
+	var ys := _dense(F.leg_ys(F.LEG_TOP, F.LEG_BOT), [[0.1, 1.2, 0.02]], true)
 	var rings := []
 	for y: float in ys:
 		var ring := []
 		for j in LEG_SIDES:
 			var a := TAU * j / LEG_SIDES
-			ring.append(F.leg_point(side, y, a, _leg_d(y, a, 0.5 * float(j % 2))))
+			ring.append(F.leg_point(side, y, a, _leg_d(y, a)))
 		rings.append(ring)
 	b.tube(rings, false, [], true)
 
@@ -915,7 +851,7 @@ static func _leg_z(x: float, y: float, front: bool) -> float:
 			var a := TAU * k / 36.0
 			if (cos(a) > -0.2) != front:
 				continue
-			var p := F.leg_point(s, yy, a, _leg_d(yy, a, 0.0) + 0.012)
+			var p := F.leg_point(s, yy, a, _leg_d(yy, a) + 0.012)
 			if absf(p.x - x) < 0.014:
 				best = p.z if is_nan(best) else (maxf(best, p.z) if front else minf(best, p.z))
 	return best

@@ -16,9 +16,9 @@ extends RefCounted
 
 const K = preload("res://scripts/tall/tall_kit.gd")
 
-const BLACK := "#1e1d24"
-const BLACK_DARK := "#0b0a0e"
-const BLACK_TIP := "#565a6e"
+const BLACK := "#34333d"
+const BLACK_DARK := "#0f0e13"
+const BLACK_TIP := "#7a7f95"
 const SHEEN := "#8f9bc0"
 const CREAM := "#eee4cf"
 const CREAM_DARK := "#bfae90"
@@ -115,8 +115,13 @@ vec3 skunk_fur(vec3 p, vec3 n, vec3 flow, float cream, float fluff, out float h,
 	float k = mix(0.4, 0.6, fluff);                    // how much the clumps show
 	float hgt = mix(s, clump, k);
 	h = (s * 0.7 + clump * 0.3 * fluff) * mix(0.0006, 0.0024, fluff);
-	vec3 bk = mix(fur_dark_col, fur_col, smoothstep(0.18, 0.72, hgt));
-	bk = mix(bk, fur_tip_col, smoothstep(0.55, 0.95, s) * mix(0.4, 0.6, fluff) * smoothstep(0.25, 0.75, clump));
+	// (round 6, Ted: "the entire body should have the same texture as her white belly, which actually looks like fur".
+	// The black is now drawn the way the cream is, from the same strands: a floor and lighter streaks, the strands'
+	// tips catching the light; before, its strands ran between two near-blacks and the fur barely showed)
+	// (dark fur needs more contrast than cream for its strands to show as much: a lower floor, brighter tips; the
+	// black is the picture's charcoal, its strand tips a cool grey)
+	vec3 bk = mix(fur_dark_col, fur_col, 0.35 + 0.65 * smoothstep(0.12, 0.62, hgt));
+	bk = mix(bk, fur_tip_col, smoothstep(0.58, 0.95, s) * 0.6);
 	vec3 cr = mix(cream_dark_col, cream_col, 0.45 + 0.55 * smoothstep(0.12, 0.62, hgt));
 	cr = mix(cr, cream_tip_col, smoothstep(0.58, 0.95, s) * 0.45);
 	// a furry, broken edge between black and cream (strands of each reaching into the other)
@@ -158,8 +163,10 @@ void fragment() {
 	ALBEDO = pow(c, vec3(2.2));
 	ROUGHNESS = r;
 	SPECULAR = 0.26;
-	// a cool sheen at the grazing edges (glossy black fur: soft, not a latex shine)
+	// a cool sheen at the grazing edges (glossy black fur: soft, not a latex shine), caught by the strands, so the
+	// fur still shows where the sheen is strongest (round 6: an even sheen made her arms and sides look like latex)
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.5);
-	ALBEDO += pow(sheen_col, vec3(2.2)) * fres * 0.16 * (1.0 - vcol.r);
+	float st = clamp(h / mix(0.0006, 0.0024, vcol.g), 0.0, 1.0);
+	ALBEDO += pow(sheen_col, vec3(2.2)) * fres * 0.16 * (1.0 - vcol.r) * mix(0.15, 1.6, st * st);
 }
 """
