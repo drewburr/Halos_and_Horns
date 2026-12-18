@@ -88,6 +88,12 @@ func _run() -> void:
 	var parked: Vector3 = crate.global_position
 	await frames(60)
 	check(crate.global_position.distance_to(parked) < 0.01, "a knocked crate stays where it landed")
+	# (then put it well off the ride: it stays put while the deck turns under it, and where it was parked depends on the
+	# wall clock the deck turns by, so a disguise carried round below ran into it in some runs and not others: about
+	# half the runs failed for the time of day, not for the ride; Dec 18. Moved, not freed: props are kept by index.)
+	crate.global_position = ORG + Vector3(-15, 0, 0)
+	crate.set_meta("moved_to", crate.global_position)
+	await frames(2)
 
 	# ---- a demon disguised as a prop, put on the deck, carried and turned ----
 	for form in ["bench", "barrel", "crate"]:
