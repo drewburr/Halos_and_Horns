@@ -363,7 +363,9 @@ static func _leg_d(y: float, a: float, st: float) -> float:
 	var out := smoothstep(0.05, 0.8, sx)                            # her outside
 	var inn := smoothstep(0.0, -0.8, sx)                            # between her thighs
 	# (how high the volume runs: up over her outer hip, faded out under her groin and her seat)
-	var top := smoothstep(lerpf(1.0, 1.13, out), lerpf(0.9, 1.0, out), y)
+	# (Dec 18: on her outside it now eases out from 0.9 to 1.2, into the waist under the belts; it fell from full to
+	# nothing between 1.0 and 1.13 before, a small step where the hip fur met the torso)
+	var top := smoothstep(lerpf(1.0, 1.2, out), lerpf(0.9, 0.9, out), y)
 	# Round 3 (the coordinator, from the picture: "her thighs at their widest about as wide as her waist each, the
 	# outer thigh line bulging well past the hips"): a thick fur shell, fullest on her outside, less in front and
 	# behind, little between her thighs.
