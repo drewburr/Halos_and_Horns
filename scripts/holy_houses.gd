@@ -93,7 +93,7 @@ const HOLY := {
 const HELL := {
 	"stone": [Color(0.31, 0.26, 0.25), Color(0.5, 0.18, 0.13)],
 	"brick": [Color(0.3, 0.1, 0.08), Color(0.2, 0.16, 0.15)],
-	"plaster": [Color(0.42, 0.12, 0.09), Color(0.27, 0.24, 0.23)],
+	"plaster": [Color(0.27, 0.11, 0.09), Color(0.27, 0.24, 0.23)],
 	"wood": [Color(0.13, 0.1, 0.09), Color(0.17, 0.11, 0.09)],
 	"roof": [Color(0.2, 0.15, 0.14), Color(0.38, 0.09, 0.07)],
 	"metal": [Color(0.12, 0.1, 0.1), Color(0.12, 0.1, 0.1)],
