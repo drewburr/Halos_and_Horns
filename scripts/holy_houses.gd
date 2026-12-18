@@ -348,18 +348,39 @@ float vn(vec3 x) {
 	return mix(mix(mix(h3(i), h3(i + vec3(1, 0, 0)), f.x), mix(h3(i + vec3(0, 1, 0)), h3(i + vec3(1, 1, 0)), f.x), f.y),
 		mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), f.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }
+vec3 h33(vec3 p) {
+	return vec3(h3(p), h3(p + vec3(19.1, 7.3, 3.7)), h3(p + vec3(5.9, 31.7, 11.3)));
+}
+// (cell edges: F2 - F1 of a jittered 3D grid, small in a thin band along each border,
+// so the glow runs as straight-ish branching cracks, not wavy loops)
+float edge(vec3 x) {
+	vec3 i = floor(x);
+	vec3 f = fract(x);
+	float d1 = 8.0;
+	float d2 = 8.0;
+	for (int z = -1; z <= 1; z++) {
+		for (int y = -1; y <= 1; y++) {
+			for (int k = -1; k <= 1; k++) {
+				vec3 g = vec3(float(k), float(y), float(z));
+				vec3 r = g + h33(i + g) * 0.9 - f;
+				float d = dot(r, r);
+				if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
+			}
+		}
+	}
+	return sqrt(d2) - sqrt(d1);
+}
 void fragment() {
 	float wall = 1.0 - smoothstep(0.35, 0.6, abs(normalize(mn).y));
-	vec3 q = mp * 1.1;
-	float n = vn(q) * 0.62 + vn(q * 2.4 + 7.1) * 0.38;
-	float d = abs(n - 0.5);
-	float px = fwidth(n);
-	float w = max(0.012, px * 0.75);
-	float line = 1.0 - smoothstep(w, w + max(px, 0.003), d);
-	line *= 1.0 - smoothstep(0.025, 0.07, px);
-	float patch = smoothstep(0.48, 0.66, vn(mp * 0.32 + 3.0));
+	vec3 q = mp * 0.9 + (vec3(vn(mp * 2.3), vn(mp * 2.3 + 4.1), vn(mp * 2.3 + 8.7)) - 0.5) * 0.35;
+	float d = edge(q);
+	float px = fwidth(d);
+	float w = max(0.022, px * 0.8);
+	float line = 1.0 - smoothstep(w, w + max(px, 0.01), d);
+	line *= 1.0 - smoothstep(0.12, 0.3, px);
+	float patch = smoothstep(0.55, 0.72, vn(mp * 0.3 + 3.0));
 	float m = line * patch * wall;
-	ALBEDO = vec3(1.0, 0.2, 0.03) * m * 0.9;
+	ALBEDO = vec3(1.0, 0.2, 0.03) * m * 0.85;
 }
 """
 
