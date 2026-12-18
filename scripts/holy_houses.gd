@@ -25,61 +25,31 @@ extends RefCounted
 const PG = preload("res://scripts/playground.gd")
 const RM = preload("res://scripts/refined_models.gd")
 
-# key -> source and anchors (building space, read off the built models with a probe and checked on renders)
-#   "m": a model id (Models._raw), "w": a walk-in kind (closed up)
-#   "g": [[ridge end, outward, scale]], "r": [[a, b, spacing]], "p": [[top, scale]], "d": [[over the door, outward, scale]]
+# key -> source: "m" a model id (Models._raw), "w" a walk-in kind (closed up; "shut": its script, whose door(0) is shut).
+# Each key's dressing (ornaments, and any change to the built building) is its own file, scripts/holy_houses/<key>.gd:
+#   static func build(k: PG.Kit, hv: bool, look: int)      required: geometry into k's buckets (see _mat)
+#   static func adjust(root: Node3D, hv: bool, look: int)  optional: change the built building
+#   static func material(bucket: String) -> Material       optional: the file's own buckets, named "own_*"
+# dress_anchors() below is the first, generic pass (anchors: "g" ridge ends, "r" ridges, "p" peaks, "d" doors).
 const BASES := {
-	"home_a": {"m": "medieval/building_home_A_blue", "label": "Home A",
-		"g": [[Vector3(0, 4.72, 2.45), Vector3(0, 0, 1), 1.0], [Vector3(0, 4.72, -2.05), Vector3(0, 0, -1), 0.8]],
-		"r": [[Vector3(0, 4.72, -1.75), Vector3(0, 4.72, 2.15), 0.65]], "p": [[Vector3(0, 5.6, -2.3), 0.6]],
-		"d": [[Vector3(0, 2.62, 2.1), Vector3(0, 0, 1), 0.7]]},
-	"home_b": {"m": "medieval/building_home_B_blue", "label": "Home B",
-		"g": [[Vector3(2.55, 7.42, -0.35), Vector3(1, 0, 0), 1.0], [Vector3(-2.55, 7.42, -0.35), Vector3(-1, 0, 0), 1.0]],
-		"r": [[Vector3(-2.25, 7.42, -0.35), Vector3(2.25, 7.42, -0.35), 0.65]], "p": [[Vector3(-0.25, 7.12, 2.0), 0.55]]},
-	"blacksmith": {"m": "medieval/building_blacksmith_blue", "label": "Blacksmith",
-		"g": [[Vector3(-3.8, 3.85, -1.25), Vector3(-1, 0, 0), 0.8], [Vector3(-0.4, 3.85, -1.25), Vector3(1, 0, 0), 0.7]],
-		"r": [[Vector3(-3.5, 3.85, -1.25), Vector3(-0.7, 3.85, -1.25), 0.6]], "p": [[Vector3(1.7, 5.93, -1.05), 0.7]]},
-	"tavern": {"m": "medieval/building_tavern_blue", "label": "Tavern",
-		"r": [[Vector3(1.35, 5.15, -2.75), Vector3(1.35, 5.15, 2.4), 0.65]], "p": [[Vector3(-0.7, 8.42, -0.15), 0.8]]},
-	"archery": {"m": "medieval/building_archeryrange_blue", "label": "Archery range",
-		"p": [[Vector3(2.0, 10.72, -1.65), 0.9]]},
-	"lumbermill": {"m": "medieval/building_lumbermill_blue", "label": "Lumber mill",
-		"g": [[Vector3(-2.7, 9.6, -1.78), Vector3(-1, 0, 0), 0.8], [Vector3(0.5, 9.6, -1.78), Vector3(1, 0, 0), 0.8]],
-		"r": [[Vector3(-2.4, 9.6, -1.78), Vector3(0.2, 9.6, -1.78), 0.6]]},
-	"barracks": {"m": "medieval/building_barracks_blue", "label": "Barracks",
-		"p": [[Vector3(-2.5, 9.82, -2.9), 0.75], [Vector3(2.5, 9.82, -2.9), 0.75], [Vector3(-2.5, 9.82, 2.3), 0.75], [Vector3(2.5, 9.82, 2.3), 0.75]]},
-	"castle": {"m": "medieval/building_castle_blue", "label": "Castle",
-		"p": [[Vector3(-0.15, 23.25, -0.05), 1.4], [Vector3(2.65, 19.5, -0.05), 0.7], [Vector3(-2.95, 19.5, -0.05), 0.7],
-			[Vector3(1.25, 19.5, 2.35), 0.7], [Vector3(-1.55, 19.5, 2.35), 0.7], [Vector3(1.25, 19.5, -2.45), 0.7], [Vector3(-1.55, 19.5, -2.45), 0.7]]},
-	"church": {"m": "medieval/building_church_blue", "label": "Church",
-		"g": [[Vector3(0, 5.3, -3.35), Vector3(0, 0, -1), 0.9]], "p": [[Vector3(0, 9.9, 1.7), 0.8]]},
-	"market": {"m": "medieval/building_market_blue", "label": "Market",
-		"r": [[Vector3(1.0, 5.85, -2.3), Vector3(1.0, 5.85, -1.05), 0.6]], "p": [[Vector3(1.0, 5.88, -1.68), 0.7]]},
-	"windmill": {"m": "medieval/building_windmill_blue", "label": "Windmill", "p": [[Vector3(0, 8.45, -0.25), 0.7]]},
-	"watermill": {"m": "medieval/building_watermill_blue", "label": "Watermill",
-		"g": [[Vector3(2.95, 9.2, 1.42), Vector3(1, 0, 0), 0.9], [Vector3(-2.95, 9.2, 1.42), Vector3(-1, 0, 0), 0.9]],
-		"r": [[Vector3(-2.65, 9.2, 1.42), Vector3(2.65, 9.2, 1.42), 0.65]]},
-	"well": {"m": "medieval/building_well_blue", "label": "Well",
-		"g": [[Vector3(1.7, 4.9, 0), Vector3(1, 0, 0), 0.6], [Vector3(-1.7, 4.9, 0), Vector3(-1, 0, 0), 0.6]],
-		"r": [[Vector3(-1.4, 4.9, 0), Vector3(1.4, 4.9, 0), 0.55]]},
-	"cottage": {"w": "cottage", "label": "Cottage",
-		"g": [[Vector3(3.0, 6.6, 0), Vector3(1, 0, 0), 1.0], [Vector3(-3.0, 6.6, 0), Vector3(-1, 0, 0), 1.0]],
-		"r": [[Vector3(-2.7, 6.62, 0), Vector3(2.7, 6.62, 0), 0.7]], "p": [[Vector3(2.95, 6.77, -2.35), 0.6]],
-		"d": [[Vector3(-1.3, 2.98, 3.05), Vector3(0, 0, 1), 0.7]], "shut": "res://scripts/house_cottage.gd"},
-	"townhouse": {"w": "townhouse", "label": "Townhouse",
-		"p": [[Vector3(0, 9.62, 0), 1.0], [Vector3(3.35, 9.32, -2.3), 0.55], [Vector3(-3.35, 9.32, -2.3), 0.55]],
-		"shut": "res://scripts/house_townhouse.gd"},
-	# (the town buildings: flat roofs behind a parapet; the halo or horns stand on the front parapet, finials or
-	# spikes on its corners)
-	"town_a": {"m": "city/building_A_withoutBase", "label": "Town building A",
-		"g": [[Vector3(0, 6.97, 2.35), Vector3(0, 0, 1), 1.7]],
-		"p": [[Vector3(-2.6, 6.97, 2.25), 0.55], [Vector3(2.6, 6.97, 2.25), 0.55], [Vector3(-2.6, 6.97, -2.95), 0.55], [Vector3(2.6, 6.97, -2.95), 0.55]]},
-	"town_c": {"m": "city/building_C_withoutBase", "label": "Town building C",
-		"g": [[Vector3(0, 10.12, 2.8), Vector3(0, 0, 1), 1.8]],
-		"p": [[Vector3(-2.6, 10.12, 2.7), 0.55], [Vector3(2.6, 10.12, 2.7), 0.55], [Vector3(-2.6, 10.12, -2.7), 0.55], [Vector3(2.6, 10.12, -2.7), 0.55]]},
-	"town_e": {"m": "city/building_E_withoutBase", "label": "Town building E",
-		"g": [[Vector3(0, 10.12, 2.35), Vector3(0, 0, 1), 2.0]],
-		"p": [[Vector3(-4.4, 10.12, 2.25), 0.6], [Vector3(4.4, 10.12, 2.25), 0.6], [Vector3(-4.4, 10.12, -2.95), 0.6], [Vector3(4.4, 10.12, -2.95), 0.6]]},
+	"home_a": {"m": "medieval/building_home_A_blue", "label": "Home A"},
+	"home_b": {"m": "medieval/building_home_B_blue", "label": "Home B"},
+	"blacksmith": {"m": "medieval/building_blacksmith_blue", "label": "Blacksmith"},
+	"tavern": {"m": "medieval/building_tavern_blue", "label": "Tavern"},
+	"archery": {"m": "medieval/building_archeryrange_blue", "label": "Archery range"},
+	"lumbermill": {"m": "medieval/building_lumbermill_blue", "label": "Lumber mill"},
+	"barracks": {"m": "medieval/building_barracks_blue", "label": "Barracks"},
+	"castle": {"m": "medieval/building_castle_blue", "label": "Castle"},
+	"church": {"m": "medieval/building_church_blue", "label": "Church"},
+	"market": {"m": "medieval/building_market_blue", "label": "Market"},
+	"windmill": {"m": "medieval/building_windmill_blue", "label": "Windmill"},
+	"watermill": {"m": "medieval/building_watermill_blue", "label": "Watermill"},
+	"well": {"m": "medieval/building_well_blue", "label": "Well"},
+	"cottage": {"w": "cottage", "label": "Cottage", "shut": "res://scripts/house_cottage.gd"},
+	"townhouse": {"w": "townhouse", "label": "Townhouse", "shut": "res://scripts/house_townhouse.gd"},
+	"town_a": {"m": "city/building_A_withoutBase", "label": "Town building A"},
+	"town_c": {"m": "city/building_C_withoutBase", "label": "Town building C"},
+	"town_e": {"m": "city/building_E_withoutBase", "label": "Town building E"},
 }
 const ORDER := ["home_a", "home_b", "blacksmith", "tavern", "archery", "lumbermill", "barracks", "castle", "church", "market",
 	"windmill", "watermill", "well", "cottage", "townhouse", "town_a", "town_c", "town_e"]
@@ -121,11 +91,11 @@ const HOLY := {
 	"thatch": [Color(0.95, 0.85, 0.56), Color(0.97, 0.92, 0.76)],
 }
 const HELL := {
-	"stone": [Color(0.22, 0.19, 0.19), Color(0.48, 0.17, 0.12)],
+	"stone": [Color(0.31, 0.26, 0.25), Color(0.5, 0.18, 0.13)],
 	"brick": [Color(0.3, 0.1, 0.08), Color(0.2, 0.16, 0.15)],
 	"plaster": [Color(0.42, 0.12, 0.09), Color(0.27, 0.24, 0.23)],
 	"wood": [Color(0.13, 0.1, 0.09), Color(0.17, 0.11, 0.09)],
-	"roof": [Color(0.15, 0.12, 0.12), Color(0.36, 0.08, 0.06)],
+	"roof": [Color(0.2, 0.15, 0.14), Color(0.38, 0.09, 0.07)],
 	"metal": [Color(0.12, 0.1, 0.1), Color(0.12, 0.1, 0.1)],
 	"gold": [Color(0.55, 0.24, 0.1), Color(0.55, 0.24, 0.1)],
 	"paint": [Color(0.55, 0.07, 0.05), Color(0.12, 0.1, 0.1)],
@@ -204,7 +174,7 @@ static func make(kind: String, look := 0) -> Node3D:
 	else:
 		var h: Node3D = _Models()._raw(b["m"])
 		for mi in h.find_children("*", "MeshInstance3D", true, false):
-			_theme_mi(mi, hv, look, false)
+			_theme_mi(mi, hv, look, false, str(b["m"]).begins_with("city/"))
 		root.add_child(h)
 		var cs := CollisionShape3D.new()
 		var sh := ConcavePolygonShape3D.new()
@@ -212,18 +182,21 @@ static func make(kind: String, look := 0) -> Node3D:
 		cs.shape = sh
 		body.add_child(cs)
 	root.add_child(body)
-	for e: Array in _ornaments(key, hv):
+	var pair := _pair(key)
+	for e: Array in _ornaments(key, hv, look):
 		var mi := MeshInstance3D.new()
 		mi.name = "Ornament" + str(e[0]).capitalize()
 		mi.mesh = e[1]
-		mi.material_override = _mat(e[0])
+		mi.material_override = pair.material(e[0]) if str(e[0]).begins_with("own_") else _mat(e[0])
 		root.add_child(mi)
+	if _has(pair, "adjust"):
+		pair.adjust(root, hv, look)
 	return root
 
 
 # ---------------------------------------------------------------- the swap
 
-static func _theme_mi(mi: MeshInstance3D, hv: bool, look: int, linear: bool) -> void:
+static func _theme_mi(mi: MeshInstance3D, hv: bool, look: int, linear: bool, town := false) -> void:
 	if not (mi.mesh is ArrayMesh):
 		return
 	var nm := String(mi.name).to_lower().replace("m_", "")
@@ -236,6 +209,8 @@ static func _theme_mi(mi: MeshInstance3D, hv: bool, look: int, linear: bool) -> 
 		mi.material_override = _mat("pane_holy" if hv else "pane_hell")
 		return
 	mi.mesh = _recolor(mi.mesh, cls, hv, look, linear)
+	if not hv and (cls == "stone" or cls == "plaster" or (cls == "?" and town)):
+		mi.material_overlay = _mat("cracks")
 
 
 # A walk-in's surface material -> class (hollow_buildings.gd's enum and house_kit.gd's 400s); unlisted: read each colour.
@@ -336,6 +311,59 @@ static func _clean_thatch(m: ShaderMaterial) -> ShaderMaterial:
 	return _thatch[key]
 
 
+# Stained glass and the like: vertex colour (as seen), half lit from inside.
+const STAINED_SHADER := """
+shader_type spatial;
+render_mode diffuse_burley;
+void fragment() {
+	vec3 c = pow(COLOR.rgb, vec3(2.2));
+	ALBEDO = c * 0.55;
+	EMISSION = c * 0.6;
+	ROUGHNESS = 0.18;
+	SPECULAR = 0.6;
+}
+"""
+
+# Hell's stone and plaster: thin glowing ember cracks in patches over the walls (an added overlay pass; model space,
+# no instance values). Faces that face up or down get none. A crack is never thinner than ~1.5 px: where it would be,
+# it fades out (no shimmer). Steady, never pulsing.
+const CRACKS_SHADER := """
+shader_type spatial;
+render_mode blend_add, unshaded, depth_draw_never, shadows_disabled, fog_disabled, cull_back;
+varying vec3 mp;
+varying vec3 mn;
+void vertex() {
+	mp = VERTEX;
+	mn = NORMAL;
+}
+float h3(vec3 p) {
+	p = fract(p * 0.3183099 + 0.1);
+	p *= 17.0;
+	return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+float vn(vec3 x) {
+	vec3 i = floor(x);
+	vec3 f = fract(x);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(h3(i), h3(i + vec3(1, 0, 0)), f.x), mix(h3(i + vec3(0, 1, 0)), h3(i + vec3(1, 1, 0)), f.x), f.y),
+		mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), f.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+void fragment() {
+	float wall = 1.0 - smoothstep(0.35, 0.6, abs(normalize(mn).y));
+	vec3 q = mp * 1.1;
+	float n = vn(q) * 0.62 + vn(q * 2.4 + 7.1) * 0.38;
+	float d = abs(n - 0.5);
+	float px = fwidth(n);
+	float w = max(0.012, px * 0.75);
+	float line = 1.0 - smoothstep(w, w + max(px, 0.003), d);
+	line *= 1.0 - smoothstep(0.025, 0.07, px);
+	float patch = smoothstep(0.48, 0.66, vn(mp * 0.32 + 3.0));
+	float m = line * patch * wall;
+	ALBEDO = vec3(1.0, 0.2, 0.03) * m * 0.9;
+}
+"""
+
+
 static func _mat(m: String) -> Material:
 	if _mats.has(m):
 		return _mats[m]
@@ -359,6 +387,14 @@ static func _mat(m: String) -> Material:
 			out = p
 		"gilt":
 			out = load("res://scripts/cloud_houses.gd").material("gilt")
+		"lava":
+			out = RM._glow(Color(1.0, 0.3, 0.06), 2.2)
+		"stained", "cracks":
+			var sh := Shader.new()
+			sh.code = STAINED_SHADER if m == "stained" else CRACKS_SHADER
+			var sm := ShaderMaterial.new()
+			sm.shader = sh
+			out = sm
 		"horn":
 			out = RM._paint(Color.WHITE, 0.55, 0.0)
 		"iron":
@@ -438,34 +474,24 @@ static func _liner(a: Vector3, b: Vector3) -> ArrayMesh:
 
 # ---------------------------------------------------------------- ornaments
 
-static func _ornaments(key: String, hv: bool) -> Array:
-	var ck := key + (":h" if hv else ":d")
+static func _pair(key: String) -> GDScript:
+	return load("res://scripts/holy_houses/%s.gd" % key)
+
+
+static func _has(scr: GDScript, fn: String) -> bool:
+	for m: Dictionary in scr.get_script_method_list():
+		if m["name"] == fn:
+			return true
+	return false
+
+
+static func _ornaments(key: String, hv: bool, look: int) -> Array:
+	var ck := "%s:%s:%d" % [key, hv, look]
 	if _orn.has(ck):
 		return _orn[ck]
 	var k := PG.Kit.new()
 	var b: Dictionary = BASES[key]
-	var anchors := 0
-	for g: Array in b.get("g", []):
-		anchors += 1
-		if hv:
-			_winged_halo(k, g[0], g[1], g[2])
-		else:
-			_horn_pair(k, g[0] - Vector3.UP * 0.32 * float(g[2]), g[1], g[2])
-	for r: Array in b.get("r", []):
-		anchors += 1
-		_ridge(k, r[0], r[1], r[2], hv)
-	for p: Array in b.get("p", []):
-		anchors += 1
-		if hv:
-			_finial(k, p[0], p[1])
-		else:
-			_spike(k, p[0], p[1])
-	for d: Array in b.get("d", []):
-		anchors += 1
-		if hv:
-			_winged_halo(k, d[0], d[1], d[2])
-		else:
-			_door_skull(k, d[0], d[1], d[2])
+	_pair(key).build(k, hv, look)
 	if b.has("shut"):
 		_shut_door(k, load(b["shut"]).door(0), hv)
 	var out := []
@@ -478,6 +504,28 @@ static func _ornaments(key: String, hv: bool) -> Array:
 		out.append([m, st.commit()])
 	_orn[ck] = out
 	return out
+
+
+# The generic first pass (a pair file may call it): a: {"g": [[ridge end, out, scale]], "r": [[a, b, spacing]],
+# "p": [[top, scale]], "d": [[over the door, out, scale]]}.
+static func dress_anchors(k, hv: bool, b: Dictionary) -> void:
+	for g: Array in b.get("g", []):
+		if hv:
+			_winged_halo(k, g[0], g[1], g[2])
+		else:
+			_horn_pair(k, g[0] - Vector3.UP * 0.32 * float(g[2]), g[1], g[2])
+	for r: Array in b.get("r", []):
+		_ridge(k, r[0], r[1], r[2], hv)
+	for p: Array in b.get("p", []):
+		if hv:
+			_finial(k, p[0], p[1])
+		else:
+			_spike(k, p[0], p[1])
+	for d: Array in b.get("d", []):
+		if hv:
+			_winged_halo(k, d[0], d[1], d[2])
+		else:
+			_door_skull(k, d[0], d[1], d[2])
 
 
 # The walk-in's front door is drawn propped open INTO the house (gone with the inside): a pair of shut leaves in the
