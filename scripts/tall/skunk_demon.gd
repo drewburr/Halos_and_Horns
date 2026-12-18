@@ -302,24 +302,16 @@ static func _lower_mesh() -> ArrayMesh:
 const LEG_SIDES := 22
 
 
-# How far her fur stands off the shared leg at (y, a): a round from the front toward her outside. Smooth: no tufts.
+# How far her fur stands off the shared leg at (y, a). Smooth: no tufts.
+# Round 11 (Ted, twice: a "tumor" on her hip): proven with the layers off (belts, loincloth, tail hidden; then this
+# shell at zero) and against another skin's bare legs on the same body: the lump was this shell's big thigh fur (up
+# to 13 cm on her outside: round 3's "outer thigh line bulging well past the hips"), not the shared body. It is
+# gone: her hips and upper thighs keep the shared women's body's own outline, and the fur only thickens gently from
+# mid-thigh into the knee; below the knee as before.
 static func _leg_d(y: float, a: float) -> float:
-	var sx := sin(a)
 	var cz := cos(a)
-	var out := smoothstep(0.05, 0.8, sx)                            # her outside
-	var inn := smoothstep(0.0, -0.8, sx)                            # between her thighs
-	# (how high the volume runs: up over her outer hip, faded out under her groin and her seat)
-	# (Dec 18: on her outside it eased out from 0.9 to 1.2, into the waist under the belts. Round 10, Ted: that left
-	# a lump the size of a cantaloupe on her hip: up to 10 cm of fur above the hip joint, on the thigh's skin, swung
-	# out by her stance. Now it is all gone by the hip joint (from 0.72 to 1.0 on her outside), so her hip follows the
-	# shared body's own curve and the fur stays on her thigh; nothing is left to step against the torso.)
-	var top := smoothstep(1.0, lerpf(0.9, 0.72, out), y)
-	# Round 3 (the coordinator, from the picture: "her thighs at their widest about as wide as her waist each, the
-	# outer thigh line bulging well past the hips"): a thick fur shell, fullest on her outside, less in front and
-	# behind, little between her thighs.
-	var w := (0.068 + 0.04 * out) * lerpf(1.0, 0.36, inn)
-	var d := w * F.g(y - 0.86, 0.2) * top                           # big furry thighs and wide hips
-	d += 0.04 * F.g(y - 0.6, 0.1) * lerpf(1.0, 0.5, inn)            # a thick knee
+	var inn := smoothstep(0.0, -0.8, sin(a))                        # between her thighs
+	var d := 0.035 * F.g(y - 0.6, 0.16) * lerpf(1.0, 0.5, inn)      # a soft fullness from mid-thigh into the knee
 	d += 0.05 * F.g(y - 0.41, 0.11) * smoothstep(0.3, -0.7, cz)     # a big calf behind
 	d += 0.03 * F.g(y - 0.43, 0.17) * lerpf(1.0, 0.55, inn)         # the shank all round
 	d += 0.018 * F.g(y - 0.24, 0.05) * smoothstep(0.1, -0.8, cz)    # the hock: a heel high off the ground
