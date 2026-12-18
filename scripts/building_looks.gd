@@ -141,6 +141,8 @@ static func names(kind: String) -> Array:
 		return HB.WaysideShrine.looks(kind)
 	if kind in HB.CLOUD_HOUSES:
 		return HB.CloudHouses.looks(kind)
+	if kind in HB.HolyHouses.KINDS:   # (Dec 17: heavenly / hellish houses)
+		return HB.HolyHouses.looks(kind)
 	if kind in HB.PearlyCheckpoint.KINDS:
 		return HB.PearlyCheckpoint.looks(kind)
 	if kind in HB.GallowsStocks.KINDS:

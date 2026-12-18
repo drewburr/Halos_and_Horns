@@ -199,6 +199,26 @@ const KINDS := {
 	"power_pull_medieval": "Bell pull (medieval, ceiling)",
 	"power_wheel_modern": "Valve wheel (modern, wall)",
 	"power_wheel_medieval": "Windlass wheel (medieval, wall)",
+	# (Ted, Dec 17: "generic, non-enterrable, demon and angel houses": holy_houses.gd, a theme over the village,
+	# town and walk-in buildings; solid, two looks each. Labels as in its KINDS.)
+	"holy_home_a": "Heavenly Home A", "hell_home_a": "Hellish Home A",
+	"holy_home_b": "Heavenly Home B", "hell_home_b": "Hellish Home B",
+	"holy_blacksmith": "Heavenly Blacksmith", "hell_blacksmith": "Hellish Blacksmith",
+	"holy_tavern": "Heavenly Tavern", "hell_tavern": "Hellish Tavern",
+	"holy_archery": "Heavenly Archery range", "hell_archery": "Hellish Archery range",
+	"holy_lumbermill": "Heavenly Lumber mill", "hell_lumbermill": "Hellish Lumber mill",
+	"holy_barracks": "Heavenly Barracks", "hell_barracks": "Hellish Barracks",
+	"holy_castle": "Heavenly Castle", "hell_castle": "Hellish Castle",
+	"holy_church": "Heavenly Church", "hell_church": "Hellish Church",
+	"holy_market": "Heavenly Market", "hell_market": "Hellish Market",
+	"holy_windmill": "Heavenly Windmill", "hell_windmill": "Hellish Windmill",
+	"holy_watermill": "Heavenly Watermill", "hell_watermill": "Hellish Watermill",
+	"holy_well": "Heavenly Well", "hell_well": "Hellish Well",
+	"holy_cottage": "Heavenly Cottage (solid)", "hell_cottage": "Hellish Cottage (solid)",
+	"holy_townhouse": "Heavenly Townhouse (solid)", "hell_townhouse": "Hellish Townhouse (solid)",
+	"holy_town_a": "Heavenly Town building A", "hell_town_a": "Hellish Town building A",
+	"holy_town_c": "Heavenly Town building C", "hell_town_c": "Hellish Town building C",
+	"holy_town_e": "Heavenly Town building E", "hell_town_e": "Hellish Town building E",
 }
 const GATES := ["gate", "gate_open", "arch_gate", "arch_gate_open"]
 const TREES := ["oak", "birch", "maple", "park_round", "park_oval", "arborvitae", "palm", "evil_tree_small", "evil_tree_med", "evil_tree_large", "swing_oak", "swing_oak_rope"]
@@ -279,6 +299,7 @@ const ButcherShop = preload("res://scripts/butcher_shop.gd")
 const GallowsStocks = preload("res://scripts/gallows_stocks.gd")
 const BoneBridge = preload("res://scripts/bone_bridge.gd")
 const TreeOfLife = preload("res://scripts/tree_of_life.gd")
+const HolyHouses = preload("res://scripts/holy_houses.gd")   # (Dec 17: heavenly / hellish versions of the village and town buildings)
 const CLOUD_HOUSES := ["cloud_cottage", "cloud_villa", "cloud_tower"]
 # Creative's Appearance names and Color row label for a kind (Ted, Dec 14): the table is building_looks.gd.
 const BuildingLooks = preload("res://scripts/building_looks.gd")
@@ -1147,6 +1168,8 @@ static func size(kind: String) -> Vector3:
 		return WaysideShrine.size(kind)
 	if kind in CLOUD_HOUSES:
 		return CloudHouses.size(kind)
+	if kind in HolyHouses.KINDS:
+		return HolyHouses.size(kind)
 	if kind in PearlyCheckpoint.KINDS:
 		return PearlyCheckpoint.size(kind)
 	if kind in GallowsStocks.KINDS:
@@ -1194,6 +1217,8 @@ static func make(kind: String, look: int = 0, sign = null) -> Node3D:
 		return WaysideShrine.make(kind, look)
 	if kind in CLOUD_HOUSES:
 		return CloudHouses.make(kind, look)
+	if kind in HolyHouses.KINDS:
+		return HolyHouses.make(kind, look)
 	if kind in PearlyCheckpoint.KINDS:
 		return PearlyCheckpoint.make(kind, look)
 	if kind in GallowsStocks.KINDS:
@@ -1337,7 +1362,7 @@ static func open_windows(kind: String, look := 0) -> Array:
 static func coplanar_faces(kind: String, look := 0) -> Array:
 	if kind in TREES or kind in SIGNS or kind in CURBS or kind in WATERFALLS or kind in PLAYGROUND or kind in RIDES \
 			or kind in PARTY or kind in LOGS or kind in SANDPILES or kind in WaysideShrine.KINDS or kind in CLOUD_HOUSES or kind in PearlyCheckpoint.KINDS \
-			or kind in GallowsStocks.KINDS or kind in BoneBridge.KINDS or kind in TreeOfLife.KINDS:
+			or kind in GallowsStocks.KINDS or kind in BoneBridge.KINDS or kind in TreeOfLife.KINDS or kind in HolyHouses.KINDS:
 		return []   # (no boxes in a tree; a sign's layers are millimetres apart on purpose, not coplanar)
 	var b := Bld.new()
 	b.record = true
