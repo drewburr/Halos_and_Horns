@@ -84,22 +84,23 @@ static func tail_pivots() -> Array:
 # its spine (model space at rest): out of the small of her back, down and out to her left, up past her shoulder,
 # over outward at the top and the tip drooping
 const TAIL_PTS := [
-	Vector3(0.0, 1.04, -0.06),
-	Vector3(0.04, 0.95, -0.2),
-	Vector3(0.2, 0.88, -0.32),
-	Vector3(0.42, 0.95, -0.4),
-	Vector3(0.55, 1.15, -0.45),
-	Vector3(0.54, 1.4, -0.46),
-	Vector3(0.45, 1.65, -0.44),
-	Vector3(0.42, 1.9, -0.42),
-	Vector3(0.5, 2.08, -0.43),
-	Vector3(0.64, 2.12, -0.45),
-	Vector3(0.76, 2.02, -0.47),
-	Vector3(0.8, 1.88, -0.48),
+	Vector3(0.0, 1.02, -0.07),
+	Vector3(0.05, 0.93, -0.16),
+	Vector3(0.2, 0.86, -0.24),
+	Vector3(0.4, 0.88, -0.3),
+	Vector3(0.53, 1.02, -0.33),
+	Vector3(0.58, 1.25, -0.35),
+	Vector3(0.56, 1.5, -0.36),
+	Vector3(0.52, 1.75, -0.36),
+	Vector3(0.55, 1.98, -0.36),
+	Vector3(0.66, 2.12, -0.37),
+	Vector3(0.8, 2.13, -0.38),
+	Vector3(0.9, 2.02, -0.39),
+	Vector3(0.93, 1.88, -0.4),
 ]
-# [t along, radius]: full and round, a soft rounded end
-const TAIL_R := [[0.0, 0.055], [0.07, 0.1], [0.2, 0.16], [0.38, 0.205], [0.58, 0.215], [0.76, 0.195], [0.88, 0.15],
-		[0.95, 0.1], [1.0, 0.035]]
+# [t along, radius]: thin at the root, swelling all the way up into a broad plume at the tip (the fan), then closing
+const TAIL_R := [[0.0, 0.045], [0.08, 0.065], [0.2, 0.095], [0.35, 0.135], [0.5, 0.165], [0.65, 0.195], [0.8, 0.225],
+		[0.9, 0.235], [0.96, 0.19], [1.0, 0.06]]
 const TAIL_N := 72
 const TAIL_SIDES := 28
 # where each Sway bone takes over (t along the spine)
@@ -144,10 +145,10 @@ static func _cream(t: float, tg: Vector3, d: Vector3) -> float:
 		ip = Vector3.UP - tg * tg.y
 	ip = ip.normalized()
 	var z := (Vector3.BACK - tg * tg.z).normalized()
-	var a1 := (ip * 0.6 + z * 0.8).normalized()
-	var hw := lerpf(0.42, 0.62, smoothstep(0.1, 0.85, t))
+	var a1 := (ip * 0.75 + z * 0.66).normalized()
+	var hw := lerpf(0.5, 0.75, smoothstep(0.1, 0.9, t))
 	var c1 := smoothstep(cos(hw + 0.16), cos(hw - 0.16), d.dot(a1))
-	return c1 * smoothstep(0.08, 0.24, t)
+	return c1 * smoothstep(0.06, 0.2, t)
 
 
 # A shingled lock of fur in the surface at (t, angle): x how far it stands out (0..1, rising to its tip, then the
@@ -205,12 +206,13 @@ static func _tail_mesh() -> ArrayMesh:
 		var cols := []
 		for j in TAIL_SIDES:
 			var th := TAU * j / TAIL_SIDES
-			var d: Vector3 = (fr[0] as Vector3) * cos(th) + (fr[1] as Vector3) * sin(th)
-			var lk := _lock(t, th)
-			# (the last few rings close in smoothly to the tip)
-			var tipk := 1.0 - smoothstep(0.93, 1.0, t) * 0.6
-			ring.append(c + d * R * (0.93 + 0.13 * lk.x * tipk))
-			cols.append(Color(_cream(t, tg, d), 1.0, lk.y, 1.0))
+			# (round, widening toward the tip into a fan across the curve's plane; only a soft, slow unevenness)
+			var fan := smoothstep(0.5, 0.95, t)
+			var e: Vector3 = (fr[0] as Vector3) * cos(th) * (1.0 + 0.3 * fan) + (fr[1] as Vector3) * sin(th) * (1.0 - 0.12 * fan)
+			var d := e.normalized()
+			var wob := 0.96 + 0.08 * K.noise2(t * 9.0, th * 1.3)
+			ring.append(c + e * R * wob)
+			cols.append(Color(_cream(t, tg, d), 1.0, 0.9, 1.0))
 		rings.append(ring)
 		rc.append(cols)
 	b.group()
@@ -229,34 +231,47 @@ static func _tail_mesh() -> ArrayMesh:
 		if q >= TAIL_N * TAIL_SIDES:
 			cc = Color(0.0, 1.0, 0.6, 1.0)
 		vc.append(cc)
-	# soft rounded clumps of long fur lying along it (a full, fluffy outline; no spikes)
-	var nl := 72
-	for k in nl:
-		var t := lerpf(0.12, 0.97, (float(k) + 0.5) / nl) + (K.hash1(k * 3.1) - 0.5) * 0.02
+	# long, thin locks of fur lying along it, sunk into it but for their fine ends (a soft, wispy outline), and at
+	# the tip a fan of them spreading out across the curve's plane
+	var nl := 62
+	var nfan := 14
+	for k in nl + nfan:
+		var t := lerpf(0.1, 0.92, (float(k) + 0.5) / nl) + (K.hash1(k * 3.1) - 0.5) * 0.02
 		var th := float(k) * 2.39996 + K.hash1(k * 5.3) * 0.6
+		if k >= nl:
+			t = lerpf(0.88, 0.97, K.hash1(k * 1.7))
+			var q := float(k - nl) / (nfan - 1) * 2.0 - 1.0
+			th = (0.0 if q >= 0.0 else PI) + q * 0.5 + (K.hash1(k * 2.9) - 0.5) * 0.5
 		var i := clampi(int(round(t * (TAIL_N - 1))), 0, TAIL_N - 1)
 		var tg: Vector3 = tans[i]
 		var fr := _frame(tg)
-		var d: Vector3 = (fr[0] as Vector3) * cos(th) + (fr[1] as Vector3) * sin(th)
+		var fan := smoothstep(0.5, 0.95, t)
+		var e: Vector3 = (fr[0] as Vector3) * cos(th) * (1.0 + 0.3 * fan) + (fr[1] as Vector3) * sin(th) * (1.0 - 0.12 * fan)
+		var d := e.normalized()
 		var R := K.curve(TAIL_R, t)
-		var len := R * lerpf(0.65, 0.95, K.hash1(k * 9.7))
-		var rb := R * 0.36
-		var dir := (tg * 0.92 + d * 0.4).normalized()
-		var p0: Vector3 = (pts[i] as Vector3) + d * R * 0.8
+		var len := R * lerpf(1.0, 1.45, K.hash1(k * 9.7))
+		var rb := R * 0.2
+		var dir := (tg * 0.94 + d * 0.36).normalized()
+		var p0: Vector3 = (pts[i] as Vector3) + e * R * 0.76
+		if k >= nl:
+			len = lerpf(0.12, 0.17, K.hash1(k * 4.4))
+			rb = 0.06
+			dir = (tg * 0.8 + d * 0.6).normalized()
+			p0 = (pts[i] as Vector3) + e * R * 0.45
 		var path := []
 		for s in 5:
 			var u := float(s) / 4.0
-			path.append(p0 + dir * len * u + tg * len * 0.25 * u * u - d * len * 0.25 * u * u)
+			path.append(p0 + dir * len * u + tg * len * 0.15 * u * u - d * len * 0.06 * u * u)
 		var cr := _cream(t, tg, d)
 		b.group()
 		var b0 := b.v.size()
 		# (flat: wide across the tail's surface, thin out of it, like a clump of long fur)
 		b.sweep(path, d, 6, func(si: int, sj: int) -> Vector2:
 			var uu := float(si) / 4.0
-			# (full, then rounding off to its end: a soft clump, not a spike)
-			var rr := rb * pow(1.0 - uu, 0.6) * (0.8 + 0.2 * (1.0 - uu)) + 0.004
+			# (a lock: full where it leaves the tail, drawn out to a fine soft end)
+			var rr := rb * pow(1.0 - uu, 0.6) + 0.004
 			var aa := TAU * sj / 6.0
-			return Vector2(cos(aa) * rr, sin(aa) * rr * 0.45), true)
+			return Vector2(cos(aa) * rr, sin(aa) * rr * 0.5), true)
 		for q in range(b0, b.v.size()):
 			vt.append(t)
 			vf.append(dir)
@@ -334,6 +349,13 @@ void fragment() {
 	vec3 c = skunk_fur(rp, n, normalize(fl + vec3(1e-5)), vcol.r, 1.0, h, r);
 	// darker down in the grooves between the locks
 	c *= mix(0.72, 1.0, vcol.b);
+	// big soft clumps of fur drawn out along the tail (light on their crests, dark between)
+	vec3 fd = normalize(fl + vec3(1e-5));
+	float al = dot(rp, fd);
+	vec3 cq = rp * 13.0 - fd * al * 13.0 * 0.8;
+	float clump = aa3(n3(cq + vec3(3.7, 1.1, 0.0)), cq);
+	c *= 0.72 + 0.45 * clump;
+	h += clump * 0.004;
 	vec3 nb = bump(NORMAL, VERTEX, h * 1.6);
 	// (where a lock draws to its point the bump has nothing to lean on: keep the plain normal there)
 	if (any(isnan(nb)) || any(isinf(nb)) || dot(nb, nb) < 0.5) {
@@ -812,14 +834,14 @@ void fragment() {
 # half-width, +Y up, +Z front. Rising from the top front of the head, out and up, then curving back in like a
 # crescent moon, the tips toward each other.
 const HORN_PTS := [
-	Vector3(0.3, -0.32, 0.2),
-	Vector3(0.5, 0.04, 0.08),
-	Vector3(0.72, 0.36, -0.14),
-	Vector3(0.86, 0.66, -0.4),
-	Vector3(0.88, 0.96, -0.5),
-	Vector3(0.8, 1.18, -0.32),
-	Vector3(0.68, 1.28, -0.04),
-	Vector3(0.58, 1.24, 0.18),
+	Vector3(0.62, -0.5, 0.12),
+	Vector3(0.8, -0.24, 0.0),
+	Vector3(0.95, 0.06, -0.22),
+	Vector3(1.02, 0.36, -0.38),
+	Vector3(1.0, 0.62, -0.32),
+	Vector3(0.92, 0.82, -0.1),
+	Vector3(0.82, 0.9, 0.12),
+	Vector3(0.72, 0.86, 0.28),
 ]
 const HORN_RINGS := 44
 const HORN_SIDES := 14
@@ -842,7 +864,7 @@ static func _horns_mesh() -> ArrayMesh:
 		var rings := []
 		for i in path.size():
 			var t := float(i) / (path.size() - 1)
-			var r := 0.34 * pow(1.0 - t, 0.85) + 0.014
+			var r := 0.3 * pow(1.0 - t, 0.85) + 0.014
 			var ring := []
 			for j in HORN_SIDES:
 				var a := TAU * j / HORN_SIDES

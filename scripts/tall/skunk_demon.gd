@@ -245,11 +245,11 @@ static func _cream(p: Vector3) -> float:
 
 # The tufts' places (shared by the geometry and the fluff paint).
 static func _thigh_mask(y: float, sx: float) -> float:
-	return smoothstep(0.74, 0.79, y) * smoothstep(1.06, 1.0, y) * smoothstep(0.15, 0.65, sx)
+	return smoothstep(0.72, 0.78, y) * smoothstep(1.06, 1.0, y) * smoothstep(0.55, 0.9, sx)
 
 
 static func _calf_mask(y: float, cz: float) -> float:
-	return smoothstep(0.47, 0.5, y) * smoothstep(0.68, 0.64, y) * smoothstep(-0.2, -0.7, cz)
+	return smoothstep(0.36, 0.42, y) * smoothstep(0.68, 0.62, y) * smoothstep(-0.55, -0.9, cz)
 
 
 static func _ankle_mask(y: float) -> float:
@@ -297,7 +297,7 @@ static func _upper_mesh() -> ArrayMesh:
 	b.use(F.rule())
 	b.group()
 	b.paint(Color(0, 0, 0, 1), P_FUR)
-	F.torso(b, 32, BRIDGE)
+	F.torso(b, 30, BRIDGE)
 	for side: float in [-1.0, 1.0]:
 		b.group()
 		_arm(b, side)
@@ -318,7 +318,7 @@ static func _upper_mesh() -> ArrayMesh:
 const ARM_SIDES := 20
 static func _arm(b, side: float) -> void:
 	F.arm_tube(b, side, F.ARM_X0, F.ARM_JOIN, 0.0, ARM_SIDES, false)
-	var xs := _dense(F.arm_xs(F.ARM_JOIN, 0.985), [[0.652, 0.73, 0.0098]], false)
+	var xs: Array = F.arm_xs(F.ARM_JOIN, 0.985)
 	var rings := []
 	for x: float in xs:
 		var ring := []
@@ -328,7 +328,7 @@ static func _arm(b, side: float) -> void:
 			var m := _arm_masks(x, phi)
 			var d := 0.0
 			d += 0.0 * m.x * _clump(fposmod((x - 0.3) / 0.024 + st * 0.7, 1.0))
-			d += 0.0105 * m.y * _clump(fposmod((x - 0.64) / 0.026 + st * 0.7, 1.0))
+			d += 0.0 * m.y * _clump(fposmod((x - 0.64) / 0.026 + st * 0.7, 1.0))
 			d += 0.0055 * m.z * _clump(fposmod((x - 0.925) / 0.02 + st * 0.7, 1.0))
 			ring.append(F.arm_point(side, x, phi, d))
 		rings.append(ring)
@@ -352,7 +352,7 @@ static func _lower_mesh() -> ArrayMesh:
 	return _cache["lower"]
 
 
-const LEG_SIDES := 18
+const LEG_SIDES := 22
 
 
 # How far her fur stands off the shared leg at (y, a): a round from the front toward her outside; st the column's
@@ -360,26 +360,31 @@ const LEG_SIDES := 18
 static func _leg_d(y: float, a: float, st: float) -> float:
 	var sx := sin(a)
 	var cz := cos(a)
-	var out := smoothstep(0.05, 0.75, sx)                           # her outside
+	var out := smoothstep(0.05, 0.8, sx)                            # her outside
+	var inn := smoothstep(0.0, -0.8, sx)                            # between her thighs
 	# (how high the volume runs: up over her outer hip, faded out under her groin and her seat)
-	var top := smoothstep(lerpf(1.0, 1.13, out), lerpf(0.9, 1.02, out), y)
-	var inner := lerpf(1.0, 0.5, smoothstep(0.0, -0.8, sx))       # (less between her thighs)
-	var d := 0.064 * F.g(y - 0.83, 0.18) * top * inner              # big furry thighs
-	d += 0.014 * F.g(y - 0.97, 0.08) * out * top                    # wide hips: the thigh's fur rounding up over them
-	d += 0.026 * F.g(y - 0.6, 0.1) * inner                          # a thick knee
-	d += 0.03 * F.g(y - 0.41, 0.1) * smoothstep(0.3, -0.7, cz)      # a big calf behind
-	d += 0.018 * F.g(y - 0.43, 0.16) * inner                        # the shank all round
-	d += 0.016 * F.g(y - 0.24, 0.05) * smoothstep(0.1, -0.8, cz)    # the hock: a heel high off the ground
-	d += 0.02 * F.g(y - 0.16, 0.07)                                 # a thick ankle into the paw
-	# tufts: down the outside of her thighs and hips, behind her knee and calf, a ruff falling over the paws
-	d += 0.015 * _thigh_mask(y, sx) * _clump(fposmod((1.06 - y) / 0.04 + st, 1.0))
-	d += 0.012 * _calf_mask(y, cz) * _clump(fposmod((0.68 - y) / 0.035 + st, 1.0))
-	d += (0.012 + 0.008 * F.g(y - 0.13, 0.03)) * _ankle_mask(y) * _clump(fposmod((0.25 - y) / 0.028 + st * 0.6, 1.0))
+	var top := smoothstep(lerpf(1.0, 1.13, out), lerpf(0.9, 1.0, out), y)
+	# Round 3 (the coordinator, from the picture: "her thighs at their widest about as wide as her waist each, the
+	# outer thigh line bulging well past the hips"): a thick fur shell, fullest on her outside, less in front and
+	# behind, little between her thighs.
+	var w := (0.068 + 0.06 * out) * lerpf(1.0, 0.36, inn)
+	var d := w * F.g(y - 0.86, 0.2) * top                           # big furry thighs and wide hips
+	d += 0.04 * F.g(y - 0.6, 0.1) * lerpf(1.0, 0.5, inn)            # a thick knee
+	d += 0.05 * F.g(y - 0.41, 0.11) * smoothstep(0.3, -0.7, cz)     # a big calf behind
+	d += 0.03 * F.g(y - 0.43, 0.17) * lerpf(1.0, 0.55, inn)         # the shank all round
+	d += 0.018 * F.g(y - 0.24, 0.05) * smoothstep(0.1, -0.8, cz)    # the hock: a heel high off the ground
+	d += 0.03 * F.g(y - 0.17, 0.07)                                 # a thick ankle into the paw
+	# tufts only where the leg is its own outline (outside, behind the calf, the ankle's ruff), and only on some
+	# columns (each its own beat): a soft, broken edge, not rings round the leg
+	var sparse := smoothstep(0.3, 0.6, fposmod(st * 7.31, 1.0))
+	d += 0.022 * sparse * _thigh_mask(y, sx) * _clump(fposmod((1.06 - y) / 0.045 + st, 1.0))
+	d += 0.018 * sparse * _calf_mask(y, cz) * _clump(fposmod((0.68 - y) / 0.04 + st, 1.0))
+	d += (0.01 + 0.012 * sparse * F.g(y - 0.13, 0.03)) * _ankle_mask(y) * _clump(fposmod((0.25 - y) / 0.028 + st * 0.6, 1.0))
 	return d
 
 
 static func _leg(b, side: float) -> void:
-	var ys := _dense(F.leg_ys(F.LEG_TOP, F.LEG_BOT), [[0.76, 1.06, 0.0135], [0.47, 0.68, 0.013], [0.115, 0.24, 0.0105]], true)
+	var ys := _dense(F.leg_ys(F.LEG_TOP, F.LEG_BOT), [[0.72, 1.06, 0.016], [0.36, 0.68, 0.016], [0.115, 0.24, 0.0115]], true)
 	var rings := []
 	for y: float in ys:
 		var ring := []
@@ -398,7 +403,7 @@ static func _paw(b, side: float) -> void:
 	var n := path.size()
 	b.sweep(path, Vector3.UP, 16, func(i: int, j: int) -> Vector2:
 		var t := float(i) / (n - 1)
-		var w := 0.056 + 0.021 * smoothstep(0.25, 0.85, t)
+		var w := 0.062 + 0.024 * smoothstep(0.25, 0.85, t)
 		var h := lerpf(0.07, 0.035, smoothstep(0.15, 1.0, t))
 		var a := TAU * j / 16.0
 		var heel := sqrt(smoothstep(0.0, 0.14, t))
@@ -837,7 +842,7 @@ static func _potion(b, th: float, part: float) -> void:
 	var base := F.torso_out(yb - 0.075, a, 0.0, BRIDGE)
 	var nrm := F.torso_normal(yb - 0.075, a, BRIDGE)
 	nrm = Vector3(nrm.x, 0.0, nrm.z).normalized()
-	var c := base + nrm * 0.064
+	var c := base + nrm * 0.085
 	var R := 0.035
 	# the bulb (UV.y 0 at its bottom .. 1 its top: the shader fills it to a level)
 	b.group()
@@ -894,19 +899,30 @@ static func _teeth(x: float, wdt: float, depth: float, seed: int) -> float:
 	return dd * pow(1.0 - absf(f * 2.0 - 1.0), 0.8)
 
 
+# Her legs' fur surface at height y nearest x: the front-most (or back-most) z of either leg there (nan: none).
+static func _leg_z(x: float, y: float, front: bool) -> float:
+	var best := NAN
+	var yy := clampf(y, 0.45, 1.05)
+	for s: float in [-1.0, 1.0]:
+		for k in 36:
+			var a := TAU * k / 36.0
+			if (cos(a) > -0.2) != front:
+				continue
+			var p := F.leg_point(s, yy, a, _leg_d(yy, a, 0.0) + 0.012)
+			if absf(p.x - x) < 0.014:
+				best = p.z if is_nan(best) else (maxf(best, p.z) if front else minf(best, p.z))
+	return best
+
+
 # What the front panel must clear at (x, y): her front, then her thighs (with their fur).
 static func _front_need(x: float, y: float) -> float:
 	var z := -1.0
 	if y >= 1.0:
 		z = F.torso_front(y, x, 0.0, BRIDGE).z
 	if y < 1.08:
-		for s: float in [-1.0, 1.0]:
-			var yy := clampf(y, 0.45, 1.05)
-			var c := F.leg_center(s, yy)
-			var r := F.leg_r(yy) + _leg_d(yy, 0.0, 0.0) + 0.004
-			var dx := x - c.x
-			if absf(dx) < r:
-				z = maxf(z, c.z + sqrt(r * r - dx * dx))
+		var lz := _leg_z(x, y, true)
+		if not is_nan(lz):
+			z = maxf(z, lz)
 	return z
 
 
@@ -916,13 +932,9 @@ static func _back_need(x: float, y: float) -> float:
 	if y >= 1.02:
 		z = F.torso_out(y, F.back_a(y, x), 0.0, BRIDGE).z
 	if y < 1.08:
-		for s: float in [-1.0, 1.0]:
-			var yy := clampf(y, 0.45, 1.05)
-			var c := F.leg_center(s, yy)
-			var r := F.leg_r(yy) * 1.12 + _leg_d(yy, PI, 0.0) + 0.006
-			var dx := x - c.x
-			if absf(dx) < r:
-				z = minf(z, c.z - sqrt(r * r - dx * dx))
+		var lz := _leg_z(x, y, false)
+		if not is_nan(lz):
+			z = minf(z, lz)
 	return z
 
 
