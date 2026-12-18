@@ -36,6 +36,9 @@ const SS = preload("res://scripts/tall/season_summer.gd")
 const TallRigS = preload("res://scripts/tall_rig.gd")
 const PETS = preload("res://scripts/tall/friskers_pets.gd")
 const HALO = preload("res://scripts/tall/friskers_halo.gd")
+const OverFit = preload("res://scripts/tall/over_fit.gd")
+const APRON_MESHES := ["Friskers_Bib", "Friskers_Skirt", "Friskers_Belt"]
+const APRON_HANG := 1.32       # below this the apron's skirt hangs free of her (over a full skirt it falls straight off it)
 
 const NAME := "Friskers"
 const LABEL := "Friskers"
@@ -128,6 +131,9 @@ static func _add(sk: Skeleton3D, slot: String, role: String, skin_hex: String) -
 			swing.keep = LEG_SWING["keep"]
 			swing.crouched = LEG_SWING["crouched"]
 			sk.add_child(swing)
+			# (Dec 17, Ted: the apron clipped into other sets' dresses: over another set's lower it is pushed out over
+			# whatever that lower puts under it, once the body is built: over_fit.gd)
+			OverFit.attach(sk, APRON_MESHES, "Friskers_", APRON_HANG)
 		"lower":
 			K.put(sk, "Friskers_Legs", _legs_mesh(), m)
 
