@@ -660,7 +660,7 @@ void fragment() {
 			} else {
 				// a floor of embers: dark ash with hot patches, brightest deep in the room
 				float e = vn(hit.xz * vec2(2.2, 2.2) + rid * 3.0) * 0.7 + vn(hit.xz * 7.0) * 0.3;
-				emb = smoothstep(0.45, 0.85, e) * (0.5 + 0.5 * into);
+				emb = smoothstep(0.55, 0.9, e) * (0.35 + 0.65 * into);
 				c = vec3(0.06, 0.04, 0.035);
 			}
 		} else {
@@ -677,7 +677,7 @@ void fragment() {
 			float eyes = step(length(vec2(abs(eb.x) - 0.09, eb.y * 1.6)), 0.035);
 			glow += vec3(1.0, 0.6, 0.1) * eyes * 1.5;
 		}
-		glow += ember * emb * 1.6 + ember * 0.35 * fromfloor;
+		glow += ember * emb * 0.75 + ember * 0.2 * fromfloor;
 	}
 	vec3 albedo = c * 0.25;
 	vec3 em = glow;

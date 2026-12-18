@@ -1,545 +1,1117 @@
-# Heavenly / Hellish Townhouse (solid): the walk-in townhouse (house_townhouse.gd) closed up by the core, dressed.
-# holy_houses.gd calls build(); see its header for the API. Everything is placed off house_townhouse.gd's own numbers
-# (metres, front +z, bottom middle on the origin): brick walls x -4..4, z -3.5..3.5 (faces), 0.25 thick; the stone
-# plinth to 0.45 (out 0.05), the string course 3.15..3.45 (out 0.08), the cornice 6.4..6.75 (out 0.15); windows 1.2
-# wide (front: -0.6 and -2.6 downstairs, sills 1.0, heads 2.45; -2.4, 0, 2.4 upstairs, sills 4.3, heads 5.8; one on
-# each side upstairs at u 0, the right one downstairs too), each under a stone lintel (head +0.15..+0.38, face out
-# 0.03, 0.82 either side) with a keystone (0.09 either side, to +0.44, face out 0.05); the door at x 2.0 (1.7 wide),
-# its doorcase: pilasters to 2.95 (face out 0.1), a hood 2.95..3.24 (out 0.5 / 0.56) on two brackets, two steps
-# (x 0.7..3.3, out 0.75); a hip roof (eaves at 6.54 out 0.45, the ridge x -0.5..0.5 at 9.505, lead rolls 0.07 high over
-# the hips and the ridge); two stacks at x +-3.2..3.7 (caps 8.55..8.65, 6 cm over), downpipes at x +-3.65.
-# Heaven: gilt beads along the cornice and the string course, rosettes on the cornice, gilt quoin beads up the corners;
-# every window framed in gilt with a haloed, winged keystone; the hood carries a gilt sunburst in a halo, spread wings
-# either side; gilt hip rolls ending in gilt knobs, a gilt band under each chimney cap, a halo finial on the ridge;
-# gilt area railings along the street front (newels with standing halos).
-# Hell: the brick and stone get the core's ember cracks; ember beads along the cornice and string course, riveted iron
-# straps round the corners; a bone skull on every keystone and a big one over the hood, two great tusks rising from the
-# steps round the doorcase; iron straps on the shut door; bone spines along every hip, great horns off the ridge and
-# grown out of the hips' feet and the stacks' caps; iron area railings with spear tips, swags of chain between spiked
-# newels.
-# Every piece stands on or a few mm off the face it belongs to (or grows out of it); none shares a plane with another.
+# Heavenly / Hellish Townhouse (solid), note #25 rebuild. The walk-in townhouse (house_townhouse.gd) closed up by
+# the core: a two-storey Georgian brick house (walls x -4..4, z -3.5..3.5, faces), a stone plinth, a string course
+# (3.15..3.45, out 0.08), a cornice, stone lintels with keystones, window architraves (u +-0.752, out 0.066, sill
+# projecting to ~0.19), a doorcase (pilasters x 0.77..0.97 / 3.03..3.23, a hood 2.95..3.244 out to 0.56, two
+# brackets), two steps (x 0.7..3.3, out 0.75), a slate hip roof (eaves 6.54, ridge x -0.5..0.5 at 9.505), two stacks.
+#
+# Who lives here. Heaven: a well-kept family house of the blessed. Its brick is limewashed (a soft blush cream, or
+# honey on Gilded), every joint crisp; the door stands wide, its sky-blue leaves folded back into a lit hall, a
+# stained sunburst in the fanlight, gilt lanterns glowing on the hood, a gilt halo on its fascia, white lilies in
+# stone urns on the step and a mat at the threshold; window boxes of white roses and lilies with trailing ivy; white
+# climbing roses up the side and the back; white railings with gilt spear tips; a gilt dove on the weathervane. The
+# glass is clean and polished (Gilded: leaded amber margins in the top lights).
+# Hell: the same house fallen to demons and gutted by fire. Raked-out joints, spalled bricks, stair-step settlement
+# cracks along the mortar, soot plumes over every opening (heaviest over the door, where the fire came out), lime
+# washed out under the sills, a grimy foot; the stone, trim and frames sooted and peeling, the roof blotched. The
+# doorway is ruined: one leaf gone (its torn hinges and a splinter left on the jamb), the other charred and hanging
+# off its top hinge, swung into the hall; the fanlight smashed; a horned skull on the hood; one lantern tilted with a
+# sickly light, the other lying broken. Four windows are boarded (planks nailed on, one hanging by a nail), the rest
+# smoked and cracked, quarries broken out; dead stalks in the boxes; dead brambles where the roses were; rusted,
+# bent railings with bars missing and a broken chain; rubble (bricks, slates, a chimney pot) round the foot; slipped
+# slates and holes in the roof showing battens; a snapped weathervane; cobwebs in the corners.
+# Condition is this file's own (the walk-in's materials have no `cond` dial): adjust() gives the brick an own shader
+# (painted in heaven, decayed in hell), lays a soot/peel overlay (next_pass) on the hell stone, trim, frames and roof,
+# and gives the glass an own transparent shader (pane UVs from HH._pane_uv). No glowing panes, no glowing cracks.
 extends RefCounted
 
 const HH = preload("res://scripts/holy_houses.gd")
+const RM = preload("res://scripts/refined_models.gd")
 
-const XW := 4.0           # the walls' faces
+const XW := 4.0
 const ZF := 3.5
-const PLINTH := 0.45
-const SC0 := 3.15         # the string course (out 0.08)
+const SC0 := 3.15
 const SC1 := 3.45
-const COR0 := 6.4         # the cornice (out 0.15)
-const COR1 := 6.75
-# windows: [side, u, sill, head]
-const WINS := [["front", -0.6, 1.0, 2.45], ["front", -2.6, 1.0, 2.45], ["front", -2.4, 4.3, 5.8], ["front", 0.0, 4.3, 5.8],
-	["front", 2.4, 4.3, 5.8], ["right", 0.0, 1.0, 2.45], ["right", 0.0, 4.3, 5.8], ["left", 0.0, 4.3, 5.8]]
 const DOOR_X := 2.0
-# the roof (house_townhouse.roof())
-const RX := 4.45
-const RZ := 3.95
-const XR := 0.5
+const DOOR_W := 1.7
 const RIDGE := 9.505
-const EAVE := 6.5425
-const ROLL := 0.07        # the lead roll's top over the roof's
-# area railings along the street front: [x0, x1], their line
-const RAILS := [[-3.96, 0.18], [3.55, 3.96]]
-const RAIL_Z := 3.93
+const PITCH := 0.75
+const ARCH := 0.752        # the architrave's half width round a 1.2 window
+const ARCH_OUT := 0.066
+# windows: [side, u, sill, head, state (0 shut, 1 wide, 2 ajar)]
+const WINS := [["front", -0.6, 1.0, 2.45, 0], ["front", -2.6, 1.0, 2.45, 2], ["front", -2.4, 4.3, 5.8, 0],
+	["front", 0.0, 4.3, 5.8, 1], ["front", 2.4, 4.3, 5.8, 0], ["back", 1.5, 1.0, 2.45, 1], ["back", -1.8, 4.3, 5.8, 0],
+	["back", 1.8, 4.3, 5.8, 2], ["right", 0.0, 1.0, 2.45, 0], ["right", 0.0, 4.3, 5.8, 0], ["left", 0.0, 4.3, 5.8, 1]]
+# the base's own window boxes (upstairs front, u +-2.4): top 4.16, out 0.1..0.34
+const BASE_BOXES := [-2.4, 2.4]
+# heaven: new boxes [side, u, sill]; hell: boarded windows [side, u, sill, head]
+const NEW_BOXES := [["front", -0.6, 1.0], ["right", 0.0, 1.0], ["right", 0.0, 4.3], ["back", -1.8, 4.3]]
+const BOARDED := [["front", -0.6, 1.0, 2.45], ["front", 2.4, 4.3, 5.8], ["right", 0.0, 1.0, 2.45], ["back", -1.8, 4.3, 5.8]]
+# the soot / runs shader's openings: [side id (0 front 1 back 2 right 3 left), u, half width, head, sill, weight]
+const OPS := [[0, 2.0, 0.85, 2.75, 0.15, 1.5], [0, -0.6, 0.6, 2.45, 1.0, 0.75], [0, -2.6, 0.6, 2.45, 1.0, 1.0],
+	[0, -2.4, 0.6, 5.8, 4.3, 0.7], [0, 0.0, 0.6, 5.8, 4.3, 1.15], [0, 2.4, 0.6, 5.8, 4.3, 0.6],
+	[1, 1.5, 0.6, 2.45, 1.0, 1.0], [1, -1.8, 0.6, 5.8, 4.3, 0.6], [1, 1.8, 0.6, 5.8, 4.3, 0.9],
+	[2, 0.0, 0.6, 2.45, 1.0, 0.7], [2, 0.0, 0.6, 5.8, 4.3, 0.6], [3, 0.0, 0.6, 5.8, 4.3, 1.1]]
+# settlement cracks (stepped along the joints): [side id, u0, y0, u1, y1]
+const CRACKS := [[0, -1.45, 2.62, -1.92, 3.14], [0, -1.97, 3.47, -1.66, 4.16], [2, 0.83, 0.87, 1.3, 0.47],
+	[2, -0.84, 2.62, -1.32, 3.14], [1, 2.33, 2.62, 2.9, 3.14], [1, -0.98, 4.17, -0.42, 3.47]]
 
 const GOLD := Color(0.96, 0.8, 0.42)
-const BONE := Color(0.86, 0.8, 0.68)
-const IVORY := Color(0.9, 0.86, 0.74)
-const TIP := Color(0.16, 0.12, 0.1)
-const IRON := Color(0.13, 0.11, 0.1)
-const EMBER := Color(1.0, 0.45, 0.15)
+const IRON := Color(0.11, 0.1, 0.09)
+const RUST := Color(0.3, 0.14, 0.07)
+const BONE := Color(0.84, 0.79, 0.68)
+const LEAF := Color(0.24, 0.42, 0.2)
+const WHITE := Color(0.97, 0.96, 0.93)
+const DEAD := Color(0.24, 0.19, 0.15)
 
 
 static func build(k, hv: bool, look: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7712 + look + (0 if hv else 100)
 	if hv:
-		_heaven(k)
+		_heaven(k, look, rng)
 	else:
-		_hell(k, look)
+		_hell(k, look, rng)
 
 
-# adjust():
-#  - every pane of glass (the casements' and the transom's: the dressing's glass surface) lit from inside: warm gold
-#    (heaven) or lava (hell), a surface override, the shared meshes untouched (as cottage.gd);
-#  - heaven's brick: the music-store brick shader's fired-brick mix (pale, blue-grey and pink bricks, grey mortar)
-#    reads blotchy once themed white, so the walls' brick surface gets a painted brick of its own: one even colour,
-#    each brick a touch off its neighbours, the joints a shade darker (Morning white, Gilded honey sandstone);
-#  - heaven's Gilded roof: the core's gold reads olive on these slates, so its tiles are recoloured a warm gold
-#    (a cached copy of the themed mesh);
-#  - hell: the brick and the stone get the core's ember cracks (a copy of each brick or stone surface's material with
-#    the cracks as its next pass, made once; the core caches the themed mesh, so it is set once).
-static var _cracked := {}
-static var _panes := {}
-static var _bricks := {}
-static var _gilded := {}
+# ---------------------------------------------------------------- places on the walls
 
-const PAINTED := [Color(0.96, 0.95, 0.92), Color(0.9, 0.75, 0.52)]   # heaven's brick, as seen: Morning, Gilded
-const GOLD_ROOF := Color(0.98, 0.72, 0.26)
+static func _out(side: String) -> Vector3:
+	match side:
+		"front": return Vector3.BACK
+		"back": return Vector3.FORWARD
+		"right": return Vector3.RIGHT
+	return Vector3.LEFT
 
-const BRICK_SHADER := """
+
+# A point on a wall: u along it (the base's own u: x on front and back, z on the sides), y up, `out` off its face.
+static func _p(side: String, u: float, y: float, out: float) -> Vector3:
+	match side:
+		"front": return Vector3(u, y, ZF + out)
+		"back": return Vector3(u, y, -ZF - out)
+		"right": return Vector3(XW + out, y, u)
+	return Vector3(-XW - out, y, u)
+
+
+# Right-handed: x level along the face, y up, z out of it.
+static func _bas(side: String) -> Basis:
+	var o := _out(side)
+	return Basis(Vector3.UP.cross(o), Vector3.UP, o)
+
+
+# A basis whose y is `ax` (for lathes turned round any axis).
+static func _yb(ax: Vector3) -> Basis:
+	ax = ax.normalized()
+	var x := (Vector3.FORWARD if absf(ax.y) > 0.9 else Vector3.UP).cross(ax).normalized()
+	return Basis(x, ax, x.cross(ax).normalized())
+
+
+static func _jit(c: Color, rng: RandomNumberGenerator, a := 0.08) -> Color:
+	var f := 1.0 + rng.randf_range(-a, a)
+	return Color(clampf(c.r * f, 0, 1), clampf(c.g * f, 0, 1), clampf(c.b * f, 0, 1), c.a)
+
+
+# ---------------------------------------------------------------- heaven
+
+static func _heaven(k, look: int, rng: RandomNumberGenerator) -> void:
+	var wood: Color = HH.HOLY["wood"][look]
+	# window boxes: the base's two upstairs ones filled, four new ones (only under shut windows: no leaf swings over)
+	for u: float in BASE_BOXES:
+		_flowers(k, "front", u, 4.16, rng)
+	for b: Array in NEW_BOXES:
+		_box(k, b[0], b[1], b[2], _jit(wood, rng, 0.03), false)
+		_flowers(k, b[0], b[1], float(b[2]) - 0.14, rng)
+	# climbing roses: the left side by the front corner, the back by the left corner
+	_climber(k, "left", 1.75, 0.55, rng, true)
+	_climber(k, "back", -3.0, 0.45, rng, true)
+	_heaven_door(k, look, rng)
+	_railings(k, -3.95, 0.55, true, rng)
+	_railings(k, 3.45, 3.95, true, rng)
+	_dove_vane(k)
+
+
+static func _heaven_door(k, look: int, rng: RandomNumberGenerator) -> void:
+	var g: SurfaceTool = k.st("gilt")
+	var door: Color = HH.HOLY["paint"][look] if look == 0 else Color(0.97, 0.95, 0.9)
+	# the two leaves standing open into the lit hall, 72 degrees, polished paint, gilt knobs
+	var h := 2.12
+	var w := 0.82
+	for sd: float in [-1.0, 1.0]:
+		var hinge := Vector3(DOOR_X + sd * 0.8, 0.165, 3.17)
+		var b0 := Basis(Vector3.RIGHT * -sd, Vector3.UP, Vector3.BACK * -sd)
+		var xf := Transform3D(Basis(Vector3.UP, -deg_to_rad(72.0) * sd) * b0, hinge)
+		_leaf(k, xf, w, h, door, 1.0, false, "own_gloss", rng)
+		for zs: float in [-1.0, 1.0]:
+			k.blob(g, xf * Vector3(w - 0.075, 1.0, zs * 0.045), Vector3(0.026, 0.026, 0.018), GOLD, 6, 12)
+	# a threshold mat on the top step, a brass strip at the sill
+	k.cbox(k.st("paint"), Vector3(DOOR_X, 0.158, 3.7), Vector3(0.9, 0.016, 0.34), 0.006, Color(0.2, 0.3, 0.52) if look == 0 else Color(0.55, 0.2, 0.18))
+	k.cbox(k.st("paint"), Vector3(DOOR_X, 0.168, 3.7), Vector3(0.78, 0.006, 0.24), 0.002, Color(0.86, 0.78, 0.55))
+	k.cbox(g, Vector3(DOOR_X, 0.156, 3.535), Vector3(1.6, 0.012, 0.05), 0.003, GOLD)
+	# the hood: a gilt bead along the fascia's foot, a gilt halo with a star on its middle
+	k.bar(g, Vector3(0.66, 2.967, 4.017), Vector3(3.34, 2.967, 4.017), 0.01, GOLD, 6)
+	k.torus(g, Vector3(DOOR_X, 3.055, 4.02), Vector3.BACK, 0.072, 0.011, GOLD, 24, 6)
+	k.blob(g, Vector3(DOOR_X, 3.055, 4.012), Vector3(0.03, 0.03, 0.01), GOLD, 5, 10)
+	for i in 8:
+		var a := TAU * i / 8.0
+		var d := Vector3(cos(a), sin(a), 0)
+		k.bar(g, Vector3(DOOR_X, 3.055, 4.015) + d * 0.035, Vector3(DOOR_X, 3.055, 4.015) + d * (0.052 if i % 2 else 0.06), 0.005, GOLD, 4)
+	# lanterns standing on the hood's ends, warm
+	for x: float in [0.82, 3.18]:
+		_lantern(k, Vector3(x, 3.25, 3.82), Basis(), true, true)
+	# white lilies in stone urns on the lower step's front corners
+	for x: float in [0.88, 3.12]:
+		_urn(k, Vector3(x, 0.1, 4.08), Basis(), Color(0.95, 0.94, 0.9), false)
+		_lilies(k, Vector3(x, 0.1 + 0.29, 4.08), rng, true)
+
+
+# ---------------------------------------------------------------- hell
+
+static func _hell(k, look: int, rng: RandomNumberGenerator) -> void:
+	for b: Array in BOARDED:
+		_boards(k, b[0], b[1], b[2], b[3], rng)
+	for u: float in BASE_BOXES:
+		_dead_stalks(k, "front", u, 4.16, rng)
+	_climber(k, "left", 1.75, 0.55, rng, false)
+	_climber(k, "back", -3.0, 0.45, rng, false)
+	_hell_door(k, look, rng)
+	_railings(k, -3.95, 0.55, false, rng)
+	_railings(k, 3.45, 3.95, false, rng)
+	_rubble(k, look, rng)
+	_roof_damage(k, rng)
+	_broken_vane(k)
+	# cobwebs: in two shut windows' reveals and under the hood
+	_web(k, _p("front", -2.4 - 0.594, 5.8 - 0.006, -0.02), Vector3.RIGHT, Vector3.DOWN, 0.2, 0.17, Vector3.BACK)
+	_web(k, _p("right", 0.594, 5.8 - 0.006, -0.02), Vector3.FORWARD, Vector3.DOWN, 0.18, 0.15, Vector3.RIGHT)
+	_web(k, Vector3(0.958, 2.944, 3.625), Vector3.RIGHT, Vector3.DOWN, 0.28, 0.24, Vector3.BACK)
+	_web(k, Vector3(3.042, 2.944, 3.625), Vector3.LEFT, Vector3.DOWN, 0.22, 0.2, Vector3.BACK)
+
+
+static func _hell_door(k, look: int, rng: RandomNumberGenerator) -> void:
+	var ir: SurfaceTool = k.st("iron")
+	var paint: Color = HH.HELL["paint"][look]
+	# the right leaf: charred, hanging off its top hinge, swung 30 degrees into the hall, its free edge dropped
+	var h := 2.12
+	var w := 0.82
+	var phi := -0.1
+	var s := h * absf(sin(phi)) + 0.02
+	var pivot := Vector3(2.78, 2.36, 3.15)
+	var b0 := Basis(Vector3.LEFT, Vector3.UP, Vector3.FORWARD)
+	var xf := Transform3D(Basis(Vector3.UP, deg_to_rad(-30.0)) * b0, pivot) * Transform3D(Basis(), Vector3(s, 0, 0)) \
+		* Transform3D(Basis(Vector3.BACK, phi), Vector3.ZERO) * Transform3D(Basis(), Vector3(0, -h, 0))
+	_leaf(k, xf, w, h, paint, 0.25, true, "own_wood", rng)
+	# its strap hinges: the bottom one still on the leaf, its jamb end torn; the top one bent out from the jamb
+	for y: float in [0.3, h - 0.3]:
+		k.cbox(ir, xf * Vector3(0.18, y, -0.026), Vector3(0.34, 0.04, 0.006), 0.002, RUST, xf.basis.orthonormalized())
+	var top := xf * Vector3(0.02, h - 0.3, -0.03)
+	k.tube(ir, [Vector3(2.8, 2.06, 3.2), Vector3(2.79, 2.12, 3.16), top], 0.012, RUST, 5)
+	# the left leaf gone: its two hinge straps torn and twisted on the jamb, a splinter of its stile on the top one
+	for y: float in [0.45, 1.98]:
+		var a := Vector3(1.2, y, 3.19)
+		k.tube(ir, [a, a + Vector3(0.08, -0.02, -0.06), a + Vector3(0.12, -0.09, -0.08)], 0.011, RUST, 5)
+	var sp := Basis(Vector3.BACK, deg_to_rad(-14.0)) * Basis(Vector3.UP, 0.4)
+	k.board(k.st("own_wood"), Vector3(1.33, 1.66, 3.1), Vector3(0.07, 0.62, 0.04), Color(0.1, 0.08, 0.07, 0.3), sp)
+	# a horned skull nailed on the hood
+	HH._door_skull(k, Vector3(DOOR_X, 3.04, 4.0), Vector3.BACK, 0.24)
+	# one lantern left on the hood, tilted, a sick light in its cracked glass; the other knocked over, dark
+	_lantern(k, Vector3(0.82, 3.25, 3.82), Basis(Vector3.BACK, 0.16) * Basis(Vector3.UP, 0.3), false, true)
+	_lantern(k, Vector3(3.12, 3.32, 3.78), Basis(Vector3.BACK, PI * 0.5) * Basis(Vector3.UP, 0.5), false, false)
+	# the urns: the left one cracked, dead stalks; the right one knocked over on the step, its soil spilt
+	_urn(k, Vector3(0.88, 0.1, 4.08), Basis(), Color(0.28, 0.25, 0.23), true)
+	_lilies(k, Vector3(0.88, 0.39, 4.08), rng, false)
+	_urn(k, Vector3(3.0, 0.1 + 0.135, 4.08), Basis(Vector3.BACK, PI * 0.5 + 0.12) * Basis(Vector3.UP, 0.4), Color(0.28, 0.25, 0.23), true)
+	k.blob(k.st("paint"), Vector3(2.68, 0.105, 4.1), Vector3(0.18, 0.02, 0.12), Color(0.12, 0.09, 0.07), 5, 12, 0.3)
+	# the broken chain off the left newel, down onto the step
+	var c0 := Vector3(0.55, 0.9, 3.96)
+	var pts := []
+	for i in 13:
+		var t := float(i) / 12.0
+		pts.append(c0 + Vector3(0.16 * t, -0.84 * t + 0.1 * sin(t * PI), 0.12 * t * t))
+	_chain(k, pts)
+	k.blob(ir, (pts[12] as Vector3) + Vector3(0.05, 0.04, 0.0), Vector3(0.035, 0.04, 0.015), RUST, 5, 10)
+
+
+# ---------------------------------------------------------------- a door leaf (six panels)
+
+# xf: the leaf's own space: x 0..w from its hinge edge to its free edge, y 0..h up, z across its thickness (0.045).
+# burn: 1 = sound paint, toward 0 burnt black (own_wood); broken: one panel kicked out and a stile split.
+static func _leaf(k, xf: Transform3D, w: float, h: float, col: Color, burn: float, broken: bool, bucket: String, rng: RandomNumberGenerator) -> void:
+	var st: SurfaceTool = k.st(bucket)
+	var bas := xf.basis.orthonormalized()
+	var th := 0.045
+	var rails := [[0.0, 0.22], [0.85, 1.03], [1.66, 1.78], [h - 0.12, h]]
+	var cc := func(c: Color) -> Color:
+		if bucket != "own_wood":
+			return c
+		return Color(c.r, c.g, c.b, clampf(burn + rng.randf_range(-0.12, 0.12), 0.0, 1.0))
+	var piece := func(a: Vector3, b: Vector3, c: Color) -> void:
+		k.board(st, xf * ((a + b) * 0.5), (b - a).abs(), cc.call(c), bas, 0.006)
+	piece.call(Vector3(0, 0, -th * 0.5), Vector3(0.11, h, th * 0.5), col)
+	piece.call(Vector3(w - 0.11, 0, -th * 0.5), Vector3(w, h, th * 0.5), col.darkened(0.03))
+	for r: Array in rails:
+		piece.call(Vector3(0.11, r[0], -th * 0.5), Vector3(w - 0.11, r[1], th * 0.5), col.darkened(0.02))
+	var mw := 0.04
+	for i in 3:
+		var y0: float = rails[i][1]
+		var y1: float = rails[i + 1][0]
+		piece.call(Vector3(w * 0.5 - mw, y0, -th * 0.5), Vector3(w * 0.5 + mw, y1, th * 0.5), col)
+		for cx in 2:
+			if broken and i == 0 and cx == 1:
+				# kicked out: two splinters left in the groove
+				var sx := w * 0.5 + mw
+				piece.call(Vector3(sx, y0, -0.008), Vector3(sx + 0.07, y0 + 0.34, 0.008), col.darkened(0.2))
+				piece.call(Vector3(w - 0.11 - 0.05, y1 - 0.22, -0.008), Vector3(w - 0.11, y1, 0.008), col.darkened(0.2))
+				continue
+			var x0 := 0.11 if cx == 0 else w * 0.5 + mw
+			var x1 := w * 0.5 - mw if cx == 0 else w - 0.11
+			piece.call(Vector3(x0, y0, -0.009), Vector3(x1, y1, 0.009), col.lightened(0.02))
+			# the raised field, 5 cm in from the frame
+			piece.call(Vector3(x0 + 0.05, y0 + 0.05, -0.016), Vector3(x1 - 0.05, y1 - 0.05, 0.016), col.lightened(0.04))
+
+
+# ---------------------------------------------------------------- windows
+
+# A new window box under a sill, as the base's own (top sill - 0.14, 16 cm deep, out 0.1..0.34), on iron brackets.
+static func _box(k, side: String, u: float, sill: float, col: Color, _hell: bool) -> void:
+	var top := sill - 0.14
+	var bas := _bas(side)
+	k.board(k.st("own_wood"), _p(side, u, top - 0.08, 0.22), Vector3(1.4, 0.16, 0.24), col, bas, 0.01)
+	var ir: SurfaceTool = k.st("iron")
+	for dx: float in [-0.5, 0.5]:
+		k.tube(ir, [_p(side, u + dx, top - 0.35, 0.012), _p(side, u + dx, top - 0.172, 0.012), _p(side, u + dx, top - 0.172, 0.3)], 0.012, IRON, 6)
+
+
+# White roses and lilies in a box (its top `top`), kept in its front 14 cm (clear of the sill above it), ivy trailing
+# over the front.
+static func _flowers(k, side: String, u: float, top: float, rng: RandomNumberGenerator) -> void:
+	var p: SurfaceTool = k.st("paint")
+	var o := _out(side)
+	for i in 4:
+		var du := -0.52 + i * 0.347
+		k.blob(p, _p(side, u + du, top + 0.025, 0.27), _flat(side, Vector3(0.2, 0.06, 0.06)), _jit(LEAF, rng, 0.15), 5, 10, 0.25)
+	for i in 7:
+		var du := rng.randf_range(-0.62, 0.62)
+		var at := _p(side, u + du, top + rng.randf_range(0.07, 0.14), rng.randf_range(0.24, 0.31))
+		k.blob(p, at, Vector3(0.034, 0.028, 0.034), _jit(WHITE, rng, 0.02), 5, 8)
+		k.blob(p, at + Vector3.UP * 0.02, Vector3(0.016, 0.012, 0.016), Color(0.98, 0.94, 0.82), 3, 6)
+	for i in 4:
+		var du := -0.45 + i * 0.3 + rng.randf_range(-0.05, 0.05)
+		var base := _p(side, u + du, top + 0.03, 0.27)
+		var tip := base + Vector3.UP * rng.randf_range(0.22, 0.3) + o * 0.03
+		k.tube(p, [base, tip], 0.004, Color(0.3, 0.5, 0.24), 4)
+		k.lathe(p, [[0.0, 0.0, Color(0.9, 0.88, 0.7)], [0.006, 0.0], [0.01, 0.04, WHITE], [0.03, 0.075], [0.026, 0.08]], 8, tip, Callable(), _yb(Vector3.UP + o * 0.5))
+	# ivy over the box's front
+	for i in 2:
+		var du := -0.35 + i * 0.7 + rng.randf_range(-0.08, 0.08)
+		var pts := []
+		for j in 6:
+			var t := float(j) / 5.0
+			pts.append(_p(side, u + du + 0.04 * sin(t * 4.0 + i), top + 0.02 - 0.34 * t, 0.355 + 0.015 * t))
+		k.tube(p, pts, 0.003, Color(0.25, 0.35, 0.18), 4)
+		for j in range(1, 6):
+			k.blob(p, (pts[j] as Vector3) + o * 0.012, _flat(side, Vector3(0.024, 0.02, 0.008)), _jit(LEAF.darkened(0.1), rng, 0.15), 3, 6)
+
+
+# Dead stalks and a few black leaves in a box (hell).
+static func _dead_stalks(k, side: String, u: float, top: float, rng: RandomNumberGenerator) -> void:
+	var p: SurfaceTool = k.st("paint")
+	var o := _out(side)
+	k.blob(p, _p(side, u, top + 0.01, 0.27), _flat(side, Vector3(0.62, 0.025, 0.06)), Color(0.09, 0.07, 0.06), 5, 14, 0.2)
+	for i in 11:
+		var du := rng.randf_range(-0.6, 0.6)
+		var base := _p(side, u + du, top + 0.02, rng.randf_range(0.23, 0.31))
+		var lean := _along(side) * rng.randf_range(-0.12, 0.12) + o * rng.randf_range(0.0, 0.08)
+		var hgt := rng.randf_range(0.18, 0.4)
+		var droop := 1.0 if i % 3 == 0 else 0.0
+		var pts := [base, base + Vector3.UP * hgt * 0.5 + lean * 0.4, base + Vector3.UP * hgt * (1.0 - 0.45 * droop) + lean + o * 0.08 * droop]
+		var c := _jit(DEAD, rng, 0.2)
+		k.tube(p, pts, 0.004, c, 4)
+		k.blob(p, pts[2], Vector3(0.016, 0.022, 0.016), c.darkened(0.4), 4, 8)
+
+
+# Planks nailed across a window's architrave (on its face, out 0.066), one hanging by a nail over the others.
+static func _boards(k, side: String, u: float, sill: float, head: float, rng: RandomNumberGenerator) -> void:
+	var wd: SurfaceTool = k.st("own_wood")
+	var ir: SurfaceTool = k.st("iron")
+	var bas := _bas(side)
+	var o := _out(side)
+	var th := 0.025
+	var z0 := ARCH_OUT + 0.006 + th * 0.5
+	var ys := [sill + 0.19, sill + 0.56, sill + 0.93, sill + 1.27]
+	var hang := 2
+	for i in ys.size():
+		var plen := rng.randf_range(1.5, 1.62)
+		var wide := rng.randf_range(0.17, 0.21)
+		var ang := rng.randf_range(-0.025, 0.025) if i > 0 else 0.0
+		var du := rng.randf_range(-0.04, 0.04)
+		var y: float = ys[i]
+		var col := Color(0.3, 0.25, 0.2).lerp(Color(0.2, 0.16, 0.13), rng.randf())
+		col.a = rng.randf_range(0.6, 1.0)
+		var zz := z0
+		var b := bas * Basis(Vector3.BACK, ang)
+		var c := _p(side, u + du, y, zz)
+		var nails := [-0.68, 0.68]
+		if i == hang:
+			# hanging by its left nail, swung down 24 degrees, lying on the planks under it
+			var pin := _p(side, u + du - 0.68, y, 0.0)
+			ang = -0.42
+			b = bas * Basis(Vector3.BACK, ang)
+			zz = z0 + th + 0.002
+			var along := b.x
+			c = pin + o * zz + along * 0.68
+			nails = [-0.68]
+		k.board(wd, c, Vector3(plen, wide, th), col, b, 0.006)
+		for nx: float in nails:
+			for ny: float in [-0.05, 0.05]:
+				var at := c + b.x * nx + b.y * ny + o * (th * 0.5)
+				k.lathe(ir, [[0.0, 0.0, RUST], [0.007, 0.0], [0.007, 0.002], [0.0, 0.004]], 6, at, Callable(), _yb(o))
+
+
+# ---------------------------------------------------------------- climbers (white roses / dead brambles)
+
+static func _climber(k, side: String, u0: float, half: float, rng: RandomNumberGenerator, hv: bool) -> void:
+	var p: SurfaceTool = k.st("paint")
+	var o := _out(side)
+	var stem := Color(0.32, 0.36, 0.2) if hv else Color(0.14, 0.11, 0.09)
+	var top := 3.05   # under the string course
+	for c in 4:
+		var spread := (float(c) / 3.0 - 0.5) * 2.0
+		var pts := []
+		var n := 7
+		for j in n:
+			var t := float(j) / (n - 1)
+			var uu := u0 + spread * half * sqrt(t) + 0.06 * sin(t * 7.0 + c * 1.3)
+			var y := 0.04 + (top - 0.25 * absf(spread)) * t
+			var out := 0.075 if y < 0.5 else 0.07 + 0.012 * sin(t * 5.0 + c)
+			pts.append(_p(side, uu, y, out))
+		k.tube(p, pts, 0.011 if c == 1 else 0.008, stem, 5)
+		for j in range(1, n):
+			var a: Vector3 = pts[j - 1]
+			var b: Vector3 = pts[j]
+			for m in 2:
+				var at := a.lerp(b, (m + 0.5) / 2.0)
+				var side_u := (1.0 if (j + m) % 2 == 0 else -1.0) * 0.04
+				var lfp := at + _along(side) * side_u + o * ((0.04 if hv else 0.022) + (0.025 if at.y < 0.55 else 0.0))
+				if hv:
+					k.blob(p, lfp, _flat(side, Vector3(0.085, 0.065, 0.026)), _jit(LEAF, rng, 0.2), 4, 7, 0.35)
+				elif rng.randf() < 0.55:
+					# thorns, and now and then a shrivelled black leaf
+					k.lathe(p, [[0.0, 0.0, stem], [0.006, 0.0], [0.0, 0.03]], 4, at + o * 0.005, Callable(), _yb(_along(side) * signf(side_u) + Vector3.UP * 0.3))
+					if rng.randf() < 0.3:
+						k.blob(p, lfp, _flat(side, Vector3(0.03, 0.02, 0.01)), Color(0.08, 0.06, 0.05), 4, 6, 0.4)
+			if hv and j > 2 and rng.randf() < 0.5:
+				var rp := b + _along(side) * rng.randf_range(-0.06, 0.06) + o * 0.045
+				k.blob(p, rp, Vector3(0.038, 0.032, 0.038), _jit(WHITE, rng, 0.02), 4, 8)
+				k.blob(p, rp + o * 0.022, Vector3(0.016, 0.016, 0.016), Color(0.99, 0.95, 0.8), 3, 6)
+			elif not hv and j > 4 and rng.randf() < 0.25:
+				k.blob(p, b + o * 0.03, Vector3(0.016, 0.02, 0.016), Color(0.22, 0.05, 0.04), 4, 8)
+
+
+static func _along(side: String) -> Vector3:
+	return Vector3.RIGHT if side == "front" or side == "back" else Vector3.BACK
+
+
+# Half-sizes given as (along the wall, up, out of it) to world axes.
+static func _flat(side: String, r: Vector3) -> Vector3:
+	return r if side == "front" or side == "back" else Vector3(r.z, r.y, r.x)
+
+
+# ---------------------------------------------------------------- the doorstep
+
+# A lantern standing at `at` (its foot), turned by bas: lit = a glowing body (heaven warm, hell sick); unlit: the
+# frame alone, its glass gone.
+static func _lantern(k, at: Vector3, bas: Basis, hv: bool, lit: bool) -> void:
+	var fr: SurfaceTool = k.st("gilt" if hv else "iron")
+	var col := GOLD if hv else RUST
+	var xf := Transform3D(bas, at)
+	k.lathe(fr, [[0.0, 0.0, col], [0.06, 0.0], [0.06, 0.02], [0.035, 0.05], [0.04, 0.07], [0.0, 0.07]], 12, at, Callable(), bas)
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			k.bar(fr, xf * Vector3(sx * 0.055, 0.07, sz * 0.055), xf * Vector3(sx * 0.055, 0.33, sz * 0.055), 0.007, col, 5)
+	k.cbox(fr, xf * Vector3(0, 0.335, 0), Vector3(0.14, 0.014, 0.14), 0.003, col, bas)
+	k.lathe(fr, [[0.09, 0.0, col], [0.0, 0.1]], 4, xf * Vector3(0, 0.342, 0), Callable(), bas * Basis(Vector3.UP, PI * 0.25))
+	k.blob(fr, xf * Vector3(0, 0.47, 0), Vector3.ONE * 0.022, col, 6, 12)
+	if lit:
+		k.cbox(k.st("own_lamp" if hv else "own_sick"), xf * Vector3(0, 0.2, 0), Vector3(0.1, 0.25, 0.1), 0.004, Color.WHITE, bas)
+
+
+static func _urn(k, at: Vector3, bas: Basis, col: Color, cracked: bool) -> void:
+	var st: SurfaceTool = k.st("paint")
+	var prof := [[0.0, 0.0, col], [0.09, 0.0], [0.09, 0.035], [0.05, 0.06, col.darkened(0.05), true], [0.045, 0.1],
+		[0.1, 0.16, col, true], [0.13, 0.24], [0.14, 0.28, col.lightened(0.05), true], [0.13, 0.3], [0.0, 0.3, Color(0.13, 0.1, 0.08)]]
+	k.lathe(st, prof, 20, at, Callable(), bas)
+	if cracked:
+		# a chip out of the rim, a dark crack down the bowl (a groove of dark paint 6 mm proud)
+		var xf := Transform3D(bas, at)
+		var pts := [xf * Vector3(0.143, 0.28, 0.0), xf * Vector3(0.136, 0.24, 0.02), xf * Vector3(0.12, 0.2, 0.01), xf * Vector3(0.106, 0.165, 0.03)]
+		k.tube(st, pts, 0.004, Color(0.05, 0.04, 0.035), 4)
+
+
+static func _lilies(k, soil: Vector3, rng: RandomNumberGenerator, hv: bool) -> void:
+	var p: SurfaceTool = k.st("paint")
+	k.blob(p, soil, Vector3(0.12, 0.02, 0.12), Color(0.16, 0.11, 0.08), 5, 14)
+	var n := 5 if hv else 6
+	for i in n:
+		var a := TAU * i / n + rng.randf_range(-0.3, 0.3)
+		var d := Vector3(cos(a), 0, sin(a))
+		var base := soil + d * 0.04
+		if hv:
+			var tip := base + Vector3.UP * rng.randf_range(0.42, 0.58) + d * 0.1
+			k.tube(p, [base, base + Vector3.UP * 0.25 + d * 0.03, tip], 0.005, Color(0.3, 0.48, 0.22), 5)
+			k.lathe(p, [[0.0, 0.0, Color(0.92, 0.88, 0.6)], [0.007, 0.0], [0.012, 0.05, WHITE], [0.038, 0.1], [0.033, 0.106]], 8, tip, Callable(), _yb(Vector3.UP + d * 0.9))
+			k.blob(p, base + Vector3.UP * 0.12 + d * 0.06, Vector3(0.025, 0.11, 0.025), LEAF, 4, 8)
+		else:
+			var hgt := rng.randf_range(0.25, 0.45)
+			var tip := base + Vector3.UP * hgt * 0.7 + d * 0.16
+			k.tube(p, [base, base + Vector3.UP * hgt, tip], 0.005, _jit(DEAD, rng, 0.2), 4)
+			k.blob(p, tip, Vector3(0.02, 0.025, 0.02), Color(0.07, 0.05, 0.04), 4, 8)
+
+
+# Area railings along the street front (on a kerb at z 3.96): heaven white with gilt spear tips and urn-topped
+# newels; hell rusted, bars bent and missing, tips broken, the top rail sagging.
+static func _railings(k, x0: float, x1: float, hv: bool, rng: RandomNumberGenerator) -> void:
+	var z := 3.96
+	var ir: SurfaceTool = k.st("paint" if hv else "iron")
+	var g: SurfaceTool = k.st("gilt") if hv else ir
+	var bar := Color(0.95, 0.95, 0.93) if hv else RUST
+	var kerb := Color(0.92, 0.9, 0.86) if hv else Color(0.2, 0.18, 0.17)
+	k.cbox(k.st("paint"), Vector3((x0 + x1) * 0.5, 0.06, z), Vector3(x1 - x0, 0.12, 0.16), 0.01, kerb)
+	var sag := func(x: float) -> float:
+		if hv:
+			return 0.0
+		var t := (x - x0) / (x1 - x0)
+		return -0.07 * sin(clampf(t, 0.0, 1.0) * PI) if x1 - x0 > 1.0 else 0.0
+	# newels at the ends
+	for x: float in [x0 + 0.03, x1 - 0.03]:
+		k.cbox(ir, Vector3(x, 0.6, z), Vector3(0.05, 0.96, 0.05), 0.006, bar)
+		if hv:
+			k.lathe(g, [[0.0, 0.0, GOLD], [0.03, 0.0], [0.02, 0.03], [0.035, 0.06], [0.0, 0.1]], 12, Vector3(x, 1.08, z))
+		else:
+			k.lathe(g, [[0.0, 0.0, RUST], [0.03, 0.0], [0.01, 0.04], [0.0, 0.16]], 6, Vector3(x, 1.08, z))
+	# the rails
+	for y: float in [0.22, 0.9]:
+		var pts := []
+		var n := 8
+		for i in n + 1:
+			var x := lerpf(x0 + 0.03, x1 - 0.03, float(i) / n)
+			pts.append(Vector3(x, y + (sag.call(x) if y > 0.5 else 0.0), z))
+		k.tube(ir, pts, 0.013, bar, 6)
+	var nb := int((x1 - x0 - 0.1) / 0.12)
+	for i in range(1, nb):
+		var x := x0 + 0.03 + (x1 - x0 - 0.06) * float(i) / nb
+		var ytop := 0.9 + float(sag.call(x)) + 0.06
+		if not hv and (i % 9 == 4 or i % 13 == 7):
+			continue   # missing
+		if not hv and i % 7 == 2:
+			# bent out toward the street between the rails
+			k.tube(ir, [Vector3(x, 0.12, z), Vector3(x, 0.22, z), Vector3(x + 0.02, 0.55, z + 0.09), Vector3(x, ytop - 0.08, z), Vector3(x, ytop, z)], 0.008, _jit(bar, rng, 0.2), 6)
+		else:
+			k.bar(ir, Vector3(x, 0.12, z), Vector3(x, ytop, z), 0.008, _jit(bar, rng, 0.05 if hv else 0.25), 6)
+		if hv or i % 3 != 0:
+			var tc := GOLD if hv else _jit(RUST, rng, 0.2)
+			k.lathe(g, [[0.0, 0.0, tc], [0.012, 0.0], [0.02, 0.025], [0.0, 0.08]], 6, Vector3(x, ytop, z))
+
+
+static func _chain(k, pts: Array) -> void:
+	var ir: SurfaceTool = k.st("iron")
+	for i in pts.size() - 1:
+		var a: Vector3 = pts[i]
+		var b: Vector3 = pts[i + 1]
+		var d := (b - a).normalized()
+		var side := d.cross(Vector3.FORWARD if i % 2 == 0 else Vector3.RIGHT).normalized()
+		k.torus(ir, (a + b) * 0.5, side, 0.028, 0.006, RUST, 10, 4)
+
+
+# ---------------------------------------------------------------- the roofline
+
+static func _dove_vane(k) -> void:
+	var g: SurfaceTool = k.st("gilt")
+	var b := Vector3(0, RIDGE + 0.07, 0)
+	k.lathe(g, [[0.0, 0.0, GOLD], [0.06, 0.0], [0.05, 0.03], [0.02, 0.06], [0.03, 0.09], [0.0, 0.11]], 14, b)
+	k.bar(g, b, b + Vector3.UP * 0.72, 0.012, GOLD, 8)
+	for a: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]:
+		k.bar(g, b + Vector3.UP * 0.42, b + Vector3.UP * 0.42 + a * 0.2, 0.007, GOLD, 6)
+		k.blob(g, b + Vector3.UP * 0.42 + a * 0.215, Vector3.ONE * 0.018, GOLD, 5, 10)
+	k.blob(g, b + Vector3.UP * 0.55, Vector3.ONE * 0.03, GOLD, 6, 12)
+	# the dove, flying toward +x
+	var d := b + Vector3.UP * 0.8
+	k.blob(g, d, Vector3(0.1, 0.05, 0.045), GOLD, 7, 14)
+	k.blob(g, d + Vector3(0.1, 0.04, 0), Vector3(0.036, 0.034, 0.03), GOLD, 6, 12)
+	k.lathe(g, [[0.012, 0.0, GOLD], [0.0, 0.03]], 6, d + Vector3(0.13, 0.045, 0), Callable(), _yb(Vector3.RIGHT))
+	k.cbox(g, d + Vector3(-0.15, 0.01, 0), Vector3(0.11, 0.008, 0.07), 0.003, GOLD, Basis(Vector3.BACK, 0.15))
+	for s: float in [-1.0, 1.0]:
+		k.cbox(g, d + Vector3(-0.01, 0.07, s * 0.09), Vector3(0.1, 0.006, 0.16), 0.003, GOLD, Basis(Vector3.RIGHT, -s * 0.75))
+
+
+static func _broken_vane(k) -> void:
+	var ir: SurfaceTool = k.st("iron")
+	var b := Vector3(0, RIDGE + 0.07, 0)
+	k.lathe(ir, [[0.0, 0.0, RUST], [0.06, 0.0], [0.05, 0.03], [0.02, 0.06], [0.0, 0.08]], 10, b)
+	var top := b + Vector3(0.18, 0.5, 0.05)
+	k.tube(ir, [b, b + Vector3.UP * 0.3, top], 0.012, RUST, 6)
+	k.bar(ir, b + Vector3.UP * 0.22, b + Vector3(0.0, 0.22, 0.17), 0.007, RUST, 5)
+	# the arrow hanging off the bent top by its point
+	k.tube(ir, [top, top + Vector3(0.03, -0.12, 0.0), top + Vector3(0.05, -0.36, 0.02)], 0.007, RUST, 5)
+	k.cbox(ir, top + Vector3(0.05, -0.4, 0.02), Vector3(0.006, 0.09, 0.07), 0.002, RUST, Basis(Vector3.FORWARD, 0.1))
+
+
+# A point on the front (fz +1) or back (-1) roof slope at x, |z|, `off` above the slates, and its basis (x level,
+# y the slope's normal, z down the slope).
+static func _slope(x: float, az: float, fz: float, off: float) -> Array:
+	var n := Vector3(0, 0.8, 0.6 * fz)
+	var dn := Vector3(0, -0.6, 0.8 * fz)
+	var bas := Basis(n.cross(dn).normalized(), n, dn)
+	return [Vector3(x, RIDGE - az * PITCH, az * fz) + n * off, bas]
+
+
+static func _roof_damage(k, rng: RandomNumberGenerator) -> void:
+	var p: SurfaceTool = k.st("paint")
+	var slate := Color(0.16, 0.14, 0.14)
+	# holes: the slates gone, the battens and the dark under them showing, broken slates round the edge
+	for h: Array in [[-1.2, 1.7, 1.0], [1.3, 2.6, -1.0], [2.2, 1.4, 1.0]]:
+		var s := _slope(h[0], h[1], h[2], 0.005)
+		var bas: Basis = s[1]
+		var c: Vector3 = s[0]
+		k.cbox(p, c, Vector3(0.62, 0.006, 0.66), 0.002, Color(0.04, 0.03, 0.03), bas)
+		for j in 3:
+			k.cbox(p, c + bas.z * (-0.22 + j * 0.22) + bas.y * 0.01, Vector3(0.66, 0.014, 0.04), 0.003, Color(0.28, 0.2, 0.14), bas)
+		for j in 3:
+			var q := c + bas.x * rng.randf_range(-0.35, 0.35) + bas.z * rng.randf_range(-0.3, 0.3) + bas.y * (0.022 + j * 0.012)
+			k.cbox(p, q, Vector3(0.24, 0.008, 0.3), 0.002, _jit(slate, rng, 0.2), bas * Basis(Vector3.UP, rng.randf_range(-0.7, 0.7)))
+	# slipped slates lying askew
+	for s0: Array in [[1.5, 2.3, 1.0], [-2.6, 3.0, 1.0], [0.3, 3.5, 1.0], [-1.6, 2.9, -1.0], [2.8, 3.2, -1.0]]:
+		var s := _slope(s0[0], s0[1], s0[2], 0.012)
+		k.cbox(p, s[0], Vector3(0.24, 0.008, 0.42), 0.002, _jit(slate, rng, 0.2), (s[1] as Basis) * Basis(Vector3.UP, rng.randf_range(-0.6, 0.6)))
+
+
+# ---------------------------------------------------------------- the foot of the walls (hell)
+
+static func _rubble(k, look: int, rng: RandomNumberGenerator) -> void:
+	var p: SurfaceTool = k.st("paint")
+	var brick: Color = Color(0.32, 0.12, 0.09) if look == 0 else Color(0.24, 0.19, 0.17)
+	var slate := Color(0.16, 0.14, 0.14)
+	var spots := []
+	for i in 26:   # front, left of the steps, between the plinth and the kerb
+		spots.append(Vector3(rng.randf_range(-3.85, 0.5), 0, rng.randf_range(3.6, 3.84)))
+	for i in 6:    # the step's ends
+		spots.append(Vector3(rng.randf_range(3.35, 3.9), 0, rng.randf_range(3.6, 3.84)))
+	for i in 16:   # the sides
+		var sx := -1.0 if i % 2 == 0 else 1.0
+		spots.append(Vector3(sx * rng.randf_range(4.1, 4.32), 0, rng.randf_range(-3.2, 3.2)))
+	for i in 12:   # the back
+		spots.append(Vector3(rng.randf_range(-3.8, 3.8), 0, -rng.randf_range(3.6, 3.85)))
+	for i in spots.size():
+		var at: Vector3 = spots[i]
+		var yaw := Basis(Vector3.UP, rng.randf_range(0, TAU))
+		var r := rng.randf()
+		if r < 0.45:
+			var half := rng.randf() < 0.4
+			var sz := Vector3(0.11 if half else 0.215, 0.065, 0.102)
+			var tilt := Basis(Vector3.RIGHT, rng.randf_range(-0.15, 0.15))
+			k.cbox(p, at + Vector3.UP * 0.03, sz, 0.012, _jit(brick, rng, 0.25), yaw * tilt)
+		elif r < 0.85:
+			k.cbox(p, at + Vector3.UP * 0.006, Vector3(rng.randf_range(0.1, 0.24), 0.008, rng.randf_range(0.08, 0.18)), 0.002, _jit(slate, rng, 0.2), yaw * Basis(Vector3.RIGHT, rng.randf_range(-0.12, 0.12)))
+		else:
+			k.blob(p, at + Vector3.UP * 0.02, Vector3(rng.randf_range(0.08, 0.16), 0.035, rng.randf_range(0.06, 0.12)), Color(0.18, 0.16, 0.15), 4, 10, 0.4)
+	# bricks and a slate on the steps
+	for at: Vector3 in [Vector3(1.0, 0.13, 3.72), Vector3(2.9, 0.183, 3.62), Vector3(1.6, 0.11, 4.15)]:
+		k.cbox(p, at, Vector3(0.215, 0.065, 0.102), 0.012, _jit(brick, rng, 0.2), Basis(Vector3.UP, rng.randf_range(0, TAU)))
+	# a chimney pot fallen off the right stack, broken, by the right wall
+	var pot := Color(0.38, 0.27, 0.22)
+	k.lathe(p, [[0.13, 0.0, pot.darkened(0.12)], [0.12, 0.05, pot], [0.1, 0.3], [0.12, 0.34], [0.12, 0.36, pot.darkened(0.3)], [0.08, 0.36, Color(0.06, 0.05, 0.05)], [0.07, 0.2], [0.0, 0.2]], 12, Vector3(4.28, 0.13, 2.6), Callable(), _yb(Vector3(0.1, 0.02, -1.0)))
+	for i in 3:
+		k.cbox(p, Vector3(4.22 + i * 0.05, 0.01, 2.15 - i * 0.12), Vector3(0.09, 0.012, 0.06), 0.003, pot, Basis(Vector3.UP, i * 1.1))
+
+
+# A cobweb in a corner: c the corner, e1 / e2 the two edges it is strung along (a1, a2 long), facing `nrm`.
+static func _web(k, c: Vector3, e1: Vector3, e2: Vector3, a1: float, a2: float, _nrm: Vector3) -> void:
+	var p: SurfaceTool = k.st("paint")
+	var col := Color(0.72, 0.71, 0.68)
+	var n := 5
+	var ends := []
+	for i in n:
+		var t := float(i) / (n - 1)
+		var a := t * PI * 0.5
+		ends.append(c + e1 * cos(a) * a1 * (0.85 + 0.15 * sin(t * 5.0)) + e2 * sin(a) * a2)
+	for e: Vector3 in ends:
+		k.tube(p, [c, e], 0.0012, col, 3, false)
+	for f: float in [0.3, 0.5, 0.7, 0.9]:
+		var pts := []
+		for e: Vector3 in ends:
+			pts.append(c.lerp(e, f))
+		for i in pts.size() - 1:
+			var m: Vector3 = ((pts[i] as Vector3) + (pts[i + 1] as Vector3)) * 0.5
+			m = c.lerp(m, 0.93)
+			k.tube(p, [pts[i], m, pts[i + 1]], 0.001, col, 3, false)
+
+
+# ---------------------------------------------------------------- materials
+
+static var _own := {}
+static func material(bucket: String) -> Material:
+	if _own.has(bucket):
+		return _own[bucket]
+	var m: Material
+	match bucket:
+		"own_wood":
+			var sh := Shader.new()
+			sh.code = _code(WOOD_SHADER)
+			var sm := ShaderMaterial.new()
+			sm.shader = sh
+			m = sm
+		"own_gloss":
+			m = RM._paint(Color.WHITE, 0.22, 0.0)
+		"own_lamp":
+			var l := StandardMaterial3D.new()
+			l.albedo_color = Color(1.0, 0.95, 0.84)
+			l.roughness = 0.2
+			l.emission_enabled = true
+			l.emission = Color(1.0, 0.8, 0.52)
+			l.emission_energy_multiplier = 1.5
+			m = l
+		"own_sick":
+			var l := StandardMaterial3D.new()
+			l.albedo_color = Color(0.2, 0.2, 0.1)
+			l.roughness = 0.5
+			l.emission_enabled = true
+			l.emission = Color(0.62, 0.66, 0.2)
+			l.emission_energy_multiplier = 0.32
+			m = l
+		_:
+			m = HH._mat("paint")
+	_own[bucket] = m
+	return m
+
+
+const LIB := """
+float h21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float vn(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+"""
+
+# Soot over the openings (heaviest over the door), streaks from the eaves, the stacks' tops, a grimy foot; lime runs
+# under the sills. Object space (the walk-in's own: front +z), side from the normal.
+const SOOT_LIB := """
+int side_of(vec3 n) {
+	if (n.z > 0.7) return 0;
+	if (n.z < -0.7) return 1;
+	if (n.x > 0.7) return 2;
+	if (n.x < -0.7) return 3;
+	return -1;
+}
+float face_u(vec3 p, int sd) { return sd < 2 ? p.x : p.z; }
+// one opening's plume (a: side, u, half width, head; b: sill, weight)
+float plume(int sd, float u, float y, float nz, vec4 a, vec2 b) {
+	if (int(a.x + 0.5) != sd) return 0.0;
+	float dx = abs(u - a.y);
+	float dy = y - a.w;
+	float spread = a.z * 0.95 + max(dy, 0.0) * 0.5 + (nz - 0.5) * 0.45;
+	float pl = (1.0 - smoothstep(spread * 0.45, spread, dx)) * smoothstep(-0.3, 0.02, dy) * exp(-max(dy, 0.0) / (0.9 * b.y + 0.35));
+	float jb = (1.0 - smoothstep(a.z, a.z + 0.18 + 0.14 * nz, dx)) * step(b.x - 0.05, y) * step(y, a.w + 0.05) * 0.5;
+	return (pl + jb) * min(b.y, 1.0) * (0.75 + 0.45 * nz);
+}
+float run1(int sd, float u, float y, vec4 a, vec2 b, float k) {
+	if (int(a.x + 0.5) != sd || b.x < 0.5) return 0.0;
+	float dy = b.x - 0.13 - y;
+	if (dy < 0.0 || dy > 1.3) return 0.0;
+	float st = smoothstep(0.5, 0.8, vn(vec2(u * 11.0, y * 0.8 + k * 3.0)));
+	return st * (1.0 - smoothstep(a.z * 0.7, a.z + 0.05, abs(u - a.y))) * (1.0 - dy / 1.3);
+}
+%GENS%
+float soot(vec3 p, vec3 n) {
+	int sd = side_of(n);
+	float y = p.y;
+	float u = face_u(p, sd);
+	float nz = vn(vec2(u + p.z * 0.37, y) * 2.3) * 0.6 + vn(vec2(u, y) * 7.0) * 0.4;
+	float s = sd >= 0 ? soot_ops(sd, u, y, nz) : 0.0;
+	s = max(s, smoothstep(5.5, 6.4, y) * step(y, 6.9) * (0.35 + 0.5 * smoothstep(0.3, 0.7, vn(vec2(u * 3.0, y * 0.25)))));
+	s = max(s, smoothstep(7.4, 8.7, y) * (0.6 + 0.4 * nz));
+	s = max(s, (1.0 - smoothstep(0.0, 0.8, y + (nz - 0.5) * 0.4)) * 0.65);
+	return clamp(s, 0.0, 1.0);
+}
+float runs(vec3 p, vec3 n) {
+	int sd = side_of(n);
+	if (sd < 0) return 0.0;
+	return runs_ops(sd, face_u(p, sd), p.y);
+}
+"""
+
+const WALL_SHADER := """
 shader_type spatial;
 render_mode diffuse_burley;
-uniform vec3 tint : source_color = vec3(0.96, 0.95, 0.92);
-float h21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+uniform bool hell = false;
+uniform vec3 tint = vec3(0.94, 0.89, 0.83);
+varying vec3 lp;
+varying vec3 ln;
+%LIB%
+%SOOT%
+vec2 cj(vec4 c, float row, float oy, float ou, float sg) {
+	float ly = (row + 0.5) * 0.1 - oy;
+	float t = (ly - c.y) / (c.w - c.y);
+	float ok = step(0.0, t) * step(t, 1.0);
+	float X = (sg * mix(c.x, c.z, t) + ou) / 0.3;
+	float m = 0.5 * mod(row, 2.0);
+	return vec2(round(X + m) - m, ok * (0.3 + 0.7 * sqrt(sin(3.14159 * clamp(t, 0.0, 1.0)))));
+}
+// one crack stepped along the joints (c: u0, y0, u1, y1 on its face)
+float crk1(vec4 c, float X, float Y, float oy, float ou, float sg, float px) {
+	vec2 j = cj(c, floor(Y), oy, ou, sg);
+	float w = 0.002 + 0.005 * j.y;
+	float v = j.y > 0.0 ? 1.0 - smoothstep(w - px * 0.5, w + px * 0.5, abs(X - j.x) * 0.3) : 0.0;
+	float rb = floor(Y + 0.5);
+	vec2 j0 = cj(c, rb - 1.0, oy, ou, sg);
+	vec2 j1 = cj(c, rb, oy, ou, sg);
+	float wh = 0.002 + 0.005 * min(j0.y, j1.y);
+	float inx = step(min(j0.x, j1.x) - 0.02, X) * step(X, max(j0.x, j1.x) + 0.02);
+	float hz = (j0.y > 0.0 && j1.y > 0.0) ? inx * (1.0 - smoothstep(wh - px * 0.5, wh + px * 0.5, abs(Y - rb) * 0.1)) : 0.0;
+	return max(v, hz);
+}
+%GENC%
+float crack(vec2 q, vec3 p, int sd, float px) {
+	if (sd < 0) return 0.0;
+	float sg = (sd == 1 || sd == 2) ? -1.0 : 1.0;
+	return crack_ops(sd, q.x / 0.3, q.y / 0.1, q.y - p.y, q.x - sg * face_u(p, sd), sg, px);
+}
+void vertex() { lp = VERTEX; ln = NORMAL; }
 void fragment() {
-	vec2 b = UV / vec2(0.3, 0.1);
+	vec2 q = UV;
+	float px = max(fwidth(q.x), fwidth(q.y));
+	vec3 base = hell ? pow(max(COLOR.rgb, vec3(0.0)), vec3(1.0 / 2.2)) : tint;
+	vec2 b = q / vec2(0.3, 0.1);
 	float row = floor(b.y);
 	b.x += 0.5 * mod(row, 2.0);
 	vec2 id = vec2(floor(b.x), row);
 	vec2 fr = fract(b);
+	float fine = vn(q * 60.0) * 0.6 + vn(q * 140.0) * 0.4;
 	float d = min(min(fr.x, 1.0 - fr.x) * 0.3, min(fr.y, 1.0 - fr.y) * 0.1);
-	float px = max(fwidth(UV.x), fwidth(UV.y));
+	float jt = hell ? 0.008 + (fine - 0.5) * 0.004 : 0.005;
 	float jw = max(px, 0.003);
-	float face = smoothstep(0.006 - jw * 0.5, 0.006 + jw * 0.5, d);
-	face = mix(face, 0.84, smoothstep(0.03, 0.08, px));
-	vec3 br = tint * (0.95 + 0.08 * h21(id));
-	ALBEDO = mix(tint * 0.8, br, face);
-	ROUGHNESS = 0.82;
+	float face = smoothstep(jt - jw * 0.5, jt + jw * 0.5, d);
+	face = mix(face, hell ? 0.78 : 0.86, smoothstep(0.03, 0.08, px));
+	float h = h21(id);
+	float g = h21(id + 41.0);
+	float kk = h21(id + 87.0);
+	vec3 col;
+	float height;
+	float rough;
+	if (!hell) {
+		// limewashed brick, kept: an even coat, each brick a breath off its neighbours, crisp joints
+		vec3 br = base * (0.975 + 0.04 * h) * (0.985 + 0.03 * fine);
+		vec3 mortar = base * vec3(0.84, 0.83, 0.82);
+		col = mix(mortar, br, face);
+		height = face * 0.003 + fine * 0.0004;
+		rough = 0.62;
+	} else {
+		// fire-dulled: darker, greyer than the fresh brick, some burnt near black
+		vec3 dull = mix(base, vec3(dot(base, vec3(0.3, 0.55, 0.15))), 0.4) * 0.9;
+		vec3 br = dull * (0.55 + 0.5 * h);
+		br = mix(br, br * 0.4, step(0.74, g));
+		br *= 0.85 + 0.2 * vn(q * vec2(26.0, 40.0)) + 0.12 * fine;
+		// spalled: the fired skin blown off, the soft core showing (lighter, crumbly, sunk)
+		float sp = step(0.94, kk) * smoothstep(0.3, 0.55, vn(q * 18.0 + id * 1.7));
+		sp = max(sp, step(0.985, h));
+		sp *= face;
+		vec3 core = mix(dull, vec3(0.42, 0.36, 0.32), 0.55);
+		br = mix(br, core * (0.7 + 0.45 * fine), sp);
+		vec3 mortar = vec3(0.17, 0.16, 0.15) * (0.7 + 0.5 * fine);
+		col = mix(mortar, br, face);
+		height = face * 0.006 - sp * 0.008 + fine * 0.0015;
+		rough = 0.95;
+		col = mix(col, vec3(0.58, 0.56, 0.51) * (0.8 + 0.3 * fine), runs(lp, ln) * 0.5);
+		float s = soot(lp, ln) * (1.0 - 0.45 * sp);
+		col = mix(col, vec3(0.022, 0.02, 0.018), s * 0.9);
+		float c = crack(q, lp, side_of(ln), px);
+		col = mix(col, vec3(0.008), c);
+		height -= c * 0.01;
+	}
+	ALBEDO = pow(max(col, vec3(0.0)), vec3(2.2));
+	ROUGHNESS = rough;
+	vec3 dpx = dFdx(VERTEX);
+	vec3 dpy = dFdy(VERTEX);
+	vec3 r1 = cross(dpy, NORMAL);
+	vec3 r2 = cross(NORMAL, dpx);
+	float det = dot(dpx, r1);
+	vec3 grad = sign(det) * (dFdx(height) * r1 + dFdy(height) * r2);
+	NORMAL = normalize(abs(det) * NORMAL - grad * (1.0 - smoothstep(0.008, 0.03, px)));
+}
+"""
+
+# Hell's overlay (next_pass) on stone (mode 0), paint and trim (1: peeling too) and the roof (2: blotched).
+const OVERLAY_SHADER := """
+shader_type spatial;
+render_mode blend_mix, depth_draw_never, diffuse_burley, cull_back;
+uniform int mode = 0;
+varying vec3 lp;
+varying vec3 ln;
+%LIB%
+%OPS%
+%SOOT%
+void vertex() { lp = VERTEX; ln = NORMAL; }
+void fragment() {
+	vec2 pq = vec2(lp.x + lp.z * 0.7, lp.y + lp.z * 0.3);
+	float s;
+	vec3 c = vec3(0.005, 0.0045, 0.004);   // (linear)
+	float a;
+	if (mode == 2) {
+		float b = smoothstep(0.5, 0.8, vn(lp.xz * 1.3) * 0.7 + vn(lp.xz * 5.0) * 0.3);
+		float streak = smoothstep(0.6, 0.85, vn(vec2(lp.x * 6.0, lp.y * 0.6)));
+		s = max(b * 0.75, streak * 0.4);
+		s = max(s, smoothstep(7.4, 8.7, lp.y) * 0.5);
+		a = s;
+	} else {
+		s = soot(lp, ln);
+		a = s * 0.9;
+		if (mode == 1) {
+			float pe = smoothstep(0.7, 0.74, vn(pq * 6.0) * 0.7 + vn(pq * 25.0) * 0.3);
+			c = mix(c, vec3(0.022, 0.017, 0.013) * (0.8 + 0.4 * vn(pq * 60.0)), pe);
+			a = max(max(a, pe * 0.85), 0.3 + 0.2 * vn(pq * 3.0));
+		} else {
+			float gr = smoothstep(0.55, 0.8, vn(pq * 4.0)) * 0.35;
+			a = max(a, gr);
+		}
+	}
+	ALBEDO = c;
+	ALPHA = clamp(a, 0.0, 0.95);
+	ROUGHNESS = 1.0;
+}
+"""
+
+# The windows' glass, transparent over the lit liner. Heaven: clean and polished; the door's fanlight a stained
+# sunburst; Gilded: the top lights' margins leaded in amber. Hell: smoked and grimy, quarries cracked (pale lines)
+# or broken out (jagged shards left in the beads), the fanlight smashed.
+const GLASS_SHADER := """
+shader_type spatial;
+render_mode blend_mix, cull_disabled, diffuse_burley, specular_schlick_ggx;
+uniform bool hell = false;
+uniform bool gilded = false;
+varying vec3 lp;
+%LIB%
+void vertex() { lp = VERTEX; }
+void fragment() {
+	vec2 sz = max(UV2, vec2(0.02));
+	vec3 dpx = dFdx(lp);
+	vec3 dpy = dFdy(lp);
+	vec2 dux = dFdx(UV);
+	vec2 duy = dFdy(UV);
+	float dd = dux.x * duy.y - duy.x * dux.y;
+	dd = abs(dd) > 1e-12 ? dd : 1e-12;
+	vec3 pu = (dpx * duy.y - dpy * dux.y) / dd;
+	vec3 pv = (dpy * dux.x - dpx * duy.x) / dd;
+	vec3 cen = floor((lp - pu * (UV.x - 0.5) - pv * (UV.y - 0.5)) * 4.0 + 0.5);
+	float id = h21(cen.xz * 1.31 + cen.y * 0.77);
+	bool fan = sz.x > 1.0;
+	vec2 cg = fan ? vec2(1.0) : vec2(2.0, 3.0);
+	vec2 cuv = UV * cg;
+	vec2 cell = floor(cuv);
+	vec2 loc = fract(cuv);
+	vec2 csz = sz / cg;
+	float cid = h21(vec2(id * 97.0 + cell.x * 7.0, cell.y * 13.0 + id * 31.0));
+	vec2 e2 = min(loc, 1.0 - loc) * csz;
+	float edge = min(e2.x, e2.y);
+	float fres = pow(1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 4.0);
+	if (!hell) {
+		vec3 c = vec3(0.86, 0.94, 1.0);
+		float a = 0.07 + 0.4 * fres;
+		vec3 em = vec3(0.0);
+		if (fan) {
+			vec2 pm = vec2((UV.x - 0.5) * sz.x, lp.y - 2.37);
+			float ang = atan(max(pm.y, 0.0), pm.x);
+			float sec = floor(ang / (3.14159 / 8.0));
+			float m = mod(sec, 3.0);
+			vec3 sc = m < 0.5 ? vec3(1.0, 0.84, 0.45) : (m < 1.5 ? vec3(0.98, 0.74, 0.76) : vec3(0.64, 0.8, 0.98));
+			if (length(pm / vec2(0.13, 0.1)) < 1.0) sc = vec3(1.0, 0.8, 0.36);
+			c = sc;
+			a = 0.72;
+			em = sc * 0.3;
+		} else if (gilded && cell.y > 1.5) {
+			float band = 1.0 - smoothstep(0.034, 0.04, edge);
+			float corner = (1.0 - step(0.04, e2.x)) * (1.0 - step(0.04, e2.y));
+			float lead = 1.0 - smoothstep(0.003, 0.006, abs(edge - 0.04));
+			vec3 sc = mix(vec3(1.0, 0.8, 0.42), vec3(0.95, 0.66, 0.7), corner);
+			c = mix(c, sc, band);
+			a = mix(a, 0.68, band);
+			em = sc * band * 0.18;
+			c = mix(c, vec3(0.3, 0.3, 0.32), lead);
+			a = max(a, lead * 0.95);
+		}
+		ALBEDO = c;
+		ALPHA = a;
+		EMISSION = em;
+		ROUGHNESS = 0.03;
+		SPECULAR = 0.9;
+	} else {
+		float gr = vn(lp.xy * 9.0 + lp.zy * 7.0) * 0.6 + vn(lp.xy * 31.0 + lp.zy * 23.0) * 0.4;
+		vec3 c = mix(vec3(0.045, 0.032, 0.022), vec3(0.01, 0.008, 0.007), gr);
+		float a = 0.45 + 0.3 * gr + 0.3 * (1.0 - smoothstep(0.0, 0.05, edge)) + 0.2 * loc.y;
+		float brk = fan ? 0.85 : 0.22;
+		if (cid < brk) {
+			float an = atan(loc.y - 0.5, loc.x - 0.5);
+			float sh = 0.01 + 0.09 * pow(vn(vec2(an * 2.2 + cid * 40.0, cid * 9.0)), 2.0) + 0.04 * step(0.8, h21(vec2(floor(an * 3.0), cid * 3.0)));
+			if (edge > sh) discard;
+			a = 0.85;
+		} else if (cid < 0.55) {
+			vec2 cp = vec2(0.25 + 0.5 * h21(vec2(cid, 3.1)), 0.25 + 0.5 * h21(vec2(cid, 7.7))) * csz;
+			vec2 dv = loc * csz - cp;
+			float rr = length(dv);
+			float an = atan(dv.y, dv.x);
+			float seg = (an + 3.14159) / 6.28318 * 7.0;
+			float jit = (h21(vec2(floor(seg), cid * 5.0)) - 0.5) * 0.7;
+			float ak = (floor(seg) + 0.5 + jit) / 7.0 * 6.28318 - 3.14159;
+			float wl = max(0.0015, fwidth(rr) * 0.8);
+			float line = 1.0 - smoothstep(wl, wl * 2.0, rr * abs(sin(an - ak)));
+			float ring = 1.0 - smoothstep(wl, wl * 2.0, abs(rr - 0.05 - 0.02 * vn(vec2(an * 3.0, cid))));
+			line = max(line, ring * step(0.5, vn(vec2(an * 5.0, cid * 2.0))));
+			c = mix(c, vec3(0.16, 0.15, 0.14), line * 0.8);
+			a = max(a, line * 0.9);
+		}
+		ALBEDO = c;
+		ALPHA = clamp(a, 0.0, 0.95);
+		ROUGHNESS = 0.45;
+		SPECULAR = 0.4;
+	}
+}
+"""
+
+const WOOD_SHADER := """
+shader_type spatial;
+render_mode diffuse_burley;
+%LIB%
+void fragment() {
+	vec3 c = pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2));
+	float ch = 1.0 - COLOR.a;
+	vec2 q = UV;
+	float wav = vn(vec2(q.x * 1.5, q.y * 4.0));
+	float grain = 0.5 + 0.5 * sin((q.y + wav * 0.05) * 240.0);
+	float fib = vn(vec2(q.x * 40.0, q.y * 300.0));
+	c *= 0.75 + 0.25 * grain * (0.7 + 0.6 * fib);
+	float cell = vn(q * vec2(28.0, 55.0));
+	vec3 burnt = vec3(0.018, 0.016, 0.014) * (0.6 + 1.0 * smoothstep(0.35, 0.75, cell));
+	c = mix(c, burnt, smoothstep(0.0, 1.0, ch + (vn(q * 3.0) - 0.5) * 0.5 * ch));
+	ALBEDO = c;
+	ROUGHNESS = mix(0.8, 0.95, ch);
 }
 """
 
 
+# The openings and cracks written out as one call each (unrolled: no constant arrays in the shader).
+static func _gen_soot() -> String:
+	var s := "float soot_ops(int sd, float u, float y, float nz) {\n\tfloat s = 0.0;\n"
+	var r := "float runs_ops(int sd, float u, float y) {\n\tfloat r = 0.0;\n"
+	for i in OPS.size():
+		var o: Array = OPS[i]
+		var a := "vec4(%.1f, %.3f, %.3f, %.3f), vec2(%.3f, %.3f)" % [o[0], o[1], o[2], o[3], o[4], o[5]]
+		s += "\ts = max(s, plume(sd, u, y, nz, %s));\n" % a
+		r += "\tr = max(r, run1(sd, u, y, %s, %.1f));\n" % [a, float(i)]
+	return s + "\treturn s;\n}\n" + r + "\treturn r;\n}\n"
+
+
+static func _gen_crack() -> String:
+	var c := "float crack_ops(int sd, float X, float Y, float oy, float ou, float sg, float px) {\n\tfloat r = 0.0;\n"
+	for k in CRACKS.size():
+		var q: Array = CRACKS[k]
+		c += "\tif (sd == %d) r = max(r, crk1(vec4(%.3f, %.3f, %.3f, %.3f), X, Y, oy, ou, sg, px));\n" % [q[0], q[1], q[2], q[3], q[4]]
+	return c + "\treturn r;\n}\n"
+
+
+static func _code(src: String) -> String:
+	return src.replace("%LIB%", LIB).replace("%SOOT%", SOOT_LIB).replace("%GENS%", _gen_soot()).replace("%GENC%", _gen_crack()).replace("%OPS%", "")
+
+
+static var _shaders := {}
+static func _sm(key: String, src: String, params: Dictionary) -> ShaderMaterial:
+	var ck := key + str(params)
+	if _shaders.has(ck):
+		return _shaders[ck]
+	if not _shaders.has("sh:" + key):
+		var sh := Shader.new()
+		sh.code = _code(src)
+		_shaders["sh:" + key] = sh
+	var m := ShaderMaterial.new()
+	m.shader = _shaders["sh:" + key]
+	for p: String in params:
+		m.set_shader_parameter(p, params[p])
+	_shaders[ck] = m
+	return m
+
+
+# ---------------------------------------------------------------- adjust: the built house
+
+const GOLD_ROOF := Color(0.97, 0.74, 0.3)
+const HEAVEN_BRICK := [Vector3(0.94, 0.88, 0.82), Vector3(0.91, 0.78, 0.57)]   # limewash: Morning blush cream, Gilded honey
+# the walk-in's surfaces (material ids): brick 300, dressed stone 15, trim 5, window boxes 7, steps 23, slate 403
+const OVERLAID := {"m15": 0, "m23": 0, "m5": 1, "m7": 1, "m403": 2}
+static var _meshes := {}
+
+
 static func adjust(root: Node3D, hv: bool, look: int) -> void:
-	var glass: Material = load("res://scripts/house_kit.gd").dmat("glass")
+	var K: GDScript = load("res://scripts/house_kit.gd")
+	var glass: Material = K.dmat("glass")
+	var paint: Material = K.dmat("paint")
 	for n in root.find_children("*", "MeshInstance3D", true, false):
 		var mi: MeshInstance3D = n
 		var nm := String(mi.name)
-		if nm.begins_with("Ornament") or nm == "Liner" or not (mi.mesh is ArrayMesh):
+		if not (mi.mesh is ArrayMesh) or nm.begins_with("Ornament"):
 			continue
-		if nm == "Mesh":
-			if hv:
-				if look == 1:
-					mi.mesh = _gild(mi.mesh)
-				for si in mi.mesh.get_surface_count():
-					if mi.mesh.surface_get_name(si) == "m300":
-						mi.set_surface_override_material(si, _brick(look))
-			else:
-				_crack(mi.mesh)
-		for si in mi.mesh.get_surface_count():
-			if mi.mesh.surface_get_material(si) == glass:
-				mi.set_surface_override_material(si, _pane(hv))
+		if nm == "Mesh" or nm == "Dressing":
+			mi.mesh = _remat(mi.mesh, nm, hv, look, glass, paint)
 
 
-static func _crack(mesh: ArrayMesh) -> void:
-	for si in mesh.get_surface_count():
-		var mat := mesh.surface_get_material(si)
-		if mat == null or _cracked.values().has(mat):
-			continue
-		var sn := mesh.surface_get_name(si)
-		if not (sn == "m300" or HH._surface_class(mat) == "stone"):
-			continue
-		var key := mat.get_instance_id()
-		if not _cracked.has(key):
-			var c := mat.duplicate() as Material
-			c.next_pass = HH._mat("cracks")
-			_cracked[key] = c
-		mesh.surface_set_material(si, _cracked[key])
+# The material a surface gets: the brick the own wall shader, hell's stone / trim / roof / painted frames an overlay,
+# the glass the own glass shader.
+static func _pick(tag: String, sn: String, m: Material, hv: bool, look: int, glass: Material, paint: Material) -> Material:
+	if tag == "Mesh":
+		if sn == "m300":
+			return _sm("wall", WALL_SHADER, {"hell": not hv, "tint": HEAVEN_BRICK[look]})
+		if not hv and OVERLAID.has(sn):
+			return _over(m, OVERLAID[sn])
+		return m
+	if m == glass:
+		return _sm("glass", GLASS_SHADER, {"hell": not hv, "gilded": hv and look == 1})
+	if not hv and m == paint:
+		return _over(m, 1)
+	return m
 
 
-static func _pane(hv: bool) -> Material:
-	if not _panes.has(hv):
-		var p := StandardMaterial3D.new()
-		p.roughness = 0.25
-		p.emission_enabled = true
-		if hv:
-			p.albedo_color = Color(1.0, 0.86, 0.52)
-			p.emission = Color(1.0, 0.74, 0.32)
-			p.emission_energy_multiplier = 0.85
-		else:
-			p.albedo_color = Color(0.4, 0.07, 0.02)
-			p.emission = Color(1.0, 0.33, 0.06)
-			p.emission_energy_multiplier = 1.5
-		_panes[hv] = p
-	return _panes[hv]
+static func _over(m: Material, mode: int) -> Material:
+	var key := "over:%d:%d" % [m.get_instance_id(), mode]
+	if not _shaders.has(key):
+		var c := m.duplicate() as Material
+		c.next_pass = _sm("over", OVERLAY_SHADER, {"mode": mode})
+		_shaders[key] = c
+	return _shaders[key]
 
 
-static func _brick(look: int) -> Material:
-	if not _bricks.has(look):
-		if not _bricks.has("sh"):
-			var sh := Shader.new()
-			sh.code = BRICK_SHADER
-			_bricks["sh"] = sh
-		var sm := ShaderMaterial.new()
-		sm.shader = _bricks["sh"]
-		sm.set_shader_parameter("tint", PAINTED[look])
-		_bricks[look] = sm
-	return _bricks[look]
-
-
-# The Gilded roof's tiles a warm gold (each keeps how light it was against the core's gold); the rest as it is.
-static func _gild(src: ArrayMesh) -> ArrayMesh:
-	var key := src.get_instance_id()
-	if _gilded.has(key):
-		return _gilded[key]
-	var was: Color = HH.HOLY["roof"][1]
-	var wl := was.r * 0.3 + was.g * 0.59 + was.b * 0.11
+# A cached copy of a themed mesh with its surfaces' materials swapped (_pick); the Dressing's glass gets the core's
+# pane UVs.
+static func _remat(src: ArrayMesh, tag: String, hv: bool, look: int, glass: Material, paint: Material) -> ArrayMesh:
+	var key := "%s:%d:%s:%d" % [tag, src.get_instance_id(), hv, look]
+	if _meshes.has(key):
+		return _meshes[key]
 	var out := ArrayMesh.new()
 	for si in src.get_surface_count():
 		var arrays := src.surface_get_arrays(si)
-		var smat := src.surface_get_material(si)
-		var cols = arrays[Mesh.ARRAY_COLOR]
-		if HH._surface_class(smat) == "roof" and cols != null and (cols as PackedColorArray).size() > 0:
-			var pc: PackedColorArray = cols
-			for i in pc.size():
-				var s := pc[i].linear_to_srgb()
-				var r := clampf((s.r * 0.3 + s.g * 0.59 + s.b * 0.11) / wl, 0.75, 1.12)
-				var o := Color(minf(GOLD_ROOF.r * r, 1.0), minf(GOLD_ROOF.g * r, 1.0), minf(GOLD_ROOF.b * r, 1.0), pc[i].a)
-				pc[i] = o.srgb_to_linear()
-			arrays[Mesh.ARRAY_COLOR] = pc
+		var mat := src.surface_get_material(si)
 		var fmt := src.surface_get_format(si)
 		var flags := 0
 		for ch in 4:
 			var sh := Mesh.ARRAY_FORMAT_CUSTOM_BASE + ch * Mesh.ARRAY_FORMAT_CUSTOM_BITS
 			flags |= ((fmt >> sh) & Mesh.ARRAY_FORMAT_CUSTOM_MASK) << sh
+		if tag == "Dressing" and mat == glass:
+			var tmp := ArrayMesh.new()
+			tmp.add_surface_from_arrays(src.surface_get_primitive_type(si), arrays)
+			arrays = HH._pane_uv(tmp).surface_get_arrays(0)
+			flags = 0
+		if tag == "Mesh" and hv and look == 1 and src.surface_get_name(si) == "m403" and arrays[Mesh.ARRAY_COLOR] != null:
+			# Gilded's slates: the core's gold reads olive on them; a warm gold, each slate keeping its own lightness
+			var was: Color = (HH.HOLY["roof"][1] as Color).srgb_to_linear()
+			var gold := GOLD_ROOF.srgb_to_linear()
+			var cols: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+			for i in cols.size():
+				var f := clampf((cols[i].r + cols[i].g + cols[i].b) / maxf(was.r + was.g + was.b, 0.001), 0.6, 1.4)
+				cols[i] = Color(gold.r * f, gold.g * f, gold.b * f, cols[i].a)
+			arrays[Mesh.ARRAY_COLOR] = cols
 		out.add_surface_from_arrays(src.surface_get_primitive_type(si), arrays, [], {}, flags)
-		out.surface_set_material(si, smat)
+		out.surface_set_material(si, _pick(tag, src.surface_get_name(si), mat, hv, look, glass, paint))
 		out.surface_set_name(si, src.surface_get_name(si))
-	_gilded[key] = out
+	_meshes[key] = out
 	return out
-
-
-# A window's wall: [the point on the outer face under its middle at y 0, along, out]
-static func _face(side: String, u: float) -> Array:
-	match side:
-		"front":
-			return [Vector3(u, 0, ZF), Vector3.RIGHT, Vector3.BACK]
-		"right":
-			return [Vector3(XW, 0, u), Vector3.BACK, Vector3.RIGHT]
-	return [Vector3(-XW, 0, u), Vector3.BACK, Vector3.LEFT]
-
-
-# A bead (round bar) along the four edges of a rectangle round the house at height y, half sizes hx, hz.
-static func _loop(k, s: SurfaceTool, y: float, hx: float, hz: float, r: float, col: Color, n := 8) -> void:
-	k.tube(s, [Vector3(-hx, y, -hz), Vector3(hx, y, -hz), Vector3(hx, y, hz), Vector3(-hx, y, hz)], r, col, n, false, true)
-
-
-# The hips: [foot, top] on the lead rolls' tops.
-static func _hips() -> Array:
-	var out := []
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			out.append([Vector3(sx * RX, EAVE + ROLL, sz * RZ), Vector3(sx * XR, RIDGE + ROLL, 0.0)])
-	return out
-
-
-static func _stack(sx: float) -> Array:   # x0, x1, z0 (house_townhouse._stack_z)
-	var z0 := -2.75 if sx > 0.0 else -2.97
-	return [minf(sx * 3.2, sx * 3.7), maxf(sx * 3.2, sx * 3.7), z0]
-
-
-# ================================================================ heaven
-
-static func _heaven(k) -> void:
-	var g: SurfaceTool = k.st("gilt")
-	var CH: GDScript = load("res://scripts/cloud_houses.gd")
-	# beads along the cornice (its foot and high on its face), the string course (both edges), rosettes on the cornice
-	_loop(k, g, COR0 + 0.004, XW + 0.15, ZF + 0.15, 0.022, GOLD)
-	_loop(k, g, COR0 + 0.2, XW + 0.162, ZF + 0.162, 0.016, GOLD)
-	_loop(k, g, SC0 + 0.004, XW + 0.08, ZF + 0.08, 0.018, GOLD)
-	_loop(k, g, SC1 - 0.004, XW + 0.08, ZF + 0.08, 0.014, GOLD)
-	for i in 15:
-		var x := -3.85 + 0.55 * i
-		k.blob(g, Vector3(x, COR0 + 0.1, ZF + 0.152), Vector3(0.04, 0.04, 0.014), GOLD, 3, 6)
-	for sx: float in [-1.0, 1.0]:
-		for i in 13:
-			var z := -3.3 + 0.55 * i
-			k.blob(g, Vector3(sx * (XW + 0.152), COR0 + 0.1, z), Vector3(0.014, 0.04, 0.04), GOLD, 3, 6)
-	# quoin beads up the four corners, storey by storey (their ends in the plinth, the string course, the cornice)
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			for seg: Array in [[PLINTH - 0.03, SC0 + 0.03], [SC1 - 0.03, COR0 + 0.03]]:
-				k.bar(g, Vector3(sx * XW, seg[0], sz * ZF), Vector3(sx * XW, seg[1], sz * ZF), 0.032, GOLD, 10, false)
-	# the windows: gilt jambs either side, a bead under the lintel, a halo on the keystone and wings off its sides
-	for w: Array in WINS:
-		var f := _face(w[0], w[1])
-		var o: Vector3 = f[0]
-		var al: Vector3 = f[1]
-		var out: Vector3 = f[2]
-		var y0: float = w[2]
-		var t: float = w[3]
-		for sd: float in [-1.0, 1.0]:
-			var a: Vector3 = o + al * sd * 0.69 + out * 0.024
-			k.bar(g, a + Vector3.UP * (y0 - 0.06), a + Vector3.UP * (t + 0.17), 0.02, GOLD, 8, false)
-			k.blob(g, a + Vector3.UP * (y0 - 0.08), Vector3.ONE * 0.034, GOLD, 3, 6)
-		k.bar(g, o + al * -0.82 + Vector3.UP * (t + 0.152) + out * 0.03, o + al * 0.82 + Vector3.UP * (t + 0.152) + out * 0.03, 0.016, GOLD, 8)
-		k.torus(g, o + Vector3.UP * (t + 0.31) + out * 0.062, out, 0.062, 0.013, GOLD, 14, 4)
-		for sd: float in [-1.0, 1.0]:
-			_wing_lite(k, CH, o + al * sd * 0.1 + Vector3.UP * (t + 0.21) + out * 0.07, al * sd, 0.52)
-	_heaven_door(k, CH)
-	# gilt hip and ridge rolls, knobs at the hips' feet
-	for h: Array in _hips():
-		var a: Vector3 = h[0]
-		var b: Vector3 = h[1]
-		k.bar(g, a + Vector3.UP * 0.012, b + Vector3.UP * 0.012, 0.032, GOLD, 8)
-		k.blob(g, a + Vector3.UP * 0.05 - Vector3(signf(a.x) * 0.02, 0, signf(a.z) * 0.02), Vector3.ONE * 0.075, GOLD, 5, 10)
-	k.bar(g, Vector3(-XR, RIDGE + ROLL + 0.012, 0), Vector3(XR, RIDGE + ROLL + 0.012, 0), 0.032, GOLD, 8)
-	# a gilt band under each chimney cap
-	for sx: float in [-1.0, 1.0]:
-		var s := _stack(sx)
-		var x0: float = s[0] - 0.06
-		var x1: float = s[1] + 0.06
-		var z0: float = s[2] - 0.06
-		var z1: float = s[2] + 1.16
-		k.tube(g, [Vector3(x0, 8.552, z0), Vector3(x1, 8.552, z0), Vector3(x1, 8.552, z1), Vector3(x0, 8.552, z1)], 0.022, GOLD, 8, false, true)
-	# the ridge finial: a turned stem out of the ridge, a ball, a halo standing on it facing the street
-	var top := Vector3(0, RIDGE + ROLL - 0.01, 0)
-	k.lathe(g, [[0.0, -0.16, GOLD], [0.15, -0.16], [0.15, 0.0, null, true], [0.12, 0.05], [0.07, 0.13, null, true], [0.04, 0.38], [0.065, 0.44, null, true], [0.0, 0.46]], 14, top)
-	k.blob(g, top + Vector3.UP * 0.56, Vector3.ONE * 0.11, GOLD, 6, 12)
-	k.torus(g, top + Vector3.UP * (0.56 + 0.1 + 0.34), Vector3.BACK, 0.34, 0.04, GOLD, 30, 6)
-	# rays from the ball to the halo, each touching both
-	for i in 8:
-		var a := TAU * i / 8.0 + PI * 0.5
-		var c := top + Vector3.UP * (0.56 + 0.1 + 0.34)
-		var d := Vector3(cos(a), sin(a), 0)
-		if i == 4:
-			continue
-		k.bar(g, c + d * 0.1, c + d * 0.31, 0.012 if i % 2 else 0.016, GOLD, 6)
-	k.blob(g, top + Vector3.UP * 1.0, Vector3(0.09, 0.09, 0.03), GOLD, 5, 12)
-	k.bar(g, top + Vector3.UP * 0.6, top + Vector3.UP * 0.94, 0.02, GOLD, 6)
-	# area railings
-	for r: Array in RAILS:
-		_rail_heaven(k, r[0], r[1])
-
-
-# Over the hood: a gilt boss, a sunburst disc in a standing halo on it, a wing spread to either side.
-static func _heaven_door(k, CH: GDScript) -> void:
-	var g: SurfaceTool = k.st("gilt")
-	var hz := ZF + 0.3   # (the hood's top: 3.24, from the wall to ZF + 0.56)
-	var base := Vector3(DOOR_X, 3.238, hz)
-	k.lathe(g, [[0.0, 0.0, GOLD], [0.13, 0.0], [0.11, 0.04, null, true], [0.06, 0.07], [0.0, 0.08]], 14, base)
-	var c := base + Vector3.UP * (0.07 + 0.25)
-	k.torus(g, c, Vector3.BACK, 0.25, 0.03, GOLD, 28, 6)
-	k.blob(g, c, Vector3(0.1, 0.1, 0.035), GOLD, 5, 12)
-	for i in 12:
-		var a := TAU * i / 12.0
-		var d := Vector3(cos(a), sin(a), 0)
-		var long := i % 2 == 0
-		k.bar(g, c + d * 0.08, c + d * (0.24 if long else 0.17), 0.014 if long else 0.011, GOLD, 5)
-	for sd: float in [-1.0, 1.0]:
-		CH._wing(k, base + Vector3(sd * 0.22, 0.0, 0.0), Vector3(sd, 0, 0), 1.0)
-	# beads on the hood's front edges and up the pilasters' faces
-	k.bar(g, Vector3(DOOR_X - 1.41, 3.24, ZF + 0.56), Vector3(DOOR_X + 1.41, 3.24, ZF + 0.56), 0.018, GOLD, 8)
-	k.bar(g, Vector3(DOOR_X - 1.35, 2.95, ZF + 0.5), Vector3(DOOR_X + 1.35, 2.95, ZF + 0.5), 0.018, GOLD, 8)
-	for x: float in [DOOR_X - 1.13, DOOR_X + 1.13]:
-		k.bar(g, Vector3(x, 0.4, ZF + 0.112), Vector3(x, 2.95, ZF + 0.112), 0.016, GOLD, 8)
-
-
-# A gilt railing on the pavement in front of the house: newels at the ends (and between, never more than ~2.2 m
-# apart) with a ball and a halo standing on it, balusters with a ball on every other one, top and bottom rails.
-static func _rail_heaven(k, x0: float, x1: float) -> void:
-	var g: SurfaceTool = k.st("gilt")
-	var z := RAIL_Z
-	var spans := maxi(1, ceili((x1 - x0) / 2.2))
-	for i in spans + 1:
-		var x := lerpf(x0, x1, float(i) / spans)
-		var at := Vector3(x, -0.02, z)
-		k.lathe(g, [[0.0, 0.0, GOLD], [0.055, 0.0], [0.055, 0.1, null, true], [0.035, 0.14], [0.03, 0.88], [0.05, 0.92, null, true], [0.04, 0.97], [0.0, 0.98]], 10, at)
-		k.blob(g, at + Vector3.UP * 1.03, Vector3.ONE * 0.055, GOLD, 5, 10)
-		if i == 0 or i == spans:
-			k.torus(g, at + Vector3.UP * (1.03 + 0.05 + 0.1), Vector3.BACK, 0.1, 0.013, GOLD, 18, 6)
-	k.bar(g, Vector3(x0, 0.86, z), Vector3(x1, 0.86, z), 0.022, GOLD, 8)
-	k.bar(g, Vector3(x0, 0.12, z), Vector3(x1, 0.12, z), 0.016, GOLD, 6)
-	var n := maxi(2, roundi((x1 - x0) / 0.13))
-	for i in range(1, n):
-		var x := lerpf(x0, x1, float(i) / n)
-		var hgt := 0.92 if i % 2 == 0 else 0.86
-		k.bar(g, Vector3(x, -0.02, z), Vector3(x, hgt, z), 0.011, GOLD, 5, false)
-		if i % 2 == 0:
-			k.blob(g, Vector3(x, hgt + 0.02, z), Vector3.ONE * 0.025, GOLD, 4, 6)
-	# returns back to the plinth at the house's corners
-	for x: float in [x0, x1]:
-		if absf(x) > 3.9:
-			k.bar(g, Vector3(x, 0.86, ZF - 0.01), Vector3(x, 0.86, z), 0.02, GOLD, 8)
-			k.bar(g, Vector3(x, 0.12, ZF + 0.04), Vector3(x, 0.12, z), 0.014, GOLD, 6)
-			for zz: float in [ZF + 0.19, ZF + 0.31]:
-				k.bar(g, Vector3(x, -0.02, zz), Vector3(x, 0.86, zz), 0.011, GOLD, 5, false)
-
-
-# ================================================================ hell
-
-static func _hell(k, _look: int) -> void:
-	var CC: GDScript = load("res://scripts/crooked_crypt.gd")
-	var bone: SurfaceTool = k.st("bone")
-	var em: SurfaceTool = k.st("ember")
-	var ir: SurfaceTool = k.st("iron")
-	# ember beads along the cornice's foot and the string course's
-	_loop(k, em, COR0 + 0.004, XW + 0.15, ZF + 0.15, 0.016, EMBER, 6)
-	_loop(k, em, SC0 + 0.004, XW + 0.08, ZF + 0.08, 0.014, EMBER, 6)
-	# riveted iron straps round the four corners, storey by storey (an L just off each corner)
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			for seg: Array in [[PLINTH - 0.02, SC0 + 0.02], [SC1 - 0.02, COR0 + 0.02]]:
-				var y0: float = seg[0]
-				var y1: float = seg[1]
-				var ym := (y0 + y1) * 0.5
-				k.cbox(ir, Vector3(sx * (XW - 0.07), ym, sz * (ZF + 0.01)), Vector3(0.15, y1 - y0, 0.016), 0.004, IRON)
-				k.cbox(ir, Vector3(sx * (XW + 0.01), ym, sz * (ZF - 0.07)), Vector3(0.016, y1 - y0, 0.13), 0.004, IRON)
-				for i in 2:
-					var y := lerpf(y0 + 0.4, y1 - 0.4, float(i))
-					_rivet(k, Vector3(sx * (XW - 0.07), y, sz * (ZF + 0.018)), Vector3(0, 0, sz))
-					_rivet(k, Vector3(sx * (XW + 0.018), y, sz * (ZF - 0.07)), Vector3(sx, 0, 0))
-	# a skull on every keystone of the street front
-	var v := 0
-	for w: Array in WINS.slice(0, 5):
-		var f := _face(w[0], w[1])
-		var o: Vector3 = f[0]
-		var out: Vector3 = f[2]
-		var kk := 0.8
-		CC._skull(bone, o + Vector3.UP * (float(w[3]) + 0.16 + 0.2432 * kk) + out * 0.03, out, kk, BONE.darkened(0.05 * (v % 3)), v % 3)
-		v += 1
-	_hell_door(k, CC)
-	# bone spines along the hips (bigger up the roof), great horns off the ridge, horns out of the hips' feet
-	for h: Array in _hips():
-		var a: Vector3 = h[0]
-		var b: Vector3 = h[1]
-		var down := Vector3(a.x - b.x, 0, a.z - b.z).normalized()
-		var n := 12
-		for i in n:
-			var t := lerpf(0.13, 0.93, float(i) / (n - 1))
-			var root := a.lerp(b, t)
-			_spine(k, root, down, lerpf(0.26, 0.5, t), lerpf(0.05, 0.075, t), IVORY.darkened(0.06 * (i % 3)))
-		_horn(k, a.lerp(b, 0.045) - Vector3.UP * 0.12, down, 0.62, 12)
-	for sd: float in [-1.0, 1.0]:
-		_horn(k, Vector3(sd * 0.34, RIDGE + ROLL - 0.2, 0), Vector3(sd, 0, 0.0), 1.0, 16)
-	_spine(k, Vector3(0, RIDGE + ROLL, 0), Vector3.BACK, 0.6, 0.085, IVORY)
-	# horns out of the stacks' caps, front and back, sweeping out along the stack
-	for sx: float in [-1.0, 1.0]:
-		var s := _stack(sx)
-		var cx: float = (float(s[0]) + float(s[1])) * 0.5
-		var z0: float = s[2]
-		_horn(k, Vector3(cx, 8.645, z0 + 0.03), Vector3.BACK, 0.45, 10)
-		_horn(k, Vector3(cx, 8.645, z0 + 1.07), Vector3.FORWARD, 0.45, 10)
-	for r: Array in RAILS:
-		_rail_hell(k, r[0], r[1])
-
-
-# A dome rivet with an ember-hot head on a face (out: the face's outward normal).
-static func _rivet(k, at: Vector3, out: Vector3) -> void:
-	var up := out.normalized()
-	var x := up.cross(Vector3.UP if absf(up.y) < 0.9 else Vector3.RIGHT).normalized()
-	var bas := Basis(x, up, x.cross(up))
-	k.lathe(k.st("ember"), [[0.02, -0.004, EMBER], [0.015, 0.006], [0.0, 0.011]], 6, at, Callable(), bas)
-
-
-# A bone spine out of a ridge or hip roll at root: up, raked toward `down` (the way the roof falls), tapering.
-static func _spine(k, root: Vector3, down: Vector3, ln: float, r: float, col: Color) -> void:
-	var dir := (Vector3.UP + down * 0.35).normalized()
-	var pts := [root - Vector3.UP * 0.1, root + dir * ln * 0.35, root + dir * ln * 0.7 + down * ln * 0.08, root + dir * ln + down * ln * 0.22]
-	HH._tube(k.st("horn"), pts, [r, r * 0.8, r * 0.45, 0.0], [col, col, col.lerp(TIP, 0.4), TIP], 7)
-
-
-# A horn grown from `root` (on a surface facing up): its first few cm below the surface, up, bending `out`, the tip
-# turning up again. Bone to a black tip, ribbed (town_c.gd's).
-static func _horn(k, root: Vector3, out: Vector3, sc: float, sides: int) -> void:
-	var ctl := [Vector2(0.0, -0.07), Vector2(0.04, 0.5), Vector2(0.62, 0.68), Vector2(0.74, 1.32)]   # (out, up)
-	var pts := []
-	var radii := []
-	var cols := []
-	var N := 13
-	for i in N + 1:
-		var t := float(i) / N
-		var u := 1.0 - t
-		var lp: Vector2 = ctl[0] * u * u * u + ctl[1] * 3.0 * u * u * t + ctl[2] * 3.0 * u * t * t + ctl[3] * t * t * t
-		pts.append(root + (out * lp.x + Vector3.UP * lp.y) * sc)
-		var rib := sin(t * 34.0) * (1.0 - t)
-		radii.append(0.17 * sc * pow(1.0 - t, 0.85) * (1.0 + 0.05 * rib) * (1.1 if i == 0 else 1.0) if i < N else 0.0)
-		cols.append(BONE.lerp(TIP, smoothstep(0.4, 0.97, t)).darkened(0.12 * maxf(-rib, 0.0)))
-	HH._tube(k.st("horn"), pts, radii, cols, sides)
-
-
-# A tapering bone tusk along a cubic curve (4 control points), r at the root.
-static func _tusk(k, ctl: Array, r: float, sides: int, n: int) -> void:
-	var pts := []
-	var radii := []
-	var cols := []
-	for i in n + 1:
-		var t := float(i) / n
-		var u := 1.0 - t
-		pts.append((ctl[0] as Vector3) * u * u * u + (ctl[1] as Vector3) * 3.0 * u * u * t + (ctl[2] as Vector3) * 3.0 * u * t * t + (ctl[3] as Vector3) * t * t * t)
-		radii.append(r * pow(1.0 - t, 0.7) if i < n else 0.0)
-		cols.append(IVORY.lerp(Color(0.5, 0.4, 0.26), smoothstep(0.5, 1.0, t)))
-	HH._tube(k.st("horn"), pts, radii, cols, sides)
-
-
-# The door: two great tusks out of the lower step either side of the doorcase, bowing out round the hood and in over
-# it; a big skull on the wall over the hood; iron straps with studs across the shut leaves (in the frame's recess).
-static func _hell_door(k, CC: GDScript) -> void:
-	for sd: float in [-1.0, 1.0]:
-		var m := func(p: Vector3) -> Vector3:
-			return Vector3(DOOR_X + sd * (p.x - DOOR_X), p.y, p.z)
-		var ctl := [m.call(Vector3(0.8, -0.04, 4.03)), m.call(Vector3(0.66, 1.5, 4.1)),
-				m.call(Vector3(0.52, 3.0, 4.3)), m.call(Vector3(1.3, 3.62, 4.28))]
-		_tusk(k, ctl, 0.085, 12, 14)
-	CC._skull(k.st("bone"), Vector3(DOOR_X, SC1 + 0.02 + 0.2432 * 1.05, ZF), Vector3.BACK, 1.05, BONE, 1)
-	var ir: SurfaceTool = k.st("iron")
-	var zf := 3.375 + 0.035   # (the leaves' faces: the wall's middle + half their 6 cm, the core's _shut_door)
-	for y: float in [0.55, 1.85]:
-		k.cbox(ir, Vector3(DOOR_X, y, zf + 0.006), Vector3(1.56, 0.075, 0.012), 0.003, IRON)
-		for i in 6:
-			k.lathe(ir, [[0.016, -0.002, IRON], [0.012, 0.007], [0.0, 0.011]], 6, Vector3(DOOR_X - 0.7 + 0.28 * i, y, zf + 0.012), Callable(), Basis(Vector3.RIGHT, Vector3.BACK, Vector3.DOWN))
-
-
-# An iron railing: square bars to spear tips over the top rail, spiked newels with an ember collar, swags of chain
-# between the newels, returns back to the plinth at the corners.
-static func _rail_hell(k, x0: float, x1: float) -> void:
-	var ir: SurfaceTool = k.st("iron")
-	var z := RAIL_Z
-	var spans := maxi(1, ceili((x1 - x0) / 2.2))
-	var posts := []
-	for i in spans + 1:
-		var x := lerpf(x0, x1, float(i) / spans)
-		posts.append(x)
-		k.cbox(ir, Vector3(x, 0.47, z), Vector3(0.075, 0.98, 0.075), 0.01, IRON)
-		k.lathe(ir, [[0.0, 0.0, IRON], [0.06, 0.0], [0.05, 0.04, null, true], [0.02, 0.08], [0.0, 0.32]], 6, Vector3(x, 0.955, z))
-		k.torus(k.st("ember"), Vector3(x, 0.985, z), Vector3.UP, 0.04, 0.014, EMBER, 12, 5)
-	k.cbox(ir, Vector3((x0 + x1) * 0.5, 0.86, z), Vector3(x1 - x0, 0.035, 0.03), 0.006, IRON)
-	k.cbox(ir, Vector3((x0 + x1) * 0.5, 0.12, z), Vector3(x1 - x0, 0.03, 0.026), 0.006, IRON)
-	var n := maxi(2, roundi((x1 - x0) / 0.12))
-	for i in range(1, n):
-		var x := lerpf(x0, x1, float(i) / n)
-		k.bar(ir, Vector3(x, -0.02, z), Vector3(x, 0.95, z), 0.011, IRON, 4, false)
-		k.lathe(ir, [[0.0, 0.0, IRON], [0.026, 0.0], [0.03, 0.025], [0.0, 0.13]], 4, Vector3(x, 0.94, z))
-	for i in posts.size() - 1:
-		_chain(k, Vector3(posts[i] + 0.04, 0.78, z + 0.04), Vector3(posts[i + 1] - 0.04, 0.78, z + 0.04), 0.24)
-	for x: float in [x0, x1]:
-		if absf(x) > 3.9:
-			k.cbox(ir, Vector3(x, 0.86, (ZF - 0.01 + z) * 0.5), Vector3(0.03, 0.035, z - ZF + 0.01), 0.006, IRON)
-			k.cbox(ir, Vector3(x, 0.12, (ZF + 0.04 + z) * 0.5), Vector3(0.026, 0.03, z - ZF - 0.04), 0.006, IRON)
-			for zz: float in [ZF + 0.19, ZF + 0.31]:
-				k.bar(ir, Vector3(x, -0.02, zz), Vector3(x, 0.95, zz), 0.011, IRON, 4, false)
-				k.lathe(ir, [[0.0, 0.0, IRON], [0.026, 0.0], [0.03, 0.025], [0.0, 0.13]], 4, Vector3(x, 0.94, zz))
-
-
-# A swag of round iron links from a to b sagging `sag` in the middle (each link turned a quarter to the last).
-static func _chain(k, a: Vector3, b: Vector3, sag: float) -> void:
-	var ir: SurfaceTool = k.st("iron")
-	var ln := a.distance_to(b) + sag
-	var n := maxi(4, roundi(ln / 0.062))
-	var prev := a
-	for i in n + 1:
-		var t := float(i) / n
-		var p := a.lerp(b, t) + Vector3.DOWN * sag * 4.0 * t * (1.0 - t)
-		var t2 := minf(1.0, t + 1.0 / n)
-		var q := a.lerp(b, t2) + Vector3.DOWN * sag * 4.0 * t2 * (1.0 - t2)
-		var dir := (q - p).normalized() if i < n else (p - prev).normalized()
-		var ax := Vector3.BACK if i % 2 == 0 else dir.cross(Vector3.BACK).normalized()
-		k.torus(ir, p, ax, 0.034, 0.008, IRON, 6, 3)
-		prev = p
-
-
-# A light gilt wing (cloud_houses._wing's shape, four feathers, low detail): for the many small ones on the keystones.
-static func _wing_lite(k, CH: GDScript, root: Vector3, out: Vector3, sc: float) -> void:
-	var o := Vector3(out.x, 0.0, out.z).normalized()
-	var up := Vector3.UP
-	var side := o.cross(up).normalized()
-	var g: SurfaceTool = k.st("gilt")
-	CH._ell(k, g, root + o * 0.05 * sc + up * 0.03 * sc, Basis(o, up, side), Vector3(0.12, 0.08, 0.045) * sc, GOLD, 3, 6)
-	var fan := [[78.0, 0.36], [54.0, 0.5], [30.0, 0.48], [8.0, 0.36]]
-	for j in fan.size():
-		var ang := deg_to_rad(float(fan[j][0]))
-		var ln: float = float(fan[j][1]) * sc
-		var dir := (o * cos(ang) + up * sin(ang)).normalized()
-		var thin := side.rotated(dir, deg_to_rad(5.0 * j - 7.5))
-		var wide := thin.cross(dir).normalized()
-		CH._ell(k, g, root + dir * (ln * 0.5 + 0.03 * sc), Basis(dir, wide, thin), Vector3(ln * 0.5, 0.06 * sc, 0.02 * sc), GOLD, 3, 6)
