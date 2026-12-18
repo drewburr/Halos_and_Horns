@@ -1,94 +1,82 @@
-# Heavenly / Hellish Archery range: this pair's own dressing (holy_houses.gd calls build(); see its header for the API).
-# Base: medieval/building_archeryrange_blue (refined_village_a.gd _archery): an octagonal stone tower (door on its front
-# face, a corbelled band, a jettied framed top stage with a target hung on its front, a bell-cast octagonal spire), a
-# two-storey framed hall on its left with a gable roof along x, and a yard in front: two targets on easels, boulders,
-# a bow rack and a basket of arrows. One of the castle set (castle.gd): the same family of finials, banners and bone.
-#   heaven: the spire's hip rolls gilt, a tall gilt spire finial through a big halo with a streamer; gilt bands on the
-#     tower's cap course and plinth; white (Morning) or sky (Gilded) banners with a gilt diamond on the two front
-#     corner faces; the targets painted white / gold / sky, each with a gilt rim and a gilt sunburst of rays round it;
-#     a gilt door frame and a winged bow emblem (a bow, an arrow through a halo, wings) over the tower door; gilt
-#     cresting on the hall's ridge and a winged halo on its gable; haloed gilt finials on the bow rack's posts.
-#   hell: bone hip rolls with bone spines, curling horns out of four spire faces, an iron spike finial with an ember
-#     collar and two big horns; the dressed stone turns bone (plinth, corbels, cap course, the hall's ridge tiles) with
-#     bone fangs hanging between the corbels; oxblood (Charred) or black (Hellstone) banners with a bone diamond; the
-#     targets painted bone / black / oxblood round a relief skull, ringed in bone, with ember-tipped iron arrows in
-#     them; tusks from the ground framing the tower door under a horned skull keystone and a swagged chain; bone spines
-#     along the hall's ridge and horns out of its gable's bargeboards; the bow rack's posts wrapped in bone vertebrae,
-#     capped with bone knobs and little horns.
-# Everything is placed in the builder's own (raw) measures and put through _f(), the fit refined_village_a.gd gives the
-# range (its _fit onto the catalog box; measured on the built model, Dec 17).
+# Heavenly / Hellish Archery range (base medieval/building_archeryrange_blue: refined_village_a.gd `_archery`: an
+# octagonal stone tower with its door on the front face, arrow slits, a corbelled band, a jettied framed top stage with
+# a big target on its front and a slate spire; a two-storey framed hall on its left with a gable roof along x; a yard in
+# front with two targets on easels, boulders, a bow rack and a basket of arrows).
+# Third pass (note #25, Dec 18), rebuilt from an empty file. One of the castle set (castle.gd's family kit).
+#   heaven: the host's archers practise here, and every arrow finds the gold. The targets are painted sky, white and
+#     gold, ringed in gilt, three white-fletched arrows in each centre; a gilt arrow weathervane on the spire and gilt
+#     hip rolls; sky banners with gilt bands down the tower; brass lanterns and a garland at the tower door, white roses
+#     trained up the tower and the hall's end, lily beds; the hall's windows with sky shutters folded back and window
+#     boxes of lilies; a white quiver with gilt bands hung on the bow rack; a white shooting line pegged across the yard
+#     and a wind flag on a white pole; doves on the hall's ridge and the big target.
+#   hell: the range was abandoned, then taken over: its new archers shoot at a straw angel. The effigy stands in the
+#     lane (a sack body in a torn grey robe, a bent tin halo on a wire, one plank wing left on, the other on the ground,
+#     chained to its post) stuck full of black-fletched arrows; arrows everywhere else too (all round the targets, in
+#     the stage wall round the big one, in the hall's wall and the ground), snapped bows under the rack, a quiver
+#     spilled. The targets are charred and grimy; the spire burnt through (charred battens in the hole, slates down in
+#     the yard), its finial bent; the hall's roof burnt through too, soot up it; its windows boarded, shutters hanging
+#     off one hinge, a rotten window box, plaster fallen off its back wall to the laths; torn and scorched banners, one
+#     off its bracket; the wind flag snapped; dead brambles; cobwebs over the hall door; a sickly lantern; one skull on a
+#     pike in the yard; ravens.
+# Everything is placed in the builder's own (raw) measures and mapped onto the fitted model by _f.
 extends RefCounted
 
 const HH = preload("res://scripts/holy_houses.gd")
+const CK = preload("res://scripts/holy_houses/castle.gd")
 
 const SC := Vector3(0.991291, 0.999071, 0.994371)   # the fit's scale and offset
 const OF := Vector3(0.0188, 0.009991, -0.021646)
-const C8 := 0.9238795   # cos 22.5
 
-# the tower (refined_village_a.gd _archery): centre, face apothems, heights
-const TC := Vector2(2.0, -1.62)
-const APO := 2.4021        # the shaft (R 2.6)
-const APO_PL := 2.5314     # the plinth (R 2.74, to 0.65)
-const APO_BAND := 2.5684   # the corbelled band (R 2.78, 5.62 - 6.28)
-const APO_CAP := 2.6238    # the cap course (R 2.84, 6.28 - 6.38)
-const FW := 1.99           # a shaft face's width
-# the spire: kick corners' radius and height, apex
-const SP_R := 2.8012
-const SP_YK := 8.739
+const TC := Vector2(2.0, -1.62)    # the tower: shaft apothem (R 2.6), plinth's (to 0.65), the band's (5.62 - 6.28)
+const APO := 2.4021
+const APO_PL := 2.5314
+const APO_ST := 2.642              # the framed top stage's plaster (6.48 - 8.53), windows 7.08 - 7.98 on all but face 1
 const SP_TOP := 10.62
-# the tower door: face 1 (+z)
-const DOOR_Z := 0.7821
-const DOOR_HW := 0.5
-const DOOR_TOP := 2.15
-# the hall
-const HX0 := -4.95
+const HX0 := -4.95                 # the hall: x, its front and back plaster, the ridge
 const HX1 := -0.352
+const HZ1 := 1.1
+const HZ0 := -3.62
 const HZC := -1.26
-const RIDGE_Y := 6.145     # the top of the ridge tiles
-# the bow rack's posts (x), z, top
-const RACK := [-1.45, -0.45]
+const RIDGE_Y := 6.145
+const PROUD := 0.065               # clear of the framing's timbers (their faces 5.7 cm off the plaster)
+const RACK := [-1.45, -0.45]       # the bow rack's posts (z 1.6, to 1.5 high; the bar at 1.42)
 const RACK_Z := 1.6
+const EFFIGY := Vector3(-2.15, 0.0, 3.1)
+const WIND := Vector3(0.7, 0.0, 3.55)
 
-const GOLD := Color(0.96, 0.8, 0.42)
-const WHITE := Color(0.97, 0.96, 0.92)
-const SKY := Color(0.55, 0.76, 0.96)
-const BONE := Color(0.86, 0.8, 0.68)
-const BONE_D := Color(0.62, 0.55, 0.44)
-const TIP := Color(0.16, 0.12, 0.1)
-const IRON := Color(0.13, 0.11, 0.1)
-const EMBER := Color(1.0, 0.5, 0.2)
-const OXBLOOD := Color(0.46, 0.06, 0.04)
-const BLACK := Color(0.09, 0.07, 0.07)
+const GOLD := CK.GOLD
+const WHITE := CK.WHITE
+const SKY := CK.SKY
+const AZURE := CK.AZURE
+const RUST := CK.RUST
+const CHAR := CK.CHAR
+const CHAR2 := CK.CHAR2
+const STRAW := Color(0.62, 0.5, 0.3)
 
 static var _cache := {}
 
 
-# raw (builder) space -> the fitted building
 static func _f(p: Vector3) -> Vector3:
 	return p * SC + OF
 
 
-static func _dir(deg: float) -> Vector3:
-	return Vector3(cos(deg_to_rad(deg)), 0.0, sin(deg_to_rad(deg)))
+static func F() -> Callable:
+	return func(p: Vector3) -> Vector3: return _f(p)
 
 
-# a basis whose y is d (for lathes turned along d)
-static func _along(d: Vector3) -> Basis:
-	var y := d.normalized()
-	var x := y.cross(Vector3.UP if absf(y.y) < 0.95 else Vector3.RIGHT).normalized()
-	return Basis(x, y, x.cross(y))
+static func material(bucket: String) -> Material:
+	return CK.kit_material(bucket)
 
 
-static func _c3(y: float) -> Vector3:
-	return Vector3(TC.x, y, TC.y)
+# The tower's face j (1 the front, +z; j's normal at 45 (j + 1) degrees): [the middle at height y, apothem + off out,
+# along (right seen from outside), u, n]
+static func _tw(j: int, y: float, apo: float, off := 0.0, along := 0.0) -> Array:
+	var n := CK._dir(45.0 * (j + 1))
+	var u := Vector3.UP.cross(n)
+	return [Vector3(TC.x, y, TC.y) + n * (apo + off) + u * along, u, n]
 
 
-# the tower's face j looks this way (face 1 is the front)
-static func _fd(j: int) -> Vector3:
-	return _dir(45.0 * (j + 1))
-
-
-# the three targets: [centre, face normal, radius, half thickness] (refined_village_a.gd _target and its callers)
+# The three targets: [centre, face normal, radius, half thickness] (the front's at c + n * th)
 static func _targets() -> Array:
 	var out := [[Vector3(2.0, 7.43, 1.2023), Vector3.BACK, 0.72, 0.72 * 0.22]]
 	for e: Array in [[-3.2, 1.8, 0.4], [-3.4, 4.15, 0.2]]:
@@ -97,421 +85,396 @@ static func _targets() -> Array:
 	return out
 
 
+# A point on a target's face: at radius rr, angle a (from its right), out of it by off
+static func _tp(t: Array, rr: float, a: float, off := 0.0) -> Vector3:
+	var y: Vector3 = t[1]
+	var x := Vector3.UP.cross(y).normalized()
+	var z := x.cross(y)
+	return (t[0] as Vector3) + (x * cos(a) + z * sin(a)) * rr * float(t[2]) + y * (float(t[3]) + off)
+
+
+# The hall's windows: [middle of the bottom on the plaster, along, out, width, height]
+static func _hw(i: int) -> Array:
+	match i:
+		0: return [Vector3(-3.9, 1.1, HZ1), Vector3.RIGHT, Vector3.BACK, 0.7, 0.8]           # front, left
+		1: return [Vector3(-1.902, 1.1, HZ1), Vector3.RIGHT, Vector3.BACK, 0.7, 0.8]         # front, right (by the door)
+		2: return [Vector3(-2.649, 3.1, HZ1), Vector3.RIGHT, Vector3.BACK, 0.7, 0.8]         # front, upper
+		3: return [Vector3(-2.102, 1.1, HZ0), Vector3.LEFT, Vector3.FORWARD, 0.7, 0.8]       # back
+		4: return [Vector3(HX0, 1.1, -2.07), Vector3.FORWARD, Vector3.LEFT, 0.7, 0.8]        # left end, back one
+		5: return [Vector3(HX0, 1.1, -0.45), Vector3.FORWARD, Vector3.LEFT, 0.7, 0.8]        # left end, front one
+		_: return [Vector3(HX0, 3.1, -1.28), Vector3.FORWARD, Vector3.LEFT, 0.7, 0.8]        # left end, upper
+
+
 static func build(k, hv: bool, look: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4401 + (0 if hv else 50) + look * 7
 	if hv:
-		_holy_spire(k, look)
-		_holy_tower(k, look)
-		_holy_hall(k)
+		_heaven(k, look, rng)
 	else:
-		_hell_spire(k)
-		_hell_tower(k, look)
-		_hell_hall(k)
+		_hell(k, look, rng)
+
+
+# ================================================================ heaven
+
+static func _heaven(k, look: int, rng: RandomNumberGenerator) -> void:
+	var f := F()
+	_vane(k, f)
+	# banners down the tower's two front corner faces (under the corbels, over the slits) and its back
+	for e: Array in [[0, 0.95], [2, 0.95], [5, 2.2]]:
+		var h := _tw(e[0], 5.18, APO, 0.06)
+		CK.kit_banner(k, f, h[0], h[1], h[2], 0.36, e[1], true, look, rng, 0.0, false, 0.06)
+	# the targets: a gilt rim, three arrows in the gold
 	for t: Array in _targets():
-		if hv:
-			_holy_target(k, t)
-		else:
-			_hell_target(k, t)
-	_rack(k, hv)
-
-
-# ---------------------------------------------------------------- heaven
-
-static func _holy_spire(k, look: int) -> void:
-	var s := 0.9
-	var g: SurfaceTool = k.st("gilt")
-	var at := _f(_c3(SP_TOP))
-	var dep := 0.32 * s
-	var cr := maxf(_srad(SP_TOP - dep * 0.6), 0.1)
-	k.lathe(g, [[0.0, -dep, GOLD], [cr * 0.9, -dep], [cr * 1.05, -dep * 0.45, null, true], [0.1 * s, 0.05 * s], [0.06 * s, 0.18 * s],
-		[0.05 * s, 0.38 * s], [0.1 * s, 0.44 * s, null, true], [0.04 * s, 0.5 * s], [0.0, 0.5 * s]], 12, at)
-	k.blob(g, at + Vector3.UP * 0.68 * s, Vector3.ONE * 0.19 * s, GOLD, 6, 12)
-	k.lathe(g, [[0.0, 0.8 * s, GOLD], [0.05 * s, 0.84 * s], [0.032 * s, 1.2 * s], [0.0, 2.05 * s]], 8, at)
-	k.torus(g, at + Vector3.UP * 1.62 * s, Vector3.UP, 0.5 * s, 0.06 * s, GOLD, 24, 5)
-	for i in 4:
-		var d := _dir(45.0 + 90.0 * i)
-		k.lathe(g, [[0.0, 0.0, GOLD], [0.022 * s, 0.0], [0.0, 0.3 * s]], 5, at + Vector3.UP * 1.62 * s + d * 0.02 * s, Callable(), _along(d))
-	_streamer(k, at + Vector3.UP * 0.86 * s, 0.3, 2.0, [WHITE, GOLD] if look == 0 else [SKY, WHITE])
-
-
-# A two-coloured swallow-tailed streamer off the spike, flying to +x with a slow wave (castle.gd's).
-static func _streamer(k, at: Vector3, h: float, ln: float, cols: Array) -> void:
-	var p: SurfaceTool = k.st("paint")
-	var n := 6
-	var pt := func(u: float, v: float, sd: float) -> Vector3:
-		var t := u / ln
-		var w := sin(t * 5.0) * 0.12 * t
-		var vv := v * (1.0 - 0.35 * t) - 0.18 * t * t
-		return at + Vector3(u + 0.04, vv, w + sd * 0.002)
+		var s: float = float(t[2]) / 0.72
+		k.torus(k.st("gilt"), f.call((t[0] as Vector3) + (t[1] as Vector3) * float(t[3]) * 0.8), t[1], float(t[2]) * 0.985, 0.02 * s, GOLD, 16, 4)
+		for i in 3:
+			var a := TAU * i / 3.0 + rng.randf() * 0.6
+			var dir := ((t[1] as Vector3) + Vector3(rng.randf_range(-0.06, 0.06), rng.randf_range(-0.04, 0.06), rng.randf_range(-0.06, 0.06))).normalized()
+			CK.kit_arrow(k, f, _tp(t, rng.randf_range(0.04, 0.13), a, -0.03), dir, 0.62, true)
+	# the tower door: lanterns, a garland over it, lily beds either side; roses up the two front corner faces
 	for sd: float in [-1.0, 1.0]:
-		for i in n:
-			var u0 := ln * i / n
-			var u1 := ln * (i + 1) / n
-			for half in 2:
-				var va := -h * 0.5 * half
-				var vb := -h * 0.5 * (half + 1)
-				var tail := i == n - 1
-				var a: Vector3 = pt.call(u0, va, sd)
-				var b: Vector3 = pt.call(u1 - (0.35 if tail and half == 1 else 0.0), va, sd)
-				var c: Vector3 = pt.call(u1 - (0.35 if tail and half == 0 else 0.0), vb, sd)
-				var d: Vector3 = pt.call(u0, vb, sd)
-				if tail and half == 0:
-					b = pt.call(u1, va, sd)
-				if tail and half == 1:
-					c = pt.call(u1, vb, sd)
-				k.quad(p, a, b, c, d, cols[half], Vector3(0, 0, sd))
+		var h := _tw(1, 2.2, APO, 0.0, sd * 0.74)
+		CK.kit_lantern(k, f, h[0], h[2], true, rng)
+		CK.kit_lily_bed(k, f, Vector3(TC.x + sd * 0.8, 0.0, 1.17), Vector3.RIGHT, Vector3.BACK, 0.2, 2, rng)
+	var g0 := _tw(1, 2.52, APO, 0.0, -0.62)
+	var g1 := _tw(1, 2.52, APO, 0.0, 0.62)
+	CK.kit_swag(k, f, g0[0], g1[0], Vector3.BACK, 0.16, rng)
+	for e: Array in [[0, 0.56], [2, -0.56]]:
+		var h := _tw(e[0], 0.0, APO, 0.15, e[1])
+		CK.kit_climber(k, f, h[0], h[1], h[2], 3.1, 0.26, true, rng)
+	# the hall: window boxes under every window but the back one, sky shutters folded back on four, roses on its end
+	for i in 7:
+		var w := _hw(i)
+		if i != 3:
+			CK.kit_window_box(k, f, (w[0] as Vector3) + (w[2] as Vector3) * 0.05, w[2], 0.66, true, rng)
+		if i in [0, 2, 3, 4]:
+			for sd: float in [-1.0, 1.0]:
+				var hinge: Vector3 = (w[0] as Vector3) + (w[1] as Vector3) * sd * float(w[3]) * 0.5 + (w[2] as Vector3) * PROUD
+				CK.kit_shutter(k, f, hinge, (w[1] as Vector3) * sd, w[2], 0.34, 0.8, true, look)
+	CK.kit_climber(k, f, Vector3(HX0 - 0.12, 0.0, -1.1), Vector3.FORWARD, Vector3.LEFT, 2.0, 0.16, true, rng)
+	CK.kit_lily_bed(k, f, Vector3(-3.75, 0.0, HZ1 + 0.22), Vector3.RIGHT, Vector3.BACK, 0.3, 2, rng)
+	CK.kit_lantern(k, f, Vector3(-0.44, 2.05, HZ1 + 0.058), Vector3.BACK, true, rng)
+	# the yard: a quiver on the rack, the shooting line, the wind flag
+	_quiver(k, f, rng)
+	var p: SurfaceTool = k.st("paint")
+	var lx := 0.35
+	for z: float in [1.95, 3.0, 4.2]:
+		k.bar(p, f.call(Vector3(lx, -0.05, z)), f.call(Vector3(lx, 0.12, z)), 0.022, WHITE, 6)
+		k.blob(k.st("gilt"), f.call(Vector3(lx, 0.13, z)), Vector3.ONE * 0.028, GOLD, 3, 6)
+	k.bar(p, f.call(Vector3(lx, 0.085, 1.95)), f.call(Vector3(lx, 0.085, 4.2)), 0.008, WHITE, 4)
+	k.bar(p, f.call(WIND - Vector3.UP * 0.1), f.call(WIND + Vector3.UP * 2.5), 0.03, WHITE, 8)
+	k.lathe(k.st("gilt"), [[0.0, 2.48, GOLD], [0.05, 2.5], [0.06, 2.56], [0.0, 2.64]], 8, f.call(Vector3(WIND.x, 0.0, WIND.z)))
+	CK._streamer(k, f, WIND + Vector3.UP * 2.42, 0.22, 1.0, [SKY if look == 0 else AZURE, GOLD])
+	CK.kit_box(k, k.st("own_stone_holy"), f.call(WIND + Vector3.UP * 0.06), Vector3(0.24, 0.12, 0.24), Color(0.6, 0.6, 0.57, 0.2))
+	# doves
+	CK.kit_bird(k, f, Vector3(-3.6, RIDGE_Y + 0.004, HZC), CK._dir(70.0), 1.3, false)
+	CK.kit_bird(k, f, Vector3(-1.5, RIDGE_Y + 0.004, HZC), CK._dir(200.0), 1.3, false)
+	CK.kit_bird(k, f, Vector3(2.12, 8.155, 1.22), CK._dir(100.0), 1.2, false)
 
 
-static func _holy_tower(k, look: int) -> void:
+# A gilt arrow weathervane on the spire's apex (its lead finial goes): a turned boss and ball, a rod, the arrow
+# swinging on it (heading +x), a small star on top.
+static func _vane(k, f: Callable) -> void:
 	var g: SurfaceTool = k.st("gilt")
-	# gilt bands round the cap course and the plinth (not across the door)
-	_band8(k, g, APO_CAP, 6.295, 6.37, 0.022, GOLD, [])
-	_band8(k, g, APO_PL, 0.5, 0.6, 0.022, GOLD, [1])
-	# the door framed in gilt: up both jambs, round the arch
-	var zf := DOOR_Z + 0.04
-	var fr := [Vector3(2.0 - DOOR_HW - 0.07, 0.67, zf)]
-	var rr := DOOR_HW + 0.07
-	var sp := DOOR_TOP - DOOR_HW
-	for i in 13:
-		var a := PI - PI * i / 12.0
-		fr.append(Vector3(2.0 + cos(a) * rr, sp + sin(a) * rr, zf))
-	fr.append(Vector3(2.0 + rr, 0.67, zf))
-	k.tube(g, fr.map(func(p: Vector3) -> Vector3: return _f(p)), 0.04, GOLD, 8)
-	_winged_bow(k, Vector3(2.0, 3.0, DOOR_Z + 0.075), 1.2)
-	for j: int in [0, 2]:
-		_banner(k, j, true, look)
+	var a := Vector3(TC.x, 0.0, TC.y)
+	k.lathe(g, [[0.0, 10.47, GOLD], [0.13, 10.5], [0.12, 10.6, null, true], [0.07, 10.7], [0.04, 10.78], [0.0, 10.8]], 10, f.call(a))
+	k.blob(g, f.call(a + Vector3.UP * 10.86), Vector3.ONE * 0.065, GOLD, 5, 10)
+	k.bar(g, f.call(a + Vector3.UP * 10.78), f.call(a + Vector3.UP * 11.62), 0.016, GOLD, 6)
+	var c := a + Vector3.UP * 11.3
+	k.bar(g, f.call(c - Vector3.RIGHT * 0.42), f.call(c + Vector3.RIGHT * 0.3), 0.012, GOLD, 6)
+	k.torus(g, f.call(c), Vector3.UP, 0.024, 0.008, GOLD, 8, 3)
+	k.lathe(g, [[0.0, 0.0, GOLD], [0.075, 0.0], [0.0, 0.18]], 4, f.call(c + Vector3.RIGHT * 0.3), Callable(), CK.kit_axis(Vector3.RIGHT))
+	CK.kit_slab(k, f, [c - Vector3.RIGHT * 0.42 + Vector3.UP * 0.02, c - Vector3.RIGHT * 0.3 + Vector3.UP * 0.02, c - Vector3.RIGHT * 0.36 + Vector3.UP * 0.15, c - Vector3.RIGHT * 0.5 + Vector3.UP * 0.15], Vector3.BACK, -0.004, 0.004, GOLD, g)
+	CK.kit_slab(k, f, [c - Vector3.RIGHT * 0.42 - Vector3.UP * 0.02, c - Vector3.RIGHT * 0.5 - Vector3.UP * 0.15, c - Vector3.RIGHT * 0.36 - Vector3.UP * 0.15, c - Vector3.RIGHT * 0.3 - Vector3.UP * 0.02], Vector3.BACK, -0.004, 0.004, GOLD, g)
+	CK.kit_star(k, f, a + Vector3.UP * 11.66, Vector3.RIGHT, Vector3.BACK, 0.09, GOLD, g)
 
 
-# A winged bow over the door: a gilt bow bent upward, its string, an arrow nocked through it pointing up through a
-# halo, a wing spread from either tip (all standing 7.5 cm off the wall, flat to it).
-static func _winged_bow(k, e: Vector3, S: float) -> void:
-	var g: SurfaceTool = k.st("gilt")
-	var pts := []
+# A white leather quiver with gilt bands hung on the rack's right post, five white-fletched arrows in it.
+static func _quiver(k, f: Callable, rng: RandomNumberGenerator) -> void:
+	var c := Vector3(RACK[1], 0.0, RACK_Z + 0.04 + 0.085)
+	var p: SurfaceTool = k.st("paint")
+	k.lathe(p, [[0.0, 0.74, WHITE.darkened(0.06)], [0.06, 0.74], [0.075, 0.8], [0.075, 1.28], [0.07, 1.3, WHITE.darkened(0.25)], [0.0, 1.22]], 10, f.call(c))
+	for y: float in [0.86, 1.2]:
+		k.torus(k.st("gilt"), f.call(c + Vector3.UP * y), Vector3.UP, 0.077, 0.008, GOLD, 10, 3)
+	k.bar(p, f.call(c + Vector3(0.0, 1.27, -0.07)), f.call(Vector3(RACK[1], 1.44, RACK_Z + 0.045)), 0.012, Color(0.55, 0.42, 0.3), 4)
+	for i in 5:
+		var a := TAU * i / 5.0
+		var d := (Vector3(cos(a) * 0.12, 1.0, sin(a) * 0.12)).normalized()
+		CK.kit_arrow(k, f, c + Vector3(cos(a) * 0.035, 1.0, sin(a) * 0.035), d, 0.5, true)
+
+
+# ================================================================ hell
+
+static func _hell(k, look: int, rng: RandomNumberGenerator) -> void:
+	var f := F()
+	CK.kit_bent_rod(k, f, Vector3(TC.x, SP_TOP, TC.y), 0.85, 0.45, true, rng)
+	_spire_hole(k, f, rng)
+	_hall_hole(k, f, rng)
+	# banners: torn, scorched, one off its bracket
+	var hb := [[0, 0.95, 0.65, false], [2, 0.95, 0.5, true], [5, 2.0, 0.8, false]]
+	for e: Array in hb:
+		var h := _tw(e[0], 5.18, APO, 0.06)
+		CK.kit_banner(k, f, h[0], h[1], h[2], 0.36, e[1], false, look, rng, e[2], e[3], 0.06)
+	# the targets: more arrows all over them, black-fletched, a couple snapped
+	for t: Array in _targets():
+		for i in 4:
+			var a := rng.randf() * TAU
+			var dir := ((t[1] as Vector3) + Vector3(rng.randf_range(-0.25, 0.25), rng.randf_range(-0.15, 0.2), rng.randf_range(-0.25, 0.25))).normalized()
+			CK.kit_arrow(k, f, _tp(t, rng.randf_range(0.45, 0.92), a, -0.03), dir, 0.62, false, i == 3)
+	# misses in the stage wall round the big target and in the hall's front
+	for e: Array in [[1, 7.95, -0.85], [1, 7.1, 0.9], [1, 8.3, 0.55], [0, 7.6, -0.75], [2, 6.9, 0.7]]:
+		var h := _tw(e[0], e[1], APO_ST, 0.0, e[2])
+		var d := ((h[2] as Vector3) + Vector3(rng.randf_range(-0.2, 0.2), rng.randf_range(-0.1, 0.25), rng.randf_range(-0.2, 0.2))).normalized()
+		CK.kit_arrow(k, f, (h[0] as Vector3) - (h[2] as Vector3) * 0.02, d, 0.62, false, rng.randf() < 0.3)
+	for q: Vector3 in [Vector3(-3.0, 1.55, HZ1), Vector3(-1.1, 2.55, HZ1), Vector3(-2.75, 2.75, HZ1), Vector3(-4.6, 1.2, HZ1)]:
+		var d := (Vector3.BACK + Vector3(rng.randf_range(0.1, 0.5), rng.randf_range(-0.05, 0.25), 0.0)).normalized()
+		CK.kit_arrow(k, f, q + Vector3.BACK * 0.03, d, 0.62, false)
+	# arrows stuck in the ground round the targets and the effigy, slanting back toward the shooters
+	for i in 9:
+		var q := Vector3(rng.randf_range(-4.1, -1.2), 0.0, rng.randf_range(1.55, 4.4))
+		if Vector2(q.x - EFFIGY.x, q.z - EFFIGY.z).length() < 0.35:
+			continue
+		var d := Vector3(rng.randf_range(0.6, 1.0), rng.randf_range(0.5, 0.9), rng.randf_range(-0.3, 0.3)).normalized()
+		CK.kit_arrow(k, f, q - Vector3.UP * 0.02, d, 0.62, false, i % 4 == 3)
+	_effigy(k, f, look, rng)
+	# the hall: boarded windows, shutters hanging off a hinge, a rotten window box, soot over the upper window; the
+	# plaster fallen off the back wall
+	for i: int in [0, 3, 4, 2]:
+		var w := _hw(i)
+		var c: Vector3 = (w[0] as Vector3) + Vector3.UP * float(w[4]) * 0.5 + (w[2] as Vector3) * 0.06
+		CK.kit_boards(k, f, c, w[1], w[2], w[3], w[4], rng)
+	for e: Array in [[1, -1.0, -0.42], [5, 1.0, 0.38], [6, -1.0, -0.3]]:
+		var w := _hw(e[0])
+		var sd: float = e[1]
+		var hinge: Vector3 = (w[0] as Vector3) + (w[1] as Vector3) * sd * float(w[3]) * 0.5 + (w[2] as Vector3) * PROUD
+		CK.kit_shutter(k, f, hinge, (w[1] as Vector3) * sd, w[2], 0.34, 0.8, false, look, e[2])
+	var w5 := _hw(5)
+	CK.kit_window_box(k, f, (w5[0] as Vector3) + (w5[2] as Vector3) * 0.05, w5[2], 0.66, false, rng)
+	var w2 := _hw(2)
+	CK.kit_soot(k, f, (w2[0] as Vector3) + Vector3.UP * 0.78, Vector3.RIGHT, Vector3.BACK, 0.42, 0.45, 0.8)
+	CK.kit_soot(k, f, Vector3(-0.927, 2.22, HZ1), Vector3.RIGHT, Vector3.BACK, 0.4, 0.75, 0.7)
+	_laths(k, f, rng)
+	for i in 2:
+		var tw := _tw(i * 2, 4.05, APO)
+		CK.kit_soot(k, f, tw[0], tw[1], tw[2], 0.28, 1.0, 0.75)
+	var d0 := _tw(1, 2.0, APO)
+	CK.kit_soot(k, f, d0[0], d0[1], d0[2], 0.55, 1.4, 0.7)
+	var sw := _tw(0, 7.98, APO_ST)
+	CK.kit_boards(k, f, (sw[0] as Vector3) - Vector3.UP * 0.45 + (sw[2] as Vector3) * 0.06, sw[1], sw[2], 0.64, 0.9, rng)
+	CK.kit_web(k, f, Vector3(-1.298, 2.247, HZ1 + 0.063), Vector3.RIGHT, Vector3.DOWN, 0.22, 0.2)
+	CK.kit_web(k, f, Vector3(-0.556, 2.247, HZ1 + 0.063), Vector3.LEFT, Vector3.DOWN, 0.2, 0.22)
+	CK.kit_lantern(k, f, Vector3(-0.44, 2.05, HZ1 + 0.058), Vector3.BACK, false, rng)
+	# dead brambles up the tower and the hall's end
+	var br := _tw(2, 0.0, APO, 0.15, -0.56)
+	CK.kit_climber(k, f, br[0], br[1], br[2], 2.6, 0.26, false, rng)
+	CK.kit_climber(k, f, Vector3(HX0 - 0.12, 0.0, -2.9), Vector3.FORWARD, Vector3.LEFT, 1.8, 0.16, false, rng)
+	# the yard: snapped bows under the rack, a spilled quiver, the snapped wind flag, slates and rubble down from the
+	# holes, the skull on its pike
+	_rack_wreck(k, f, rng)
+	_wind_snapped(k, f, rng)
+	CK.kit_rubble(k, f, Vector3(0.85, 0.005, 1.3), Vector3.RIGHT * 0.45, Vector3.BACK * 0.25, 9, look, rng, true)
+	CK.kit_rubble(k, f, Vector3(-2.55, 0.005, HZ1 + 0.38), Vector3.RIGHT * 0.35, Vector3.BACK * 0.15, 9, look, rng, true)
+	CK.kit_pike(k, f, Vector3(-0.35, 0.0, 4.2), 1.9, (Vector3.BACK + Vector3.RIGHT * 0.5).normalized(), rng)
+	# ravens
+	CK.kit_bird(k, f, Vector3(-2.3, RIDGE_Y + 0.004, HZC), CK._dir(60.0), 1.5, true)
+	CK.kit_bird(k, f, Vector3(1.85, 8.155, 1.2), CK._dir(120.0), 1.4, true)
+
+
+# The straw angel in the lane, facing the shooters (+x): a post and crossbar, a stuffed sack body and head, a torn grey
+# robe, a bent tin halo on a wire, one plank wing on its arm and the other down in the dirt, a chain round the post, and
+# a dozen arrows in it.
+static func _effigy(k, f: Callable, look: int, rng: RandomNumberGenerator) -> void:
+	var p: SurfaceTool = k.st("paint")
+	var b := EFFIGY
+	var fw := Vector3.RIGHT
+	var sd := Vector3.BACK
+	var wood := Color(0.27, 0.2, 0.14)
+	k.bar(p, f.call(b - Vector3.UP * 0.2), f.call(b + Vector3.UP * 1.72), 0.045, wood, 6)
+	k.bar(p, f.call(b + Vector3.UP * 1.38 - sd * 0.55), f.call(b + Vector3.UP * 1.38 + sd * 0.55), 0.035, wood, 6)
+	k.blob(p, f.call(b + Vector3.UP * 0.02), Vector3(0.16, 0.04, 0.16), Color(0.22, 0.17, 0.12), 3, 8, 0.3)
+	var body := b + Vector3.UP * 1.08
+	k.blob(p, f.call(body), Vector3(0.15, 0.36, 0.22), STRAW, 5, 9, 0.18)
+	var head := b + Vector3.UP * 1.66
+	k.blob(p, f.call(head), Vector3(0.12, 0.14, 0.12), Color(0.55, 0.45, 0.31), 4, 8, 0.15)
+	for e: float in [-1.0, 1.0]:   # stitched-cross eyes
+		var ec := head + fw * 0.118 + sd * e * 0.045 + Vector3.UP * 0.02
+		for g: float in [-1.0, 1.0]:
+			k.bar(p, f.call(ec + (Vector3.UP + sd * g) * 0.016), f.call(ec - (Vector3.UP + sd * g) * 0.016), 0.004, CHAR, 3)
+	# the halo, knocked askew on its wire
+	var ir: SurfaceTool = k.st("iron")
+	var tin := Color(0.5, 0.48, 0.44)
+	var hc := head + Vector3.UP * 0.24 - fw * 0.03 + sd * 0.04
+	k.tube(ir, [f.call(head - fw * 0.11 + Vector3.UP * 0.04), f.call(head - fw * 0.13 + Vector3.UP * 0.18), f.call(hc - fw * 0.15)], 0.006, RUST, 4)
+	k.torus(ir, f.call(hc), (Vector3.UP + sd * 0.55 + fw * 0.2).normalized(), 0.15, 0.013, tin, 14, 4)
+	# the robe off the crossbar, in front of the sack
+	CK.kit_cloth(k, f, b + Vector3.UP * 1.36 + fw * 0.17, sd, fw, 0.3, 1.0, Color(0.62, 0.6, 0.56) if look == 0 else Color(0.5, 0.5, 0.5), [], rng, 0.75, 0.6)
+	# the wing still on (the arm's far end, fanned up and back), its boards grimy white
+	var wc := Color(0.78, 0.76, 0.7) if look == 0 else Color(0.66, 0.65, 0.62)
+	var root := b + Vector3.UP * 1.38 - sd * 0.5 - fw * 0.06
+	for i in 3:
+		var ang := 0.55 + 0.3 * i
+		var dirw := (-sd * cos(ang) + Vector3.UP * sin(ang)).normalized()
+		var ln := 0.75 - 0.15 * i
+		var bas := Basis(dirw.cross(fw), dirw, fw).orthonormalized()
+		k.board(p, f.call(root + dirw * ln * 0.5 - fw * 0.03 * i), Vector3(0.11, ln, 0.02), wc.darkened(0.08 * i), bas, 0.004)
+	# the other wing on the ground below, two of its boards scattered
+	for i in 2:
+		var gc := b + sd * (0.6 + 0.25 * i) + fw * (0.25 - 0.3 * i) + Vector3.UP * (0.012 + 0.022 * i)
+		var bas := Basis(Vector3.UP, 0.4 + 1.1 * i) * Basis(Vector3.RIGHT, -PI * 0.5)
+		k.board(p, f.call(gc), Vector3(0.11, 0.7 - 0.12 * i, 0.02), wc.darkened(0.15), bas, 0.004)
+	# a chain round the post down to a ring stake
+	CK.kit_chain(k, f, [b + Vector3.UP * 0.55 + fw * 0.07, b + Vector3.UP * 0.25 + fw * 0.3 + sd * 0.1, b + fw * 0.48 + sd * 0.14 + Vector3.UP * 0.05], 0.04)
+	k.torus(ir, f.call(b + Vector3.UP * 0.55), Vector3.UP, 0.06, 0.012, RUST, 10, 3)
+	k.bar(ir, f.call(b + fw * 0.5 + sd * 0.14 - Vector3.UP * 0.1), f.call(b + fw * 0.5 + sd * 0.14 + Vector3.UP * 0.08), 0.014, RUST, 5)
+	# the arrows: in the sack, the head, the robe
 	for i in 11:
-		var t := i / 10.0
-		var x := (-0.42 + 0.84 * t) * S
-		pts.append(_f(e + Vector3(x, (0.2 * sin(PI * t) - 0.05 * pow(absf(2.0 * t - 1.0), 6.0)) * S, 0.0)))
-	k.tube(g, pts, 0.026 * S, GOLD, 6)
-	k.bar(g, pts[0], pts[10], 0.007, GOLD, 4)
-	var a0 := _f(e + Vector3(0, -0.32 * S, 0.012))
-	var a1 := _f(e + Vector3(0, 0.44 * S, 0.012))
-	k.bar(g, a0, a1, 0.016 * S, GOLD, 6)
-	k.lathe(g, [[0.0, 0.0, GOLD], [0.055 * S, 0.0], [0.0, 0.16 * S]], 6, a1, Callable(), _along(Vector3.UP))
-	for sd: float in [-1.0, 1.0]:
-		var vb := Basis(Vector3.BACK, sd * 0.6)
-		k.cbox(g, a0 + Vector3(sd * 0.03, 0.06, 0.0) * S, Vector3(0.016, 0.13, 0.012) * S, 0.004, GOLD, vb)
-	k.torus(g, _f(e + Vector3(0, 0.62 * S, 0.0)), Vector3.BACK, 0.16 * S, 0.024 * S, GOLD, 20, 5)
-	var CH: GDScript = load("res://scripts/cloud_houses.gd")
-	for sd: float in [-1.0, 1.0]:
-		CH._wing(k, pts[0 if sd < 0.0 else 10] + Vector3(sd * 0.02, 0.0, 0.0), Vector3(sd, 0, 0), 0.95)
+		var a := rng.randf_range(-1.2, 1.2)
+		var yy := rng.randf_range(-0.28, 0.3)
+		var q: Vector3
+		if i < 2:
+			q = head + (fw * cos(a) + sd * sin(a)) * 0.115 + Vector3.UP * rng.randf_range(-0.05, 0.06)
+		else:
+			q = body + Vector3.UP * yy + (fw * cos(a) * 0.15 + sd * sin(a) * 0.22) * sqrt(maxf(0.0, 1.0 - pow(yy / 0.36, 2))) * 0.95
+			if absf(a) < 0.55:
+				q = Vector3(b.x + 0.175, q.y, q.z)   # (through the robe)
+		var d := (fw + sd * rng.randf_range(-0.35, 0.35) + Vector3.UP * rng.randf_range(-0.05, 0.25)).normalized()
+		CK.kit_arrow(k, f, q - d * 0.02, d, 0.62, false, i % 5 == 4)
 
 
-static func _holy_hall(k) -> void:
-	HH._ridge(k, _f(Vector3(HX0, RIDGE_Y - 0.035, HZC)), _f(Vector3(-0.62, RIDGE_Y - 0.035, HZC)), 0.5, true)
-	HH._winged_halo(k, _f(Vector3(-5.03, 5.98, HZC)), Vector3.LEFT, 0.95)
-
-
-static func _holy_target(k, t: Array) -> void:
-	var c: Vector3 = t[0]
-	var y: Vector3 = t[1]
-	var r: float = t[2]
-	var th: float = t[3]
-	var x := Vector3.UP.cross(y).normalized()
-	var z := x.cross(y)
-	var g: SurfaceTool = k.st("gilt")
-	var f := r / 0.72
-	k.torus(g, _f(c + y * th * 0.8), y, r * 0.985, 0.022 * f, GOLD, 24, 4)
-	for i in 16:
-		var a := TAU * i / 16.0
-		var d := x * cos(a) + z * sin(a)
-		if d.y < -0.8:
-			continue
-		var ln := (0.34 if i % 2 == 0 else 0.2) * f
-		k.lathe(g, [[0.0, 0.0, GOLD], [0.036 * f, 0.0], [0.0, ln + r * 0.08]], 4, _f(c + d * r * 0.92 + y * th * 0.05), Callable(), _along(d))
-
-
-# ---------------------------------------------------------------- hell
-
-static func _hell_spire(k) -> void:
-	var bn: SurfaceTool = k.st("own_bone")
-	# bone spines along every hip (the hip rolls turn bone: adjust())
-	for i in 8:
-		var kp := _hip(i, 0.0)
-		var L := (_c3(SP_TOP) - kp).normalized()
-		var d := _dir(22.5 + 45.0 * i)
-		var no := (d - L * d.dot(L)).normalized()
-		for ti in 2:
-			var p := _hip(i, 0.2 + 0.32 * ti)
-			var ln := 0.46 - 0.1 * ti
-			var dr := (no + L * 0.55).normalized()
-			k.lathe(bn, [[0.0, -0.05, BONE], [0.08, -0.05], [0.064, ln * 0.35, null, true], [0.0, ln, BONE_D]], 5, _f(p - no * 0.02), Callable(), _along(dr))
-	# curling horns out of four faces, low on the spire
-	var yh := SP_YK + (SP_TOP - SP_YK) * 0.28
-	for j: int in [0, 2, 4, 6]:
-		var p := _c3(yh) + _fd(j) * _srad(yh) * C8
-		_horn(k, p, _sface_n(j), _fd(j).cross(Vector3.UP), 0.8)
-	# the spike finial: an iron collar sunk over the apex, an ember ring, a tall spike, two big horns sweeping out
-	var s := 0.9
-	var at := _f(_c3(SP_TOP))
-	var dep := 0.34 * s
-	var cr := maxf(_srad(SP_TOP - dep * 0.6), 0.1)
-	var ir: SurfaceTool = k.st("iron")
-	k.lathe(ir, [[0.0, -dep, IRON], [cr * 0.9, -dep], [cr * 1.08, -dep * 0.4, null, true], [0.13 * s, 0.1 * s], [0.09 * s, 0.26 * s, null, true],
-		[0.05 * s, 0.3 * s], [0.07 * s, 0.6 * s, null, true], [0.0, 2.0 * s]], 8, at)
-	k.torus(k.st("ember"), at + Vector3.UP * 0.2 * s, Vector3.UP, 0.12 * s, 0.035 * s, EMBER, 12, 4)
-	k.blob(k.st("ember"), at + Vector3.UP * 0.72 * s, Vector3(0.1, 0.12, 0.1) * s, EMBER, 4, 8)
-	for sd: float in [-1.0, 1.0]:
-		var side := Vector3(sd, 0, 0)
-		_horn(k, _c3(SP_TOP) + Vector3.UP * 0.06 * s + side * 0.08 * s, (side + Vector3.UP * 0.15).normalized(), Vector3.BACK, 1.0 * s)
-
-
-static func _hell_tower(k, look: int) -> void:
-	var bn: SurfaceTool = k.st("own_bone")
-	# bone fangs hanging between the corbels, from the band's underside
-	for j in 8:
-		var d := _fd(j)
-		var al := d.cross(Vector3.UP)
-		for t: float in [-0.32, 0.32]:
-			var p := _c3(5.62) + d * 2.49 + al * t
-			var ln := 0.27 if j % 2 == 0 else 0.22
-			k.lathe(bn, [[0.0, -0.04, BONE], [0.055, -0.04], [0.045, ln * 0.35, null, true], [0.0, ln, BONE_D]], 5, _f(p), Callable(), _along(Vector3.DOWN))
-	# two tusks out of the ground framing the door, their tips curling in over it
-	var fz := DOOR_Z
-	var hn: SurfaceTool = k.st("horn")
-	for sd: float in [-1.0, 1.0]:
-		var x0 := 2.0 + sd * 0.74
-		var ctl := [Vector3(x0, -0.2, fz + 0.45), Vector3(x0 + sd * 0.1, 1.2, fz + 0.48), Vector3(x0 + sd * 0.02, 2.3, fz + 0.38),
-			Vector3(2.0 + sd * 0.3, 2.55, fz + 0.2)]
-		var pts := []
-		var radii := []
-		var cols := []
-		var N := 12
-		for i in N + 1:
-			var t := float(i) / N
-			var u := 1.0 - t
-			var lp: Vector3 = ctl[0] * u * u * u + ctl[1] * 3.0 * u * u * t + ctl[2] * 3.0 * u * t * t + ctl[3] * t * t * t
-			pts.append(_f(lp))
-			radii.append(0.14 * pow(1.0 - t, 0.7) if i < N else 0.0)
-			cols.append(BONE.lerp(BONE_D, smoothstep(0.5, 1.0, t)).darkened(0.08 * float(i % 2)))
-		HH._tube(hn, pts, radii, cols, 8)
-	# a horned skull keystone over the door, a chain swagged over it
-	var sk := _f(Vector3(2.0, 2.72, fz + 0.01))
-	load("res://scripts/crooked_crypt.gd")._skull(k.st("own_skull"), sk, Vector3.BACK, 1.4 * 1.5, Color(0.84, 0.79, 0.68), 0)
-	for sd: float in [-1.0, 1.0]:
-		_horn(k, Vector3(2.0 + sd * 0.22, 2.9, fz + 0.1), (Vector3(sd, 0, 0) + Vector3.BACK * 0.35).normalized(), Vector3.BACK, 0.45)
-	_chain(k, Vector3(1.2, 3.45, fz), Vector3(2.8, 3.45, fz), 0.2, Vector3.BACK)
-	for j: int in [0, 2]:
-		_banner(k, j, false, look)
-
-
-static func _hell_hall(k) -> void:
-	var bn: SurfaceTool = k.st("own_bone")
-	var n := 11
-	for i in n:
-		var x := lerpf(HX0 + 0.08, -0.7, float(i) / (n - 1))
-		var ln := 0.42 if i % 2 == 0 else 0.28
-		k.lathe(bn, [[0.0, -0.04, BONE], [0.065, -0.04], [0.05, ln * 0.35, null, true], [0.0, ln, BONE_D]], 5, _f(Vector3(x, RIDGE_Y - 0.02, HZC)))
-	HH._horn_pair(k, _f(Vector3(-5.06, 5.71, HZC)), Vector3.LEFT, 0.8)
-
-
-static func _hell_target(k, t: Array) -> void:
-	var c: Vector3 = t[0]
-	var y: Vector3 = t[1]
-	var r: float = t[2]
-	var th: float = t[3]
-	var x := Vector3.UP.cross(y).normalized()
-	var z := x.cross(y)
-	var f := r / 0.72
-	var bn: SurfaceTool = k.st("own_bone")
-	k.torus(bn, _f(c + y * th * 0.8), y, r * 0.985, 0.024 * f, BONE, 20, 4)
-	k.torus(bn, _f(c + y * th), y, r * 0.58, 0.018 * f, BONE, 16, 4)
-	load("res://scripts/crooked_crypt.gd")._skull(k.st("own_skull"), _f(c + y * th), y, 0.78 * f, Color(0.84, 0.79, 0.68), 1)
-	# ember-tipped iron arrows, bone-fletched
-	var ir: SurfaceTool = k.st("iron")
-	var em: SurfaceTool = k.st("ember")
-	for e: Array in [[0.7, 0.76, 0.12, -0.06], [2.6, 0.42, -0.1, 0.08], [4.6, 0.82, 0.05, 0.12]]:
-		var a: float = e[0]
-		var p := c + (x * cos(a) + z * sin(a)) * float(e[1]) * r + y * th
-		var dir := (y + x * float(e[2]) + z * float(e[3])).normalized()
-		k.bar(ir, _f(p - dir * 0.08), _f(p + dir * 0.52), 0.01, IRON, 6)
-		k.blob(em, _f(p + dir * 0.004), Vector3.ONE * 0.032, EMBER, 4, 8)
-		var side := dir.cross(Vector3.UP).normalized()
-		for v: Vector3 in [side, dir.cross(side).normalized()]:
-			var n := dir.cross(v).normalized()
-			var q0 := p + dir * 0.36
-			var q1 := p + dir * 0.5
-			for sg: float in [-1.0, 1.0]:
-				for w: float in [-1.0, 1.0]:
-					k.tri(bn, _f(q0 + n * sg * 0.001), _f(q1 + n * sg * 0.001), _f(q1 + v * w * 0.045 - dir * 0.03 + n * sg * 0.001), BONE, n * sg)
-
-
-# ---------------------------------------------------------------- both
-
-# A banner hung from a rod on the shaft's face j, under its middle corbel (above the arrow slit): heaven white or sky
-# with a gilt diamond on a gilt rod; hell oxblood or black with a bone diamond on an iron rod with bone knobs.
-static func _banner(k, j: int, hv: bool, look: int) -> void:
-	var d := _fd(j)
-	var al := d.cross(Vector3.UP)
-	var o := _c3(0.0) + d * APO
-	var field: Color = (WHITE if look == 0 else SKY) if hv else (OXBLOOD if look == 0 else BLACK)
-	var pt := func(u: float, v: float, off: float) -> Vector3: return _f(o + al * u + Vector3.UP * v + d * off)
-	var hw := 0.28
-	var top := 5.21
-	var low := 4.42
-	var tail := 4.18
+# The rack's bows snapped and thrown down under it, its quiver spilled on the ground.
+static func _rack_wreck(k, f: Callable, rng: RandomNumberGenerator) -> void:
 	var p: SurfaceTool = k.st("paint")
-	k.quad(p, pt.call(-hw, top, 0.07), pt.call(hw, top, 0.07), pt.call(hw, low, 0.07), pt.call(-hw, low, 0.07), field, d)
-	for sd: float in [-1.0, 1.0]:
-		k.quad(p, pt.call(sd * hw, low, 0.07), pt.call(sd * hw, tail, 0.07), pt.call(sd * 0.06, low - 0.02, 0.07), pt.call(0.0, low, 0.07), field, d)
-	var dev: SurfaceTool = k.st("gilt" if hv else "own_bone")
-	var dc: Color = GOLD if hv else BONE
-	var cy := 4.8
-	k.quad(dev, pt.call(0.0, cy + 0.19, 0.076), pt.call(0.14, cy, 0.076), pt.call(0.0, cy - 0.19, 0.076), pt.call(-0.14, cy, 0.076), dc, d)
-	var rod: SurfaceTool = k.st("gilt" if hv else "iron")
-	var rc: Color = GOLD if hv else IRON
-	k.bar(rod, pt.call(-hw - 0.07, top + 0.02, 0.08), pt.call(hw + 0.07, top + 0.02, 0.08), 0.02, rc, 8)
-	for sd: float in [-1.0, 1.0]:
-		k.bar(rod, pt.call(sd * 0.22, top + 0.02, -0.03), pt.call(sd * 0.22, top + 0.02, 0.08), 0.014, rc, 6)
-		k.blob(dev, pt.call(sd * (hw + 0.1), top + 0.02, 0.08), Vector3.ONE * 0.04, dc, 5, 10)
+	var wood := Color(0.36, 0.26, 0.17)
+	for i in 3:
+		var c := Vector3(lerpf(RACK[0], RACK[1], 0.2 + 0.3 * i), 0.0, RACK_Z + 0.35 + 0.1 * (i % 2))
+		var yaw := rng.randf_range(-0.6, 0.6)
+		var ax := Basis(Vector3.UP, yaw) * Vector3.RIGHT
+		var bl := Basis(Vector3.UP, yaw) * Vector3.BACK
+		var pts := []
+		for j in 5:
+			var t := float(j) / 4.0
+			pts.append(f.call(c + ax * (t - 0.5) * 0.7 + bl * sin(t * PI) * 0.12 + Vector3.UP * 0.02))
+		k.tube(p, pts, 0.014, wood, 5)
+		var c2 := c + ax * 0.42 + bl * 0.15
+		k.tube(p, [f.call(c2 + Vector3.UP * 0.02), f.call(c2 + ax * 0.2 + bl * 0.06 + Vector3.UP * 0.02), f.call(c2 + ax * 0.38 - bl * 0.02 + Vector3.UP * 0.02)], 0.013, wood, 5)
+	var q := Vector3(0.0, 0.0, RACK_Z + 0.55)
+	k.lathe(p, [[0.0, 0.0, Color(0.25, 0.2, 0.15)], [0.07, 0.0], [0.075, 0.06], [0.075, 0.5], [0.0, 0.5]], 9, f.call(q + Vector3.UP * 0.075), Callable(), CK.kit_axis(Vector3(0.9, 0.0, 0.4).normalized()))
+	for i in 4:
+		var d := Vector3(0.9, 0.0, 0.4).normalized().rotated(Vector3.UP, rng.randf_range(-0.5, 0.5))
+		CK.kit_arrow(k, f, q + Vector3(0.5, 0.04, 0.2) + d * 0.05 * i + Vector3(0, 0, 0.06 * i), d, 0.6, false)
 
 
-# The bow rack's two posts: haloed gilt finials (heaven); bone vertebrae up them, a bone knob and two little horns on
-# each top (hell).
-static func _rack(k, hv: bool) -> void:
-	for x: float in RACK:
-		var top := Vector3(x, 1.5, RACK_Z)
-		if hv:
-			HH._finial(k, _f(top - Vector3.UP * 0.01), 0.55)
+# The wind flag snapped: the stump of its pole in the stone, the top half lying in the yard with a black rag.
+static func _wind_snapped(k, f: Callable, rng: RandomNumberGenerator) -> void:
+	var p: SurfaceTool = k.st("paint")
+	var pole := Color(0.34, 0.3, 0.26)
+	CK.kit_box(k, k.st("own_stone_hell"), f.call(WIND + Vector3.UP * 0.06), Vector3(0.24, 0.12, 0.24), Color(0.6, 0.6, 0.57, 0.2))
+	k.bar(p, f.call(WIND - Vector3.UP * 0.1), f.call(WIND + Vector3.UP * 1.15), 0.03, pole, 8)
+	k.lathe(p, [[0.03, 0.0, pole], [0.016, 0.06, CHAR2], [0.0, 0.14, CHAR2]], 6, f.call(WIND + Vector3.UP * 1.15), Callable(), CK.kit_axis(Vector3(0.2, 1.0, 0.0).normalized()))
+	var a := WIND + Vector3(0.25, 0.035, 0.2)
+	var e := a + Vector3(1.25, 0.0, -0.25)
+	k.bar(p, f.call(a), f.call(e), 0.03, pole, 8)
+	CK.kit_cloth(k, f, WIND + Vector3(0.035, 1.08, 0.0), Vector3.FORWARD, Vector3.RIGHT, 0.1, 0.4, CK.BLACKCLOTH, [], rng, 0.8, 0.6)
+
+
+# The plaster fallen off the hall's back wall between two studs: the laths behind, lumps on the ground.
+static func _laths(k, f: Callable, rng: RandomNumberGenerator) -> void:
+	var p: SurfaceTool = k.st("paint")
+	var n := Vector3.FORWARD
+	var u := Vector3.LEFT
+	var c := Vector3(-3.7, 1.82, HZ0)
+	var N := 10
+	var rim := []
+	for i in N:
+		var a := TAU * i / N
+		rim.append(c + u * cos(a) * 0.27 * rng.randf_range(0.8, 1.0) + Vector3.UP * sin(a) * 0.31 * rng.randf_range(0.8, 1.0) + n * 0.005)
+	for i in N:
+		k.tri(p, f.call(c + n * 0.005), f.call(rim[i]), f.call(rim[(i + 1) % N]), Color(0.16, 0.13, 0.1), n)
+	for j in 8:
+		var y := -0.27 + 0.075 * j
+		var hw := 0.27 * sqrt(maxf(0.0, 1.0 - pow(y / 0.31, 2))) - 0.02
+		if hw < 0.05:
 			continue
-		var bn: SurfaceTool = k.st("own_bone")
-		for y: float in [0.3, 0.62, 0.94, 1.22]:
-			k.lathe(bn, [[0.035, 0.0, BONE_D], [0.07, 0.012], [0.078, 0.045, BONE], [0.07, 0.078], [0.035, 0.09]], 8, _f(Vector3(x, y, RACK_Z)))
-		k.lathe(bn, [[0.0, -0.05, BONE], [0.066, -0.05], [0.072, 0.02, null, true], [0.045, 0.07], [0.0, 0.085]], 8, _f(top))
-		for sd: float in [-1.0, 1.0]:
-			_horn(k, top + Vector3(sd * 0.03, 0.03, 0.0), (Vector3(sd, 0, 0) + Vector3.BACK * 0.3).normalized(), Vector3.BACK, 0.2)
+		k.board(p, f.call(c + Vector3.UP * y + n * 0.014 + u * rng.randf_range(-0.02, 0.02)), Vector3(hw * 2.0, 0.035, 0.01), Color(0.4, 0.31, 0.22), Basis(u, Vector3.UP, n), 0.002)
+	for i in 6:
+		var q := Vector3(c.x + rng.randf_range(-0.35, 0.35), 0.03, HZ0 - 0.2 - rng.randf_range(0.0, 0.25))
+		CK.kit_box(k, p, f.call(q), Vector3(rng.randf_range(0.06, 0.13), 0.035, rng.randf_range(0.05, 0.1)), Color(0.72, 0.7, 0.64), Basis(Vector3.UP, rng.randf() * TAU))
 
 
-# A flat band round the octagonal tower at apothem apo, standing `proud` off it, from y0 to y1 (front, top and bottom);
-# faces in `skip` left out.
-static func _band8(k, st: SurfaceTool, apo: float, y0: float, y1: float, proud: float, col: Color, skip: Array) -> void:
-	var ro := (apo + proud) / C8
-	var ri := (apo - 0.02) / C8
-	for i in 8:
-		if i in skip:
-			continue
-		var c0 := _dir(22.5 + 45.0 * i)
-		var c1 := _dir(22.5 + 45.0 * (i + 1))
-		var d := _fd(i)
-		var o0 := [_f(_c3(y0) + c0 * ro), _f(_c3(y0) + c1 * ro)]
-		var o1 := [_f(_c3(y1) + c0 * ro), _f(_c3(y1) + c1 * ro)]
-		var i0 := [_f(_c3(y0) + c0 * ri), _f(_c3(y0) + c1 * ri)]
-		var i1 := [_f(_c3(y1) + c0 * ri), _f(_c3(y1) + c1 * ri)]
-		k.quad(st, o0[0], o0[1], o1[1], o1[0], col, d)
-		k.quad(st, o1[0], o1[1], i1[1], i1[0], col, Vector3.UP)
-		k.quad(st, o0[0], o0[1], i0[1], i0[0], col, Vector3.DOWN)
-		if (i + 1) % 8 in skip:
-			k.quad(st, o0[1], o1[1], i1[1], i0[1], col, c1.cross(Vector3.UP))
-		if (i + 7) % 8 in skip:
-			k.quad(st, o0[0], o1[0], i1[0], i0[0], col, -c0.cross(Vector3.UP))
+# A burnt hole through the spire's front face: the dark under, charred battens across, broken slates round it, soot up
+# the slope.
+static func _spire_hole(k, f: Callable, rng: RandomNumberGenerator) -> void:
+	var nrm := Vector3(0.0, 1.0, 0.7268).normalized()
+	var up := Vector3(0.0, 0.7268, -1.0).normalized()
+	var at := func(x: float, z: float, off: float) -> Vector3: return Vector3(x, 9.4425 - 0.7268 * z, z) + nrm * off
+	_hole(k, f, at, Vector3.RIGHT, up, nrm, Vector2(2.15, 0.3), 0.27, 0.22, rng)
 
 
-# ---------------------------------------------------------------- the spire's geometry (raw)
-
-# corner radius at height y
-static func _srad(y: float) -> float:
-	return SP_R * (SP_TOP - y) / (SP_TOP - SP_YK)
-
-
-# a point on hip i, t from the kick (0) to the apex (1)
-static func _hip(i: int, t: float) -> Vector3:
-	return (_c3(SP_YK) + _dir(22.5 + 45.0 * i) * SP_R).lerp(_c3(SP_TOP), t)
+# A burnt hole through the hall roof's front slope, likewise, its slates down in front.
+static func _hall_hole(k, f: Callable, rng: RandomNumberGenerator) -> void:
+	var nrm := Vector3(0.0, 1.0, 0.7147).normalized()
+	var up := Vector3(0.0, 0.7147, -1.0).normalized()
+	var at := func(x: float, z: float, off: float) -> Vector3: return Vector3(x, 5.1866 - 0.7147 * z, z) + nrm * off
+	_hole(k, f, at, Vector3.RIGHT, up, nrm, Vector2(-2.95, 0.05), 0.42, 0.33, rng)
 
 
-static func _sface_n(j: int) -> Vector3:
-	var a := _c3(SP_TOP)
-	var n := (_hip(j, 0.0) - a).cross(_hip((j + 1) % 8, 0.0) - a).normalized()
-	return -n if n.dot(_fd(j)) < 0.0 else n
+# A hole in a roof plane (at(x, z, off): its surface): centre c (x, z), half sizes rx along x, rz up the slope.
+static func _hole(k, f: Callable, at: Callable, u: Vector3, up: Vector3, nrm: Vector3, c: Vector2, rx: float, rz: float, rng: RandomNumberGenerator) -> void:
+	var p: SurfaceTool = k.st("paint")
+	var zs := up.z   # (a step up the slope moves z by this much per metre)
+	var pt := func(x: float, s: float, off: float) -> Vector3: return at.call(c.x + x, c.y + s * zs, off)
+	var N := 11
+	var rim := []
+	for i in N:
+		var a := TAU * i / N
+		rim.append(f.call(pt.call(cos(a) * rx * rng.randf_range(0.7, 1.0), sin(a) * rz * rng.randf_range(0.7, 1.0), 0.035)))
+	var hc: Vector3 = f.call(pt.call(0.0, 0.0, 0.035))
+	for i in N:
+		k.tri(p, hc, rim[i], rim[(i + 1) % N], Color(0.03, 0.025, 0.02), nrm)
+	for s: float in [-0.5, 0.05, 0.5]:
+		k.board(p, f.call(pt.call(rng.randf_range(-0.05, 0.05), s * rz, 0.06)), Vector3(rx * rng.randf_range(1.6, 2.2), 0.045, 0.03), CHAR, Basis(u, up, nrm), 0.005)
+	k.board(p, f.call(pt.call(-rx * 0.3, 0.0, 0.1)), Vector3(0.08, rz * 2.3, 0.05), CHAR2, Basis(u, up, nrm).rotated(nrm, 0.2), 0.006)
+	for i in 9:
+		var a := rng.randf() * TAU
+		var m: Vector3 = pt.call(cos(a) * rx * rng.randf_range(1.05, 1.3), sin(a) * rz * rng.randf_range(1.05, 1.3), 0.04)
+		CK.kit_box(k, p, f.call(m), Vector3(0.2, 0.012, 0.26), Color(0.09, 0.08, 0.08).lightened(rng.randf_range(0.0, 0.05)), Basis(u, nrm, -up).rotated(nrm, rng.randf_range(-0.6, 0.6)))
+	CK.kit_soot(k, f, pt.call(0.0, rz * 0.9, 0.025), u, nrm, rx * 0.9, rz * 2.6, 0.7, up)
 
 
-# A horn out of a surface at root (raw), growing along o, then curling up, a little sweep toward `side` (castle.gd's).
-static func _horn(k, root: Vector3, o: Vector3, side: Vector3, sc: float) -> void:
-	var ctl := [root - o * 0.14 * sc, root + o * 0.42 * sc + side * 0.04 * sc, root + o * 0.86 * sc + Vector3.UP * 0.22 * sc + side * 0.1 * sc,
-		root + o * 0.78 * sc + Vector3.UP * 0.98 * sc + side * 0.18 * sc]
-	var pts := [_f(ctl[0] - o * 0.02)]
-	var radii := [0.0]
-	var cols := [BONE]
-	var N := 8
-	for i in N + 1:
-		var t := float(i) / N
-		var u := 1.0 - t
-		var lp: Vector3 = ctl[0] * u * u * u + ctl[1] * 3.0 * u * u * t + ctl[2] * 3.0 * u * t * t + ctl[3] * t * t * t
-		pts.append(_f(lp))
-		radii.append(0.17 * sc * pow(1.0 - t, 0.85) if i < N else 0.0)
-		cols.append(BONE.lerp(TIP, smoothstep(0.4, 0.97, t)).darkened(0.1 * float(i % 2)))
-	HH._tube(k.st("horn"), pts, radii, cols, 6)
+# ================================================================ the built range
 
-
-# A chain swagged from a to b (raw, on a wall facing `out`), sagging `sag`, from two iron eye bolts (castle.gd's).
-static func _chain(k, a: Vector3, b: Vector3, sag: float, out: Vector3) -> void:
-	var ir: SurfaceTool = k.st("iron")
-	var path := func(t: float) -> Vector3: return a.lerp(b, t) + Vector3.DOWN * sag * 4.0 * t * (1.0 - t) + out * 0.09
-	var ln := 0.0
-	var prev: Vector3 = path.call(0.0)
-	for i in range(1, 41):
-		var p: Vector3 = path.call(i / 40.0)
-		ln += p.distance_to(prev)
-		prev = p
-	var n := maxi(4, int(ln / 0.12))
-	for i in n:
-		var t := (i + 0.5) / n
-		var p: Vector3 = path.call(t)
-		var tg: Vector3 = ((path.call(minf(t + 0.01, 1.0)) as Vector3) - (path.call(maxf(t - 0.01, 0.0)) as Vector3)).normalized()
-		var ax := out if i % 2 == 0 else tg.cross(out).normalized()
-		k.torus(ir, _f(p), ax, 0.072, 0.017, IRON, 6, 3)
-	for e: Vector3 in [a, b]:
-		k.lathe(ir, [[0.0, -0.06, IRON], [0.075, -0.06], [0.07, 0.03, null, true], [0.035, 0.07], [0.0, 0.075]], 8, _f(e), Callable(), _along(out))
-		k.torus(ir, _f(e + out * 0.09), Vector3.UP, 0.05, 0.015, IRON, 8, 4)
-
-
-static func material(bucket: String) -> Material:
-	return HH._mat("horn")   # own_bone, own_skull: Kit-built bone (its own smoothing groups, the skulls' UV2)
-
-
-# ---------------------------------------------------------------- the built range
-
-# The plain spire's lead finial goes (the new finial stands on the apex); its hip rolls turn gilt (heaven) or bone
-# (hell); the targets are repainted; in hell the dressed stone (plinth, corbels, cap course, ridge tiles) turns bone,
-# the basalt is lifted a little and the charred slate turns a dark oxblood, so the bone reads.
+# The lead finial goes (the vane or the bent rod stands there); heaven: the hip rolls turn gilt and the plain arrows in
+# the targets go (the new ones are in the gold). The targets are repainted from the plain model's colours.
 static func adjust(root: Node3D, hv: bool, look: int) -> void:
-	var off_finial := func(c: Vector3) -> bool: return not (c.y > 10.4 and Vector2(c.x - TC.x, c.z - TC.y).length() < 0.2)
+	var off_finial := func(c: Vector3) -> bool: return not (c.y > 10.38 and Vector2(c.x - TC.x, c.z - TC.y).length() < 0.2)
+	var off_targets := func(c: Vector3) -> bool:
+		for t: Array in _targets():
+			var y: Vector3 = t[1]
+			var d := c - (t[0] as Vector3)
+			var along := d.dot(y)
+			if along > float(t[3]) - 0.1 and along < float(t[3]) + 0.75 and (d - y * along).length() < float(t[2]):
+				return false
+		return true
 	for n in root.find_children("*", "MeshInstance3D", true, false):
 		var mi := n as MeshInstance3D
 		if mi.mesh == null or not (mi.mesh is ArrayMesh) or String(mi.name).begins_with("Ornament"):
 			continue
 		match String(mi.name):
 			"Lead":
-				var col := GOLD if hv else BONE
-				mi.mesh = _remesh(mi.mesh, "lead", hv, look, off_finial, func(c: Color) -> Color: return Color(col.r, col.g, col.b, c.a))
-				mi.material_override = HH._mat("gilt" if hv else "horn")
+				if hv:
+					mi.mesh = CK.kit_remesh(_cache, mi.mesh, "lead", hv, look, off_finial, func(c: Color) -> Color: return Color(GOLD.r, GOLD.g, GOLD.b, c.a))
+					mi.material_override = HH._mat("gilt")
+				else:
+					mi.mesh = CK.kit_remesh(_cache, mi.mesh, "lead", hv, look, off_finial, Callable())
+			"Planks", "Canvas":
+				if hv:
+					mi.mesh = CK.kit_remesh(_cache, mi.mesh, String(mi.name), hv, look, off_targets, Callable())
 			"Paint":
 				mi.mesh = _targets_mesh(hv, look)
-			"Slate":
-				if not hv and look == 0:
-					mi.mesh = _remesh(mi.mesh, "slate", hv, look, Callable(), func(c: Color) -> Color:
-						return Color(minf(c.r * 1.55, 1.0), c.g * 0.85, c.b * 0.8, c.a))
-			"Stone":
-				if not hv:
-					var lift := 1.22 if look == 0 else 1.06
-					var bone := Color(0.8, 0.74, 0.62) if look == 0 else Color(0.78, 0.71, 0.58)
-					mi.mesh = _remesh(mi.mesh, "stone", hv, look, Callable(), func(c: Color) -> Color:
-						if c.a < 0.4:
-							var l := clampf((c.r * 0.3 + c.g * 0.59 + c.b * 0.11) / 0.3, 0.8, 1.1)
-							return Color(bone.r * l, bone.g * l, bone.b * l, c.a)
-						return Color(minf(c.r * lift, 1.0), minf(c.g * lift, 1.0), minf(c.b * lift, 1.0), c.a))
 
 
 # The targets' painted faces, repainted from the plain model's own colours (straw, white, black, blue, red, gold):
-# heaven white / gold / sky rings round a gold centre on pale straw; hell bone / black / oxblood round an ember centre
-# (under the skull) on charred straw.
+# heaven sky and white rings round a gold centre on pale straw; hell charred straw, grimy rings, a burnt-black centre.
 const TARGET_SRC := [Color(0.68, 0.58, 0.38), Color(0.9, 0.88, 0.82), Color(0.12, 0.12, 0.13), Color(0.2, 0.38, 0.68), Color(0.75, 0.15, 0.12), Color(0.9, 0.72, 0.2)]
 static func _targets_mesh(hv: bool, look: int) -> ArrayMesh:
 	var key := "paint:%s:%d" % [hv, look]
@@ -519,16 +482,19 @@ static func _targets_mesh(hv: bool, look: int) -> ArrayMesh:
 		return _cache[key]
 	var to: Array
 	if hv:
-		to = [Color(0.95, 0.9, 0.76), WHITE, GOLD, SKY, WHITE, GOLD] if look == 0 else [Color(0.95, 0.9, 0.76), WHITE, SKY, GOLD, WHITE, GOLD]
+		to = [Color(0.93, 0.87, 0.7), WHITE, SKY, WHITE, SKY, GOLD] if look == 0 else [Color(0.93, 0.87, 0.7), WHITE, AZURE, WHITE, AZURE, GOLD]
 	else:
-		to = [Color(0.36, 0.15, 0.1), BONE, BLACK, OXBLOOD if look == 0 else Color(0.66, 0.17, 0.06), BONE_D, Color(1.0, 0.45, 0.12)]
+		to = [Color(0.26, 0.2, 0.13), Color(0.5, 0.46, 0.39), Color(0.1, 0.08, 0.07), Color(0.3, 0.26, 0.22), CK.OXBLOOD, Color(0.08, 0.06, 0.05)]
+		if look == 1:
+			to[1] = Color(0.42, 0.4, 0.36)
+			to[3] = Color(0.22, 0.2, 0.19)
 	var h: Node3D = load("res://scripts/models.gd")._raw(HH.BASES["archery"]["m"])
 	var src: ArrayMesh = null
 	for n in h.find_children("*", "MeshInstance3D", true, false):
 		if String(n.name) == "Paint":
 			src = (n as MeshInstance3D).mesh
 	h.free()
-	var out := _remesh(src, "targets", hv, look, Callable(), func(c: Color) -> Color:
+	var out := CK.kit_remesh(_cache, src, "targets", hv, look, Callable(), func(c: Color) -> Color:
 		var best := 0
 		var bd := 9.0
 		for i in TARGET_SRC.size():
@@ -539,47 +505,5 @@ static func _targets_mesh(hv: bool, look: int) -> ArrayMesh:
 				best = i
 		var t: Color = to[best]
 		return Color(t.r, t.g, t.b, c.a))
-	_cache[key] = out
-	return out
-
-
-# A copy of a built mesh with some triangles left out (keep(centre) false) and/or its colours changed; cached.
-static func _remesh(src: ArrayMesh, tag: String, hv: bool, look: int, keep: Callable, recol: Callable) -> ArrayMesh:
-	var key := "%d:%s:%s:%d" % [src.get_instance_id(), tag, hv, look]
-	if _cache.has(key):
-		return _cache[key]
-	var out := ArrayMesh.new()
-	for si in src.get_surface_count():
-		var arrays := src.surface_get_arrays(si)
-		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		if keep.is_valid():
-			var idx := PackedInt32Array()
-			if arrays[Mesh.ARRAY_INDEX] != null and (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size() > 0:
-				idx = arrays[Mesh.ARRAY_INDEX]
-			else:
-				for i in verts.size():
-					idx.append(i)
-			var ni := PackedInt32Array()
-			for t in range(0, idx.size(), 3):
-				if keep.call((verts[idx[t]] + verts[idx[t + 1]] + verts[idx[t + 2]]) / 3.0):
-					ni.append(idx[t])
-					ni.append(idx[t + 1])
-					ni.append(idx[t + 2])
-			if ni.is_empty():
-				continue
-			arrays[Mesh.ARRAY_INDEX] = ni
-		if recol.is_valid() and arrays[Mesh.ARRAY_COLOR] != null:
-			var pc: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
-			for i in pc.size():
-				pc[i] = recol.call(pc[i])
-			arrays[Mesh.ARRAY_COLOR] = pc
-		var fmt := src.surface_get_format(si)
-		var flags := 0
-		for ch in 4:
-			var sh := Mesh.ARRAY_FORMAT_CUSTOM_BASE + ch * Mesh.ARRAY_FORMAT_CUSTOM_BITS
-			flags |= ((fmt >> sh) & Mesh.ARRAY_FORMAT_CUSTOM_MASK) << sh
-		out.add_surface_from_arrays(src.surface_get_primitive_type(si), arrays, [], {}, flags)
-		out.surface_set_material(out.get_surface_count() - 1, src.surface_get_material(si))
-		out.surface_set_name(out.get_surface_count() - 1, src.surface_get_name(si))
 	_cache[key] = out
 	return out
