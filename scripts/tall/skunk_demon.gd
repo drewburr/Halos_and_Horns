@@ -305,15 +305,17 @@ const LEG_SIDES := 22
 # How far her fur stands off the shared leg at (y, a). Smooth: no tufts.
 # Round 11 (Ted, twice: a "tumor" on her hip): proven with the layers off (belts, loincloth, tail hidden; then this
 # shell at zero) and against another skin's bare legs on the same body: the lump was this shell's big thigh fur (up
-# to 13 cm on her outside: round 3's "outer thigh line bulging well past the hips"), not the shared body. It is
-# gone: her hips and upper thighs keep the shared women's body's own outline, and the fur only thickens gently from
-# mid-thigh into the knee; below the knee as before.
+# to 13 cm on her outside), not the shared body; it is gone.
+# Round 12 (Ted: "her thighs and hips look bizarre next to those popeye calves"): one smooth taper on the shared
+# leg's own proportions, just fuller from the fur: about 3 cm even all round the thigh, fading out under her hips
+# (gone by the hip joint, so no lump), under 2 cm round the knee and shank with no swell, a little more calf behind,
+# then the hock and the thick ankle into the paw as before.
 static func _leg_d(y: float, a: float) -> float:
 	var cz := cos(a)
 	var inn := smoothstep(0.0, -0.8, sin(a))                        # between her thighs
-	var d := 0.035 * F.g(y - 0.6, 0.16) * lerpf(1.0, 0.5, inn)      # a soft fullness from mid-thigh into the knee
-	d += 0.05 * F.g(y - 0.41, 0.11) * smoothstep(0.3, -0.7, cz)     # a big calf behind
-	d += 0.03 * F.g(y - 0.43, 0.17) * lerpf(1.0, 0.55, inn)         # the shank all round
+	var d := 0.03 * F.g(y - 0.76, 0.14) * smoothstep(1.02, 0.9, y) * lerpf(1.0, 0.55, inn)   # the thigh, even all round
+	d += 0.016 * F.g(y - 0.45, 0.2) * lerpf(1.0, 0.7, inn)          # the knee and shank, even all round
+	d += 0.015 * F.g(y - 0.42, 0.1) * smoothstep(0.3, -0.7, cz)     # a little more calf behind
 	d += 0.018 * F.g(y - 0.24, 0.05) * smoothstep(0.1, -0.8, cz)    # the hock: a heel high off the ground
 	d += 0.03 * F.g(y - 0.17, 0.07)                                 # a thick ankle into the paw
 	return d
