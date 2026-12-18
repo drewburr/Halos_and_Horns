@@ -183,9 +183,11 @@ var _jump_buffer := 0.0        # seconds left on an early jump press
 var _shake := 0.0              # camera shake strength, dies away
 var _roll := 0.0               # strafing lean
 var _squash := 0.0             # landing squash of your own body / prop (third person)
-var _cam_y := 0.0              # smoothed camera height in third person (steps and bumps)
+var _cam_y := 0.0              # our height at the last step (for the camera's lag)
+var _cam_lag := 0.0            # how far the third-person camera trails a step or a bump, m
 
 var shape_node: CollisionShape3D
+var _smooth: Node3D             # holds the body and camera as DRAWN: between physics steps (see _process)
 var visual_root: Node3D
 var _flames: CPUParticles3D
 var pivot: Node3D
@@ -204,13 +206,16 @@ func _ready() -> void:
 	collision_mask = 1 | 2   # the world, plus the invisible map walls and ceiling
 	shape_node = CollisionShape3D.new()
 	add_child(shape_node)
+	_smooth = Node3D.new()
+	_smooth.name = "Smooth"
+	add_child(_smooth)
 	visual_root = Node3D.new()
-	add_child(visual_root)
+	_smooth.add_child(visual_root)
 	_flames = Effects.fly_flames()   # flying: flames from under you (you see them in third person)
-	add_child(_flames)
+	_smooth.add_child(_flames)
 	_flames.position.y = 0.1
 	pivot = Node3D.new()
-	add_child(pivot)
+	_smooth.add_child(pivot)
 	spring = SpringArm3D.new()
 	spring.margin = 0.2
 	spring.collision_mask = 0   # (it only holds the camera: _update_boom keeps it out of things)
@@ -511,7 +516,38 @@ func _unhandled_input(event: InputEvent) -> void:
 			try_transform()
 
 
+# ---- Drawn smoothly on any screen (Ted, Dec 17: "There is a bit of skipping, as a demon falls. It's pretty bad") ----
+# The game moves you 60 times a second (the physics step), but a screen draws 144 times a second on a fast PC, or
+# 40 on a slow one: drawn where the last step left you, your view stood still for two or three pictures and then
+# jumped. Walking it hardly shows; falling at 25 m/s each jump is 40 cm. So your camera and your own body (both
+# under _smooth) are drawn where you were BETWEEN the last two steps, by how far into the next step this picture
+# is: always a steady glide, at most one step (1/60 s) behind. Only how it is drawn: where you really are (what
+# collides, what is sent to the host) is untouched, and _smooth is back at zero for every physics step. A jump
+# that isn't movement (a teleport, a portal, the host putting you back) is drawn at once, never glided.
+# tests/test_fall_smooth.gd measures it.
+const SMOOTH_MAX := 3.0        # m in one step: more than that is a jump, not a glide
+var _tick_from := Vector3.ZERO
+var _tick_to := Vector3.ZERO
+
+
 func _physics_process(delta: float) -> void:
+	_smooth.position = Vector3.ZERO   # (each step starts from where we really are)
+	var from := global_position
+	_physics_step(delta)
+	_tick_from = from
+	_tick_to = global_position
+
+
+func _process(_delta: float) -> void:
+	var at := global_position
+	if not at.is_equal_approx(_tick_to) or _tick_from.distance_to(_tick_to) > SMOOTH_MAX:
+		_smooth.position = Vector3.ZERO   # (moved since the step, or a jump: as it is)
+		return
+	var back := (_tick_from - _tick_to) * (1.0 - Engine.get_physics_interpolation_fraction())
+	_smooth.position = global_transform.basis.inverse() * back   # (we only ever turn about up: exact)
+
+
+func _physics_step(delta: float) -> void:
 	if linger_left > 0.0:
 		linger_left -= delta
 		pivot.global_position = _linger_at.origin
@@ -2050,13 +2086,21 @@ func _update_camera_juice(delta: float, input_dir: Vector2) -> void:
 	_squash = lerpf(_squash, 0.0, minf(delta * 9.0, 1.0))
 	var sq := 1.0 - _squash
 	visual_root.scale = Vector3(1.0 / sqrt(sq), sq, 1.0 / sqrt(sq))
-	# Third person: the camera's height lags a little behind sudden small changes.
-	if not first_person[role]:
-		var y := global_position.y
-		_cam_y = y if absf(_cam_y - y) > 1.5 else lerpf(_cam_y, y, minf(delta * 12.0, 1.0))
-		spring.position.y = clampf(_cam_y - y, -0.5, 0.5)
+	# Third person: the camera's height lags a little behind sudden small changes (a step, a bump) on the ground.
+	# In the air it moves with you. (Ted, Dec 17, the skipping fall: it used to chase you in the air too, and
+	# falling faster than about 22 m/s it fell 1.5 m behind, jumped back to you, and fell behind again: a 50 cm
+	# jerk of the whole view several times a second, every long fall. Demons play in third person, so demons saw it.)
+	var y := global_position.y
+	if first_person[role] or absf(y - _cam_y) > 1.5:
+		_cam_lag = 0.0   # (first person, or a jump that isn't a step: a teleport, a portal)
+	elif is_on_floor():
+		_cam_lag = lerpf(_cam_lag + _cam_y - y, 0.0, minf(delta * 12.0, 1.0))
 	else:
-		_cam_y = global_position.y
+		_cam_lag = lerpf(_cam_lag, 0.0, minf(delta * 4.0, 1.0))   # (only what's left from the ground eases out)
+	_cam_lag = clampf(_cam_lag, -0.5, 0.5)
+	_cam_y = y
+	if not first_person[role]:
+		spring.position.y = _cam_lag
 	# Shake: random jitter that fades.
 	if _shake > 0.001:
 		camera.h_offset = randf_range(-1.0, 1.0) * _shake * 0.15

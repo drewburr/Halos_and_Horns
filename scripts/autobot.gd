@@ -5,6 +5,8 @@
 # Prints "BOT: ..." lines that the multiplayer test reads.
 # Options: --skills=cherub,vacuum (that side's loadout). --cheat=teleport,fly tries to jump
 # out of bounds once, and/or to fly forever (the host should refuse both).
+# tests/test_fall_net.sh: --drop-probe (a demon that flies up, lets go and falls, again and again),
+# --watch-falls (measures how smoothly everyone else's falls are drawn here), --fps=N (draw at most N a second).
 extends Node
 
 const Skills = preload("res://scripts/skills.gd")
@@ -48,6 +50,13 @@ func _physics_process(delta: float) -> void:
 	if not _connected:
 		_connected = true
 		p.hit_confirmed.connect(func(): _misses = 0)
+		if options.has("fps"):
+			Engine.max_fps = int(options["fps"])
+		if options.has("watch-falls"):
+			_watch = FallWatch.new()
+			_watch.bot = self
+			_watch.process_priority = 1000000   # (after everything else has placed what's about to be drawn)
+			add_child(_watch)
 	if main.net and not _loadout_sent:
 		_loadout_sent = true
 		main.loadout["demon"] = ["possess", "fly"]
@@ -81,6 +90,8 @@ func _physics_process(delta: float) -> void:
 		_quitting = true
 		if main.net and main.net.is_host:
 			log_line("host blocked: " + str(main.net.cheat_log))
+		if _watch:
+			_watch.report()
 		get_tree().create_timer(2.0).timeout.connect(main.close_game)
 	# Log every side switch, even one that happens as the round ends.
 	if main.mode == "online" and main.state != main.State.LOBBY and main.role != _last_role:
@@ -118,6 +129,9 @@ func _physics_process(delta: float) -> void:
 			for row in main.scoreboard_rows:
 				roster.append("%s(%s,%dms,%s)" % [row[0], row[1], row[2], "+".join(row[3])])
 			log_line("roster: %s | my ping %d" % [" ".join(roster), main.net.my_ping()])
+	if options.has("drop-probe") and main.role == "demon":
+		_drop_probe(delta, p)
+		return
 	if options.has("still"):   # --still: do nothing at all (no moving, no taunting)
 		p.test_input = {}
 		return
@@ -152,6 +166,116 @@ func _physics_process(delta: float) -> void:
 		_play_demon(delta, p)
 	else:
 		_play_angel(delta, p)
+
+
+# --drop-probe: wait on the ground, fly up about 12 m, let go, fall. Again and again.
+var _drop_phase := 0
+var _drop_t := 0.0
+
+
+func _drop_probe(delta: float, p) -> void:
+	_drop_t += delta
+	if _drop_phase == 0:
+		p.test_input = {}
+		if _drop_t > 0.6 and p.is_on_floor() and p.hatred > 30.0:
+			_drop_phase = 1
+			_drop_t = 0.0
+	elif _drop_phase == 1:
+		p.test_input = {"fly": true}
+		if p.global_position.y > 12.0 or _drop_t > 3.0 or p.hatred < 5.0:
+			_drop_phase = 2
+			_drop_t = 0.0
+			log_line("dropping from %.1f m" % p.global_position.y)
+	else:
+		p.test_input = {}
+		if p.is_on_floor() and _drop_t > 0.3:
+			_drop_phase = 0
+			_drop_t = 0.0
+
+
+# --watch-falls: on every drawn frame, where each other player is drawn. Each long enough fall is fitted with a smooth
+# curve (height against time); how far the drawing strays from it is the skipping someone else's fall shows here.
+var _watch: Node = null
+
+
+class FallWatch extends Node:
+	var bot: Node
+	var _seen := {}         # eid -> {t: [], y: [], last_y, still}
+	var falls := []         # [seconds, worst off (m), rms off (m)]
+
+	func _process(delta: float) -> void:
+		var net = bot.main.net
+		if net == null or not bot.main.in_online_round():
+			return
+		var t := Time.get_ticks_usec() / 1000000.0
+		for eid in net.remotes:
+			var r = net.remotes[eid]
+			if not is_instance_valid(r) or r.form != "":
+				continue
+			var v: Node3D = r.get("_visual")
+			var y: float = v.global_position.y if v != null and v.top_level else r.global_position.y
+			var s: Dictionary = _seen.get(eid, {"t": [], "y": [], "last_y": y, "still": 0.0})
+			_seen[eid] = s
+			var falling: bool = y < float(s["last_y"]) - 0.0005
+			s["still"] = 0.0 if falling else float(s["still"]) + delta
+			if y > 1.5 and (falling or (not (s["t"] as Array).is_empty() and float(s["still"]) < 0.15)):
+				(s["t"] as Array).append(t)
+				(s["y"] as Array).append(y)
+			elif not (s["t"] as Array).is_empty():
+				_close(s)
+			s["last_y"] = y
+
+	func _close(s: Dictionary) -> void:
+		var ts: Array = s["t"]
+		var ys: Array = s["y"]
+		s["t"] = []
+		s["y"] = []
+		# (trim a held last frame or two, and the first 0.15 s while the fall gets going)
+		while ts.size() > 2 and is_equal_approx(float(ys[-1]), float(ys[-2])):
+			ts.pop_back()
+			ys.pop_back()
+		var k := 0
+		while k < ts.size() and float(ts[k]) - float(ts[0]) < 0.15:
+			k += 1
+		ts = ts.slice(k)
+		ys = ys.slice(k)
+		if ts.size() < 10 or float(ys[0]) - float(ys[-1]) < 4.0:
+			return
+		var off := fit_off(ts, ys)
+		falls.append([float(ts[-1]) - float(ts[0]), off[0], off[1]])
+		bot.log_line("fall seen: %.2f s, %d frames, drawn off a smooth fall by up to %.1f cm (rms %.1f)" % [float(ts[-1]) - float(ts[0]), ts.size(), off[0] * 100.0, off[1] * 100.0])
+
+	func report() -> void:
+		var worst := 0.0
+		var rms := 0.0
+		for f in falls:
+			worst = maxf(worst, f[1])
+			rms += f[2]
+		bot.log_line("fall-watch: %d falls seen, worst %.1f cm, mean rms %.1f cm" % [falls.size(), worst * 100.0, rms * 100.0 / maxf(falls.size(), 1)])
+
+	# Least-squares y = a + b t + c t^2; [max |off|, rms off] in metres.
+	static func fit_off(ts: Array, ys: Array) -> Array:
+		var t0: float = ts[0]
+		var s := [0.0, 0.0, 0.0, 0.0, 0.0]
+		var r := [0.0, 0.0, 0.0]
+		for i in ts.size():
+			var t: float = float(ts[i]) - t0
+			var p := 1.0
+			for k in 5:
+				s[k] += p
+				if k < 3:
+					r[k] += float(ys[i]) * p
+				p *= t
+		var m := Basis(Vector3(s[0], s[1], s[2]), Vector3(s[1], s[2], s[3]), Vector3(s[2], s[3], s[4]))
+		var abc := m.inverse() * Vector3(r[0], r[1], r[2])
+		var worst := 0.0
+		var sq := 0.0
+		for i in ts.size():
+			var t: float = float(ts[i]) - t0
+			var off: float = float(ys[i]) - (abc.x + abc.y * t + abc.z * t * t)
+			worst = maxf(worst, absf(off))
+			sq += off * off
+		return [worst, sqrt(sq / ts.size())]
 
 
 func _play_demon(delta: float, p) -> void:

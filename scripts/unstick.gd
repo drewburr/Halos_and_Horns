@@ -1,0 +1,191 @@
+# Shut inside something solid, and the way out (Ted, Dec 17: "As a demon, I used a portal that clipped me into the
+# blacksmith building (which has no entrance/exit) and I was just stuck there").
+# A walk-in building's walls are a hollow mesh, so a body that ends up INSIDE a closed one touches nothing: no overlap
+# test sees it. What tells is that it can't get anywhere. `shut_in` walks the body's own collision shape (a person's
+# capsule, or a disguise's box, turned the way it lies) outward over the floor from where it stands, a step at a time
+# (up a stair, off a ledge), and asks whether it ever gets SHUT_ESCAPE m away. In the open it walks straight out in a
+# few steps; in a room with a door it finds the door; shut in a closed room it runs out of floor.
+# Used by portal.gd (is there room at the other side?), by the host (net_game._check_trapped: anyone standing still
+# inside a closed structure is moved out) and by main.gd for practice rounds. Numbers are first guesses.
+extends RefCounted
+
+const LIFT := 0.04         # m: a shape is tried this far off the floor (so the floor itself doesn't count)
+const MASK := 1 | 2        # the world, and the map's own walls and ceiling
+const STEP := 0.75         # m: one step of the walk
+const CLIMB := 0.7         # m: a step up it may take (a stair, a kerb)
+const DROP := 1.6          # m: a step down it may take; deeper than that is a ledge (dropping off it is a way out)
+const SHUT_ESCAPE := 6.0   # m from the start: got out
+const SHUT_STEPS := 160    # spots looked at before giving up and calling it open (a big hall)
+const BOX_REACH := 8.0     # m: rays round about that all hit one structure this near = boxed in (worth the walk)
+const DIRS := [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1),
+		Vector3(0.7071, 0, 0.7071), Vector3(-0.7071, 0, 0.7071), Vector3(0.7071, 0, -0.7071), Vector3(-0.7071, 0, -0.7071)]
+
+
+# Solid for these purposes: anything but people (players, disguised demons, cherubs) and loose props.
+static func _solid(c: Object) -> bool:
+	return c is PhysicsBody3D and not c is CharacterBody3D and not (c as Node).is_in_group("prop")
+
+
+static func _query(shape: Shape3D, rel: Transform3D, feet: Vector3, skip: Array) -> PhysicsShapeQueryParameters3D:
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = shape
+	q.transform = Transform3D(rel.basis, feet + rel.origin + Vector3.UP * LIFT)
+	q.collision_mask = MASK
+	q.exclude = skip
+	return q
+
+
+# The body's shape (`rel`: where it sits relative to the feet, turned as it lies) with its feet at `feet`: clear of
+# everything solid?
+static func fits(space: PhysicsDirectSpaceState3D, shape: Shape3D, rel: Transform3D, feet: Vector3, skip: Array = []) -> bool:
+	for hit in space.intersect_shape(_query(shape, rel, feet, skip), 16):
+		if _solid(hit.get("collider")):
+			return false
+	return true
+
+
+# Is there a clear line from `from` to `to` (people and loose props don't block it)?
+static func clear_line(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3, skip: Array = []) -> bool:
+	var ex := skip.duplicate()
+	for k in 6:
+		var q := PhysicsRayQueryParameters3D.create(from, to, MASK, ex)
+		var hit := space.intersect_ray(q)
+		if hit.is_empty():
+			return true
+		if _solid(hit["collider"]):
+			return false
+		ex.append(hit["rid"])
+	return false
+
+
+# One step of the walk: from `feet` by `move` (flat). Where the feet end up, or null if it can't go that way.
+static func _step(space: PhysicsDirectSpaceState3D, shape: Shape3D, rel: Transform3D, feet: Vector3, move: Vector3, skip: Array):
+	for lift in [0.0, CLIMB]:
+		var start: Vector3 = feet + Vector3.UP * lift
+		if lift > 0.0 and not fits(space, shape, rel, start, skip):
+			continue
+		var q := _query(shape, rel, start, skip)
+		q.motion = move
+		if space.cast_motion(q)[0] < 0.999:
+			continue
+		# (a cast that starts touching a mesh's face can slip through it: the far spot must be clear too, and so must a
+		# straight line between the two, or a closed room's wall was walked through)
+		var mid := start + rel.origin + Vector3.UP * LIFT
+		if not fits(space, shape, rel, start + move, skip) or not clear_line(space, mid, mid + move, skip):
+			continue
+		# (then down onto whatever is there: a stair, the floor, or nothing near: a ledge)
+		var down := _query(shape, rel, start + move, skip)
+		down.motion = Vector3.DOWN * (lift + DROP)
+		var f: float = space.cast_motion(down)[0]
+		return start + move + Vector3.DOWN * (lift + DROP) * f
+	return null
+
+
+# Shut in: can't walk SHUT_ESCAPE m away from `feet` (see the top). Also true if it can't move at all.
+static func shut_in(space: PhysicsDirectSpaceState3D, shape: Shape3D, rel: Transform3D, feet: Vector3, skip: Array = []) -> bool:
+	var seen := {_key(feet): true}
+	var open := [feet]
+	var looked := 0
+	while not open.is_empty():
+		var bi := 0   # (the furthest out first: in the open it heads straight out)
+		for i in open.size():
+			if _flat(open[i] - feet) > _flat(open[bi] - feet):
+				bi = i
+		var cur: Vector3 = open[bi]
+		open.remove_at(bi)
+		looked += 1
+		if looked > SHUT_STEPS:
+			return false
+		for d: Vector3 in DIRS:
+			var nxt = _step(space, shape, rel, cur, d * STEP, skip)
+			if nxt == null:
+				continue
+			if _flat(nxt - feet) >= SHUT_ESCAPE:
+				return false
+			var k := _key(nxt)
+			if not seen.has(k):
+				seen[k] = true
+				open.append(nxt)
+	return true
+
+
+static func _flat(v: Vector3) -> float:
+	return Vector2(v.x, v.z).length()
+
+
+static func _key(p: Vector3) -> Vector3i:
+	return Vector3i(roundi(p.x / STEP), roundi(p.z / STEP), roundi(p.y / 0.5))
+
+
+# Rays all round (and up) from the body's middle all hit ONE solid thing nearby: the cheap first look. A body inside
+# a solid's convex part (a building's core box) counts too: the middle is in it.
+static func boxed(space: PhysicsDirectSpaceState3D, middle: Vector3, skip: Array = []) -> bool:
+	var pq := PhysicsPointQueryParameters3D.new()
+	pq.position = middle
+	pq.collision_mask = MASK
+	pq.exclude = skip
+	for hit in space.intersect_point(pq, 8):
+		if _solid(hit.get("collider")):
+			return true
+	var one: Object = null
+	for k in 17:
+		var dir := Vector3.UP if k == 16 else Vector3(cos(k * TAU / 16.0), 0.0, sin(k * TAU / 16.0))
+		var q := PhysicsRayQueryParameters3D.create(middle, middle + dir * BOX_REACH, MASK, skip)
+		var hit := space.intersect_ray(q)
+		if hit.is_empty() or not _solid(hit["collider"]):
+			return false
+		if one != null and hit["collider"] != one:
+			return false
+		one = hit["collider"]
+	return true
+
+
+# A body's shape and how it sits relative to its feet (`feet`: where the body stands), for the functions here.
+# [shape, rel, height]
+static func body_of(shape_node: CollisionShape3D, feet: Vector3, height: float) -> Array:
+	if shape_node == null or shape_node.shape == null or not shape_node.is_inside_tree():
+		return []
+	return [shape_node.shape, Transform3D(shape_node.global_basis, shape_node.global_position - feet), height]
+
+
+# The walk is done with a small person-shaped probe, not the body's own shape: a closed room is closed for any size,
+# and a big disguise that came in through a door on its edge (player._fit_to_gaps), or a long one that had to turn to
+# fit, must not look shut in where it stands now. (A body the probe can't stand in, a cup in a nook: its own shape.)
+static var _probe: CapsuleShape3D
+const PROBE_REL := Transform3D(Basis(), Vector3(0, 0.45, 0))
+
+
+static func probe() -> CapsuleShape3D:
+	if _probe == null:
+		_probe = CapsuleShape3D.new()
+		_probe.radius = 0.25
+		_probe.height = 0.9
+	return _probe
+
+
+static func _walk_shut(space: PhysicsDirectSpaceState3D, shape: Shape3D, rel: Transform3D, feet: Vector3, skip: Array) -> bool:
+	if fits(space, probe(), PROBE_REL, feet, skip):
+		return shut_in(space, probe(), PROBE_REL, feet, skip)
+	return shut_in(space, shape, rel, feet, skip)
+
+
+# Trapped: boxed in, and the walk can't get out.
+static func trapped(space: PhysicsDirectSpaceState3D, shape: Shape3D, rel: Transform3D, feet: Vector3, height: float, skip: Array = []) -> bool:
+	return boxed(space, feet + Vector3.UP * height * 0.5, skip) and _walk_shut(space, shape, rel, feet, skip)
+
+
+# The nearest spot round about `feet` where the body stands clear and isn't shut in; null if none within 12 m.
+static func way_out(space: PhysicsDirectSpaceState3D, shape: Shape3D, rel: Transform3D, feet: Vector3, skip: Array = []):
+	for above in [1.0, 4.0]:   # (the floor round about first; a roof or a ledge only if there's none)
+		for r in [1.5, 2.5, 3.5, 5.0, 7.0, 9.0, 12.0]:
+			for k in 16:
+				var a := k * TAU / 16.0
+				var at: Vector3 = feet + Vector3(cos(a), 0.0, sin(a)) * r
+				var q := PhysicsRayQueryParameters3D.create(at + Vector3.UP * above, at + Vector3.DOWN * 30.0, MASK, skip)
+				var hit := space.intersect_ray(q)
+				if hit.is_empty():
+					continue
+				var spot: Vector3 = hit["position"] + Vector3.UP * 0.02
+				if fits(space, shape, rel, spot, skip) and not _walk_shut(space, shape, rel, spot, skip):
+					return spot
+	return null

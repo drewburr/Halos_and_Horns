@@ -16,6 +16,8 @@
 # a jump from beside an entrance to beside its exit is not a speed hack (net_game.gd asks jump_ok()).
 extends RefCounted
 
+const Unstick = preload("res://scripts/unstick.gd")
+
 const MIN_RADIUS := 0.5
 const MAX_RADIUS := 4.0
 const WAYS := ["Both ways", "Entrance only", "Exit only"]
@@ -224,6 +226,52 @@ static func through(from: Dictionary, to: Dictionary, side: int, height: float, 
 	var f: Vector3 = turn.call(facing)
 	f.y = 0.0
 	return {"feet": centre - Vector3.UP * height * 0.5, "velocity": v, "facing": f.normalized() if f.length() > 0.2 else Vector3.ZERO}
+
+
+# Room at the other side (Ted, Dec 17: a portal "clipped me into the blacksmith building (which has no
+# entrance/exit) and I was just stuck there"). The spot through() picks is only the disc's middle pushed out in
+# front: a portal set close to a building's wall (or a big disguise coming out of a small one) put you through the
+# wall, into the closed room behind it. So the spot must take the body's own shape clear of everything solid, with
+# nothing solid between the disc and it (the wall the spot is behind). If it doesn't, the nearest spot round about
+# that does, in front of the disc and within what the host's speed check allows (jump_ok); null if none, and the
+# trip is refused. Everyone gets the same rule, disguised or not: only their own shape decides.
+const EXIT_SEARCH := [0.3, 0.6, 0.9, 1.2, 1.6, 2.0, 2.5, 3.0]   # m round the first spot, nearest first
+
+
+# `rel`: where the body's collision shape sits relative to its feet, turned as it will come out; `height`: its height.
+static func clear_exit(space: PhysicsDirectSpaceState3D, to: Dictionary, side: int, feet: Vector3, shape: Shape3D, rel: Transform3D,
+		height: float, skip: Array = []):
+	var xf: Transform3D = to["xf"]
+	var out_dir: Vector3 = xf.basis.orthonormalized().z * float(side)
+	var r := float(to["r"])
+	# (lines from the disc's face: its middle and four points half way out, in case part of it is in a wall)
+	var face := [xf.origin + out_dir * 0.05]
+	for k in 4:
+		var a := k * TAU / 4.0
+		face.append(xf.origin + xf.basis.orthonormalized() * (Vector3(cos(a), sin(a), 0.0) * r * 0.5) + out_dir * 0.05)
+	var ok := func(f: Vector3) -> bool:
+		var middle := f + Vector3.UP * height * 0.5
+		if (middle - xf.origin).dot(out_dir) < 0.05 or middle.distance_to(xf.origin) > r + 3.8:
+			return false   # (behind the disc, or further than the host's speed check allows)
+		if not Unstick.fits(space, shape, rel, f, skip):
+			return false
+		for p: Vector3 in face:
+			if Unstick.clear_line(space, p, middle, skip):
+				return true
+		return false
+	if ok.call(feet):
+		return feet
+	var dirs := []
+	for x in [-1, 0, 1]:
+		for y in [-1, 0, 1]:
+			for z in [-1, 0, 1]:
+				if x != 0 or y != 0 or z != 0:
+					dirs.append(Vector3(x, y, z).normalized())
+	for d: float in EXIT_SEARCH:
+		for v: Vector3 in dirs:
+			if ok.call(feet + v * d):
+				return feet + v * d
+	return null
 
 
 # Host: could a player honestly have got from a to b in one step by a portal?

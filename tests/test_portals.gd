@@ -115,6 +115,10 @@ func _run() -> void:
 	await frames(4)
 	check(player.global_position.distance_to(Vector3(0, 0.1, 26.1)) < 1.5, "a portal with no partner is just a ring to walk through")
 
+	# ---- room at the other side (Ted, Dec 17: "As a demon, I used a portal that clipped me into the blacksmith
+	# building (which has no entrance/exit) and I was just stuck there") ----
+	await _blacksmith_checks()
+
 	# ---- Creative ----
 	main.open_editor()
 	await frames(5)
@@ -140,3 +144,108 @@ func _run() -> void:
 
 	print("\n%s: %d failure(s)" % ["ALL PASSED" if failures == 0 else "SOME FAILED", failures])
 	quit(1 if failures > 0 else 0)
+
+
+const Unstick = preload("res://scripts/unstick.gd")
+const SMITH := Vector3(-12, 0, -12)
+
+
+func trapped_here(p) -> bool:
+	var b := Unstick.body_of(p.shape_node, p.global_position, p._form_height)
+	return Unstick.trapped(p.get_world_3d().direct_space_state, b[0], b[1], p.global_position, b[2], [p.get_rid()])
+
+
+func _blacksmith_checks() -> void:
+	main.load_map(MapData.clean({"pieces": [{"type": "model", "model": "medieval/building_blacksmith_blue", "pos": [SMITH.x, SMITH.y, SMITH.z]}]}))
+	main.role = "demon"
+	main.start_practice()
+	await frames(10)
+	var player = main.player
+	var space: PhysicsDirectSpaceState3D = player.get_world_3d().direct_space_state
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.3
+	cap.height = 1.2
+	var rel := Transform3D(Basis(), Vector3.UP * 0.6)
+	# Find the closed workshop: somewhere in the smithy a body standing on the floor can't walk out of.
+	var inside = null
+	for i in 16:
+		for j in 16:
+			var at := SMITH + Vector3(-4.0 + i * 0.5, 0.0, -4.0 + j * 0.5)
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 1.6, at + Vector3.DOWN * 1.0))
+			if hit.is_empty():
+				continue
+			var feet: Vector3 = hit["position"] + Vector3.UP * 0.02
+			if feet.y < 0.6 and Unstick.fits(space, cap, rel, feet) and Unstick.trapped(space, cap, rel, feet, 1.2):
+				inside = feet
+				break
+		if inside != null:
+			break
+	check(inside != null, "the blacksmith's workshop is a closed room: a body standing in it is shut in (%s)" % [inside])
+	check(not Unstick.trapped(space, cap, rel, SMITH + Vector3(8, 0.02, 8), 1.2), "...and one standing out in the open is not")
+	if inside == null:
+		return
+	# An exit portal just outside the workshop's nearest wall, facing in: the way Ted's map must have had it.
+	var dir := Vector3.ZERO
+	var wall := INF
+	for d: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.FORWARD, Vector3.BACK]:
+		var h := space.intersect_ray(PhysicsRayQueryParameters3D.create(inside + Vector3.UP, inside + Vector3.UP + d * 6.0))
+		if not h.is_empty() and (h["position"] as Vector3).distance_to(inside + Vector3.UP) < wall:
+			wall = (h["position"] as Vector3).distance_to(inside + Vector3.UP)
+			dir = d
+	var outer := space.intersect_ray(PhysicsRayQueryParameters3D.create(inside + Vector3.UP + dir * 8.0, inside + Vector3.UP))
+	var face: Vector3 = outer["position"] + dir * 0.15
+	var yaw := rad_to_deg(atan2(-dir.x, -dir.z))   # (its front, +z, faces the wall)
+	var pieces := [{"type": "model", "model": "medieval/building_blacksmith_blue", "pos": [SMITH.x, SMITH.y, SMITH.z]},
+			gate([12, 1.3, 12], [0, 0, 0], 1), gate([face.x, 1.3, face.z], [0, yaw, 0], 1)]
+	main.load_map(MapData.clean({"pieces": pieces}))
+	main.start_practice()
+	await frames(10)
+	player = main.player
+	var gates: Array = main.PORTALS
+	var old_spot: Vector3 = Portal.through(gates[0], gates[1], 1, player._form_height, Vector3(0, 0, -3), Vector3.FORWARD)["feet"]
+	check(Unstick.trapped(space, cap, rel, old_spot, 1.2), "the spot a portal used to drop you at, beside the smithy's wall, is inside the closed workshop (%s)" % [old_spot])
+	for form in ["", "barrel"]:
+		if form != "":
+			player.force_possess(form)
+			await frames(3)
+		player.global_position = Vector3(12, 0.1, 13.5)
+		player.velocity = Vector3.ZERO
+		await frames(40)
+		player.global_position = Vector3(12, 0.1, 12.2)
+		await frames(3)
+		var went: bool = player.global_position.distance_to(Vector3(12, 0.1, 12.2)) > 5.0
+		var shut := trapped_here(player)
+		check(not shut and (not went or player.global_position.distance_to(Vector3(face.x, 0, face.z)) < 1.2 + 4.0),
+				"%s: through the portal by the smithy you come out in the open, not shut in its workshop (%s, %s)"
+				% ["a barrel" if form != "" else "a demon", player.global_position, "went through" if went else "the trip was refused"])
+	player.unpossess()
+	await frames(3)
+	# Already shut in (however it happened): moved out after a few seconds of standing there.
+	player.global_position = inside
+	player.velocity = Vector3.ZERO
+	await frames(2)
+	check(trapped_here(player), "put inside the closed workshop, you're shut in")
+	var waited := 0
+	while trapped_here(player) and waited < 420:
+		await frames(10)
+		waited += 10
+	check(not trapped_here(player) and player.global_position.distance_to(inside) > 1.0,
+			"...but not for long: moved out after %.1f s (%s)" % [waited / 60.0, player.global_position])
+	# ...and nobody standing still in a walk-in building with a way out is moved: the chapel, as a person and as a
+	# disguise (it gets its walk done with a small probe, so a big one that came in on its edge isn't "shut in" either).
+	main.load_map(MapData.clean({"pieces": [{"type": "building", "kind": "chapel", "pos": [0, 0, -14]}]}))
+	main.start_practice()
+	await frames(10)
+	player = main.player
+	var space2: PhysicsDirectSpaceState3D = player.get_world_3d().direct_space_state
+	var hit := space2.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(0, 3.0, -16), Vector3(0, -1, -16)))
+	var floor_at: Vector3 = hit["position"] if not hit.is_empty() else Vector3(0, 0, -16)
+	for form in ["", "barrel"]:
+		if form != "":
+			player.force_possess(form)
+			await frames(3)
+		player.global_position = floor_at + Vector3.UP * 0.05
+		player.velocity = Vector3.ZERO
+		await frames(330)
+		check(player.global_position.distance_to(floor_at) < 1.0, "%s standing still inside the chapel for 5 s is left alone (%s)" % ["a barrel" if form != "" else "a demon", player.global_position])
+	player.unpossess()

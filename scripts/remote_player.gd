@@ -35,8 +35,23 @@ var _has_state := false
 # Smooth movement: we show other players a tenth of a second in the past, sliding
 # between the last two positions we got, instead of chasing the newest one (which
 # arrives in uneven bursts and made props look skippy).
+# (Ted, Dec 17: "There is a bit of skipping, as a demon falls". Each position used to be timed by when it got HERE.
+# But a position leaves the player's game whenever a picture happens to be drawn there, and the host passes the
+# newest one on 20 times a second, whatever it has: so two updates 1/20 s apart here could be 1/30 or 1/15 s apart
+# in the game, and the slide between them sped up and slowed down. Falling at 25 m/s that was up to 60 cm of
+# skipping. Now every position carries the time it was true in the sender's own game (`at`, its physics clock), and
+# the slide follows those times. `_off` turns their clock into ours: the quickest any update has ever taken to get
+# here (it creeps up slowly, in case their clock runs slow). The sliding is done for every drawn picture, in
+# _process, not 60 times a second. Updates sent with no time (a minion's) are timed as they arrive.)
 const INTERP_DELAY := 0.1
-var _snaps := []          # [time received, position, yaw], oldest first
+const EXTRAPOLATE := 0.1      # s: nothing newer yet, carry on the way it was going for at most this long
+const EXTRAPOLATE_ACCEL := 30.0   # m/s^2: at most this much of a turn or a fall's speeding up carries on with it
+var _snaps := []          # [time it was true there (their clock), position, yaw], oldest first
+var _off := 0.0           # our clock minus theirs, as near as we can tell
+var _off_set := false
+var _off_shown := 0.0     # ...and the one the slide uses: it eases to _off (a sudden change of _off, when an update
+                          # comes quicker than any before, made the picture jump a frame: 50 cm of a fast fall)
+const OFF_EASE := 0.1     # s of clock change per s, at most (the slide runs 10% fast or slow while it catches up)
 var _plate_h := 2.0       # nameplate height above the feet
 var _aura: Node3D         # power-up particles (aura.gd); the host says which
 
@@ -142,29 +157,53 @@ func vanish(seconds := 7.0) -> void:
 		_shape.disabled = true   # nothing there to bump into on this screen
 
 
-func apply_state(pos: Vector3, yaw: float, new_form: String, new_role: String) -> void:
+static func _here() -> float:
+	return Time.get_ticks_usec() / 1000000.0
+
+
+# `at`: when this was true, by the sender's clock (net_game.tick_time()); -1: not known (timed as it arrives).
+func apply_state(pos: Vector3, yaw: float, new_form: String, new_role: String, at := -1.0) -> void:
 	if _vanished and not snap:
 		_unvanish()
 		_snaps.clear()            # reappear where it is now, no slide from where it vanished
 	_target_pos = pos
 	_target_yaw = yaw
-	var t := Time.get_ticks_msec() / 1000.0
-	# Snap on big jumps (respawns, teleports): sliding across the map would drag
-	# anyone in the way along with it.
-	var jump := _snaps.is_empty() or (_snaps[-1][1] as Vector3).distance_to(pos) > 3.0
-	if not _has_state or jump:
-		_snaps.clear()
-		global_position = pos
-		rotation.y = yaw
-		if _visual:
-			_visual.top_level = false
-		if not _has_state:
-			_has_state = true
-			_shape.disabled = false
-			visible = true
-	_snaps.append([t, pos, yaw])
-	while _snaps.size() > 20:
-		_snaps.pop_front()
+	var here := _here()
+	if at >= 0.0:
+		var lag := here - at
+		if not _off_set:
+			_off = lag
+			_off_shown = lag
+			_off_set = true
+			_snaps.clear()        # (the first update with a time: the slide starts from it)
+		elif lag < _off:
+			_off = lag
+		else:
+			_off += (lag - _off) * 0.01
+	else:
+		at = here - _off           # (no time with it: as if it had come the quickest way, which doesn't move _off)
+	if not _snaps.is_empty() and at < float(_snaps[-1][0]) - 0.0001:
+		at = -1.0                  # (older than one we have: arrived out of order. Its look still counts, below.)
+	else:
+		# Snap on big jumps (respawns, teleports): sliding across the map would drag
+		# anyone in the way along with it. (Faster than anyone moves: a fall is 30 m/s at most.)
+		var jump := _snaps.is_empty() or (_snaps[-1][1] as Vector3).distance_to(pos) > maxf(3.0, 40.0 * (at - float(_snaps[-1][0])))
+		if not _has_state or jump:
+			_snaps.clear()
+			global_position = pos
+			rotation.y = yaw
+			if _visual:
+				_visual.top_level = false
+			if not _has_state:
+				_has_state = true
+				_shape.disabled = false
+				visible = true
+		if not _snaps.is_empty() and absf(at - float(_snaps[-1][0])) <= 0.0001:
+			_snaps[-1] = [at, pos, yaw]   # (the same moment again: the newer word on it)
+		else:
+			_snaps.append([at, pos, yaw])
+		while _snaps.size() > 20:
+			_snaps.pop_front()
 	if snap:
 		# The host's copy: the body sits exactly where the player last said (hits are
 		# judged here), while what the host SEES slides smoothly like everyone else.
@@ -253,37 +292,45 @@ func _on_body_ready(v: Node3D) -> void:
 	_visual.visible = not _vanished
 
 
-# Where this player was INTERP_DELAY seconds ago, between the two updates around then.
+# Where this player was INTERP_DELAY seconds ago (by their clock), between the two updates around then.
 func _smoothed() -> Array:
-	var rt := Time.get_ticks_msec() / 1000.0 - INTERP_DELAY
+	var rt := _here() - _off_shown - INTERP_DELAY
 	if _snaps.size() == 1 or rt <= _snaps[0][0]:
 		return [_snaps[0][1], _snaps[0][2]]
+	var a: Array = _snaps[-2]
+	var b: Array = _snaps[-1]
+	if rt >= float(b[0]):
+		# nothing newer yet (a late update): carry on a moment the way it was going, speeding up as it was (a fall
+		# keeps falling faster), then hold
+		var ahead := minf(rt - float(b[0]), EXTRAPOLATE)
+		var span := maxf(float(b[0]) - float(a[0]), 0.001)
+		if (b[1] as Vector3).distance_to(a[1]) > 40.0 * span:
+			return [b[1], b[2]]
+		var vel: Vector3 = ((b[1] as Vector3) - (a[1] as Vector3)) / span
+		var acc := Vector3.ZERO
+		if _snaps.size() >= 3:
+			var c: Array = _snaps[-3]
+			var span0 := maxf(float(a[0]) - float(c[0]), 0.001)
+			acc = ((vel - ((a[1] as Vector3) - (c[1] as Vector3)) / span0) / (0.5 * (span + span0))).limit_length(EXTRAPOLATE_ACCEL)
+			vel += acc * span * 0.5   # (the slope between the last two was their middle's; now is at the last one)
+		return [(b[1] as Vector3) + vel * ahead + acc * (0.5 * ahead * ahead), b[2]]
 	for i in range(_snaps.size() - 1, 0, -1):
-		var a: Array = _snaps[i - 1]
-		var b: Array = _snaps[i]
+		a = _snaps[i - 1]
+		b = _snaps[i]
 		if rt >= a[0]:
-			if rt >= b[0]:
-				return [b[1], b[2]]   # nothing newer yet: hold the latest
 			var f: float = (rt - a[0]) / maxf(b[0] - a[0], 0.001)
 			return [(a[1] as Vector3).lerp(b[1], f), lerp_angle(a[2], b[2], f)]
 	return [_snaps[-1][1], _snaps[-1][2]]
 
 
-func _physics_process(delta: float) -> void:
-	if _vanished:
-		_vanish_left -= delta
-		if _vanish_left <= 0.0:
-			_unvanish()
-		elif _visual:
-			_visual.visible = false
-			if is_instance_valid(_old_visual):
-				_old_visual.visible = false
+# Placed for every drawn picture (see INTERP_DELAY): the look only. The host's own copy keeps its body where the
+# player last said (hits are judged there); everyone else's body follows the look.
+func _process(delta: float) -> void:
 	if not _has_state or _snaps.is_empty():
 		return
+	_off_shown = _off if absf(_off - _off_shown) > 1.0 else move_toward(_off_shown, _off, delta * OFF_EASE)
 	var sm := _smoothed()
-	_pose = _pose.interpolate_with(_pose_to, minf(1.0, delta * 15.0))
 	if snap:
-		# Host: only the look is smoothed; the body stays exact for hit checks.
 		if _visual:
 			_visual.top_level = true
 			_visual.global_transform = Transform3D(Basis(Vector3.UP, sm[1]), sm[0]) * _pose * _built
@@ -299,6 +346,20 @@ func _physics_process(delta: float) -> void:
 		if is_instance_valid(_old_visual):
 			_old_visual.top_level = false
 			_old_visual.transform = _visual.transform
+
+
+func _physics_process(delta: float) -> void:
+	if _vanished:
+		_vanish_left -= delta
+		if _vanish_left <= 0.0:
+			_unvanish()
+		elif _visual:
+			_visual.visible = false
+			if is_instance_valid(_old_visual):
+				_old_visual.visible = false
+	if not _has_state or _snaps.is_empty():
+		return
+	_pose = _pose.interpolate_with(_pose_to, minf(1.0, delta * 15.0))
 
 
 # Their disguise did its thing (E): the n-th press since they became it.

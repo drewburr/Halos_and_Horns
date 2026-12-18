@@ -11,6 +11,7 @@ extends Node
 
 const GameRules = preload("res://scripts/game_rules.gd")
 const RemotePlayer = preload("res://scripts/remote_player.gd")
+const Unstick = preload("res://scripts/unstick.gd")
 const Projectile = preload("res://scripts/projectile.gd")
 const Blessings = preload("res://scripts/blessings.gd")
 const Taunts = preload("res://scripts/taunts.gd")
@@ -73,9 +74,7 @@ var forced_roles := {}           # testing only: player name -> "angel"/"demon"
 # Everyone: other players in the current round (entity id -> RemotePlayer).
 var remotes := {}
 
-var _relay_accum := 0.0
 var _score_accum := 0.0
-var _send_accum := 0.0
 var _used_eids := {}
 
 
@@ -1045,8 +1044,24 @@ func _process(delta: float) -> void:
 		return
 	if is_host:
 		_host_tick(delta)
-	else:
-		_client_tick(delta)
+
+
+# Positions go out on the physics steps, every so many (Ted, Dec 17, the skipping fall): sent from _process they
+# left whenever a picture happened to be drawn, so the gaps between them wobbled with the frame rate, and the host
+# passing them on 20 times a second picked up one or two of a player's 30 at random.
+func _physics_process(_delta: float) -> void:
+	if multiplayer.multiplayer_peer == null:
+		return
+	var tick := Engine.get_physics_frames()
+	if is_host:
+		if tick % _ticks_for(RELAY_RATE) == 0:
+			_relay_states()
+	elif tick % _ticks_for(SEND_RATE) == 0:
+		_send_state()
+
+
+static func _ticks_for(rate: float) -> int:
+	return maxi(1, roundi(Engine.physics_ticks_per_second / rate))
 
 
 func _host_tick(delta: float) -> void:
@@ -1076,6 +1091,7 @@ func _host_tick(delta: float) -> void:
 	var me: Dictionary = peers[1]
 	if me["in_round"]:
 		me["pos"] = main.player.global_position
+		me["at"] = tick_time()
 		me["valid_pos"] = me["pos"]
 		me["yaw"] = main.player.shown_yaw()
 		if me.get("form", "") != main.player.possessed_type:
@@ -1084,6 +1100,7 @@ func _host_tick(delta: float) -> void:
 		me["pose"] = main.player.prop_pose()
 		_record_history(1, me["pos"])
 	_check_still_demons()
+	_check_trapped(delta)
 	if minions.has(1) and is_instance_valid(main.player.minion):
 		minions[1]["pos"] = main.player.minion.global_position
 		minions[1]["yaw"] = main.player.minion.rotation.y
@@ -1094,10 +1111,7 @@ func _host_tick(delta: float) -> void:
 	if TeamLean.host_tick(self, delta):   # (team ahead: one number and the helps' names, a few times a minute)
 		for id in _client_ids():
 			s_lean.rpc_id(id, TeamLean.lean, TeamLean.helped, TeamLean.helps)
-	_relay_accum += delta
-	if _relay_accum >= 1.0 / RELAY_RATE:
-		_relay_accum = 0.0
-		_relay_states()
+	# (positions go out from _physics_process: _ticks_for)
 
 
 func _relay_states() -> void:
@@ -1112,7 +1126,7 @@ func _relay_states() -> void:
 			if peers[viewer]["role"] == "angel" and _is_vanished(id):
 				continue   # invisible: angels get nothing about this demon
 			states.append([rec["eid"], rec["pos"], rec["yaw"], rec["form"], rec["role"], _shown_aura(id), _is_flying(id), _is_sneaking(id),
-					rec.get("pose", Transform3D.IDENTITY)])
+					rec.get("pose", Transform3D.IDENTITY), float(rec.get("at", -1.0))])
 		for owner in minions:
 			if owner != viewer:
 				var m: Dictionary = minions[owner]
@@ -1233,7 +1247,7 @@ func s_states(states: Array) -> void:
 		if st[0] == my_eid:
 			continue
 		var r := _get_or_make_remote(st[0])
-		r.apply_state(st[1], st[2], st[3], st[4])
+		r.apply_state(st[1], st[2], st[3], st[4], float(st[9]) if st.size() > 9 and (st[9] is float or st[9] is int) else -1.0)
 		r.set_aura(st[5] if st.size() > 5 else "")
 		r.set_flying(st.size() > 6 and st[6])
 		r.set_crouch(st.size() > 7 and st[7])
@@ -1245,16 +1259,19 @@ func s_remove(eid: int) -> void:
 	_remove_remote(eid)
 
 
-func _client_tick(delta: float) -> void:
+# When a position was true, by this game's own clock: the physics step that put it there (positions only change in
+# steps). Sent with each position so other screens can slide between them at the right speed (remote_player.gd).
+static func tick_time() -> float:
+	return float(Engine.get_physics_frames()) / float(Engine.physics_ticks_per_second)
+
+
+func _send_state() -> void:
 	if not main.in_online_round():
 		return
-	_send_accum += delta
-	if _send_accum >= 1.0 / SEND_RATE:
-		_send_accum = 0.0
-		var p = main.player
-		c_state.rpc_id(1, p.global_position, p.shown_yaw(), p.possessed_type, p.flying, p.sneaking, p.prop_pose())
-		if is_instance_valid(p.minion):
-			c_minion_state.rpc_id(1, p.minion.global_position, p.minion.rotation.y)
+	var p = main.player
+	c_state.rpc_id(1, p.global_position, p.shown_yaw(), p.possessed_type, p.flying, p.sneaking, p.prop_pose(), tick_time())
+	if is_instance_valid(p.minion):
+		c_minion_state.rpc_id(1, p.minion.global_position, p.minion.rotation.y)
 
 
 # ---------------- movement checks (host) ----------------
@@ -1267,7 +1284,7 @@ func _in_bounds(pos: Vector3) -> bool:
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
-func c_state(pos: Vector3, yaw: float, form: String, flying: bool, sneaking := false, pose := Transform3D.IDENTITY) -> void:
+func c_state(pos: Vector3, yaw: float, form: String, flying: bool, sneaking := false, pose := Transform3D.IDENTITY, at := -1.0) -> void:
 	if not is_host:
 		return
 	var id := multiplayer.get_remote_sender_id()
@@ -1276,6 +1293,8 @@ func c_state(pos: Vector3, yaw: float, form: String, flying: bool, sneaking := f
 	var rec: Dictionary = peers[id]
 	if not pos.is_finite() or not is_finite(yaw):
 		return   # (junk numbers: nothing to check, nothing to pass on)
+	if not is_finite(at) or at < 0.0:
+		at = -1.0   # (only a look: a junk time just means it is timed as it arrives)
 	rec["sneak"] = sneaking
 	var t := now()
 	# (Two updates can arrive in the same instant; count at least one update's worth of time.)
@@ -1338,9 +1357,77 @@ func c_state(pos: Vector3, yaw: float, form: String, flying: bool, sneaking := f
 	rec["form"] = form
 	rec["pose"] = _clean_pose(pose) if form != "" else Transform3D.IDENTITY
 	rec["last_time"] = t
+	rec["at"] = at
 	if remotes.has(rec["eid"]):
-		remotes[rec["eid"]].apply_state(pos, yaw, form, rec["role"])
+		remotes[rec["eid"]].apply_state(pos, yaw, form, rec["role"], at)
 	_check_flight(id, rec, pos, flying, dt, t)
+
+
+# Shut inside something (Ted, Dec 17: a portal put him inside the closed blacksmith, "and I was just stuck there").
+# Whatever put someone there (a portal before the fix, a shove, a bad spot on a map), nobody stays trapped: every
+# STUCK_LOOK s the host looks at one player in the round (in turn) who has hardly moved for STUCK_STILL s, and if
+# they are shut in (unstick.gd: boxed in by one structure, and their own shape can't walk out) twice running, moves
+# them to the nearest open spot (or their side's start) and tells them why. The host goes by its own copy of the
+# body (a disguise's real box), and sends nothing but the move to that player. Numbers are first guesses.
+const STUCK_LOOK := 0.5
+const STUCK_STILL := 3.0
+var _stuck_left := STUCK_LOOK
+var _stuck_turn := 0
+
+
+func _check_trapped(delta: float) -> void:
+	_stuck_left -= delta
+	if _stuck_left > 0.0 or not phase in ["hiding", "hunting"]:
+		return
+	_stuck_left = STUCK_LOOK
+	var ids := peers.keys().filter(func(i): return peers[i]["in_round"])
+	if ids.is_empty():
+		return
+	_stuck_turn = (_stuck_turn + 1) % ids.size()
+	var id: int = ids[_stuck_turn]
+	var rec: Dictionary = peers[id]
+	var pos: Vector3 = rec["pos"]
+	var t := now()
+	if pos.distance_to(rec.get("trap_at", Vector3(INF, INF, INF))) > 1.0:
+		rec["trap_at"] = pos
+		rec["trap_since"] = t
+		rec["trap_count"] = 0
+		return
+	if t - float(rec["trap_since"]) < STUCK_STILL or (id == 1 and main.player.linger_left > 0.0) or Ladders.near(get_tree(), pos):
+		return   # (by a ladder: a loft or a cellar it leads to isn't a trap)
+	var body := []
+	if id == 1:
+		body = Unstick.body_of(main.player.shape_node, main.player.global_position, main.player._form_height)
+	elif remotes.has(rec["eid"]) and is_instance_valid(remotes[rec["eid"]]):
+		var r = remotes[rec["eid"]]
+		body = Unstick.body_of(r._shape, r.global_position, r._plate_h - 0.35)
+	if body.is_empty():
+		return
+	var space: PhysicsDirectSpaceState3D = main.get_viewport().world_3d.direct_space_state
+	if not Unstick.trapped(space, body[0], body[1], pos, body[2]):
+		rec["trap_count"] = 0
+		rec["trap_since"] = t   # (looked: not again for STUCK_STILL s)
+		return
+	rec["trap_count"] = int(rec.get("trap_count", 0)) + 1
+	if rec["trap_count"] < 2:
+		return
+	rec["trap_count"] = 0
+	var to = Unstick.way_out(space, body[0], body[1], pos)
+	if to == null:
+		to = main.rescue_spot(rec["role"])
+	print("[host] %s was shut inside something at %s: moved out to %s" % [rec["name"], _short(pos), _short(to)])
+	rec["trap_at"] = to
+	rec["trap_since"] = t
+	teleport_player(id, to)
+	if id == 1:
+		main.unstuck_note()
+	else:
+		s_unstuck.rpc_id(id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func s_unstuck() -> void:
+	main.unstuck_note()
 
 
 # Fly hacks. The host keeps its own copy of each demon's Hatred: flying longer

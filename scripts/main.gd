@@ -7,6 +7,7 @@ extends Node3D
 
 const PropLib = preload("res://scripts/prop_library.gd")
 const Player = preload("res://scripts/player.gd")
+const Unstick = preload("res://scripts/unstick.gd")
 const BotDemon = preload("res://scripts/bot_demon.gd")
 const Sfx = preload("res://scripts/sfx.gd")
 const FlySound = preload("res://scripts/fly_sound.gd")
@@ -3486,6 +3487,23 @@ func _tick_portals() -> void:
 			continue
 		var to := int(gate["to"])
 		var out := Portal.through(gate, PORTALS[to], side, h, player.velocity, -player.global_transform.basis.z, wide)
+		# (room for us at the other side, our own shape and all: Portal.clear_exit)
+		var yaw: float = atan2(-(out["facing"] as Vector3).x, -(out["facing"] as Vector3).z) if out["facing"] != Vector3.ZERO else player.rotation.y
+		var sn: CollisionShape3D = player.shape_node
+		var rel := Transform3D(Basis(Vector3.UP, yaw - player.rotation.y) * sn.global_basis, Basis(Vector3.UP, yaw - player.rotation.y) * (sn.global_position - player.global_position))
+		var space: PhysicsDirectSpaceState3D = player.get_world_3d().direct_space_state
+		var spot = Portal.clear_exit(space, PORTALS[to], side, out["feet"], sn.shape, rel, h, [player.get_rid()])
+		if spot == null:
+			# (its front is walled off: out of its back, if that's open)
+			var back := Portal.through(gate, PORTALS[to], -side, h, player.velocity, -player.global_transform.basis.z, wide)
+			spot = Portal.clear_exit(space, PORTALS[to], -side, back["feet"], sn.shape, rel, h, [player.get_rid()])
+			if spot != null:
+				out = back
+		if spot == null:
+			_portal_ready = t + 1.5
+			_toast("Something's blocking the other side of that portal.", 2.0)
+			return
+		out["feet"] = spot
 		player.clear_dash()
 		player.global_position = out["feet"]
 		player.velocity = out["velocity"]
@@ -3504,6 +3522,54 @@ func _tick_portals() -> void:
 		else:
 			fx("portal", [i])
 		return
+
+
+# Practice rounds: the host's check for anyone shut inside something (net_game._check_trapped), for us.
+var _trap_still := Vector3(INF, INF, INF)
+var _trap_since := 0.0
+var _trap_left := 0.5
+var _trap_count := 0
+
+
+func _tick_trapped(delta: float) -> void:
+	_trap_left -= delta
+	if mode != "practice" or _trap_left > 0.0 or not (state in [State.HIDING, State.HUNTING]) or not is_instance_valid(player) \
+			or not player.is_inside_tree() or player.linger_left > 0.0:
+		return
+	_trap_left = 0.5
+	var t := Time.get_ticks_msec() / 1000.0
+	var pos := player.global_position
+	if pos.distance_to(_trap_still) > 1.0:
+		_trap_still = pos
+		_trap_since = t
+		_trap_count = 0
+		return
+	if t - _trap_since < 3.0 or player.is_climbing() or Player._ladders().near(get_tree(), pos):
+		return
+	var body := Unstick.body_of(player.shape_node, pos, player._form_height)
+	if body.is_empty():
+		return
+	var space: PhysicsDirectSpaceState3D = player.get_world_3d().direct_space_state
+	if not Unstick.trapped(space, body[0], body[1], pos, body[2], [player.get_rid()]):
+		_trap_count = 0
+		_trap_since = t
+		return
+	_trap_count += 1
+	if _trap_count < 2:
+		return
+	_trap_count = 0
+	var to = Unstick.way_out(space, body[0], body[1], pos, [player.get_rid()])
+	if to == null:
+		to = rescue_spot(player.role)
+	print("[unstick] shut inside something at (%.1f, %.1f, %.1f): moved out" % [pos.x, pos.y, pos.z])
+	player.teleport_to(to)
+	_trap_still = to
+	_trap_since = t
+	unstuck_note()
+
+
+func unstuck_note() -> void:
+	_toast("You were stuck inside something: moved you out.", 2.5)
 
 
 # Host: a player's jump from a to b is one a portal would make.
@@ -3578,6 +3644,7 @@ func _process(delta: float) -> void:
 		_blind_after_linger = false
 		blind_rect.visible = role == "angel" and state == State.HIDING and player.frozen
 	_tick_portals()
+	_tick_trapped(delta)
 	_tick_darkhouses()
 	if not _dash_watch.is_empty():
 		_tick_dashes()
