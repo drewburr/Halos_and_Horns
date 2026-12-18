@@ -887,6 +887,9 @@ static func _grave_bench(root: Node3D, _id: String) -> void:
 const LUMBER_SHADER := """
 shader_type spatial;
 render_mode cull_back;
+// Condition (note #25, Dec 18; as refined_village_a.gd's): 0 as it is; -1 pristine (waxed and polished, no
+// stains); +1 decrepit (rot greying and dark stains, open checks along the grain, charred in patches)
+uniform float cond = 0.0;
 WOOD_GRAIN_GLSL
 varying float seed;
 varying float face;   // 1: a planed face (UV = metres along, metres round the board); 0: a sawn end (UV = across, up)
@@ -895,6 +898,7 @@ void fragment() {
 	vec3 pale = COLOR.rgb;
 	vec3 col;
 	float bump = 0.0;
+	float pr = max(-cond, 0.0);
 	if (face > 0.5) {
 		vec2 g = UV + vec2(seed * 3.7, seed * 1.3);
 		// a knot here and there, the grain swinging out round it
@@ -928,9 +932,29 @@ void fragment() {
 		col *= 0.92 + 0.1 * wg_n(vec2(UV.x * 300.0, UV.y * 20.0));
 		bump = ring * 0.0003;
 	}
+	if (cond < -0.01) {
+		col *= mix(vec3(1.0), vec3(1.04, 0.98, 0.9), pr);   // (waxed: a touch richer)
+	}
+	if (cond > 0.0) {
+		// hell: rot greying the boards, dark wet stains, checks opened along the grain, char in patches crazed
+		// into blocks (refined_village_a.gd's charred())
+		vec2 g2 = UV + vec2(seed * 3.7, seed * 1.3);
+		float lum = dot(col, vec3(0.33));
+		col = mix(col, vec3(0.42, 0.4, 0.37) * (0.55 + 0.9 * lum), 0.5 * cond);
+		col *= 1.0 - 0.35 * smoothstep(0.55, 0.8, wg_n(g2 * vec2(1.5, 6.0) + 20.0)) * cond;
+		float ck = (1.0 - smoothstep(0.01, 0.03, abs(wg_n(vec2(g2.x * 0.7, g2.y * 9.0) + 3.0) - 0.5))) * step(0.5, wg_n(vec2(g2.x * 0.9 + 5.0, g2.y * 2.0)));
+		col *= 1.0 - 0.7 * ck * cond;
+		bump -= ck * 0.002 * cond;
+		float chp = smoothstep(0.6, 0.7, wg_n(g2 * vec2(0.55, 2.0) + 40.0) * 0.75 + wg_n(g2 * 3.0 + 41.0) * 0.25);
+		vec2 cg = g2 * vec2(11.0, 7.0) * vec2(0.5, 1.6);
+		vec2 cf = fract(cg + vec2(0.5 * floor(cg.y), 0.0));
+		float seam = 1.0 - smoothstep(0.0, 0.1, min(min(cf.x, 1.0 - cf.x), min(cf.y, 1.0 - cf.y)));
+		vec3 chr = vec3(0.06, 0.055, 0.05) * (0.8 + 0.4 * wg_h(floor(cg) + 2.0)) * (1.0 - 0.6 * seam);
+		col = mix(col, chr, chp * 0.9 * cond);
+	}
 	ALBEDO = pow(col, vec3(2.2));   // (the colours above are as seen)
-	ROUGHNESS = 0.7;
-	SPECULAR = 0.25;
+	ROUGHNESS = mix(0.7, 0.35, pr);
+	SPECULAR = mix(0.25, 0.45, pr);
 	vec3 dpdx = dFdx(VERTEX);
 	vec3 dpdy = dFdy(VERTEX);
 	vec3 r1 = cross(dpdy, NORMAL);

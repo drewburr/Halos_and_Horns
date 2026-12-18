@@ -47,6 +47,9 @@ const BUILDERS := {
 const SHADER := """
 shader_type spatial;
 render_mode diffuse_burley;
+// Condition (note #25, Dec 18; as refined_village_a.gd's): 0 as it is; -1 pristine (no moss, damp, runs, cracks or
+// knocked corners, a polished dressed face); +1 decrepit (soot, char, open joints, settlement cracks, more broken)
+uniform float cond = 0.0;
 varying vec3 lp;
 varying vec3 ln;
 varying vec3 shift;   // where the piece stands, along its own axes: one bond of stone runs on from piece to piece
@@ -55,6 +58,17 @@ float h21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
 float vn(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+// decay (cond > 0, refined_village_a.gd): soot streaks rising, darkest high up; char in patches crazed into blocks
+float soot_of(vec2 qs, float y) {
+	return smoothstep(0.35, 0.85, vn(vec2(qs.x * 1.8, y * 0.22) + 3.0) * 0.7 + vn(vec2(qs.x * 6.0, y * 0.5) + 8.0) * 0.3) * smoothstep(0.2, 2.6, y);
+}
+float char_of(vec2 qs) { return smoothstep(0.6, 0.7, vn(qs * 0.55 + 40.0) * 0.75 + vn(qs * 3.0 + 41.0) * 0.25); }
+vec3 charred(vec2 qs, float fine) {
+	vec2 g = qs * vec2(11.0, 7.0);
+	vec2 f = fract(g + vec2(0.5 * floor(g.y), 0.0));
+	float seam = 1.0 - smoothstep(0.0, 0.1, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)));
+	return vec3(0.06, 0.055, 0.05) * (0.7 + 0.6 * fine) * (1.0 - 0.6 * seam) + vec3(0.05, 0.05, 0.055) * (1.0 - seam) * h21(floor(g) + 2.0);
 }
 float sn(vec2 p) { return vn(mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * p) * 0.65 + vn(p * 2.3 + 11.0) * 0.35; }   // (turned, two sizes: no square blotches)
 // round spots on a jittered grid (pits, grit): value noise cut at a threshold makes blocky crosses that read as camouflage
@@ -86,6 +100,9 @@ void fragment() {
 	vec3 col = COLOR.rgb;
 	vec3 an = abs(ln);
 	bool flatp = an.y > 0.75;
+	float pr = max(-cond, 0.0);                 // pristine (heaven)
+	float dc = max(cond, 0.0);                  // decrepit (hell)
+	float keep = 1.0 - step(cond, -0.01);       // 0 in heaven: no weather, no damage
 	// (Ted, Dec 1: an extended wall looked "copy-pasted". The stones are placed by where the piece stands, so a row of
 	// walls is one long bond, and by how far off its line it is, so no two walls, or faces of one, are alike)
 	vec3 sp = lp + vec3(shift.x, 0.0, shift.z);
@@ -140,42 +157,59 @@ void fragment() {
 		stone *= 0.88 + 0.24 * tx;
 		height += (tx - 0.5) * 0.0025 * face * (1.0 - smoothstep(0.004, 0.02, px));
 		float pit = dots(q * 31.0, 0.06 + 0.3 * fract(id * 5.3), 0.12, 0.3) * (1.0 - smoothstep(0.004, 0.012, px));   // (Ted, Dec 6: at 24 a metre they read as camouflage blots)
-		stone *= 1.0 - 0.16 * pit;
+		stone *= 1.0 - 0.16 * pit * keep;
 		// lime mortar, sandy and pale, but sunk behind the faces and in their shadow
 		col = mix(mix(col, vec3(0.56, 0.52, 0.45), 0.55) * 0.5 * (0.8 + 0.4 * fine), stone, face);
 		height += face * 0.016 + smoothstep(0.01, 0.07, d) * 0.005 - pit * 0.0025 * face * fk;
 		// cracks: some stones are broken right through, in straight runs with hard corners; a few scrapes
 		float ch3 = h21(vec2(id * 91.0, s * 37.0));
-		float want = rows ? step(0.86, ch3) : smoothstep(0.62, 0.68, vn(q * 0.9 + 31.0));
+		float want = rows ? step(0.86 - 0.3 * dc, ch3) : smoothstep(0.62 - 0.2 * dc, 0.68 - 0.2 * dc, vn(q * 0.9 + 31.0));
+		want *= keep;
 		if (want > 0.0 && px < 0.03) {
 			float crk = st_crack(q + (rows ? ch3 * 40.0 : 0.0), big ? 2.6 : (rows ? 3.6 : 1.7), big ? 0.25 : (rows ? 0.4 : 0.3), (rows ? 0.007 : 0.011) + px * 0.5) * want * face;
 			col *= 1.0 - 0.45 * crk;
 			height -= crk * 0.009;
 		}
-		vec2 ga = st_gash(q + 4.0) * face * (1.0 - smoothstep(0.006, 0.02, px));
+		vec2 ga = st_gash(q + 4.0) * face * (1.0 - smoothstep(0.006, 0.02, px)) * keep;
 		col *= 1.0 + 0.08 * ga.x * (ga.y > 0.0 ? 1.0 : -0.9);
 		height -= ga.x * 0.002;
+		if (cond > 0.0) {
+			// hell: the joints open and dark, and a settlement crack along a wandering line (stepping course to
+			// course through the joints) splits the stones it crosses
+			col = mix(col, col * 0.4, (1.0 - face) * 0.6 * cond);
+			height -= (1.0 - face) * 0.004 * cond;
+			float path = 1.0 - smoothstep(0.015, 0.05, abs(vn(q * 0.75 + 21.0) - 0.5));
+			col = mix(col, col * 0.18, path * (1.0 - face) * cond);
+			float sc = st_crack(q * 0.7 + 3.0, 2.2, 0.55, 0.004 + px * 0.5) * path;
+			col *= 1.0 - 0.6 * sc * cond;
+			height -= (path * (1.0 - face) * 0.006 + sc * 0.006) * cond;
+		}
 		// a corner knocked off here and there
 		if (rows && !big) {
 			vec2 cr = vec2(min(f.x, 1.0 - f.x) * w, min(f.y, 1.0 - f.y) * ch);
-			float cut = 0.075 * step(0.62, fract(ch3 * 7.3 + (f.x > 0.5 ? 0.5 : 0.0) + (f.y > 0.5 ? 0.27 : 0.0))) - (cr.x + cr.y * 1.2) + (fine - 0.5) * 0.012;
-			float nb = smoothstep(0.0, 0.004 + px, cut) * face;
+			float cut = 0.075 * step(0.62 - 0.25 * dc, fract(ch3 * 7.3 + (f.x > 0.5 ? 0.5 : 0.0) + (f.y > 0.5 ? 0.27 : 0.0))) - (cr.x + cr.y * 1.2) + (fine - 0.5) * 0.012;
+			float nb = smoothstep(0.0, 0.004 + px, cut) * face * keep;
 			col *= 1.0 - 0.3 * nb;
 			height -= nb * 0.012 * fk;
 		}
-		float low = smoothstep(0.9, 0.0, lp.y + 0.35 * (n - 0.5));
+		float low = smoothstep(0.9 + 0.6 * dc, 0.0, lp.y + 0.35 * (n - 0.5)) * keep;
 		col *= 1.0 - 0.28 * low;                                                       // damp
-		float moss = smoothstep(0.53, 0.7, sn(q * 3.7 + 5.0) + 0.16 * sn(q * 17.0 + 3.0)) * (0.6 * low + 0.45 * (1.0 - face) * smoothstep(1.6, 0.4, lp.y));
+		float moss = smoothstep(0.53 - 0.08 * dc, 0.7, sn(q * 3.7 + 5.0) + 0.16 * sn(q * 17.0 + 3.0)) * (0.6 * low + 0.45 * (1.0 - face) * smoothstep(1.6, 0.4, lp.y));
 		if (ln.y > 0.6) { moss = max(moss, smoothstep(0.52, 0.7, sn(q * 2.9 + 9.0) + 0.14 * sn(q * 17.0 + 3.0)) * 0.5); }
+		moss *= keep;
 		float mh;   // (Dec 14: fuzzy, moss_glsl.gd)
 		vec4 mz = moss_fuzz(q, moss, px, vec3(0.16, 0.21, 0.09), vec3(0.27, 0.31, 0.13), mh);
 		col = mix(col, mz.rgb, mz.a * 0.8);
 		height += mh * 0.8;
-		float run =smoothstep(0.62, 0.85, vn(vec2(q.x * 4.0, q.y * 0.4 + 3.0))) * smoothstep(1.2, 2.4, lp.y) * step(lp.y, 2.41) * (wallk ? 1.0 : 0.0);
+		float run =smoothstep(0.62, 0.85, vn(vec2(q.x * 4.0, q.y * 0.4 + 3.0))) * smoothstep(1.2, 2.4, lp.y) * step(lp.y, 2.41) * (wallk ? 1.0 : 0.0) * keep;
 		col *= 1.0 - 0.25 * run;                                                       // what has run down from the coping
 		// rain-washed and dirt-streaked: faint vertical streaks over the whole face, a little lighter high up
 		float stk = vn(vec2(q.x * 6.0 + line, q.y * 0.3)) * 0.6 + mix(0.5, vn(vec2(q.x * 17.0, q.y * 0.6 + 2.0)), 1.0 - smoothstep(0.01, 0.03, px)) * 0.4;
-		col *= (0.86 + 0.24 * stk) * (0.95 + 0.08 * smoothstep(0.6, 2.2, lp.y));
+		col *= mix(0.86 + 0.24 * stk, 1.0, pr) * (0.95 + 0.08 * smoothstep(0.6, 2.2, lp.y));
+		if (cond > 0.0 && !flatp) {
+			col *= 1.0 - 0.6 * soot_of(q, lp.y) * cond;
+			col = mix(col, charred(q, fine), char_of(q) * 0.8 * cond);
+		}
 		if (COLOR.a < 0.45) {
 			// (Dec 14) a break's own face (alpha 0.4: refined_rubble.gd `_broken`): the stone's inside, paler and warmer
 			// than its weathered skin, a coarse sugary grain, only a little of the weather on it
@@ -188,8 +222,8 @@ void fragment() {
 		col *= (0.8 + 0.3 * n) * (0.9 + 0.16 * fine);
 	}
 	ALBEDO = pow(max(col, vec3(0.0)), vec3(2.2));
-	ROUGHNESS = 0.92;
-	SPECULAR = 0.25;
+	ROUGHNESS = mix(0.92, 0.5, pr);
+	SPECULAR = mix(0.25, 0.45, pr);
 	vec3 dpx = dFdx(VERTEX);
 	vec3 dpy = dFdy(VERTEX);
 	vec3 r1 = cross(dpy, NORMAL);

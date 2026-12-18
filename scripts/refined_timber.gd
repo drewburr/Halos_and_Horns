@@ -24,6 +24,9 @@ render_mode diffuse_burley;
 uniform sampler2D bark_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D dead_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform float has_tex = 0.0;
+// Condition (note #25, Dec 18; as refined_village_a.gd's): 0 as it is; -1 pristine (no lichen, moss, checks or
+// weathering, a waxed finish); +1 decrepit (charred in patches, crazed, rot greying, soot, open checks)
+uniform float cond = 0.0;
 varying vec3 lp;
 varying vec3 wn;
 """ + MossGL.LIB + """
@@ -37,6 +40,14 @@ float vn(vec2 p) {
 	return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 float fbm(vec2 p) { return vn(p) * 0.5 + vn(p * 2.03 + 7.1) * 0.3 + vn(p * 4.1 + 3.3) * 0.2; }
+// decay (cond > 0, refined_village_a.gd): char in patches, crazed into blocks
+float char_of(vec2 qs) { return smoothstep(0.6, 0.7, vn(qs * 0.55 + 40.0) * 0.75 + vn(qs * 3.0 + 41.0) * 0.25); }
+vec3 charred(vec2 qs, float fine) {
+	vec2 g = qs * vec2(11.0, 7.0);
+	vec2 f = fract(g + vec2(0.5 * floor(g.y), 0.0));
+	float seam = 1.0 - smoothstep(0.0, 0.1, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)));
+	return vec3(0.06, 0.055, 0.05) * (0.7 + 0.6 * fine) * (1.0 - 0.6 * seam) + vec3(0.05, 0.05, 0.055) * (1.0 - seam) * h21(floor(g) + 2.0);
+}
 // the furrowed bark, as a height 0..1 (1 the ridges): the picture if there is one, else ridges and plates in maths
 float bark_h(vec2 uv) {
 	if (has_tex > 0.5) {
@@ -61,15 +72,18 @@ void fragment() {
 	vec3 col;
 	float height = 0.0;
 	float rough = 0.9;
+	float pr = max(-cond, 0.0);                 // pristine (heaven)
+	float dc = max(cond, 0.0);                  // decrepit (hell)
+	float keep = 1.0 - step(cond, -0.01);       // 0 in heaven: no weather at all
 	if (kind > 0.75) {
 		float b = bark_h(UV);
 		float deep = 1.0 - b;
 		col = tint * (0.45 + 0.75 * b) * (0.9 + 0.2 * vn(UV * 3.0));
 		col = mix(col, col * vec3(0.75, 0.72, 0.7), smoothstep(0.55, 0.9, deep));
 		// lichen on the ridges, grey-green; moss low down and in the cracks on the shady side
-		float lich = smoothstep(0.62, 0.78, fbm(UV * 4.0 + 11.0)) * smoothstep(0.35, 0.7, b);
+		float lich = smoothstep(0.62, 0.78, fbm(UV * 4.0 + 11.0)) * smoothstep(0.35, 0.7, b) * keep;
 		col = mix(col, vec3(0.56, 0.6, 0.5) * (0.85 + 0.3 * vn(UV * 40.0)), lich * 0.75);
-		float moss = smoothstep(0.62, 0.8, fbm(UV * 2.5 + 3.0) + 0.25 * smoothstep(0.5, 0.0, lp.y)) * smoothstep(0.9, 0.05, lp.y);
+		float moss = smoothstep(0.62, 0.8, fbm(UV * 2.5 + 3.0) + 0.25 * smoothstep(0.5, 0.0, lp.y)) * smoothstep(0.9, 0.05, lp.y) * keep;
 		float mzh;   // (Dec 14: fuzzy, moss_glsl.gd)
 		vec4 mzf = moss_fuzz(UV, moss, px, vec3(0.16, 0.22, 0.08), vec3(0.26, 0.33, 0.12), mzh);
 		col = mix(col, mzf.rgb, mzf.a * (0.3 + 0.45 * deep));
@@ -78,16 +92,16 @@ void fragment() {
 		float g = dead_h(UV);
 		col = tint * (0.62 + 0.55 * g);
 		// long checks down the grain
-		float ck = smoothstep(0.035, 0.0, abs(vn(vec2(UV.x * 18.0, UV.y * 0.7)) - 0.5)) * step(0.45, vn(vec2(UV.x * 18.0 + 5.0, UV.y * 1.3)));
+		float ck = smoothstep(0.035 + 0.03 * dc, 0.0, abs(vn(vec2(UV.x * 18.0, UV.y * 0.7)) - 0.5)) * step(0.45 - 0.25 * dc, vn(vec2(UV.x * 18.0 + 5.0, UV.y * 1.3))) * keep;
 		col *= 1.0 - 0.6 * ck * (1.0 - smoothstep(0.004, 0.012, px));
 		// what is left of the bark, in patches
-		float keep = smoothstep(0.6, 0.66, fbm(UV * 1.6 + 2.0));
+		float bk = smoothstep(0.6, 0.66, fbm(UV * 1.6 + 2.0));
 		float b = bark_h(UV);
-		col = mix(col, vec3(0.24, 0.19, 0.15) * (0.5 + 0.7 * b), keep);
-		float lich = smoothstep(0.66, 0.8, fbm(UV * 5.0 + 17.0));
+		col = mix(col, vec3(0.24, 0.19, 0.15) * (0.5 + 0.7 * b), bk);
+		float lich = smoothstep(0.66, 0.8, fbm(UV * 5.0 + 17.0)) * keep;
 		col = mix(col, vec3(0.62, 0.66, 0.52), lich * 0.6);
-		height = g * 0.006 - ck * 0.006 + keep * b * 0.012;
-		rough = 0.85;
+		height = g * 0.006 - ck * 0.006 + bk * b * 0.012;
+		rough = mix(0.85, 0.5, pr);
 	} else {
 		// the cut end: UV metres from the middle; UV2.y 0 middle .. 1 rim
 		float seed = UV2.x;
@@ -112,24 +126,31 @@ void fragment() {
 		float aim = (h21(vec2(cell, seed)) - 0.5) * 0.6;
 		float dang = abs(fract(ca * 4.0 + seed * 7.0) - 0.5 - aim * 0.3) / 4.0 * 6.2832 / 3.0 * length(d);
 		float reach = mix(0.35, 0.95, h21(vec2(cell, seed + 4.0)));
-		float chk = (1.0 - smoothstep(0.0006, 0.0025 + px * 0.5, dang)) * smoothstep(1.0 - reach, 1.0, edge) * step(0.35, h21(vec2(cell, seed + 9.0)));
+		float chk = (1.0 - smoothstep(0.0006, 0.0025 + px * 0.5, dang)) * smoothstep(1.0 - reach, 1.0, edge) * step(0.35, h21(vec2(cell, seed + 9.0))) * keep;
 		col *= 1.0 - 0.7 * chk;
 		// saw marks: faint straight bands across
 		col *= 0.95 + 0.05 * sin(dot(UV, vec2(0.8, 0.6)) * 900.0) * (1.0 - smoothstep(0.0005, 0.002, px));
 		// greyed with weather, darker in the middle where rain sits
 		float age = h21(vec2(seed, 7.0));
-		col = mix(col, vec3(0.5, 0.48, 0.45) * (0.8 + 0.4 * vn(UV * 20.0)), 0.15 + 0.45 * age * smoothstep(0.2, 0.9, edge + 0.3 * vn(UV * 6.0)));
+		col = mix(col, vec3(0.5, 0.48, 0.45) * (0.8 + 0.4 * vn(UV * 20.0)), (0.15 + 0.45 * age * smoothstep(0.2, 0.9, edge + 0.3 * vn(UV * 6.0))) * keep);
 		// the cambium (a thin light line) and the bark round the rim
 		float cam = smoothstep(0.885, 0.9, edge) * (1.0 - smoothstep(0.9, 0.915, edge));
 		col = mix(col, tint * 1.15, cam * 0.6);
 		float rim = smoothstep(0.905, 0.925, edge);
 		col = mix(col, vec3(0.2, 0.15, 0.11) * (0.7 + 0.6 * vn(vec2(a * 30.0, edge * 40.0))), rim);
 		height = -chk * 0.004 + late * 0.0006;
-		rough = 0.8;
+		rough = mix(0.8, 0.5, pr);
+	}
+	if (cond > 0.0) {
+		// hell: rot greying the wood, char in patches crazed into blocks
+		float lum = dot(col, vec3(0.33));
+		col = mix(col, vec3(0.42, 0.4, 0.37) * (0.6 + 1.2 * lum), 0.35 * cond);
+		col = mix(col, charred(UV * vec2(1.0, 0.6), vn(UV * 40.0)), char_of(UV * vec2(1.0, 0.5) + 7.0) * 0.85 * cond);
+		height -= char_of(UV * vec2(1.0, 0.5) + 7.0) * 0.003 * cond;
 	}
 	ALBEDO = pow(clamp(col, vec3(0.0), vec3(1.0)), vec3(2.2));
 	ROUGHNESS = rough;
-	SPECULAR = 0.25;
+	SPECULAR = mix(0.25, 0.45, pr);
 	vec3 dpx = dFdx(VERTEX);
 	vec3 dpy = dFdy(VERTEX);
 	vec3 r1 = cross(dpy, NORMAL);

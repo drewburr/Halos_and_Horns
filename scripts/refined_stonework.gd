@@ -52,6 +52,9 @@ const SHADER := """
 shader_type spatial;
 render_mode diffuse_burley;
 uniform int mode = 0;     // 0 flagstones, 1 earth, 2 boards (along x), 3 leaves
+// Condition (note #25, Dec 18; as refined_village_a.gd's), flags and boards: 0 as they are; -1 pristine (no moss,
+// cracks, scrapes or stains, polished); +1 decrepit (more broken flags, open joints, rot-grey boards, char patches)
+uniform float cond = 0.0;
 varying vec3 lp;
 varying vec3 ln;
 varying float org;
@@ -62,6 +65,14 @@ float vn(vec2 p) {
 	return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 float sn(vec2 p) { return vn(mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * p) * 0.65 + vn(p * 2.3 + 11.0) * 0.35; }   // (turned, two sizes: no square blotches)
+// decay (cond > 0, refined_village_a.gd): char in patches, crazed into blocks
+float char_of(vec2 qs) { return smoothstep(0.6, 0.7, vn(qs * 0.55 + 40.0) * 0.75 + vn(qs * 3.0 + 41.0) * 0.25); }
+vec3 charred(vec2 qs, float fine) {
+	vec2 g = qs * vec2(11.0, 7.0);
+	vec2 f = fract(g + vec2(0.5 * floor(g.y), 0.0));
+	float seam = 1.0 - smoothstep(0.0, 0.1, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)));
+	return vec3(0.06, 0.055, 0.05) * (0.7 + 0.6 * fine) * (1.0 - 0.6 * seam) + vec3(0.05, 0.05, 0.055) * (1.0 - seam) * h21(floor(g) + 2.0);
+}
 // round spots on a jittered grid (pits, grit): value noise cut at a threshold makes blocky crosses that read as camouflage
 float dots(vec2 p, float share, float r0, float r1) {
 	vec2 i = floor(p);
@@ -98,6 +109,9 @@ void fragment() {
 	float fk = 1.0 - smoothstep(0.0015, 0.005, px);   // (sub-pixel relief sparkles in a low sun: refined_masonry.gd)
 	float height = 0.0;
 	float rough = 0.92;
+	float pr = max(-cond, 0.0);                 // pristine (heaven)
+	float dc = max(cond, 0.0);                  // decrepit (hell)
+	float keep = 1.0 - step(cond, -0.01);       // 0 in heaven: no weather, no damage
 	if (mode == 0) {
 		// flags: a 75 cm grid, some cut in two one way or the other, some in four; worn round at the edges
 		float face = 1.0;
@@ -128,25 +142,30 @@ void fragment() {
 		stone *= 0.88 + 0.24 * tx;
 		height += (tx - 0.5) * 0.002 * face * (1.0 - smoothstep(0.004, 0.02, px));
 		float pit = dots(q * 31.0, 0.06 + 0.3 * fract(id * 5.3), 0.12, 0.3) * (1.0 - smoothstep(0.004, 0.012, px));   // (at 23 a metre they read as camouflage blots)
-		stone *= 1.0 - 0.14 * pit;
+		stone *= 1.0 - 0.14 * pit * keep;
 		// (straight-edged, as on the walls: flags snapped across, and scrapes where things were dragged)
 		float crk = 0.0;
 		if (px < 0.03) {
-			crk = step(0.8, fract(id * 23.7 + org * 0.13)) * st_crack(q + id * 9.0 + org, 2.6, 0.38, 0.007 + px * 0.5) * face;
-			vec2 ga = st_gash(q + org * 1.3) * face * (1.0 - smoothstep(0.006, 0.02, px));
+			crk = step(0.8 - 0.35 * dc, fract(id * 23.7 + org * 0.13)) * st_crack(q + id * 9.0 + org, 2.6, 0.38, 0.007 + px * 0.5) * face * keep;
+			vec2 ga = st_gash(q + org * 1.3) * face * (1.0 - smoothstep(0.006, 0.02, px)) * keep;
 			stone *= 1.0 + 0.08 * ga.x * ga.y;
 			height -= ga.x * 0.0015;
 		}
 		stone *= 1.0 - 0.42 * crk;
 		col = mix(mix(col, vec3(0.56, 0.52, 0.45), 0.5) * 0.48 * (0.75 + 0.5 * fine), stone, face);   // (lime mortar, sunk)
-		float moss = smoothstep(0.52, 0.68, sn(q * 2.3 + org + 5.0) + 0.14 * sn(q * 17.0 + 3.0)) * (0.25 + 0.75 * (1.0 - face));
+		if (cond > 0.0) {
+			col = mix(col, col * 0.35, (1.0 - face) * 0.6 * cond);   // (the joints open and dark)
+			col = mix(col, charred(q, fine), char_of(q + org) * 0.75 * cond);
+		}
+		float moss = smoothstep(0.52 - 0.06 * dc, 0.68, sn(q * 2.3 + org + 5.0) + 0.14 * sn(q * 17.0 + 3.0)) * (0.25 + 0.75 * (1.0 - face)) * keep;
 		float mh;   // (Dec 14: fuzzy, moss_glsl.gd)
 		vec4 mz = moss_fuzz(q + org, moss, px, vec3(0.16, 0.2, 0.09), vec3(0.27, 0.3, 0.13), mh);
 		col = mix(col, mz.rgb, mz.a * 0.55);
 		height += mh * 0.55;
 		float wear = smoothstep(0.55, 0.8, vn(q * 1.1 + org * 2.3));      // trodden smooth
 		rough -= wear * 0.16 * face;
-		height += (fine * 0.0025 - pit * 0.003) * fk - crk * 0.006;
+		rough = mix(rough, 0.5, pr);
+		height += (fine * 0.0025 - pit * 0.003 * keep) * fk - crk * 0.006;
 	} else if (mode == 1) {
 		float peb = dots(q * 14.0 + org, 0.45, 0.18, 0.42) * tiny;
 		float peb2 = dots(q * 41.0 + org, 0.5, 0.15, 0.38) * (1.0 - smoothstep(0.003, 0.008, px));
@@ -175,9 +194,16 @@ void fragment() {
 		float nail = smoothstep(0.007, 0.004, length(vec2(min(fx, 1.5 - fx) - 0.04, (min(fy, 1.0 - fy) - 0.22) * bw)));
 		col = mix(col, vec3(0.1, 0.095, 0.09), nail);
 		col *= mix(0.22, 1.0, gap);
-		col *= 1.0 - 0.3 * smoothstep(0.6, 0.8, vn(q * 1.7 + org + 4.0));
+		col *= 1.0 - 0.3 * smoothstep(0.6, 0.8, vn(q * 1.7 + org + 4.0)) * keep;
+		if (cond > 0.0) {
+			// hell: rot greying the boards, dark wet stains, char in patches crazed into blocks
+			float lum = dot(col, vec3(0.33));
+			col = mix(col, vec3(0.42, 0.4, 0.37) * (0.55 + 0.9 * lum), 0.45 * cond);
+			col *= 1.0 - 0.35 * smoothstep(0.55, 0.8, vn(q * vec2(0.8, 2.5) + org + 20.0)) * cond;
+			col = mix(col, charred(vec2(q.x * 0.5, q.y * 1.6), grain), char_of(q + org) * 0.85 * cond);
+		}
 		height = gap * 0.008 + grain * 0.002 * fk + smoothstep(0.004, 0.03, d) * 0.002;
-		rough = 0.78;
+		rough = mix(0.78, 0.4, pr);
 	} else {
 		col *= 0.75 + 0.4 * vn(q * 16.0);
 		rough = 0.75;

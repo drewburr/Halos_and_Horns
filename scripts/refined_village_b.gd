@@ -657,6 +657,10 @@ const SHADER := """
 shader_type spatial;
 render_mode diffuse_burley;
 uniform int mode = 0;
+// Condition (note #25, Dec 18; as refined_village_a.gd's): 0 the village as it is; -1 pristine (no moss, lichen,
+// grime, damp or cracks, a polished finish, glazed fish-scale slates); +1 decrepit (soot, char, structural cracks,
+// plaster fallen to the daub, slates missing and slipped down to the battens, scorched ground)
+uniform float cond = 0.0;
 varying vec3 lp;
 varying vec3 ln;
 """ + G.LIB + MossGL.LIB + """
@@ -666,6 +670,17 @@ float vn(vec2 p) {
 	return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
 }
 float fbm(vec2 p) { return vn(p) * 0.5 + vn(mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * p * 2.03 + 7.1) * 0.3 + vn(p * 4.1 + 3.3) * 0.2; }
+// decay (cond > 0, refined_village_a.gd): soot streaks rising, darkest high up; char in patches crazed into blocks
+float soot_of(vec2 qs, float y) {
+	return smoothstep(0.35, 0.85, vn(vec2(qs.x * 1.8, y * 0.22) + 3.0) * 0.7 + vn(vec2(qs.x * 6.0, y * 0.5) + 8.0) * 0.3) * smoothstep(0.2, 2.6, y);
+}
+float char_of(vec2 qs) { return smoothstep(0.6, 0.7, vn(qs * 0.55 + 40.0) * 0.75 + vn(qs * 3.0 + 41.0) * 0.25); }
+vec3 charred(vec2 qs, float fine) {
+	vec2 g = qs * vec2(11.0, 7.0);
+	vec2 f = fract(g + vec2(0.5 * floor(g.y), 0.0));
+	float seam = 1.0 - smoothstep(0.0, 0.1, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)));
+	return vec3(0.06, 0.055, 0.05) * (0.7 + 0.6 * fine) * (1.0 - 0.6 * seam) + vec3(0.05, 0.05, 0.055) * (1.0 - seam) * h21(floor(g) + 2.0);
+}
 float dots(vec2 p, float share, float r0, float r1) {
 	vec2 i = floor(p);
 	vec2 f = fract(p);
@@ -694,6 +709,9 @@ void fragment() {
 	float height = 0.0;
 	float rough = 0.9;
 	float spec = 0.3;
+	float pr = max(-cond, 0.0);                 // pristine (heaven)
+	float dc = max(cond, 0.0);                  // decrepit (hell)
+	float keep = 1.0 - step(cond, -0.01);       // 0 in heaven: no weather at all
 	if (mode == 0) {
 		float course = floor(UV.y);
 		float f = fract(UV.y);
@@ -705,8 +723,14 @@ void fragment() {
 		float d = min(fx, 1.0 - fx) * w;
 		// a tail corner knocked off here and there (the slate under it shows, in shadow)
 		float tail = (1.0 - f) * 0.2;
-		float chip = step(0.82, h21(vec2(i, course) + 5.0)) * (0.045 - (d + tail * 1.3)) + step(0.97, h21(vec2(i, course) + 9.0)) * (0.2 - tail * 1.4);
-		float gone = smoothstep(0.0, 0.003 + px, chip);
+		float chip = step(0.82 - 0.2 * dc, h21(vec2(i, course) + 5.0)) * (0.045 - (d + tail * 1.3)) + step(0.97 - 0.12 * dc, h21(vec2(i, course) + 9.0)) * (0.2 - tail * 1.4);
+		float gone = smoothstep(0.0, 0.003 + px, chip) * keep;
+		// heaven: fish-scale slates, the tail rounded so the course below shows between them
+		float under2 = 0.0;
+		if (cond < -0.01) {
+			float lim = 1.0 - 0.32 * pow(2.0 * fx - 1.0, 2.0);
+			under2 = smoothstep(lim - 0.025, lim + 0.025, f);
+		}
 		float face = smoothstep(0.0015, 0.0035 + px, d) * (1.0 - gone);
 		vec3 s = tint * (0.8 + 0.34 * id);
 		s *= mix(vec3(1.0), vec3(1.07, 0.98, 0.95), step(0.72, fract(id * 7.3)) * 0.7);
@@ -715,23 +739,38 @@ void fragment() {
 		s *= 0.9 + 0.18 * mix(0.5, grain, 1.0 - smoothstep(0.003, 0.012, px));
 		vec2 lq = vec2(UV.x, (course + f) * 0.2);
 		float fade = 1.0 - smoothstep(0.004, 0.014, px);
-		float lich = dots(lq * 9.0, 0.16, 0.18, 0.42) * fade;
-		s = mix(s, vec3(0.62, 0.65, 0.56), lich * 0.3);
-		float yel = dots(lq * 15.0 + 3.0, 0.035, 0.1, 0.3) * fade;
+		float lich = dots(lq * 9.0, 0.16, 0.18, 0.42) * fade * keep;
+		s = mix(s, vec3(0.62, 0.65, 0.56), lich * 0.3 * (1.0 + 0.6 * dc));
+		float yel = dots(lq * 15.0 + 3.0, 0.035, 0.1, 0.3) * fade * keep;
 		s = mix(s, vec3(0.7, 0.6, 0.32), yel * 0.4);
-		float moss = smoothstep(0.58, 0.8, fbm(lq * 1.4) + COLOR.a * 0.3 - 0.05) * (0.35 + 0.65 * smoothstep(0.55, 0.05, f));
+		float moss = smoothstep(0.58 - 0.08 * dc, 0.8, fbm(lq * 1.4) + COLOR.a * 0.3 - 0.05) * (0.35 + 0.65 * smoothstep(0.55, 0.05, f)) * keep;
 		float mzh;   // (Dec 14: fuzzy, moss_glsl.gd)
 		vec4 mzf = moss_fuzz(lq, moss, px, vec3(0.15, 0.19, 0.08), vec3(0.25, 0.3, 0.12), mzh);
 		moss = mzf.a;
 		s = mix(s, mzf.rgb, moss * 0.85);
 		// streaks the rain leaves down the roof
-		s *= 0.92 + 0.12 * vn(vec2(UV.x * 3.0, lq.y * 0.4));
+		s *= mix(0.92 + 0.12 * vn(vec2(UV.x * 3.0, lq.y * 0.4)), 1.0, pr);
 		s *= mix(0.55, 1.0, smoothstep(0.0, 0.3, f));
 		col = mix(tint * 0.22, s, face);
 		col = mix(col, tint * 0.3, gone);
 		height = f * 0.004 * face + grain * 0.0008 * fade - gone * 0.003 + mzh * 0.85 * face;
-		rough = 0.76 - 0.1 * id + moss * 0.2;
-		spec = 0.34;
+		rough = mix(0.76 - 0.1 * id + moss * 0.2, 0.22 + 0.1 * id, pr);
+		spec = mix(0.34, 0.6, pr);
+		if (cond < -0.01) {
+			col = mix(col, s * 0.5, under2 * face);
+			height -= under2 * 0.004;
+		}
+		if (cond > 0.0) {
+			col *= 1.0 - 0.5 * soot_of(vec2(UV.x, 0.0), lp.y + 2.0) * cond;
+			// slates missing in clusters, down to the dark battens; slipped ones leave a gap at their head
+			float miss = step(0.62 - 0.12 * cond, vn(vec2(i * w * 1.3, course * 0.25) + 60.0)) * step(0.35, h21(vec2(i, course) + 61.0));
+			float slip = step(0.86, h21(vec2(i, course) + 62.0)) * (1.0 - miss);
+			float hole = max(miss, slip * step(f, 0.24));
+			float bat = step(0.32, f) * step(f, 0.52) * miss;
+			vec3 hc = mix(vec3(0.015, 0.012, 0.01), vec3(0.2, 0.14, 0.09) * (0.7 + 0.5 * grain), bat);
+			col = mix(col, hc, hole);
+			height -= hole * 0.01;
+		}
 	} else if (mode == 2) {
 		// ground: COLOR.a 1 grass, 0.7 soil, 0.4 rock, 0.15 scree; all in the model's metres, projected three ways
 		vec3 an = abs(ln) + 0.001;
@@ -770,9 +809,9 @@ void fragment() {
 			vec2 tq = lp.xz * an.y + lp.xy * an.z + lp.zy * an.x;
 			float crk = st_crack(tq + layer * 3.1, 0.9, 0.35, 0.004 + px * 0.5);
 			col *= 1.0 - 0.45 * crk;
-			float lich = dots(tq * 3.0 + layer, 0.2, 0.12, 0.35) * fade;
+			float lich = dots(tq * 3.0 + layer, 0.2, 0.12, 0.35) * fade * keep;
 			col = mix(col, vec3(0.66, 0.68, 0.58), lich * 0.45 * an.y + lich * 0.25);
-			float moss = smoothstep(0.55, 0.75, n1 + an.y * 0.25 - 0.1) * an.y;
+			float moss = smoothstep(0.55, 0.75, n1 + an.y * 0.25 - 0.1) * an.y * keep;
 			float mzh;   // (Dec 14: fuzzy, moss_glsl.gd)
 			vec4 mzf = moss_fuzz(tq, moss, max(fwidth(tq.x), fwidth(tq.y)), vec3(0.16, 0.21, 0.09), vec3(0.26, 0.32, 0.13), mzh);
 			moss = mzf.a;
@@ -782,6 +821,13 @@ void fragment() {
 			rough = 0.88 - lich * 0.1 + moss * 0.1;
 			spec = 0.3;
 		}
+		if (cond > 0.0) {
+			// scorched: grass and soil browned and ashen, burnt black in patches
+			float sc = (kind > 0.55 ? 0.65 : 0.3) * cond;
+			col = mix(col, vec3(0.3, 0.26, 0.19) * (0.75 + 0.5 * n1), sc);
+			vec2 tq2 = lp.xz * an.y + lp.xy * an.z + lp.zy * an.x;
+			col = mix(col, vec3(0.06, 0.055, 0.05) * (0.7 + 0.6 * mix(0.5, n2, fade)), char_of(tq2 + 13.0) * 0.8 * cond);
+		}
 	} else {
 		vec2 q = UV;
 		vec2 sz = max(UV2, vec2(0.05));
@@ -789,22 +835,30 @@ void fragment() {
 		vec2 wq = q + lp.xz * 0.7 + lp.y * 0.3;
 		float n = fbm(wq * 2.2);
 		col = tint * (0.9 + 0.13 * n) * (0.96 + 0.06 * mix(0.5, vn(wq * 45.0), 1.0 - smoothstep(0.003, 0.01, px)));
-		// grime in against the timbers, runs down from the ones above, damp low on the wall
-		col *= mix(0.74, 1.0, smoothstep(0.0, 0.08, edge + 0.025 * (vn(wq * 9.0) - 0.5)));
-		float run = smoothstep(0.6, 0.9, vn(vec2(wq.x * 7.0, wq.y * 0.5))) * smoothstep(sz.y - 0.8, sz.y, q.y + 0.4 * vn(wq * 3.0));
+		// grime in against the timbers, runs down from the ones above, damp low on the wall (none in heaven)
+		col *= mix(mix(0.74, 1.0, smoothstep(0.0, 0.08, edge + 0.025 * (vn(wq * 9.0) - 0.5))), 1.0, pr);
+		float run = smoothstep(0.6, 0.9, vn(vec2(wq.x * 7.0, wq.y * 0.5))) * smoothstep(sz.y - 0.8, sz.y, q.y + 0.4 * vn(wq * 3.0)) * keep;
 		col *= 1.0 - 0.16 * run;
-		col *= mix(0.8, 1.0, smoothstep(0.2, 1.4, lp.y + 0.3 * vn(wq * 2.0)));
-		float green = smoothstep(0.62, 0.8, fbm(wq * 1.3 + 9.0)) * smoothstep(1.6, 0.2, lp.y);
+		col *= mix(mix(0.8, 1.0, smoothstep(0.2 + 0.8 * dc, 1.4 + 0.8 * dc, lp.y + 0.3 * vn(wq * 2.0))), 1.0, pr);
+		float green = smoothstep(0.62 - 0.1 * dc, 0.8, fbm(wq * 1.3 + 9.0)) * smoothstep(1.6, 0.2, lp.y) * keep;
 		col = mix(col, vec3(0.42, 0.46, 0.3), green * 0.35);
-		// a patch where it has come away, the daub under it (straw in clay)
-		float fall = smoothstep(0.7, 0.73, fbm(wq * 1.1 + 5.0)) * smoothstep(0.04, 0.12, edge);
-		vec3 daub = vec3(0.5, 0.41, 0.3) * (0.8 + 0.35 * vn(wq * 30.0)) * (0.9 + 0.2 * step(0.8, vn(vec2(wq.x * 80.0, wq.y * 12.0))));
+		// a patch where it has come away, the daub under it (straw in clay); in hell much of it, the daub rotten dark
+		float fall = smoothstep(0.7 - 0.14 * dc, 0.73 - 0.14 * dc, fbm(wq * 1.1 + 5.0)) * smoothstep(0.04, 0.12, edge) * keep;
+		vec3 daub = vec3(0.5, 0.41, 0.3) * (0.8 + 0.35 * vn(wq * 30.0)) * (0.9 + 0.2 * step(0.8, vn(vec2(wq.x * 80.0, wq.y * 12.0)))) * (1.0 - 0.5 * dc);
 		col = mix(col, daub, fall);
-		float crk = st_crack(wq, 1.4, 0.3, 0.003 + px * 0.5) * (1.0 - fall) * smoothstep(0.02, 0.06, edge);
-		col *= 1.0 - 0.32 * crk;
+		float crk = st_crack(wq, 1.4, 0.3, 0.003 + px * 0.5) * (1.0 - fall) * smoothstep(0.02, 0.06, edge) * keep;
+		if (cond > 0.0) {
+			// structural cracks: long, open, branching, out of the fallen patches
+			crk = max(crk, st_crack(wq * 0.45 + 17.0, 1.4, 0.45, 0.004 + px * 0.5) * smoothstep(0.45, 0.6, vn(wq * 0.35 + 9.0)) * cond);
+		}
+		col *= 1.0 - (0.32 + 0.25 * dc) * crk;
+		if (cond > 0.0) {
+			col *= 1.0 - 0.6 * soot_of(wq, lp.y) * cond;
+			col = mix(col, charred(wq, n), char_of(wq + 3.0) * 0.75 * cond);
+		}
 		height = n * 0.003 - fall * 0.007 - crk * 0.002;
-		rough = 0.93;
-		spec = 0.2;
+		rough = mix(0.93, 0.6, pr);
+		spec = mix(0.2, 0.4, pr);
 	}
 	ALBEDO = pow(clamp(col, vec3(0.0), vec3(1.0)), vec3(2.2));
 	ROUGHNESS = rough;
