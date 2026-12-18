@@ -124,6 +124,7 @@ static func _make(root: Node3D, id: String, build: Callable, at := Transform3D.I
 			var mesh: ArrayMesh = st.commit() if m in OWN_NORMALS else CP._end(st, true)
 			if mesh.get_surface_count() > 0:
 				out.append([m, mesh])
+		out = load("res://scripts/refined_village_a.gd").unfight(out, ["unseen", "bounds", "water"])   # (same-plane faces apart)
 		var so: ArrayMesh = load("res://scripts/refined_village_a.gd").sole(out, ["unseen", "bounds", "wheat", "cloth", "water", "rope", "loose"])
 		if so != null:   # (closed from below: refined_village_a.gd `sole`)
 			out.append(["sole", so])

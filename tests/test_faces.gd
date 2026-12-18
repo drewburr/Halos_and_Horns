@@ -129,6 +129,7 @@ var under := false   # (set per kind: structures also get the underside check, `
 var flat := false    # (set per kind: FLAT_KINDS also get the same-plane check, `_same_plane`)
 var flat_box := {}    # (_flat_seen: each welded part's box and triangles)
 var flat_tris := {}
+var cur_kind := ""
 var flat_list := false   # --flat: the same-plane check on every kind (to count them; FLAT_KINDS fail on any)
 var detail := false   # --detail: each finding's loop and the box of the part it is on (to find it in the code)
 var known_hit := {}   # which KNOWN lines matched something this run
@@ -203,6 +204,7 @@ func _run() -> void:
 				b = Models.make_structure(kind, Vector3.ONE, look) if "/" in kind else HB.make(kind, look)
 			under = kind in UNDER_KINDS
 			flat = kind in FLAT_KINDS or flat_list
+			cur_kind = kind
 			if swap != "":   # (an older copy of the kind's script draws the dressing: does the check find what Ted saw?)
 				for c in b.get_children():
 					if c.name != "Mesh" and c.name != "Body":
@@ -583,7 +585,11 @@ func _scan(b: Node3D) -> Array:
 	if under:
 		found.append_array(_underside(space))
 	if flat:
-		found.append_array(_same_plane())
+		var sp := _same_plane()
+		if FLAT_KNOWN.has(cur_kind) and sp.size() <= FLAT_KNOWN[cur_kind] and not flat_list:
+			print("  %s: %d same-plane spots, known (at most %d)" % [cur_kind, sp.size(), FLAT_KNOWN[cur_kind]])
+		else:
+			found.append_array(sp)
 	body.free()
 	return found
 
@@ -593,14 +599,37 @@ func _scan(b: Node3D) -> Array:
 # gallery's corner posts were drawn twice; beams crossing at the corners shared their faces). Two triangles facing
 # the same way, within 3 mm of one plane, that overlap by more than 4 cm2 fight in the depth buffer. A pair only
 # counts where a camera could see it: not inside another closed part (two beams crossing in a post never show).
+# Two faces of one part (joined across shared edges) are not counted: one helper, one colour, alike either way.
 # One finding per 0.5 m and facing. FLAT_KINDS fail on any; --flat counts them on every kind.
-const FLAT_KINDS := ["medieval/building_lumbermill_blue"]
+const FLAT_KINDS := UNDER_KINDS   # (every village model: refined_village_a.gd `unfight`)
+# Left after `unfight` (Dec 17: 1,106 spots on the village set down to these): at most this many a kind, so a new one
+# still fails. The church's stone is left as built (see refined_village_a.gd `_build`). Take a kind out at 0.
+const FLAT_KNOWN := {"medieval/building_church_blue": 64, "medieval/building_stage_C": 2}
 
 
 func _same_plane() -> Array:
 	var nt := tv.size() / 3
 	flat_box = {}
 	flat_tris = {}
+	# parts as refined_village_a.gd `unfight` sees them: triangles joined across shared edges. Two faces of one part come
+	# from one helper in one colour and shade alike either way, so they are not counted.
+	var epar := PackedInt32Array(range(nt))
+	var edge := {}
+	for t in nt:
+		for k in 3:
+			var a := tv[t * 3 + k]
+			var c := tv[t * 3 + (k + 1) % 3]
+			var key := Vector2i(mini(a, c), maxi(a, c))
+			var o = edge.get(key)
+			if o == null:
+				edge[key] = t
+			else:
+				var ra := _find(epar, t)
+				var ro := _find(epar, o)
+				if ra != ro:
+					epar[ro] = ra
+	for t in nt:
+		epar[t] = _find(epar, t)
 	var buckets := {}
 	for t in nt:
 		var n := tn[t]
@@ -631,7 +660,7 @@ func _same_plane() -> Array:
 				q1.append(Vector2(pos[tv[t1 * 3 + k]].dot(ax), pos[tv[t1 * 3 + k]].dot(ay)))
 			for j in range(i + 1, near.size()):
 				var t2 := near[j]
-				if n.dot(tn[t2]) < 0.9995 or absf(n.dot(pos[tv[t2 * 3]]) - d1) > 0.003:
+				if epar[t2] == epar[t1] or n.dot(tn[t2]) < 0.9995 or absf(n.dot(pos[tv[t2 * 3]]) - d1) > 0.003:
 					continue
 				var q2 := PackedVector2Array()
 				for k in 3:

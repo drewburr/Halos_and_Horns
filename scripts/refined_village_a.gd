@@ -522,7 +522,8 @@ static func _build(root: Node3D, id: String, make: Callable) -> void:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash(id)
 		make.call(k, rng)
-		var out := _finish(k)
+		# (the church's stone is left as built: moving it opens a gap under its gilt orb, tests/test_faces.gd finds)
+		var out := unfight(_finish(k), ["water", "glow", "beer", "gold"] + (["stone"] if "church" in id else []))
 		var so := sole(out, ["canvas", "water", "glow", "beer"])
 		if so != null:
 			out.append(["sole", so])
@@ -767,6 +768,293 @@ static func sole(made: Array, skip := []) -> ArrayMesh:
 # The sole goes in as a one-copy MultiMeshInstance3D named "Sole": `RM._stand` and `_fit` stand a model on the lowest of
 # its MeshInstances, and the sole (4 mm under the foot, a cell past its edges) must not lift or shift the building; it
 # is moved along with the rest. No collision (Models builds that from MeshInstances), no shadow.
+# Same-plane faces (Ted, Dec 17: the lumber mill "flickers a little between different wall-states"; every village
+# model had such pairs: watermill ~1,000, castle, church...). Two faces facing the same way within 3 mm of one plane,
+# overlapping by more than 4 cm2, fight in the depth buffer. After a model is built, its parts (triangles joined across
+# shared edges, corners welded 0.5 mm apart) are checked pair by pair; of each fighting pair the smaller part is made
+# thinner along the face's normal about its middle, so that face ends 4.5 mm inside the other's plane (both its faces
+# there move in alike), or, if it is thin, moved back that far; where both parts of a pair would move alike, one goes
+# 4.5 mm further in.
+# Up to ten passes (a part moved can meet another; most models settle in two or three). `skip`: buckets left alone.
+const UNFIGHT_GAP := 0.004   # (wider than the test's 3 mm: a model is scaled a little after this, to its size)
+const UNFIGHT_AREA := 0.0004
+
+
+static func unfight(made: Array, skip := []) -> Array:
+	for pass_i in 10:
+		var moves := _fights(made, skip)
+		if moves.is_empty():
+			break
+		made = _apply_moves(made, moves, skip)
+	return made
+
+
+# Everything _fights and _apply_moves share: [entry, surface] per vertex run, welded ids, parts.
+static func _gather_parts(made: Array, skip: Array) -> Dictionary:
+	var pos := PackedVector3Array()
+	var runs := []   # [entry index, surface, first vertex, vertex count, indices]
+	var weld := {}
+	var wid := PackedInt32Array()
+	for ei in made.size():
+		var e: Array = made[ei]
+		if not e[1] is ArrayMesh:
+			continue
+		var mesh: ArrayMesh = e[1]
+		for si in mesh.get_surface_count():
+			if mesh.surface_get_primitive_type(si) != Mesh.PRIMITIVE_TRIANGLES:
+				continue
+			var arr := mesh.surface_get_arrays(si)
+			var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var idx = arr[Mesh.ARRAY_INDEX]
+			if idx == null or (idx as PackedInt32Array).size() == 0:
+				idx = PackedInt32Array(range(vs.size()))
+			runs.append([ei, si, pos.size(), vs.size(), idx, e[0] in skip])
+			for v in vs:
+				var key := Vector3i(roundi(v.x * 2000.0), roundi(v.y * 2000.0), roundi(v.z * 2000.0))
+				var id = weld.get(key)
+				if id == null:
+					id = weld.size()
+					weld[key] = id
+				wid.append(id)
+				pos.append(v)
+	# parts: triangles joined across shared (welded) edges. (Not through a shared corner alone: two rafters crossing
+	# at a ridge touch at a point and are two parts.)
+	# (skipped buckets are gathered too: a part joined to one, such as the stone a gilt cross's open rim sits on, stays)
+	var tris := PackedInt32Array()   # global vertex ids, 3 a triangle
+	var tskip := PackedByteArray()
+	for r: Array in runs:
+		var base: int = r[2]
+		var idx: PackedInt32Array = r[4]
+		for t in range(0, idx.size() - 2, 3):
+			for k in 3:
+				tris.append(base + idx[t + k])
+			tskip.append(1 if r[5] else 0)
+	var nt := tris.size() / 3
+	var par := PackedInt32Array(range(nt))
+	var edge := {}
+	# (and triangles sharing one vertex of the buffer: it can only move one way)
+	var vfirst := PackedInt32Array()
+	vfirst.resize(pos.size())
+	vfirst.fill(-1)
+	for t in nt:
+		for k in 3:
+			var v := tris[t * 3 + k]
+			if vfirst[v] < 0:
+				vfirst[v] = t
+			else:
+				var ra := _uf_find(par, t)
+				var ro := _uf_find(par, vfirst[v])
+				if ra != ro:
+					par[ro] = ra
+	for t in nt:
+		for k in 3:
+			var a := wid[tris[t * 3 + k]]
+			var b := wid[tris[t * 3 + (k + 1) % 3]]
+			var key := Vector2i(mini(a, b), maxi(a, b))
+			var o = edge.get(key)
+			if o == null:
+				edge[key] = t
+			else:
+				var ra := _uf_find(par, t)
+				var ro := _uf_find(par, o)
+				if ra != ro:
+					par[ro] = ra
+	var tpart := PackedInt32Array()
+	tpart.resize(nt)
+	var vpart := PackedInt32Array()
+	vpart.resize(pos.size())
+	vpart.fill(-1)
+	var pskip := {}
+	for t in nt:
+		tpart[t] = _uf_find(par, t)
+		if tskip[t] == 1:
+			pskip[tpart[t]] = true
+		for k in 3:
+			if vpart[tris[t * 3 + k]] < 0:
+				vpart[tris[t * 3 + k]] = tpart[t]
+	return {"pos": pos, "runs": runs, "tris": tris, "vpart": vpart, "tpart": tpart, "tskip": tskip, "pskip": pskip}
+
+
+static func _uf_find(par: PackedInt32Array, i: int) -> int:
+	while par[i] != i:
+		par[i] = par[par[i]]
+		i = par[i]
+	return i
+
+
+# Which parts to move: {part: [normals]} (each part only once a normal).
+static func _fights(made: Array, skip: Array) -> Dictionary:
+	var g := _gather_parts(made, skip)
+	var pos: PackedVector3Array = g["pos"]
+	var tris: PackedInt32Array = g["tris"]
+	var vpart: PackedInt32Array = g["vpart"]
+	var tpart: PackedInt32Array = g["tpart"]
+	var tskip: PackedByteArray = g["tskip"]
+	var pskip: Dictionary = g["pskip"]
+	var nt := tris.size() / 3
+	var tn := PackedVector3Array()
+	tn.resize(nt)
+	var buckets := {}
+	for t in nt:
+		if tskip[t] == 1:
+			continue
+		var a := pos[tris[t * 3]]
+		var n := (pos[tris[t * 3 + 2]] - a).cross(pos[tris[t * 3 + 1]] - a)   # (clockwise is the front)
+		if n.length_squared() < 1e-12:
+			continue
+		n = n.normalized()
+		tn[t] = n
+		var key := Vector4i(roundi(n.x * 40.0), roundi(n.y * 40.0), roundi(n.z * 40.0), floori(n.dot(a) / UNFIGHT_GAP))
+		if not buckets.has(key):
+			buckets[key] = PackedInt32Array()
+		buckets[key].append(t)
+	var size := {}   # part -> its box
+	for i in pos.size():
+		var pt := vpart[i]
+		if pt >= 0:
+			size[pt] = AABB(pos[i], Vector3.ZERO) if not size.has(pt) else (size[pt] as AABB).expand(pos[i])
+	var moves := {}
+	var pairs := []
+	for key: Vector4i in buckets:
+		var mine: PackedInt32Array = buckets[key]
+		var near := mine.duplicate()
+		var up := Vector4i(key.x, key.y, key.z, key.w + 1)
+		if buckets.has(up):
+			near.append_array(buckets[up])
+		if near.size() < 2:
+			continue
+		var n := tn[mine[0]]
+		var ax := n.cross(Vector3.UP if absf(n.y) < 0.9 else Vector3.RIGHT).normalized()
+		var ay := n.cross(ax)
+		var flat := []   # per triangle in near: [x0, index in near, 2D points, 2D box]
+		for i in near.size():
+			var t := near[i]
+			var q := PackedVector2Array()
+			for k in 3:
+				var p := pos[tris[t * 3 + k]]
+				q.append(Vector2(p.dot(ax), p.dot(ay)))
+			var bx := Rect2(q[0], Vector2.ZERO).expand(q[1]).expand(q[2])
+			flat.append([bx.position.x, i, q, bx])
+		flat.sort_custom(func(u, v): return u[0] < v[0])   # (a sweep along x: only boxes that overlap in x are tried)
+		var nm := mine.size()
+		for a in flat.size():
+			var fa: Array = flat[a]
+			var i: int = fa[1]
+			var t1 := near[i]
+			var n1 := tn[t1]
+			var d1 := n1.dot(pos[tris[t1 * 3]])
+			var p1 := tpart[t1]
+			var ra: Rect2 = fa[3]
+			for b in range(a + 1, flat.size()):
+				var fb: Array = flat[b]
+				if fb[0] > ra.end.x:
+					break
+				var j: int = fb[1]
+				if i >= nm and j >= nm:
+					continue   # (both in the next bucket: tried there)
+				var t2 := near[j]
+				var p2 := tpart[t2]
+				if p2 == p1 or n1.dot(tn[t2]) < 0.9995 or absf(n1.dot(pos[tris[t2 * 3]]) - d1) > UNFIGHT_GAP:
+					continue
+				if not ra.intersects(fb[3]):
+					continue
+				var area := 0.0
+				for poly: PackedVector2Array in Geometry2D.intersect_polygons(fa[2], fb[2]):
+					for k in poly.size():
+						area += poly[k].cross(poly[(k + 1) % poly.size()]) * 0.5
+				if absf(area) < UNFIGHT_AREA:
+					continue
+				var b1: AABB = size[p1]
+				var b2: AABB = size[p2]
+				var who := p1 if b1.get_volume() + b1.size.length() * 1e-4 < b2.get_volume() + b2.size.length() * 1e-4 else p2
+				if pskip.has(who):
+					if pskip.has(p1 + p2 - who):
+						continue
+					who = p1 + p2 - who
+				var nk := n1.abs().snapped(Vector3.ONE * 0.01)
+				# how far its face must go in: past the other's plane and 4.5 mm on (beyond UNFIGHT_GAP) if it stands out of it
+				var dd := n1.dot(pos[tris[t2 * 3]]) - d1
+				var lead := -dd if who == p1 else dd
+				var m := maxf(lead, 0.0) + 0.0045
+				if not moves.has(who):
+					moves[who] = {}
+				if moves[who].has(nk):
+					moves[who][nk][2] = maxf(moves[who][nk][2], m)
+				else:
+					moves[who][nk] = [n1.abs(), Vector3.ZERO, m]
+				pairs.append([p1, p2, nk, n1])
+	# a pair whose two parts are both made thinner the same way stays in one plane: one of them goes 4.5 mm further in
+	for e: Array in pairs:
+		var a: int = e[0]
+		var b: int = e[1]
+		if moves.has(a) and moves.has(b) and (moves[a] as Dictionary).has(e[2]) and (moves[b] as Dictionary).has(e[2]):
+			if absf(moves[a][e[2]][2] - moves[b][e[2]][2]) < UNFIGHT_GAP:
+				moves[maxi(a, b)][e[2]][2] = maxf(moves[a][e[2]][2], moves[b][e[2]][2]) + 0.0045
+	return moves
+
+
+# Make each part thinner along its normals (or move a sheet back), then put the meshes back together.
+static func _apply_moves(made: Array, moves: Dictionary, skip: Array) -> Array:
+	var g := _gather_parts(made, skip)   # (the same gathering as _fights': the same part ids)
+	var pos: PackedVector3Array = g["pos"]
+	var vpart: PackedInt32Array = g["vpart"]
+	var span := {}   # [part, normal key] -> [lo, hi]
+	for i in pos.size():
+		var pt := vpart[i]
+		if not moves.has(pt):
+			continue
+		for nk in moves[pt]:
+			var n: Vector3 = moves[pt][nk][0]
+			var d := pos[i].dot(n)
+			var key := "%d|%s" % [pt, nk]
+			span[key] = Vector2(d, d) if not span.has(key) else Vector2(minf(span[key].x, d), maxf(span[key].y, d))
+	for i in pos.size():
+		var pt := vpart[i]
+		if not moves.has(pt):
+			continue
+		var p := pos[i]
+		for nk in moves[pt]:
+			var n: Vector3 = moves[pt][nk][0]
+			if moves[pt][nk][1] != Vector3.ZERO:
+				p += moves[pt][nk][1]
+				continue
+			var sp: Vector2 = span["%d|%s" % [pt, nk]]
+			var ext := sp.y - sp.x
+			var m: float = moves[pt][nk][2]
+			if ext < 4.0 * m + 0.01:
+				p -= n * m
+			elif n.y > 0.99 and absf(sp.x) < 0.002:
+				# standing on the ground: only its top comes down (its foot stays on the ground, where `sole` finds it)
+				var d := p.dot(n)
+				p += n * ((sp.x + (d - sp.x) * (ext - m) / ext) - d)
+			else:
+				var mid := (sp.x + sp.y) * 0.5
+				var d := p.dot(n)
+				p += n * ((mid + (d - mid) * (ext - 2.0 * m) / ext) - d)
+		pos[i] = p
+	var out := made.duplicate()
+	var by_entry := {}
+	for r: Array in g["runs"]:
+		if not by_entry.has(r[0]):
+			by_entry[r[0]] = {}
+		by_entry[r[0]][r[1]] = r
+	for ei: int in by_entry:
+		if made[ei][0] in skip:
+			continue   # (never moved)
+		var src: ArrayMesh = made[ei][1]
+		var mesh := ArrayMesh.new()
+		for si in src.get_surface_count():
+			var arr := src.surface_get_arrays(si)
+			if by_entry[ei].has(si):
+				var r: Array = by_entry[ei][si]
+				arr[Mesh.ARRAY_VERTEX] = pos.slice(r[2], r[2] + r[3])
+			mesh.add_surface_from_arrays(src.surface_get_primitive_type(si), arr)
+			mesh.surface_set_material(mesh.get_surface_count() - 1, src.surface_get_material(si))
+			mesh.surface_set_name(mesh.get_surface_count() - 1, src.surface_get_name(si))
+		out[ei] = [made[ei][0], mesh]
+	return out
+
+
 static func put_sole(root: Node3D, mesh: ArrayMesh, at := Transform3D.IDENTITY) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
