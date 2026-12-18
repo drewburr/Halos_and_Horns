@@ -1,526 +1,486 @@
-# Heavenly / Hellish Watermill (holy_houses.gd calls build() and adjust(); see its header for the API).
-# Base: medieval/building_watermill_blue (refined_village_b.gd `_watermill`): a stone storey (x +-2.62, z -0.5..2.68,
-# to 2.9) with a round-headed door in its right wall (x = 2.62, z 1.08), two framed storeys over it (jetty beam at
-# 4.95, wall plate 7.05), a stair up the front left to the upper door, a slate roof with its ridge along x (y 9.2,
-# z 1.42; eaves 7.2 at z 3.66 and -0.82), bargeboards and finial posts at the gables (x +-2.98), a dormer front and
-# back, and at the back an overshot wheel (axle along z at x 0, y 3.65; rims at z -2.95 and -1.02, radius 3.12) on a
-# stone pier (z -3.08..-3.708). Building space = the builder's (the fit leaves it as it is).
-#
-# adjust() recolours the wheel (its rims, arms, buckets and sole are told apart per triangle in m_lumber):
-#   heaven: white rims, gold arms, white buckets going gold at their lips; the iron hub and axle gilded;
-#   hell:   charred rims and sole, bone arms (spokes) and bone buckets (paddles); the hub stays iron.
-# build():
-#   heaven: gilt halo bands round both faces of the wheel, gilt sun rays laid on the arms, a sunburst with a halo on
-#           the pier where the axle ends; a race of glowing water under the wheel between marble kerbs; feathered
-#           gilt wings hanging from every bargeboard (white ones on the golden roof), halo finials on the gable posts
-#           and dormers, gilt cresting on the ridge, winged halos in both gables, over the upper door and over the
-#           side door (with a gilt arch round it), gilt bands along the jetty and the stone storey's coping.
-#   hell:   iron straps round the wheel's faces, bone claws out of its rims, an iron boss on the pier with a skull and
-#           an ember ring; a race of lava under the wheel between basalt kerbs; great bone horns grown out of the
-#           verges at both gables and spurs lower down, iron spikes on the gable posts and dormers, a vertebra ridge,
-#           horned skulls on the gables' king posts, a skull over the upper door, tusks up the side door with a skull
-#           keystone, an iron chain swagged along the jetty. (Glass glows warm or ember from the core.)
+# Heavenly / Hellish Watermill (base medieval/building_watermill_blue: refined_village_b.gd `_watermill_body`: a
+# stone storey (x +-2.62, z -0.5..2.68, to 2.9) with a round-headed door on the right (+x) wall and small windows,
+# two framed storeys over it (jettied at 4.95, wall plate 7.05), a stone stair up the front-left to a landing and the
+# upper door, a slate roof (ridge along x at z 1.42, 9.2) with a dormer each side, finial posts at the gables; at the
+# back an overshot wheel (axle along z at (0, 3.65), rims at z -2.95 / -1.02, buckets out to r 3.12) on a stone pier
+# (z -3.708..-3.08); two sacks by the side door).
+# Third pass (note #25, Dec 18), rebuilt from an empty file. The base model had no water: now each has its own.
+#   heaven: the mill on the river of the water of life (Revelation 22). A little cloud at the head of a wooden flume
+#     pours crystal water into it; the flume runs on a trestle over the wheel and the water falls onto the buckets,
+#     runs off them below into a clear pool edged with white stone, white water lilies on it. It grinds the wheat of
+#     heaven: golden sheaves by the side door, an open sack of white flour with a gilt cord, a mat on the step, a
+#     brass lantern. Somebody loves it: blue shutters at the front windows, a window box of lilies on the stone sill,
+#     a white rose climbing the stair and its newel post, pots of white flowers up the steps, lilies along the left
+#     wall, small gilt finials on the gable posts, doves.
+#   hell: the tar mill that grinds teeth ("weeping and gnashing of teeth"): its flume runs with black tar, leaking at
+#     the head down the trestle and through a gap where a side board fell off; tar pours over the wheel (buckets
+#     broken out of it, tar dripping off the rest) into a black pool with bubbles, its kerb broken, a fish's skeleton
+#     on it. By the side door an open sack heaped with teeth, teeth spilt in the grass, the door chained and
+#     padlocked. Neglect: windows boarded, shutters hanging off one hinge, soot over the windows, a hole burnt through
+#     the roof, slates slipped and fallen, rubble, dead brambles, a cobweb in the wheel's arms, a sickly lantern,
+#     ravens; the skull set in the pier's back like a keystone.
+# The fit is identity: everything is placed in the builder's coordinates. The shared parts are the mills' kit in
+# lumbermill.gd.
 extends RefCounted
 
 const HH = preload("res://scripts/holy_houses.gd")
+const LM = preload("res://scripts/holy_houses/lumbermill.gd")
+const WM = preload("res://scripts/holy_houses/windmill.gd")
 const CC = preload("res://scripts/crooked_crypt.gd")
 
+const GOLD := Color(0.96, 0.8, 0.42)
 const WC := Vector3(0, 3.65, 0)        # the wheel's middle (x, y)
+const WR := 3.12                       # to its buckets' outer edge
 const WZ0 := -2.95                     # its rims (z)
 const WZ1 := -1.02
-const RI := 2.78                       # the sole (inner edge of the felloes)
-const RF := 2.93                       # the felloes' middle
-const PZ0 := -3.708                    # the pier's back face
-const PZ1 := -3.08                     # its front face
-const YR := 9.2                        # the ridge
-const ZR := 1.42
-const SLOPE := 2.0 / 2.24
-const XB := 3.005                      # the bargeboards' outer face (|x|)
-const DOOR := Vector3(2.62, 0.0, 1.08) # the side door: wall face x, its middle z (0.95 wide, round head, 2.0 high)
-
-const GOLD := Color(0.96, 0.8, 0.42)
-const WHITE := Color(0.97, 0.96, 0.92)
-const BONE := Color(0.86, 0.8, 0.68)
-const BONE_TIP := Color(0.2, 0.15, 0.12)
-const IRON := Color(0.13, 0.11, 0.1)
-
-static var _adj := {}
-static var _own := {}
+const ZC := -1.985                     # the wheel's (and the flume's) middle in z
+const FX0 := 0.35                      # the flume: its open end over the wheel ...
+const FX1 := 3.42                      # ... its head over the trestle
+const FY := 6.95                       # its floor's underside
+const TX := 3.3                        # the trestle's legs (x)
+const PZ0 := -3.708                    # the pier
+const PZ1 := -3.08
+const BROKEN := [2, 7, 13, 18, 24, 29, 35]   # hell: buckets gone (of 40, from +x anticlockwise)
 
 
-static func build(k, hv: bool, look: int) -> void:
-	if hv:
-		_holy_wheel(k)
-		_holy_roof(k, look)
-		_holy_walls(k)
-	else:
-		_hell_wheel(k, look)
-		_hell_roof(k)
-		_hell_walls(k)
-	_race(k, hv)
+static func F(p: Vector3) -> Vector3:
+	return p
 
 
 static func material(bucket: String) -> Material:
-	if _own.has(bucket):
-		return _own[bucket]
-	var m: Material
-	if bucket == "own_bone" or bucket == "own_skull":
-		m = HH._mat("horn")
-	elif bucket == "own_water":
-		var w := StandardMaterial3D.new()
-		w.albedo_color = Color(0.78, 0.9, 1.0)
-		w.roughness = 0.08
-		w.metallic_specular = 0.8
-		w.emission_enabled = true
-		w.emission = Color(0.6, 0.8, 1.0)
-		w.emission_energy_multiplier = 0.7
-		m = w
-	else:   # own_gfeather (gilt) / own_wfeather (white): thin sheets, seen from both sides
-		var f := StandardMaterial3D.new()
-		f.vertex_color_use_as_albedo = true
-		f.vertex_color_is_srgb = true
-		f.albedo_color = Color.WHITE
-		f.cull_mode = BaseMaterial3D.CULL_DISABLED
-		f.metallic = 0.55 if bucket == "own_gfeather" else 0.0
-		f.roughness = 0.32 if bucket == "own_gfeather" else 0.6
-		m = f
-	_own[bucket] = m
-	return m
+	return LM.mat(bucket)
 
 
-# ---------------------------------------------------------------- the base model, changed
+static func build(k, hv: bool, look: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5161 + (0 if hv else 70) + look * 13
+	var C := LM.pal(hv, look)
+	_flume(k, hv, C, rng)
+	_pool(k, hv, C, rng)
+	if hv:
+		_heaven(k, C, rng)
+	else:
+		_hell(k, C, rng, look)
 
+
+# Hell: buckets knocked out of the wheel.
+static var _adj := {}
 static func adjust(root: Node3D, hv: bool, look: int) -> void:
-	for mi in root.find_children("m_*", "MeshInstance3D", true, false):
+	if hv:
+		return
+	for mi in root.find_children("m_lumber", "MeshInstance3D", true, false):
 		var m: MeshInstance3D = mi
 		if not (m.mesh is ArrayMesh):
 			continue
-		var nm := String(m.name)
-		if nm == "m_lumber" or (nm == "m_iron" and hv):
-			var key := "%d:%s:%s:%d" % [m.mesh.get_instance_id(), nm, hv, look]
-			if not _adj.has(key):
-				_adj[key] = _recoloured(m.mesh, nm, hv, look)
-			m.mesh = _adj[key]
+		var key := "%d" % m.mesh.get_instance_id()
+		if not _adj.has(key):
+			_adj[key] = LM.recut(m.mesh, func(p: Vector3) -> bool: return _gone(p))
+		m.mesh = _adj[key]
 
 
-# Which part of the wheel a triangle (its centroid) belongs to: "" not the wheel, "hub", "arm", "felloe", "sole",
-# "bucket".
-static func _part(c: Vector3) -> String:
-	if c.z < WZ0 - 0.2 or c.z > WZ1 + 0.2:
-		return ""
-	var r := Vector2(c.x - WC.x, c.y - WC.y).length()
-	if r > 3.2:
-		return ""
-	if r < 0.42:
-		return "hub"
-	if absf(c.z - WZ0) < 0.09 or absf(c.z - WZ1) < 0.09:
-		return "felloe" if r > 2.76 else "arm"
-	if c.z < WZ0 or c.z > WZ1:
-		return ""
-	return "sole" if r < 2.79 else "bucket"
+static func _gone(p: Vector3) -> bool:
+	if p.z < WZ0 + 0.04 or p.z > WZ1 - 0.04:
+		return false
+	var d := Vector2(p.x - WC.x, p.y - WC.y)
+	var r := d.length()
+	if r < 2.795 or r > 3.2:
+		return false
+	var a := fposmod(d.angle(), TAU)
+	for i: int in BROKEN:
+		if absf(angle_difference(a, TAU * i / 40.0)) < 0.075:
+			return true
+	return false
 
 
-static func _wheel_col(part: String, r: float, src: Color, hv: bool, look: int) -> Color:
-	var base: Color
-	match part:
-		"felloe":
-			base = Color(0.95, 0.93, 0.88) if hv else (Color(0.1, 0.07, 0.06) if look == 0 else Color(0.15, 0.075, 0.055))
-		"arm":
-			base = GOLD if hv else BONE
-		"sole":
-			base = Color(0.86, 0.8, 0.68) if hv else Color(0.05, 0.035, 0.03)
-		"bucket":
-			if hv:
-				base = WHITE.lerp(GOLD, smoothstep(2.98, 3.1, r))
-			else:
-				base = Color(0.8, 0.74, 0.62).lerp(Color(0.35, 0.27, 0.2), smoothstep(3.0, 3.12, r))
-		_:
-			return src
-	var f := clampf(0.9 + (src.get_luminance() - 0.4) * 0.5, 0.8, 1.08)
-	return Color(minf(base.r * f, 1.0), minf(base.g * f, 1.0), minf(base.b * f, 1.0), src.a)
+# ================================================================ both: the flume, the pool
+
+# The flume (launder): a wooden trough on a trestle at +x, struts back to the mill's wall, running over the wheel's
+# top; water (heaven) or tar (hell) in it and pouring off its open end onto the buckets.
+static func _flume(k, hv: bool, C: Dictionary, rng: RandomNumberGenerator) -> void:
+	var ob: SurfaceTool = k.st("own_oak_holy" if hv else "own_oak_hell")
+	var wood: Color = Color(0.62, 0.48, 0.34) if hv else C["board"].darkened(0.3)
+	var L := FX1 - FX0
+	var xm := (FX0 + FX1) * 0.5
+	# the trough: a floor, two sides (hell: a length of the near side gone), a closed head
+	k.board(ob, Vector3(xm, FY + 0.025, ZC), Vector3(L, 0.05, 0.76), wood, Basis(), 0.006)
+	for sz: float in [-1.0, 1.0]:
+		var z := ZC + sz * 0.355
+		if not hv and sz > 0.0:
+			for e: Array in [[FX0, 1.2], [1.95, FX1]]:
+				k.board(ob, Vector3((float(e[0]) + float(e[1])) * 0.5, FY + 0.175, z), Vector3(float(e[1]) - float(e[0]), 0.25, 0.05), wood.darkened(0.05), Basis(), 0.006)
+		else:
+			k.board(ob, Vector3(xm, FY + 0.175, z), Vector3(L, 0.25, 0.05), wood.darkened(0.05), Basis(), 0.006)
+	k.board(ob, Vector3(FX1 - 0.025, FY + 0.175, ZC), Vector3(0.05, 0.25, 0.66), wood.darkened(0.08), Basis(), 0.006)
+	for x: float in [0.9, 1.6, 2.3, 3.0]:   # (cleats round it)
+		k.board(ob, Vector3(x, FY - 0.02, ZC), Vector3(0.08, 0.04, 0.84), wood.darkened(0.12), Basis(), 0.004)
+		for sz: float in [-1.0, 1.0]:
+			if not hv and sz > 0.0 and x > 1.15 and x < 2.0:
+				continue
+			k.board(ob, Vector3(x, FY + 0.13, ZC + sz * 0.4), Vector3(0.08, 0.3, 0.04), wood.darkened(0.12), Basis(), 0.004)
+	# the trestle: two legs, a cap beam under the trough, a cross brace, knee braces out under it
+	for sz: float in [-1.0, 1.0]:
+		k.board(ob, Vector3(TX, (FY - 0.04) * 0.5, ZC + sz * 0.42), Vector3(0.12, FY - 0.04, 0.12), wood.darkened(0.1), Basis(), 0.008)
+		var a := Vector3(TX - 0.06, 6.15, ZC + sz * 0.3)
+		var b := Vector3(2.5, FY - 0.04, ZC + sz * 0.3)
+		_beam(k, ob, a, b, Vector3.BACK, 0.09, 0.09, wood.darkened(0.15))
+	k.board(ob, Vector3(TX, FY - 0.09, ZC), Vector3(0.14, 0.1, 1.04), wood.darkened(0.05), Basis(), 0.006)
+	_beam(k, ob, Vector3(TX + 0.1, 0.5, ZC - 0.36), Vector3(TX + 0.1, 6.6, ZC + 0.36), Vector3.RIGHT, 0.07, 0.07, wood.darkened(0.18))
+	k.board(ob, Vector3(TX, 1.2, ZC), Vector3(0.07, 0.1, 0.72), wood.darkened(0.15), Basis(), 0.005)
+	# iron struts from its end back to the mill's wall
+	var ir: SurfaceTool = k.st("gilt" if hv else "iron")
+	for sz: float in [-1.0, 1.0]:
+		LM.bar(k, ir, Vector3(0.6, FY - 0.012, ZC + sz * 0.3), Vector3(0.6, 6.78, -0.53), 0.018, C["metal"], 6)
+		k.cbox(ir, Vector3(0.6, 6.78, -0.533), Vector3(0.09, 0.12, 0.012), 0.003, C["metal"])
+	# the water or tar in it, and pouring off its end onto the wheel
+	var st: SurfaceTool = k.st("own_water" if hv else "own_tar")
+	var col := Color(0.72, 0.9, 1.0, 0.55) if hv else Color(0.03, 0.025, 0.02)
+	var ys := FY + (0.14 if hv else 0.12)
+	k.quad(st, Vector3(FX0, ys, ZC - 0.33), Vector3(FX1 - 0.05, ys, ZC - 0.33), Vector3(FX1 - 0.05, ys, ZC + 0.33), Vector3(FX0, ys, ZC + 0.33), col, Vector3.UP)
+	var prev := []
+	for i in 7:
+		var t := float(i) / 6.0
+		var x := FX0 - 0.95 * t
+		var y := ys - 0.06 * t - (ys - 6.79) * t * t
+		var w := 0.3 - 0.04 * t
+		var row := [Vector3(x, y, ZC - w), Vector3(x, y, ZC + w)]
+		if i > 0:
+			k.quad(st, prev[0], prev[1], row[1], row[0], col, Vector3(0.3, 1, 0))
+		prev = row
+	# off the buckets at the bottom left, falling into the pool
+	var a0 := deg_to_rad(212.0)
+	var top := WC + Vector3(cos(a0), sin(a0), 0) * (WR - 0.05)
+	var prev2 := []
+	for i in 6:
+		var t := float(i) / 5.0
+		var p := top + Vector3(-0.12 * t, -(top.y - 0.08) * t, 0)
+		var w := 0.26 + 0.06 * t
+		var row := [p + Vector3(0, 0, ZC - 0.15 - w), p + Vector3(0, 0, ZC - 0.15 + w)]
+		if i > 0:
+			k.quad(st, prev2[0], prev2[1], row[1], row[0], col, Vector3(-1, 0, 0))
+		prev2 = row
 
 
-static func _recoloured(src: ArrayMesh, nm: String, hv: bool, look: int) -> ArrayMesh:
-	var out := ArrayMesh.new()
-	for si in src.get_surface_count():
-		var arrays := src.surface_get_arrays(si)
-		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		if arrays[Mesh.ARRAY_COLOR] != null:
-			var cols: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
-			var idx = arrays[Mesh.ARRAY_INDEX]
-			if idx == null:
-				idx = PackedInt32Array(range(verts.size()))
-			var done := {}
-			for t in range(0, (idx as PackedInt32Array).size(), 3):
-				var c := (verts[idx[t]] + verts[idx[t + 1]] + verts[idx[t + 2]]) / 3.0
-				var part := _part(c)
-				if part == "":
-					continue
-				for q in 3:
-					var vi: int = idx[t + q]
-					if done.has(vi):
-						continue
-					done[vi] = true
-					if nm == "m_iron":
-						if part == "hub" or Vector2(verts[vi].x - WC.x, verts[vi].y - WC.y).length() < 0.42:
-							var f := clampf(0.85 + cols[vi].get_luminance() * 0.4, 0.85, 1.1)
-							cols[vi] = Color(minf(GOLD.r * f, 1.0), minf(GOLD.g * f, 1.0), minf(GOLD.b * f, 1.0), cols[vi].a)
-					else:
-						var p := verts[vi]
-						cols[vi] = _wheel_col(part, Vector2(p.x - WC.x, p.y - WC.y).length(), cols[vi], hv, look)
-			arrays[Mesh.ARRAY_COLOR] = cols
-		var fmt := src.surface_get_format(si)
-		var flags := 0
-		for ch in 4:
-			var sh := Mesh.ARRAY_FORMAT_CUSTOM_BASE + ch * Mesh.ARRAY_FORMAT_CUSTOM_BITS
-			flags |= ((fmt >> sh) & Mesh.ARRAY_FORMAT_CUSTOM_MASK) << sh
-		out.add_surface_from_arrays(src.surface_get_primitive_type(si), arrays, [], {}, flags)
-		out.surface_set_material(out.get_surface_count() - 1, src.surface_get_material(si))
-		out.surface_set_name(out.get_surface_count() - 1, src.surface_get_name(si))
-	return out
+static func _beam(k, st: SurfaceTool, a: Vector3, b: Vector3, wdir: Vector3, wid: float, dep: float, col: Color) -> void:
+	var d := b - a
+	var L := d.length()
+	d /= L
+	var y := (wdir - d * wdir.dot(d)).normalized()
+	k.board(st, (a + b) * 0.5, Vector3(L, wid, dep), col, Basis(d, y, d.cross(y)), 0.005)
 
 
-# ---------------------------------------------------------------- the wheel
-
-# A ring along the felloes' 20-sided polygon at radius r, on the outer face of rim z (out: -1 the back, +1 the front).
-static func _rim_ring(k, s: SurfaceTool, r: float, z: float, rad: float, col: Color) -> void:
-	var pts := []
-	for i in 20:
-		var a := TAU * i / 20.0
-		pts.append(WC + Vector3(cos(a) * r, sin(a) * r, z))
-	k.grp(s)
-	k.tube(s, pts, rad, col, 6, false, true)
-
-
-static func _holy_wheel(k) -> void:
-	var g: SurfaceTool = k.st("gilt")
-	for e: Array in [[WZ0, -1.0], [WZ1, 1.0]]:
-		var zf: float = float(e[0]) + float(e[1]) * (0.05 + 0.026)
-		for r: float in [2.88, 3.03]:
-			_rim_ring(k, g, r, zf, 0.021, GOLD)
-		# sun rays laid on the arms' outer faces: broad at the hub, to a point at the rim
-		var zr: float = float(e[0]) + float(e[1]) * 0.082
-		for i in 8:
-			var a := TAU * i / 8.0 + 0.2
-			var d := Vector3(cos(a), sin(a), 0)
-			var sd := Vector3(-sin(a), cos(a), 0)
-			var n := Vector3(0, 0, float(e[1]))
-			var b0 := WC + d * 0.45 + Vector3(0, 0, zr)
-			var tip := WC + d * 2.72 + Vector3(0, 0, zr)
-			var corners := [b0 + sd * 0.05, b0 + n * 0.012, b0 - sd * 0.05, b0 - n * 0.002]
-			k.grp(g)
-			for q in 4:
-				var p0: Vector3 = corners[q]
-				var p1: Vector3 = corners[(q + 1) % 4]
-				k.tri(g, p0, p1, tip, GOLD, (p0 + p1) * 0.5 - b0 - d * 0.01)
-			k.tri(g, corners[0], corners[1], corners[2], GOLD, -d)
-			k.tri(g, corners[0], corners[2], corners[3], GOLD, -d)
-	_sunburst(k)
+# The pool under the wheel (the tailrace): a bed, the water (heaven) or tar (hell) on it, a kerb of stones round it.
+static func _pool(k, hv: bool, C: Dictionary, rng: RandomNumberGenerator) -> void:
+	var x0 := -2.9
+	var x1 := 2.9
+	var z0 := -3.06
+	var z1 := -0.94
+	k.quad(k.st("paint"), Vector3(x0, 0.012, z0), Vector3(x1, 0.012, z0), Vector3(x1, 0.012, z1), Vector3(x0, 0.012, z1), Color(0.16, 0.32, 0.38) if hv else Color(0.02, 0.02, 0.02), Vector3.UP)
+	var st: SurfaceTool = k.st("own_water" if hv else "own_tar")
+	var col := Color(0.62, 0.86, 0.96, 0.6) if hv else Color(0.03, 0.025, 0.02)
+	k.quad(st, Vector3(x0, 0.07, z0), Vector3(x1, 0.07, z0), Vector3(x1, 0.07, z1), Vector3(x0, 0.07, z1), col, Vector3.UP)
+	var ks: SurfaceTool = k.st("own_stone_holy" if hv else "own_stone_hell")
+	var sc: Color = Color(0.93, 0.91, 0.87, 0.2) if hv else C["stone"]
+	var runs := [[Vector3(x0 - 0.07, 0, z1 + 0.07), Vector3(x1 + 0.07, 0, z1 + 0.07)], [Vector3(x1 + 0.07, 0, z1 + 0.07), Vector3(x1 + 0.07, 0, z0 - 0.07)],
+		[Vector3(x0 - 0.07, 0, z0 - 0.07), Vector3(x0 - 0.07, 0, z1 + 0.07)], [Vector3(1.16, 0, z0 - 0.07), Vector3(x1 + 0.07, 0, z0 - 0.07)],
+		[Vector3(x0 - 0.07, 0, z0 - 0.07), Vector3(-1.16, 0, z0 - 0.07)]]
+	var n := 0
+	for r: Array in runs:
+		var a: Vector3 = r[0]
+		var b: Vector3 = r[1]
+		var cnt := maxi(1, int(round(a.distance_to(b) / 0.55)))
+		var d := (b - a).normalized()
+		for i in cnt:
+			n += 1
+			var c := a.lerp(b, (i + 0.5) / cnt)
+			var ln := a.distance_to(b) / cnt - 0.02
+			var bas := Basis(d, Vector3.UP, d.cross(Vector3.UP))
+			if not hv and n % 5 == 2:
+				# a stone knocked out, lying askew in the grass
+				var inward := bas.z * -signf(bas.z.dot(c - Vector3(0, 0, -2.0)))
+				k.cbox(ks, c + inward * 0.3 + Vector3.UP * 0.035, Vector3(ln * 0.9, 0.12, 0.14), 0.02, sc, bas * Basis(Vector3.UP, 0.5) * Basis(Vector3.RIGHT, 0.25))
+				continue
+			k.cbox(ks, c + Vector3.UP * 0.065, Vector3(ln, 0.13, 0.14), 0.02, sc.darkened(rng.randf() * (0.08 if hv else 0.15)), bas)
 
 
-# A gilt sun on the pier's back face where the axle ends: a boss, twelve rays, the long ones holding a halo.
-static func _sunburst(k) -> void:
-	var g: SurfaceTool = k.st("gilt")
-	var n := Vector3.FORWARD
-	var c := Vector3(WC.x, WC.y, PZ0 - 0.004)
-	var axis := Basis(Vector3.RIGHT, Vector3.FORWARD, Vector3.UP)
-	k.lathe(g, [[0.0, 0.0, GOLD], [0.2, 0.0, null, true], [0.21, 0.025, null, true], [0.17, 0.06], [0.1, 0.09], [0.05, 0.11], [0.0, 0.12]], 24, c, Callable(), axis)
-	for j in 12:
-		var a := TAU * (j + 0.5) / 12.0
-		var d := Vector3(cos(a), sin(a), 0)
-		var sd := Vector3(-sin(a), cos(a), 0)
-		var ln := 0.56 if j % 2 == 0 else 0.38
-		var b0 := c + d * 0.16 + n * 0.035
-		var tip := c + d * ln + n * 0.035
-		var w := 0.045 if j % 2 == 0 else 0.035
-		var corners := [b0 + sd * w, b0 + n * 0.025, b0 - sd * w, b0 - n * 0.02]
-		k.grp(g)
-		for q in 4:
-			var p0: Vector3 = corners[q]
-			var p1: Vector3 = corners[(q + 1) % 4]
-			k.tri(g, p0, p1, tip, GOLD, (p0 + p1) * 0.5 - b0 + d * 0.01)
-	k.torus(g, c + n * 0.035, n, 0.565, 0.02, GOLD, 40, 6)
+# ================================================================ heaven
 
-
-static func _hell_wheel(k, look: int) -> void:
-	var s: SurfaceTool = k.st("iron")
-	for e: Array in [[WZ0, -1.0], [WZ1, 1.0]]:
-		_rim_ring(k, s, RF, float(e[0]) + float(e[1]) * (0.05 + 0.029), 0.026, IRON)
-	# bone claws out of the felloes' outer faces, raking back against the turn
-	var hs: SurfaceTool = k.st("horn")
-	for e: Array in [[WZ0, 0], [WZ1, 2]]:
-		for q in 5:
-			var i: int = int(e[1]) + 4 * q
-			var a := TAU * (i + 0.5) / 20.0
-			var d := Vector3(cos(a), sin(a), 0)
-			var t := Vector3(-sin(a), cos(a), 0)
-			var root := WC + d * 3.05 + Vector3(0, 0, float(e[0]))
-			_bone_curve(hs, root, [Vector3.ZERO, d * 0.18, d * 0.34 + t * 0.1, d * 0.42 + t * 0.3], 0.065, 8, 7)
-	# the pier: an iron boss where the axle ends, a skull on it, an ember ring round it, four spikes
-	var n := Vector3.FORWARD
-	var c := Vector3(WC.x, WC.y, PZ0 - 0.004)
-	var axis := Basis(Vector3.RIGHT, Vector3.FORWARD, Vector3.UP)
-	k.lathe(s, [[0.0, 0.0, IRON], [0.27, 0.0, null, true], [0.28, 0.025, null, true], [0.245, 0.055], [0.0, 0.06]], 24, c, Callable(), axis)
-	for j in 4:
-		var a := PI * 0.25 + PI * 0.5 * j
-		var d := Vector3(cos(a), sin(a), 0)
-		var bas := Basis(n, d, n.cross(d))
-		k.lathe(s, [[0.0, 0.0, IRON], [0.045, 0.0, null, true], [0.033, 0.09], [0.0, 0.3]], 8, c + d * 0.24 + n * 0.03, Callable(), bas)
-	k.torus(k.st("ember"), c + n * 0.022, n, 0.32, 0.024, Color(1, 0.45, 0.15), 32, 6)
-	CC._skull(k.st("own_skull"), c + n * 0.06, n, 0.8, BONE, look)
-
-
-# ---------------------------------------------------------------- the race under the wheel
-
-# A shallow channel between the pier and the mill, across the whole wheel: glowing water (heaven) or lava (hell)
-# between kerbs (white marble or black basalt).
-static func _race(k, hv: bool) -> void:
-	var x0 := -3.2
-	var x1 := 3.2
-	var za := -3.0
-	var zb := -0.995
-	var y := 0.04
-	var w: SurfaceTool = k.st("own_water" if hv else "lava")
-	var col := Color(0.8, 0.9, 1.0) if hv else Color(1.0, 0.35, 0.08)
-	k.quad(w, Vector3(x0, y, za), Vector3(x1, y, za), Vector3(x1, y, zb), Vector3(x0, y, zb), col, Vector3.UP)
+static func _heaven(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	var p: SurfaceTool = k.st("paint")
-	var kc := Color(0.93, 0.92, 0.89) if hv else Color(0.1, 0.085, 0.08)
-	for z: float in [za - 0.04, zb + 0.04]:
-		k.cbox(p, Vector3(0, 0.045, z), Vector3(x1 - x0 + 0.16, 0.13, 0.07), 0.015, kc)
-	for x: float in [x0 - 0.04, x1 + 0.04]:
-		k.cbox(p, Vector3(x, 0.04, (za + zb) * 0.5), Vector3(0.07, 0.12, zb - za + 0.02), 0.015, kc.darkened(0.04))
-
-
-# ---------------------------------------------------------------- the roof
-
-# A point on gable sx's bargeboard (its outer face, +o out of it): t 0 at the ridge .. 1 at the eave on rake sz.
-static func _verge(sx: float, sz: float, t: float, o: float) -> Vector3:
-	return Vector3(sx * (XB + o), YR - 2.0 * t, ZR + sz * 2.18 * t)
-
-
-static func _holy_roof(k, look: int) -> void:
-	var fb := "own_gfeather" if look == 0 else "own_wfeather"
-	var body := GOLD if look == 0 else WHITE
-	var tip := Color(1.0, 0.93, 0.72) if look == 0 else GOLD
-	var shaft := Color(0.82, 0.6, 0.26) if look == 0 else Color(0.9, 0.72, 0.36)
-	var s: SurfaceTool = k.st(fb)
+	# the cloud at the flume's head, pouring
+	var cs: SurfaceTool = k.st("own_cloud")
+	var cc := Vector3(FX1 - 0.15, 7.95, ZC)
+	for e: Array in [[Vector3(0, 0, 0), Vector3(0.36, 0.22, 0.42)], [Vector3(0.22, 0.08, 0.18), Vector3(0.24, 0.18, 0.24)], [Vector3(-0.2, 0.06, -0.2), Vector3(0.26, 0.17, 0.24)], [Vector3(0.05, 0.16, -0.05), Vector3(0.22, 0.17, 0.22)]]:
+		k.blob(cs, cc + (e[0] as Vector3), e[1], Color(1, 1, 1), 6, 12, 0.12)
+	var ws: SurfaceTool = k.st("own_water")
+	var wcol := Color(0.75, 0.92, 1.0, 0.55)
+	k.quad(ws, cc + Vector3(-0.12, -0.12, -0.1), cc + Vector3(-0.12, -0.12, 0.1), Vector3(cc.x - 0.16, FY + 0.15, ZC + 0.12), Vector3(cc.x - 0.16, FY + 0.15, ZC - 0.12), wcol, Vector3.LEFT)
+	# splashes where the water lands on the buckets
+	for i in 7:
+		k.blob(p, Vector3(-0.62 + rng.randf_range(-0.1, 0.1), 6.82 + rng.randf_range(0.0, 0.08), ZC + rng.randf_range(-0.3, 0.3)), Vector3.ONE * rng.randf_range(0.018, 0.03), Color(0.92, 0.97, 1.0), 3, 6)
+	# water lilies on the pool: pads, white flowers
+	for e: Array in [[Vector3(-2.35, 0, -2.75), true], [Vector3(-2.05, 0, -2.55), false], [Vector3(-2.6, 0, -1.25), true], [Vector3(2.2, 0, -2.8), true], [Vector3(2.5, 0, -2.5), false], [Vector3(1.55, 0, -1.2), true], [Vector3(2.45, 0, -1.3), false], [Vector3(-1.4, 0, -2.85), false]]:
+		var c: Vector3 = e[0]
+		var r := rng.randf_range(0.12, 0.17)
+		var notch := rng.randf() * TAU
+		_pad(k, c + Vector3.UP * 0.074, r, notch, C)
+		if e[1]:
+			_water_lily(k, c + Vector3(rng.randf_range(-0.04, 0.04), 0.082, rng.randf_range(-0.04, 0.04)), C, rng)
+	# the side door: a brass lantern, a mat, golden sheaves, an open sack of flour with a gilt cord
+	LM.lantern(k, Transform3D(Basis(Vector3.FORWARD, Vector3.UP, Vector3.RIGHT), Vector3(2.62 + 0.016, 2.0, 0.42)), true, C)
+	k.cbox(p, Vector3(2.84, 0.008, 1.08), Vector3(0.34, 0.012, 0.8), 0.004, Color(0.56, 0.42, 0.26))
+	for z: float in [0.12, 0.42]:
+		_sheaf(k, Vector3(2.9, 0, z), C, rng)
+	WM.sack(k, Vector3(3.0, 0, 2.85), 0.24, 0.5, Color(0.86, 0.8, 0.66), Color(0.99, 0.98, 0.95), rng, 0.5)
+	k.torus(k.st("gilt"), Vector3(3.0, 0.5 * 0.85, 2.85), Vector3.UP, 0.24 * 0.95 * 1.065 + 0.012, 0.009, GOLD, 18, 4)
+	# shutters at the front's four upper windows; a window box of lilies on the stone sill below
+	for t: int in [0, 1]:
+		for xc: float in [-0.655, 0.655]:
+			var o := _fwin(xc, t)
+			for side: float in [-1.0, 1.0]:
+				LM.shutter(k, _shutter_T(o, side), 0.24, o["head"] - o["sill"], C, true)
+	var T := Transform3D(Basis(Vector3.RIGHT, Vector3.UP, Vector3.BACK), Vector3(0.98, 1.095, 2.7))
+	LM.planter(k, T, 0.6, C, true, rng)
+	# a white rose up the stair's face and round its newel post; pots of white flowers up the steps
+	var path := []
+	for i in 10:
+		var t := float(i) / 9.0
+		path.append(Vector3(-2.05 - 0.4 * t + 0.08 * sin(t * 9.0), 0.02 + t * 2.84, 3.72))
+	path.append(Vector3(-2.44, 2.96, 3.69))
+	for i in 9:
+		var t := float(i) / 8.0
+		var a := PI * 0.25 + t * TAU * 1.2
+		path.append(Vector3(-2.5 + cos(a) * 0.085, 3.0 + t * 0.75, 3.6 + sin(a) * 0.085))
+	LM.cane(k, path, rng, Vector3.BACK, true, C, 0.65)
+	for i: int in [1, 3, 6]:
+		_pot(k, Vector3(-1.25 + 0.3 * i + 0.16, 2.9 - 0.29 * (i + 1) + 0.012, 3.3), C, rng)
+	# lilies along the left wall; small gilt finials on the gable posts; doves
+	LM.lily_bed(k, Vector3(-2.86, 0, 1.05), Vector3(0.06, 0, 0.75), Vector3.LEFT, 5, C, rng)
 	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			var d := Vector3(0, -2.0, sz * 2.18).normalized()       # down the rake
-			var pd := Vector3(0, -0.737, -sz * 0.676).normalized()  # square to it, downward
-			var X := Vector3(sx, 0, 0)
-			# a wing hanging from the board: nine long flight feathers sweeping toward the eave, coverts over their roots
-			for j in 9:
-				var f := j / 8.0
-				var sw := deg_to_rad(lerpf(30.0, 62.0, f))
-				var dir := (pd * cos(sw) + d * sin(sw)).normalized()
-				var root := _verge(sx, sz, lerpf(0.07, 0.9, f), 0.005 + 0.008 * (j % 2)) - pd * 0.02
-				_feather(s, root, dir, X, lerpf(0.4, 0.72, pow(f, 0.9)), lerpf(0.15, 0.19, f), body, tip, shaft)
-			for j in 9:
-				var f := (j + 0.5) / 9.0
-				var sw := deg_to_rad(lerpf(35.0, 60.0, f))
-				var dir := (pd * cos(sw) + d * sin(sw)).normalized()
-				var root := _verge(sx, sz, lerpf(0.05, 0.92, f), 0.021 + 0.008 * (j % 2)) + pd * 0.03
-				_feather(s, root, dir, X, 0.26, 0.15, body.lerp(WHITE, 0.25), body, shaft)
-		HH._finial(k, Vector3(sx * 2.98, 9.355, ZR), 0.8)
-	HH._ridge(k, Vector3(-2.55, 9.265, ZR), Vector3(2.55, 9.265, ZR), 0.55, true)
-	for z: float in [3.06, -0.22]:
-		HH._finial(k, Vector3(0, 9.14, z), 0.5)
+		k.lathe(k.st("gilt"), [[0.0, 0.0, GOLD], [0.06, 0.0], [0.07, 0.03, null, true], [0.035, 0.09], [0.03, 0.16], [0.055, 0.21, null, true], [0.0, 0.28]], 14, Vector3(sx * 2.98, 9.36, 1.42))
+	LM.bird(k, Vector3(-1.6, 9.295, 1.42), Vector3(0.6, 0, 0.8), 1.2, false, C)
+	LM.bird(k, Vector3(1.8, 9.295, 1.42), Vector3(-0.7, 0, 0.7), 1.2, false, C)
+	LM.bird(k, Vector3(2.05, FY + 0.304, ZC + 0.355), Vector3(-0.6, 0, 0.8), 1.15, false, C)
 
 
-# One feather flat in the plane square to `x_out`: root, pointing `dir`, ln long, w wide (square at the root, a
-# rounded tip), its shaft standing a few mm proud; body colour going to `tip` over its last part.
-static func _feather(s: SurfaceTool, root: Vector3, dir: Vector3, x_out: Vector3, ln: float, w: float, body: Color, tip: Color, shaft: Color) -> void:
-	var across := x_out.cross(dir).normalized()
-	var st := [0.0, 0.35, 0.65, 0.85, 0.95, 1.0]
-	var hw := [0.5, 0.5, 0.45, 0.33, 0.17, 0.0]
-	var rows := []
-	for i in st.size():
-		var u: float = st[i]
-		var c := root + dir * (u * ln)
-		var h: float = float(hw[i]) * w
-		var t := smoothstep(0.55, 1.0, u)
-		var vb := body.lerp(tip, t)
-		var pts := [c - across * h, c + x_out * 0.004 * (1.0 - u), c + across * h]
-		var cols := [vb.darkened(0.05), shaft.lerp(tip, t * 0.6), vb.darkened(0.05)]
-		rows.append([pts, cols])
-	for i in rows.size() - 1:
-		var a: Array = rows[i]
-		var b: Array = rows[i + 1]
-		for q in 2:
-			_tri_c(s, a[0][q], a[0][q + 1], b[0][q + 1], a[1][q], a[1][q + 1], b[1][q + 1], x_out)
-			if (b[0][q] as Vector3).distance_to(b[0][q + 1]) > 0.0005:
-				_tri_c(s, a[0][q], b[0][q + 1], b[0][q], a[1][q], b[1][q + 1], b[1][q], x_out)
+# The front's upper windows (from _framed): xc the bay's middle, t the storey.
+static func _fwin(xc: float, t: int) -> Dictionary:
+	var ya := 2.9 if t == 0 else 4.95
+	var hh := 2.05 if t == 0 else 2.1
+	return {"c": Vector3(xc, ya, 2.68), "u": Vector3.RIGHT, "out": Vector3.BACK, "ww": 0.51, "sill": ya + 0.95, "head": ya + minf(1.95, hh - 0.5)}
 
 
-static func _tri_c(s: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, ca: Color, cb: Color, cc: Color, out: Vector3) -> void:
-	if (b - a).cross(c - a).dot(out) > 0.0:   # (wound like the Kit's: facing out)
-		var t := b
-		b = c
-		c = t
-		var tc := cb
-		cb = cc
-		cc = tc
-	s.set_color(ca)
-	s.add_vertex(a)
-	s.set_color(cb)
-	s.add_vertex(b)
-	s.set_color(cc)
-	s.add_vertex(c)
+static func _shutter_T(o: Dictionary, side: float) -> Transform3D:
+	var u: Vector3 = o["u"]
+	var c: Vector3 = o["c"]
+	var hinge: Vector3 = Vector3(c.x, o["sill"], c.z) + u * side * (o["ww"] * 0.5 + 0.13) + (o["out"] as Vector3) * 0.03
+	return Transform3D(Basis(u * side, Vector3.UP, o["out"]), hinge)
 
 
-static func _hell_roof(k) -> void:
-	var hs: SurfaceTool = k.st("horn")
-	for sx: float in [-1.0, 1.0]:
-		var X := Vector3(sx, 0, 0)
-		for sz: float in [-1.0, 1.0]:
-			var Z := Vector3(0, 0, sz)
-			# a great horn out of the verge under the ridge, sweeping out, up and toward its own eave
-			var root := _verge(sx, sz, 0.22, -0.03)
-			_bone_curve(hs, root, [Vector3.ZERO, X * 0.32 + Z * 0.04, X * 0.62 + Vector3.UP * 0.36 + Z * 0.3, X * 0.6 + Vector3.UP * 0.98 + Z * 0.55], 0.1, 18, 12)
-			# a spur lower down the board
-			var r2 := _verge(sx, sz, 0.62, -0.03)
-			_bone_curve(hs, r2, [Vector3.ZERO, X * 0.16, X * 0.3 + Vector3.UP * 0.12 + Z * 0.06, X * 0.34 + Vector3.UP * 0.4 + Z * 0.14], 0.06, 9, 8)
-		_iron_spike(k, Vector3(sx * 2.98, 9.355, ZR), 0.6)
-	for z: float in [3.06, -0.22]:
-		_iron_spike(k, Vector3(0, 9.14, z), 0.42)
-	# the vertebra ridge: a row of bone centra along the roll, a spine raking up out of each
-	var bs: SurfaceTool = k.st("own_bone")
-	for i in 11:
-		var x := lerpf(-2.45, 2.45, i / 10.0)
-		k.blob(bs, Vector3(x, 9.3, ZR), Vector3(0.12, 0.08, 0.1), BONE.darkened(0.04 * (i % 2)), 5, 10)
-		var pts := [Vector3(x, 9.3, ZR), Vector3(x + 0.01, 9.35, ZR), Vector3(x + 0.05, 9.5, ZR), Vector3(x + 0.11, 9.64, ZR), Vector3(x + 0.16, 9.73, ZR)]
-		var radii := [0.0, 0.042, 0.032, 0.018, 0.0]
-		var cols := [BONE, BONE, BONE, BONE.lerp(BONE_TIP, 0.5), BONE_TIP]
-		HH._tube(hs, pts, radii, cols, 8)
+# A lily pad: a flat green disc with its notch.
+static func _pad(k, c: Vector3, r: float, notch: float, C: Dictionary) -> void:
+	var st: SurfaceTool = k.st("paint")
+	var n := 12
+	var g: Color = C["leaf"].darkened(0.05)
+	for i in n:
+		var a0 := notch + 0.35 + (TAU - 0.35) * i / n
+		var a1 := notch + 0.35 + (TAU - 0.35) * (i + 1) / n
+		k.tri(st, c + Vector3.UP * 0.002, c + Vector3(cos(a0) * r, 0, sin(a0) * r), c + Vector3(cos(a1) * r, 0, sin(a1) * r), g.lightened(0.05 * (i % 2)), Vector3.UP)
 
 
-# ---------------------------------------------------------------- the walls
-
-static func _holy_walls(k) -> void:
-	var g: SurfaceTool = k.st("gilt")
-	# gilt bands along the jetty beam (front and back) and round the stone storey's coping (clear of the stair)
-	k.tube(g, [Vector3(-2.6, 4.95, 2.812), Vector3(2.6, 4.95, 2.812)], 0.02, GOLD, 8)
-	k.tube(g, [Vector3(-2.6, 4.95, -0.632), Vector3(2.6, 4.95, -0.632)], 0.02, GOLD, 8)
-	var yc := 2.83
-	var ring := [Vector3(-1.2, yc, 2.743), Vector3(2.683, yc, 2.743), Vector3(2.683, yc, -0.563), Vector3(-2.683, yc, -0.563), Vector3(-2.683, yc, 2.743)]
-	k.tube(g, ring, 0.02, GOLD, 8)
-	for p: Vector3 in [ring[0], ring[4]]:
-		k.blob(g, p, Vector3.ONE * 0.034, GOLD, 5, 10)
-	# winged halos: over the upper door (on the jetty beam), in each gable (on the king post over the collar)
-	HH._winged_halo(k, Vector3(-1.965, 4.86, 2.77), Vector3.BACK, 0.45)
-	for sx: float in [-1.0, 1.0]:
-		_sun_medallion(k, g, Vector3(sx * 2.735, 8.45, ZR), Vector3(sx, 0, 0))
-	# the side door: a gilt arch round its head down the jambs, a winged halo over its crown
-	var rr := 0.53
-	var spring := 2.0 - 0.475
-	for sd: float in [-1.0, 1.0]:
-		var pts := [_door_at(sd * rr, 0.62, 0.05), _door_at(sd * rr, spring, 0.05)]
-		for i in range(1, 9):
-			var a := lerpf(0.0, PI * 0.5 - 0.12, i / 8.0)
-			pts.append(_door_at(sd * rr * cos(a), spring + rr * sin(a), 0.05))
-		k.tube(g, pts, 0.026, GOLD, 8)
-		k.blob(g, pts[0], Vector3.ONE * 0.042, GOLD, 5, 10)
-	HH._winged_halo(k, _door_at(0.0, 2.06, 0.0), Vector3.RIGHT, 0.4)
+# A white water lily: two rings of pointed petals, a golden heart.
+static func _water_lily(k, c: Vector3, C: Dictionary, rng: RandomNumberGenerator) -> void:
+	var st: SurfaceTool = k.st("paint")
+	var lobes := func(a: float) -> float: return absf(cos(a * 4.0))
+	k.lathe(st, [[0.075, 0.03, Color(0.99, 0.99, 0.97), false, 0.45], [0.04, 0.005], [0.0, 0.0]], 16, c, lobes)
+	k.lathe(st, [[0.05, 0.05, Color(0.99, 0.98, 0.95), false, 0.4], [0.03, 0.02], [0.0, 0.01]], 16, c, func(a: float) -> float: return absf(cos(a * 4.0 + PI / 8.0)))
+	k.blob(st, c + Vector3.UP * 0.03, Vector3(0.016, 0.012, 0.016), Color(0.95, 0.75, 0.25), 3, 6)
 
 
-static func _door_at(s: float, y: float, d: float) -> Vector3:
-	return Vector3(DOOR.x + d, y, DOOR.z - s)
+# A sheaf of wheat standing on its butts: a bundle of straw, tied at its waist, the ears fanned out at its head.
+static func _sheaf(k, c: Vector3, C: Dictionary, rng: RandomNumberGenerator) -> void:
+	var st: SurfaceTool = k.st("paint")
+	var straw := Color(0.9, 0.74, 0.36)
+	var wave := func(a: float) -> float: return sin(a * 11.0) * 0.5 + sin(a * 7.0) * 0.5
+	k.lathe(st, [[0.0, 0.0, straw.darkened(0.15)], [0.13, 0.0], [0.11, 0.18, straw, false, 0.06], [0.075, 0.5, null, false, 0.05], [0.09, 0.7, null, false, 0.06], [0.13, 0.84, null, false, 0.08], [0.0, 0.88]], 14, c, wave)
+	k.torus(st, c + Vector3.UP * 0.5, Vector3.UP, 0.08, 0.014, straw.darkened(0.25), 14, 4)
+	var ear := Color(0.93, 0.76, 0.34)
+	for i in 16:
+		var a := TAU * i / 16.0 + rng.randf_range(-0.15, 0.15)
+		var d := Vector3(cos(a), 0, sin(a))
+		var tilt := rng.randf_range(0.25, 0.6)
+		var dir := (Vector3.UP + d * tilt).normalized()
+		var base := c + Vector3.UP * 0.8 + d * 0.07
+		LM.bar(k, st, base, base + dir * 0.12, 0.005, straw, 3)
+		k.blob(st, base + dir * 0.18, Vector3(0.022, 0.06, 0.022) * Vector3(1, 1, 1), ear.darkened(rng.randf() * 0.12), 3, 6, 0.2)
 
 
-static func _hell_walls(k) -> void:
-	var hs: SurfaceTool = k.st("horn")
-	var sk: SurfaceTool = k.st("own_skull")
-	# the side door: two tusks out of the wall beside the jambs, curling in over the arch; a skull keystone
-	for sd: float in [-1.0, 1.0]:
-		var root := _door_at(sd * 0.6, 0.78, -0.02)
-		var ctl := [Vector3.ZERO, _door_at(sd * 0.63, 1.35, 0.12) - root, _door_at(sd * 0.56, 2.25, 0.15) - root, _door_at(sd * 0.2, 2.2, 0.17) - root]
-		_bone_curve(hs, root, ctl, 0.075, 20, 10)
-	CC._skull(sk, _door_at(0.0, 2.2, 0.0), Vector3.RIGHT, 0.75, BONE, 0)
-	# a skull over the upper door, on the jetty beam
-	CC._skull(sk, Vector3(-1.965, 4.95, 2.79), Vector3.BACK, 0.85, BONE, 1)
-	# horned skulls on the gables' king posts, over the collar
-	for sx: float in [-1.0, 1.0]:
-		var o := Vector3(sx, 0, 0)
-		var side := o.cross(Vector3.UP).normalized()
-		var at := Vector3(sx * 2.735, 8.42, ZR)
-		CC._skull(sk, at, o, 0.75, BONE, 0)
-		for s: float in [-1.0, 1.0]:
-			var hr := at + side * s * 0.1 + Vector3.UP * 0.08 + o * 0.03
-			_bone_curve(hs, hr, [Vector3.ZERO, side * s * 0.12 + o * 0.04, side * s * 0.26 + Vector3.UP * 0.06 + o * 0.08, side * s * 0.26 + Vector3.UP * 0.3 + o * 0.1], 0.045, 9, 7)
-	# an iron chain swagged along the jetty beam over the lower windows, on three eye bolts
+# A small pot of white flowers on a step.
+static func _pot(k, c: Vector3, C: Dictionary, rng: RandomNumberGenerator) -> void:
+	k.lathe(k.st("own_stone_holy"), [[0.0, 0.0, Color(0.92, 0.9, 0.86, 0.2)], [0.08, 0.0], [0.1, 0.17, null, true], [0.12, 0.2, null, true], [0.12, 0.22], [0.1, 0.22, null, true], [0.0, 0.2]], 14, c)
+	k.lathe(k.st("paint"), [[0.101, 0.0, C["soil"]], [0.0, 0.03]], 12, c + Vector3.UP * 0.2)
+	for i in 5:
+		var a := TAU * i / 5.0 + rng.randf()
+		var d := Vector3(cos(a), 0, sin(a))
+		var root := c + Vector3.UP * 0.215 + d * 0.03
+		var tip := root + (Vector3.UP + d * 0.5).normalized() * rng.randf_range(0.1, 0.17)
+		LM.bar(k, k.st("paint"), root, tip, 0.004, C["leaf"], 3)
+		LM.leaf(k, k.st("paint"), root, (d + Vector3.UP * 0.6).normalized(), d.cross(Vector3.UP).cross(d).normalized(), 0.07, 0.03, C["leaf2"])
+		LM.bloom(k, tip, d, 0.03, C)
+
+
+# ================================================================ hell
+
+static func _hell(k, C: Dictionary, rng: RandomNumberGenerator, look: int) -> void:
+	var tar: SurfaceTool = k.st("own_tar")
+	var tc := Color(0.03, 0.025, 0.02)
 	var ir: SurfaceTool = k.st("iron")
-	var xs := [-1.3, 0.0, 1.3]
-	for x: float in xs:
-		k.blob(ir, Vector3(x, 4.9, 2.8), Vector3.ONE * 0.042, IRON, 5, 8)
-	for i in 2:
-		_chain(k, ir, Vector3(xs[i], 4.88, 2.85), Vector3(xs[i + 1], 4.88, 2.85), 0.3)
+	# tar: through the gap in the trough's side and over the edge; down the trestle's leg to a puddle; drips under
+	# the trough; bubbles on the pool; dripping off the buckets
+	var prev := []
+	for i in 5:
+		var t := float(i) / 4.0
+		var y := FY + 0.05 - 0.48 * t
+		var row := [Vector3(1.25 + 0.06 * t, y, ZC + 0.39 + 0.02 * t), Vector3(1.9 - 0.08 * t, y - 0.06 * sin(t * PI), ZC + 0.39 + 0.02 * t)]
+		if i > 0:
+			k.quad(tar, prev[0], prev[1], row[1], row[0], tc, Vector3.BACK)
+		prev = row
+	k.quad(tar, Vector3(1.2, FY + 0.06, ZC + 0.33), Vector3(1.95, FY + 0.06, ZC + 0.33), Vector3(1.9, FY + 0.06, ZC + 0.39), Vector3(1.25, FY + 0.06, ZC + 0.39), tc, Vector3.UP)
+	for i in 9:
+		var y := FY - 0.12 - i * 0.72 + rng.randf_range(-0.1, 0.1)
+		k.blob(tar, Vector3(TX + 0.066, y, ZC + 0.42 + rng.randf_range(-0.03, 0.03)), Vector3(0.012, rng.randf_range(0.18, 0.4), 0.035), tc, 3, 6)
+	k.blob(tar, Vector3(TX + 0.2, 0.012, ZC + 0.45), Vector3(0.3, 0.012, 0.22), tc, 3, 10, 0.2)
+	for x: float in [2.05, 2.6, 3.1]:
+		k.blob(tar, Vector3(x, FY - 0.06, ZC + rng.randf_range(-0.2, 0.2)), Vector3(0.018, 0.06, 0.018), tc, 3, 6)
+	for i in 9:
+		var c := Vector3(rng.randf_range(-2.7, 2.7), 0.07, rng.randf_range(-2.9, -1.1))
+		var r := rng.randf_range(0.03, 0.07)
+		k.blob(tar, c, Vector3(r, r * 0.7, r), tc, 4, 8)
+	for i in 10:
+		var a := deg_to_rad(rng.randf_range(185.0, 265.0))
+		var d := Vector3(cos(a), sin(a), 0)
+		k.blob(tar, WC + d * (WR - 0.03) + Vector3(0, -0.05, rng.randf_range(WZ0 + 0.15, WZ1 - 0.15)), Vector3(0.016, rng.randf_range(0.04, 0.09), 0.016), tc, 3, 6)
+	# a fish's skeleton on the kerb
+	_fish_bones(k, Vector3(-1.0, 0.14, -0.87), C)
+	# the side door chained and padlocked; teeth: an open sack of them, more spilt in the grass
+	var a := Vector3(2.67, 1.15, 0.46)
+	var b := Vector3(2.67, 1.15, 1.7)
+	for q: Vector3 in [a, b]:
+		k.torus(ir, q + Vector3(-0.045, 0, 0), Vector3.FORWARD, 0.03, 0.008, C["metal"], 10, 4)
+	var pts := []
+	for i in 13:
+		var t := i / 12.0
+		pts.append(a.lerp(b, t) + Vector3.DOWN * 0.18 * 4.0 * t * (1.0 - t) + Vector3(0.0, 0, 0))
+	LM.chain(k, pts, 0.042, C["metal"])
+	var lp: Vector3 = pts[6] + Vector3(0.02, -0.07, 0)
+	k.cbox(ir, lp, Vector3(0.045, 0.1, 0.09), 0.01, C["metal"].lightened(0.05))
+	LM.lantern(k, Transform3D(Basis(Vector3.FORWARD, Vector3.UP, Vector3.RIGHT), Vector3(2.62 + 0.016, 2.0, 0.42)), false, C)
+	var sc := Vector3(3.0, 0, 2.85)
+	WM.sack(k, sc, 0.24, 0.5, Color(0.36, 0.3, 0.24), C["ash"], rng, 0.0)
+	var top := sc.y + 0.5 * 0.94
+	for i in 26:
+		var ang := rng.randf() * TAU
+		var rr := sqrt(rng.randf()) * 0.19
+		var y := top + 0.24 * 0.42 * sqrt(maxf(0.0, 1.0 - pow(rr / (0.24 * 0.92), 2.0)))
+		_tooth(k, sc + Vector3(cos(ang) * rr, y - sc.y + 0.008, sin(ang) * rr), C, rng)
+	for i in 22:
+		var ang := rng.randf_range(-0.6, 1.4)
+		var rr := rng.randf_range(0.48, 0.85)
+		_tooth(k, sc + Vector3(cos(ang) * rr * -0.6, 0.012, sin(ang) * rr * 0.8 + 0.1), C, rng)
+	# windows: the stone one boarded, one upper boarded, the rest's shutters hanging off; soot up from them
+	LM.boarded(k, Transform3D(Basis(Vector3.RIGHT, Vector3.UP, Vector3.BACK), Vector3(0.98, 1.12, 2.7)), 0.72, 0.66, C, rng)
+	var ob := _fwin(0.655, 0)
+	LM.boarded(k, Transform3D(Basis(Vector3.RIGHT, Vector3.UP, Vector3.BACK), Vector3(0.655, ob["sill"], 2.68 + 0.024)), 0.77, ob["head"] - ob["sill"], C, rng)
+	for e: Array in [[-0.655, 0, 1.0, -0.32], [-0.655, 1, -1.0, -0.3], [0.655, 1, 1.0, -0.28]]:
+		var o := _fwin(e[0], e[1])
+		var h: float = o["head"] - o["sill"]
+		var T := _shutter_T(o, e[2]) * Transform3D(Basis(), Vector3(0, h, 0)) * Transform3D(Basis(Vector3.BACK, e[3]), Vector3.ZERO) * Transform3D(Basis(), Vector3(0, -h, 0))
+		LM.shutter(k, T, 0.24, h, C, false)
+	for e: Array in [[-0.655, 0, 0.3], [0.655, 0, 0.3], [-0.655, 1, 0.42], [0.655, 1, 0.42]]:
+		var o := _fwin(e[0], e[1])
+		LM.soot(k, Vector3(e[0], o["head"] + 0.05, 2.68 + 0.034), Vector3.RIGHT, Vector3.BACK, 0.6, e[2], rng)
+	LM.soot(k, Vector3(0.98, 1.85, 2.71), Vector3.RIGHT, Vector3.BACK, 0.55, 0.6, rng)
+	# the roof: a hole burnt through the front slope, slates slipped; slates and rubble below; brambles
+	_roof_hole(k, C, rng)
+	for e: Array in [[-2.4, 0.6, 0.3], [2.0, 1.4, -0.2], [1.5, 0.5, 0.5], [-1.6, 2.2, -0.4], [2.5, 2.4, 0.1]]:
+		LM.slate(k, _roof_pt(e[0], e[1], 0.016), _roof_basis(e[2]), C["slate"].darkened(rng.randf_range(0.15, 0.35)), 0.8)
+	LM.scatter_slates(k, Vector3(-0.4, 0, 3.95), Vector2(0.5, 0.15), 5, C, rng)
+	LM.scatter_slates(k, Vector3(-2.9, 0, -0.1), Vector2(0.12, 0.4), 3, C, rng)
+	LM.rubble(k, Vector3(2.3, 0, 3.45), 0.22, C, rng, 8)
+	LM.rubble(k, Vector3(-3.0, 0, 2.2), 0.2, C, rng, 7)
+	LM.bramble(k, Vector3(-2.85, 0, 3.45), Vector3(-1, 0, 0.6), 4, C, rng)
+	LM.bramble(k, Vector3(3.0, 0, -0.35), Vector3(1, 0, 0.3), 4, C, rng)
+	# a cobweb between two of the wheel's arms, one under the trestle's cap
+	var a1 := 0.2 + TAU * 4.0 / 8.0
+	var a2 := 0.2 + TAU * 5.0 / 8.0
+	LM.cobweb(k, WC + Vector3(cos((a1 + a2) * 0.5), sin((a1 + a2) * 0.5), 0) * 0.42 + Vector3(0, 0, WZ0 - 0.1), Vector3(cos(a1), sin(a1), 0), Vector3(cos(a2), sin(a2), 0), 0.9, C, rng)
+	LM.cobweb(k, Vector3(TX, FY - 0.15, ZC + 0.35), Vector3.DOWN, Vector3.FORWARD, 0.35, C, rng)
+	# the skull set in the pier's back; ravens on the ridge, the flume, the stair's newel post
+	CC._skull(k.st("own_skull"), Vector3(0, 2.95, PZ0), Vector3.FORWARD, 1.1, C["bone"], 1)
+	LM.bird(k, Vector3(-1.6, 9.295, 1.42), Vector3(0.6, 0, 0.8), 1.3, true, C)
+	LM.bird(k, Vector3(2.15, FY + 0.304, ZC - 0.355), Vector3(-0.7, 0, -0.6), 1.3, true, C)
+	LM.bird(k, Vector3(-2.5, 3.862, 3.6), Vector3(0.5, 0, 0.9), 1.25, true, C)
 
 
-# Iron links along a hanging curve from a to b (sagging `sag` in the middle), alternately flat and edge-on.
-static func _chain(k, s: SurfaceTool, a: Vector3, b: Vector3, sag: float) -> void:
-	var curve := func(t: float) -> Vector3: return a.lerp(b, t) + Vector3.DOWN * (sag * 4.0 * t * (1.0 - t))
-	var samples := []
-	var total := 0.0
-	var prev: Vector3 = curve.call(0.0)
-	for i in 101:
-		var p: Vector3 = curve.call(i / 100.0)
-		total += p.distance_to(prev)
-		samples.append([total, p])
-		prev = p
-	var step := 0.085
-	var n := int(total / step)
-	var j := 0
-	for li in n + 1:
-		var want := li * total / n
-		while j < samples.size() - 2 and float(samples[j + 1][0]) < want:
-			j += 1
-		var p0: Vector3 = samples[j][1]
-		var p1: Vector3 = samples[j + 1][1]
-		var tan := (p1 - p0).normalized()
-		var axis := Vector3.BACK if li % 2 == 0 else tan.cross(Vector3.BACK).normalized()
-		k.torus(s, p0, axis, 0.046, 0.012, IRON, 8, 4)
+# A tooth: a white crown, its roots.
+static func _tooth(k, c: Vector3, C: Dictionary, rng: RandomNumberGenerator) -> void:
+	var st: SurfaceTool = k.st("paint")
+	var col := Color(0.93, 0.9, 0.8).darkened(rng.randf() * 0.15)
+	var B := Basis(Vector3(rng.randf_range(-1, 1), rng.randf_range(0.2, 1), rng.randf_range(-1, 1)).normalized().cross(Vector3.RIGHT).normalized(), rng.randf() * TAU)
+	var up := B * Vector3.UP
+	k.blob(st, c, Vector3(0.022, 0.018, 0.02), col, 3, 6, 0.25)
+	for s: float in [-1.0, 1.0]:
+		var root := c - up * 0.012 + (B * Vector3.RIGHT) * s * 0.009
+		k.lathe(st, [[0.007, 0.0, col.darkened(0.08)], [0.0, 0.026]], 4, root, Callable(), LM.axis(-up))
 
 
-# A tapering ribbed bone along a cubic curve (offsets ctl from root), bone to a dark tip (the core's horn, any shape).
-static func _bone_curve(s: SurfaceTool, root: Vector3, ctl: Array, r0: float, n: int, sides: int) -> void:
-	var pts := [root - (ctl[1] as Vector3).normalized() * 0.05]   # (a point sunk behind the root closes the foot)
-	var radii := [0.0]
-	var cols := [BONE]
-	for i in n + 1:
-		var t := float(i) / n
-		var u := 1.0 - t
-		var lp: Vector3 = ctl[0] * u * u * u + ctl[1] * 3.0 * u * u * t + ctl[2] * 3.0 * u * t * t + ctl[3] * t * t * t
-		pts.append(root + lp)
-		var rib := sin(t * 30.0) * (1.0 - t)
-		radii.append(r0 * pow(1.0 - t, 0.8) * (1.0 + 0.06 * rib) if i < n else 0.0)
-		cols.append(BONE.lerp(BONE_TIP, smoothstep(0.4, 0.97, t)).darkened(0.12 * maxf(-rib, 0.0)))
-	HH._tube(s, pts, radii, cols, sides)
+# A fish's skeleton lying on its side (along x): its skull, spine, ribs, tail.
+static func _fish_bones(k, c: Vector3, C: Dictionary) -> void:
+	var st: SurfaceTool = k.st("paint")
+	var bone: Color = C["bone"].lightened(0.1)
+	LM.bar(k, st, c + Vector3(-0.14, 0, 0), c + Vector3(0.13, 0, 0), 0.006, bone, 4)
+	k.blob(st, c + Vector3(-0.17, 0.01, 0), Vector3(0.045, 0.03, 0.025), bone, 4, 8, 0.2)
+	k.blob(st, c + Vector3(-0.18, 0.018, 0.02), Vector3(0.008, 0.008, 0.006), Color(0.05, 0.04, 0.04), 3, 5)
+	for i in 7:
+		var x := -0.1 + i * 0.03
+		var h := 0.05 * (1.0 - absf(i - 2.5) / 5.0)
+		for s: float in [-1.0, 1.0]:
+			LM.bar(k, st, c + Vector3(x, 0, 0), c + Vector3(x + 0.02, 0.004, s * h), 0.003, bone, 3)
+	k.tri(st, c + Vector3(0.13, 0.002, 0), c + Vector3(0.19, 0.004, 0.045), c + Vector3(0.19, 0.004, -0.045), bone, Vector3.UP)
 
 
-# An iron spike with a glowing ember bead at its collar (the core's, without its little horns: the verges have theirs).
-static func _iron_spike(k, top: Vector3, sc: float) -> void:
-	k.lathe(k.st("iron"), [[0.0, 0.0, IRON], [0.16 * sc, 0.0], [0.12 * sc, 0.1 * sc, null, true], [0.06 * sc, 0.2 * sc], [0.0, 1.15 * sc]], 8, top)
-	k.blob(k.st("ember"), top + Vector3.UP * 0.2 * sc, Vector3(0.1, 0.07, 0.1) * sc, Color(1, 0.5, 0.2), 5, 10)
+# The front slope of the roof: x along the ridge, d up it from the eave, h off the slates.
+static func _roof_pt(x: float, d: float, h: float) -> Vector3:
+	var up := Vector3(0, 2.0, -2.24).normalized()
+	var n := Vector3(0, 2.24, 2.0).normalized()
+	return Vector3(x, 7.2, 3.66) + up * d + n * (h + 0.03)
 
 
-# A gilt sun on a gable's king post: a boss, eight rays, a halo held on the long ones.
-static func _sun_medallion(k, g: SurfaceTool, at: Vector3, out: Vector3) -> void:
-	var c := at + out * 0.004
-	var u := Vector3.UP
-	var v := out.cross(u).normalized()
-	k.blob(g, c + out * 0.02, Vector3.ONE * 0.075, GOLD, 5, 10)
-	for j in 8:
-		var a := TAU * j / 8.0
-		var d := u * cos(a) + v * sin(a)
-		var sd := u * -sin(a) + v * cos(a)
-		var ln := 0.24 if j % 2 == 0 else 0.16
-		var b0 := c + d * 0.06 + out * 0.02
-		var tip := c + d * ln + out * 0.02
-		var corners := [b0 + sd * 0.028, b0 + out * 0.018, b0 - sd * 0.028, b0 - out * 0.016]
-		k.grp(g)
-		for q in 4:
-			var p0: Vector3 = corners[q]
-			var p1: Vector3 = corners[(q + 1) % 4]
-			k.tri(g, p0, p1, tip, GOLD, (p0 + p1) * 0.5 - b0 + d * 0.01)
-	k.torus(g, c + out * 0.02, out, 0.245, 0.016, GOLD, 28, 5)
+static func _roof_basis(ang: float) -> Basis:
+	var up := Vector3(0, 2.0, -2.24).normalized()
+	var n := Vector3(0, 2.24, 2.0).normalized()
+	return Basis(Vector3.RIGHT.rotated(n, ang), n, up.rotated(n, ang))
+
+
+static func _roof_hole(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
+	var st: SurfaceTool = k.st("paint")
+	var x0 := -2.0
+	var d0 := 1.5
+	var n := 11
+	var rim := []
+	for i in n:
+		var a := TAU * i / n
+		rim.append(Vector2(sin(a) * 0.55, cos(a) * 0.4) * rng.randf_range(0.72, 1.0))
+	var nrm := Vector3(0, 2.24, 2.0).normalized()
+	var P := func(v: Vector2, h: float) -> Vector3: return _roof_pt(x0 + v.x, d0 + v.y, h)
+	var c: Vector3 = P.call(Vector2.ZERO, 0.004)
+	for i in n:
+		var p: Vector2 = rim[i]
+		var q: Vector2 = rim[(i + 1) % n]
+		k.tri(st, c, P.call(p * 0.55, 0.004), P.call(q * 0.55, 0.004), Color(0.03, 0.02, 0.02), nrm)
+		k.quad(st, P.call(p * 0.55, 0.004), P.call(p, 0.004), P.call(q, 0.004), P.call(q * 0.55, 0.004), Color(0.08, 0.055, 0.045), nrm)
+	for dd: float in [-0.12, 0.11]:
+		k.board(k.st("own_oak_hell"), P.call(Vector2(rng.randf_range(-0.03, 0.03), dd), 0.018), Vector3(0.75, 0.045, 0.022), Color(0.28, 0.2, 0.15), _roof_basis(rng.randf_range(-0.05, 0.05)) * Basis(Vector3.RIGHT, -PI * 0.5), 0.004)
+	for i in 8:
+		var a := TAU * i / 8.0 + rng.randf_range(-0.15, 0.15)
+		var p := Vector2(sin(a) * 0.55, cos(a) * 0.4) * rng.randf_range(0.92, 1.08)
+		LM.slate(k, P.call(p, 0.012 + 0.003 * (i % 3)), _roof_basis(rng.randf_range(-0.6, 0.6)), C["slate"].darkened(rng.randf_range(0.1, 0.35)), 0.7)
