@@ -1,0 +1,91 @@
+# A sheet of still water (map piece "water"; asked for Dec 18: "a rectangle of water, like the ice structure, but
+# watery, with very slight movement"): thin and solid to stand on like the ice, but not slippery.
+#   - ONE shared material for every sheet, and its ripples are measured in the world, so sheets laid side by side (or
+#     turned) run into each other without a seam. No per-instance values.
+#   - Two slow layers of noise tilt the surface (no geometry moves): the sky glides over it. A whole-number hash, never
+#     the sin one (it breaks along the lattice).
+# (No class_name: main.make_water uses it through preload.)
+extends RefCounted
+
+const SHADER := """
+shader_type spatial;
+render_mode blend_mix, depth_draw_opaque, cull_back;
+
+varying vec3 wp;
+varying vec3 wn;
+
+float hv(ivec2 p) {
+	uint h = uint(p.x) * 374761393u + uint(p.y) * 668265263u;
+	h = (h ^ (h >> 13u)) * 1274126177u;
+	return float((h ^ (h >> 16u)) & 65535u) / 65535.0;
+}
+float vn(vec2 p) {
+	ivec2 i = ivec2(floor(p));
+	vec2 f = fract(p);
+	f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+	return mix(mix(hv(i), hv(i + ivec2(1, 0)), f.x), mix(hv(i + ivec2(0, 1)), hv(i + ivec2(1, 1)), f.x), f.y);
+}
+// the water's height (only ever used for its slope)
+float waves(vec2 p) {
+	float t = TIME;
+	vec2 a = p + vec2(vn(p * 0.6 + t * 0.07), vn(p * 0.6 - t * 0.06 + 31.0)) * 0.9;   // (bent, or it reads as a grid)
+	float h = vn(a * 1.5 + vec2(t * 0.16, t * 0.09)) * 0.44;
+	h += vn(mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * a * 3.6 - vec2(t * 0.26, -t * 0.15)) * 0.24;
+	h += vn(mat2(vec2(0.6, -0.8), vec2(0.8, 0.6)) * a * 8.0 + vec2(-t * 0.4, t * 0.46)) * 0.1;
+	return h;
+}
+
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wn = normalize(mat3(MODEL_MATRIX) * NORMAL);
+}
+
+void fragment() {
+	float top = smoothstep(0.6, 0.9, wn.y);
+	float far = length(VERTEX);
+	float calm = 1.0 - smoothstep(18.0, 60.0, far) * 0.8;   // (ripples smaller than a pixel only shimmer)
+	float e = 0.04 + far * 0.002;
+	float h = waves(wp.xz);
+	vec2 g = vec2(waves(wp.xz + vec2(e, 0.0)) - h, waves(wp.xz + vec2(0.0, e)) - h) / e;
+	vec3 n = normalize(wn + vec3(-g.x, 0.0, -g.y) * 0.2 * calm * top);
+	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+	float face = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	float edge = pow(1.0 - face, 3.0);
+	vec3 col = mix(vec3(0.10, 0.33, 0.43), vec3(0.15, 0.42, 0.51), smoothstep(0.2, 0.65, h));   // (as seen)
+	col = mix(col, vec3(0.50, 0.70, 0.80), edge * 0.55);
+	col += vec3(0.05, 0.08, 0.08) * smoothstep(0.52, 0.66, h) * calm;                             // the crests catch light
+	ALBEDO = pow(col, vec3(2.2));
+	ROUGHNESS = 0.07;
+	SPECULAR = 0.6;
+	ALPHA = mix(0.74, 0.93, edge) * mix(0.25, 1.0, top);   // (the thin sides faint: they drew a line between two sheets)
+}
+"""
+
+static var _mat: ShaderMaterial
+
+
+static func material() -> ShaderMaterial:
+	if _mat == null:
+		var sh := Shader.new()
+		sh.code = SHADER
+		_mat = ShaderMaterial.new()
+		_mat.shader = sh
+	return _mat
+
+
+static func make(size: Vector3) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	cs.shape = box
+	body.add_child(cs)
+	var mi := MeshInstance3D.new()
+	mi.name = "Water"
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	mi.mesh = mesh
+	mi.material_override = material()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body.add_child(mi)
+	return body

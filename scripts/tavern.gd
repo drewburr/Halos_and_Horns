@@ -301,6 +301,7 @@ static func dress(root: Node3D, look: int) -> void:
 	dm.mesh = made[1]
 	dm.set_meta("no_collide", true)
 	root.add_child(dm)
+	root.add_child(load("res://scripts/holy_houses/lantern_kit.gd").node(Vector3(DOOR[0] + 1.3, FY + 2.73, HD + 0.028), Vector3.BACK, "village"))
 	K.light(root, Vector3(-0.6, 3.0, 1.2), Color(1.0, 0.84, 0.6), 0.8, 7.5)
 	K.light(root, Vector3(3.6, FY + 0.5, 2.0), Color(1.0, 0.55, 0.25), 0.9, 4.0)   # (the hearth's fire)
 	K.light(root, Vector3(0.2, 3.0, -2.7), Color(1.0, 0.86, 0.66), 0.55, 5.0)
@@ -372,20 +373,8 @@ static func _outside(kv: Dictionary, look: int, rng: RandomNumberGenerator) -> v
 	for r: Array in [[-X, X, HD - T, Z], [-X, X, -Z, -HD + T], [-X, -HW + T, -HD + T, HD - T], [HW - T, X, -HD + T, HD - T]]:
 		RV._prism(st, [Vector2(r[0], r[2]), Vector2(r[1], r[2]), Vector2(r[1], r[3]), Vector2(r[0], r[3])], 0.0, FY - 0.08, ash, false, false)
 		RV._prism(st, [Vector2(r[0], r[2]), Vector2(r[1], r[2]), Vector2(r[1], r[3]), Vector2(r[0], r[3])], FY - 0.08, FY, dr, false)
-	# the lantern beside the door on a bracket
+	# (the lantern beside the door: dress() hangs it, the lantern the Heavenly and Hellish buildings share)
 	var ir := RV._s(kv, "iron")
-	var lc := Vector3(DOOR[0] + 1.3, FY + 2.35, HD + 0.32)
-	RV._rod(ir, Vector3(lc.x, lc.y + 0.38, HD + 0.01), Vector3(lc.x, lc.y + 0.38, lc.z), 0.018, RV.IRON, 6)
-	RV._rod(ir, Vector3(lc.x, lc.y + 0.1, HD + 0.01), Vector3(lc.x, lc.y + 0.37, lc.z - 0.12), 0.012, RV.IRON, 5)
-	RV._rod(ir, Vector3(lc.x, lc.y + 0.38, lc.z), Vector3(lc.x, lc.y + 0.25, lc.z), 0.008, RV.IRON, 4)
-	P.hbox(ir, lc + Vector3(0, 0.22, 0), Vector3(0.22, 0.04, 0.22), RV.IRON)
-	P.lathe(ir, [[0.0, 0.0, RV.IRON], [0.14, 0.0], [0.0, 0.07]], lc + Vector3(0, 0.24, 0), 4)
-	P.hbox(ir, lc + Vector3(0, -0.06, 0), Vector3(0.18, 0.04, 0.18), RV.IRON)
-	for cx: float in [-0.08, 0.08]:
-		for cz: float in [-0.08, 0.08]:
-			P.hbox(ir, lc + Vector3(cx, 0.08, cz), Vector3(0.018, 0.26, 0.018), RV.IRON)
-	P.hbox(RV._s(kv, "glass"), lc + Vector3(0, 0.08, 0), Vector3(0.15, 0.24, 0.15), Color(1, 1, 1, 0.5))
-	FlameFX.add(RV._s(kv, "flame"), lc + Vector3(0, -0.02, 0), 0.1, 0.016, {"seed": 0.7})
 	# the sign: a little cask on an iron bracket off the front wall, between the storeys
 	var bp := Vector3(4.3, F2 + 0.2, HD + 0.02)
 	RV._rod(ir, bp, bp + Vector3(0, 0, 0.85), 0.025, RV.IRON, 6)
@@ -393,14 +382,11 @@ static func _outside(kv: Dictionary, look: int, rng: RandomNumberGenerator) -> v
 	for dz: float in [0.42, 0.72]:
 		RV._rod(ir, bp + Vector3(0, 0, dz), bp + Vector3(0, -0.3, dz), 0.008, RV.IRON, 4)
 	cask(kv, bp + Vector3(0, -0.48, 0.57), Vector3.BACK, 0.48, 0.18, 0.15, 24, Color(0.55, 0.4, 0.26), 66.0, [0.15, 0.85])
-	# casks stacked against the back, logs and a crate by the steps
+	# casks stacked against the back, firewood and a crate by the steps
 	for e: Array in [[-3.4, 0.54], [-2.32, 0.54], [-2.86, 1.46]]:
 		cask(kv, Vector3(e[0], e[1], -HD - 0.6), Vector3.BACK, 0.98, 0.53, 0.47, 24, Color(0.47, 0.34, 0.23), 64.0 + float(e[0]))
 	RV._crate(kv, Vector3(3.6, 0.0, HD + 0.7), Vector3(0.75, 0.6, 0.7), 0.15, 71.0)
-	var pl := RV._s(kv, "planks")
-	for i in 3:
-		var a := Vector3(1.9 + i * 0.05, 0.13 + (0.22 if i == 2 else 0.0), HD + 0.35 + (0.25 if i == 2 else i * 0.5))
-		RV._rod(pl, a, a + Vector3(1.2, 0, rng.randf_range(-0.1, 0.1)), 0.13, Color(0.36, 0.28, 0.2, 0.2), 7)
+	RV._firewood(kv, Vector3(1.86, 0.0, HD + 0.6), Vector3.RIGHT, Vector3.FORWARD, 1.25, 0.46, 4, 7)
 
 
 # The deck: boards over the wall tops, a rail round its edge (open where the tun's head stands), the saddles, the tun,

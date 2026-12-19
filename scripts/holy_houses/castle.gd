@@ -20,6 +20,8 @@
 # Everything is placed in the builder's own (raw) measures and mapped onto the fitted model by _f.
 extends RefCounted
 
+const BK = preload("res://scripts/holy_houses/bird_kit.gd")
+const LK = preload("res://scripts/holy_houses/lantern_kit.gd")
 const HH = preload("res://scripts/holy_houses.gd")
 const RM = preload("res://scripts/refined_models.gd")
 
@@ -124,14 +126,13 @@ static func _heaven(k, look: int, rng: RandomNumberGenerator) -> void:
 		kit_finial(k, f, Vector3((t[0] as Vector2).x, float(t[2]), (t[0] as Vector2).y), 0.62, false, look)
 	_holy_gate(k, look, rng)
 	# window boxes under the keep's and the turrets' windows
-	for j: int in [0, 2, 4]:
+	for j: int in [0, 2]:
 		kit_window_box(k, f, _hp(KEEP_C, 3.0, j, 2.6), _dir(30.0 + 60.0 * j), 0.78, true, rng)
 	kit_window_box(k, f, _hp(TT[1][0], 1.75, 1, 4.1), Vector3.BACK, 0.62, true, rng)
 	kit_window_box(k, f, _hp(TT[2][0], 1.75, 2, 6.5), _dir(150.0), 0.62, true, rng)
 	# garlands of white roses swagged under the battlements of the gatehouse, its stage and the front turrets
 	for e: Array in [[GATE_C, 2.5, 0, 5.12, 0.14], [GATE_C, 2.5, 1, 5.12, 0.14], [GATE_C, 2.5, 2, 5.12, 0.14], [STAGE_C, 2.0, 1, 11.42, 0.14],
-			[TT[1][0], 1.75, 1, 6.52, 0.14], [TT[1][0], 1.75, 0, 6.52, 0.14], [TT[2][0], 1.75, 1, 8.92, 0.14], [TT[2][0], 1.75, 2, 8.92, 0.14],
-			[KEEP_C, 3.32, 1, 18.67, 0.0], [KEEP_C, 3.32, 0, 18.67, 0.0]]:
+			[TT[1][0], 1.75, 1, 6.52, 0.14], [TT[1][0], 1.75, 0, 6.52, 0.14], [TT[2][0], 1.75, 1, 8.92, 0.14], [TT[2][0], 1.75, 2, 8.92, 0.14]]:   # (none on the keep, 19 m up: triangles)
 		var w := float(e[1]) * 0.5 * 0.86
 		var h := _hf(e[0], e[1], e[2], e[3], float(e[4]) + 0.07)
 		kit_swag(k, f, (h[0] as Vector3) - (h[1] as Vector3) * w, (h[0] as Vector3) + (h[1] as Vector3) * w, h[2], 0.32, rng)
@@ -1078,28 +1079,8 @@ static func _streamer(k, f: Callable, at: Vector3, h: float, ln: float, cols: Ar
 
 # A brass lantern on a wall bracket (wall point, out of the wall n): heaven polished, glowing warm; hell rusted, the
 # arm bent down, hanging askew from a short chain, a sickly green light.
-static func kit_lantern(k, f: Callable, at: Vector3, n: Vector3, hv: bool, rng: RandomNumberGenerator) -> void:
-	var ms: SurfaceTool = k.st("gilt" if hv else "iron")
-	var mc := GOLD if hv else RUST
-	var tip := at + n * 0.34 + (Vector3.UP * 0.02 if hv else -Vector3.UP * 0.12)
-	k.lathe(ms, [[0.0, -0.01, mc], [0.06, -0.01], [0.05, 0.02], [0.0, 0.03]], 8, f.call(at), Callable(), kit_axis(n))
-	k.tube(ms, [f.call(at + n * 0.01), f.call(at + n * 0.2 + Vector3.UP * (0.03 if hv else -0.05)), f.call(tip)], 0.012, mc, 6)
-	k.bar(ms, f.call(at + n * 0.01 - Vector3.UP * 0.2), f.call(at + n * 0.18), 0.009, mc, 5)
-	var tilt := Basis() if hv else Basis(n.cross(Vector3.UP).normalized(), 0.28)
-	var hang := tip - Vector3.UP * (0.06 if hv else 0.16)
-	if hv:
-		k.torus(ms, f.call(tip - Vector3.UP * 0.03), n.cross(Vector3.UP), 0.025, 0.006, mc, 8, 4)
-	else:
-		kit_chain(k, f, [tip, hang + Vector3.UP * 0.02], 0.022)
-	var top := hang
-	var bod := top - tilt * Vector3.UP * 0.17
-	k.lathe(ms, [[0.0, 0.0, mc], [0.1, -0.06], [0.11, -0.075], [0.0, -0.075]], 4, f.call(top), Callable(), tilt.rotated(Vector3.UP, PI * 0.25) if hv else tilt)
-	k.lathe(ms, [[0.0, 0.0, mc], [0.085, 0.0], [0.085, -0.025], [0.04, -0.06], [0.0, -0.065]], 4, f.call(bod - tilt * Vector3.UP * 0.1), Callable(), (tilt.rotated(Vector3.UP, PI * 0.25)) if hv else tilt)
-	for i in 4:
-		var a := TAU * i / 4.0 + PI * 0.25
-		var d := tilt * Vector3(cos(a) * 0.068, 0, sin(a) * 0.068)
-		k.bar(ms, f.call(top - tilt * Vector3.UP * 0.07 + d), f.call(bod - tilt * Vector3.UP * 0.1 + d), 0.007, mc, 4)
-	k.cbox(k.st("own_glow_holy" if hv else "own_glow_hell"), f.call(bod - tilt * Vector3.UP * 0.01), Vector3(0.1, 0.15, 0.1), 0.02, Color.WHITE, tilt)
+static func kit_lantern(k, f: Callable, at: Vector3, n: Vector3, hv: bool, _rng: RandomNumberGenerator) -> void:
+	LK.wall(k, f.call(at), n, "holy" if hv else "hell", true, 0.0 if hv else 0.09)
 
 
 static func kit_leaf(k, f: Callable, root: Vector3, dir: Vector3, nrm: Vector3, ln: float, wid: float, col: Color) -> void:
@@ -1331,31 +1312,7 @@ static func kit_round_shield(k, f: Callable, c: Vector3, n: Vector3, r: float, h
 
 # A bird perched (feet on the surface), facing `face`: a white dove or a raven.
 static func kit_bird(k, f: Callable, feet: Vector3, face: Vector3, sc: float, raven: bool) -> void:
-	var CH: GDScript = load("res://scripts/cloud_houses.gd")
-	var st: SurfaceTool = k.st("paint")
-	var col := Color(0.06, 0.06, 0.075) if raven else Color(0.97, 0.97, 0.95)
-	var beak := Color(0.08, 0.07, 0.07) if raven else Color(0.86, 0.6, 0.56)
-	var fz := Vector3(face.x, 0, face.z).normalized()
-	var s := Vector3.UP.cross(fz).normalized()
-	var bf := (fz * cos(0.3) + Vector3.UP * sin(0.3)).normalized()
-	var bu := bf.cross(s).normalized()
-	if bu.y < 0.0:
-		bu = -bu
-	var c := feet + Vector3.UP * 0.085 * sc
-	CH._ell(k, st, f.call(c), Basis(bf, bu, s), Vector3(0.11, 0.07, 0.066) * sc, col, 5, 10)
-	var head := c + fz * 0.1 * sc + Vector3.UP * 0.075 * sc
-	k.blob(st, f.call(head), Vector3.ONE * (0.05 if raven else 0.046) * sc, col, 5, 8)
-	k.lathe(st, [[0.0, -0.004, beak], [0.017 * sc, 0.0], [0.0, (0.085 if raven else 0.05) * sc]], 6, f.call(head + fz * 0.034 * sc - Vector3.UP * 0.004 * sc), Callable(), kit_axis(fz + Vector3.DOWN * (0.18 if raven else 0.1)))
-	for sg: float in [-1.0, 1.0]:
-		k.blob(st, f.call(head + fz * 0.022 * sc + s * sg * 0.041 * sc + Vector3.UP * 0.012 * sc), Vector3.ONE * 0.0085 * sc, Color(0.08, 0.06, 0.06) if not raven else Color(0.5, 0.45, 0.2), 3, 6)
-	var td := (-fz * cos(0.32) - Vector3.UP * sin(0.32)).normalized()
-	CH._ell(k, st, f.call(c + td * 0.15 * sc), Basis(td, td.cross(s).normalized(), s), Vector3(0.1, 0.012, 0.045) * sc, col.darkened(0.06), 4, 8)
-	for sg: float in [-1.0, 1.0]:
-		var wd := (bf * cos(0.25) - Vector3.UP * sin(0.25)).normalized()
-		var ws := s * sg
-		CH._ell(k, st, f.call(c + ws * 0.048 * sc + Vector3.UP * 0.012 * sc - bf * 0.03 * sc), Basis(wd, wd.cross(ws).normalized(), ws), Vector3(0.115, 0.047, 0.016) * sc, col.darkened(0.08), 3, 8)
-		var hip := c - Vector3.UP * 0.05 * sc + s * sg * 0.022 * sc
-		k.bar(st, f.call(hip), f.call(feet + s * sg * 0.022 * sc + Vector3.UP * 0.006), 0.0055 * sc, beak.darkened(0.2), 4)
+	BK.bird(k, f.call(feet), face, sc, raven)
 
 
 # A cobweb across a corner: c the corner, e1 / e2 the two edges it is strung along.

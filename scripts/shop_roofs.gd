@@ -128,25 +128,52 @@ static func hip(b, m: int, x0: float, x1: float, z0: float, z1: float, y: float,
 # ---------------------------------------------------------------- dressing helpers
 
 # A satellite dish on a short mast: its foot at `foot`, the dish looking along `look` (tilted up), radius r.
-static func dish(k: Dictionary, foot: Vector3, look: Vector3, r: float, col: Color, metal: Color) -> void:
+static func dish(k: Dictionary, foot: Vector3, look: Vector3, r: float, col: Color, metal: Color, roof_up := Vector3.UP) -> void:
+	# (Dec 18: after a photo of a real one: the post's bracket holds the dish from behind, and the feed stands out in
+	# front on an arm that comes up from under the dish's lower rim.)
 	var P = load("res://scripts/kitchen_parts.gd")
 	var DK = load("res://scripts/door_kit.gd")
 	var st := K.s(k, "steel")
-	var top := foot + Vector3(0, 0.75, 0)
-	DK.tube(st, [foot, top], 0.025, metal, 8)
-	P.hbox(st, foot + Vector3(0, 0.015, 0), Vector3(0.22, 0.03, 0.22), metal)
 	var dir := look.normalized()
-	var c := top + dir * 0.06 + Vector3(0, r * 0.25, 0)
-	# the dish: a shallow lathed bowl, its rim toward `look` (the lathe's up turned onto dir)
-	var up := dir
-	var side := Vector3.UP.cross(up).normalized()
-	if side.length() < 0.1:
-		side = Vector3.RIGHT
-	var bas := Basis(side, up, side.cross(up)).orthonormalized()
-	P.into(K.s(k, "gloss"), Transform3D(bas, c), func(t: SurfaceTool) -> void:
-		P.lathe(t, [[0.0, -0.002, col], [r * 0.6, 0.03], [r, 0.11], [r - 0.012, 0.115], [r * 0.6, 0.045], [0.0, 0.02]], Vector3.ZERO, 20), true)
-	# the arm out to the feed horn, and the horn
-	var feed := c + dir * (r * 0.75)
-	DK.tube(st, [c + bas * Vector3(0, 0.02, -r * 0.9), feed], 0.012, metal, 6)
-	P.hbox(st, feed, Vector3(0.07, 0.07, 0.09), col.darkened(0.2), Basis.looking_at(dir, Vector3.UP))
-	DK.tube(st, [top, c - dir * 0.03], 0.03, metal, 8)
+	var side := Vector3.UP.cross(dir).normalized()
+	var low := side.cross(dir).normalized()                        # along the dish's face, toward its lower rim
+	var bas := Basis(side, dir, low)
+	var top := foot + Vector3(0, 0.62, 0)
+	# the foot: a plate lying on the roof, four bolts, a collar, the post
+	var tilt := Basis(Quaternion(Vector3.UP, roof_up.normalized()))
+	P.hbox(st, foot + roof_up * 0.012, Vector3(0.26, 0.024, 0.26), metal, tilt)
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			var at: Vector3 = foot + tilt * Vector3(sx * 0.095, 0.022, sz * 0.095)
+			DK.tube(st, [at, at + roof_up * 0.014], 0.013, metal.darkened(0.25), 6)
+	DK.tube(st, [foot, foot + Vector3(0, 0.07, 0)], 0.04, metal.darkened(0.1), 10)
+	DK.tube(st, [foot, top], 0.026, metal, 10)
+	# the bracket: a clamp round the post's head, a short neck, a plate screwed to the dish's back
+	var c := top + dir * 0.12                                       # the bottom of the dish's bowl
+	DK.tube(st, [top - Vector3(0, 0.07, 0), top + Vector3(0, 0.035, 0)], 0.04, metal.darkened(0.12), 10)
+	DK.tube(st, [top - dir * 0.02, c], 0.03, metal, 8)
+	P.hbox(st, c - dir * 0.004, Vector3(0.17, 0.03, 0.17), metal.darkened(0.06), bas)
+	# the dish: a shallow lathed bowl with a rolled rim, opening along `look`
+	var deep := r * 0.24
+	var outer := []
+	var inner := []
+	for i in 7:
+		var t := float(i) / 6.0
+		outer.append([r * t, deep * t * t])
+		inner.push_front([r * 0.985 * t, deep * t * t + 0.012])
+	(outer[0] as Array).append(col.darkened(0.12))
+	(inner[0] as Array).append(col)
+	var prof := outer + [[r * 1.012, deep + 0.002, col.lightened(0.06)], [r * 1.016, deep + 0.012], [r * 1.0, deep + 0.019]] + inner
+	P.into(K.s(k, "gloss"), Transform3D(bas, c + dir * 0.008), func(s: SurfaceTool) -> void:
+		P.lathe(s, prof, Vector3.ZERO, 28), true)
+	# the arm: from the bracket, out under the lower rim and up to the feed in front of the bowl
+	var feed := c + dir * (r * 1.12) + low * (r * 0.42)
+	var under := c + bas * Vector3(0, deep - 0.012, r * 1.06)
+	DK.tube(st, [c + low * 0.07 - dir * 0.018, under, feed], 0.014, metal, 8)
+	# the feed: a holder at the arm's end, and the horn (body, neck, cap) looking back into the bowl
+	var to := (c + dir * 0.03 - feed).normalized()
+	var across := side
+	var hb := Basis(across, to, across.cross(to).normalized())
+	P.hbox(st, feed, Vector3(0.05, 0.035, 0.06), metal.darkened(0.15), hb)
+	P.into(K.s(k, "gloss"), Transform3D(hb, feed - to * 0.05), func(s: SurfaceTool) -> void:
+		P.lathe(s, [[0.0, -0.05, col.darkened(0.18)], [0.03, -0.05], [0.036, -0.04], [0.036, 0.03], [0.022, 0.045, col.darkened(0.05)], [0.022, 0.085], [0.042, 0.1, col], [0.042, 0.125], [0.034, 0.133], [0.0, 0.137]], Vector3.ZERO, 14), true)

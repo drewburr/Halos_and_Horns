@@ -87,6 +87,7 @@ func build_stage() -> void:
 	_vp.add_child(stage)
 	_refresh_bodies()   # (bodies build in the background meanwhile: body_builder.gd)
 	await stage.build_set()
+	_built = true
 
 
 func _refresh_bodies() -> void:
@@ -98,8 +99,13 @@ func _refresh_bodies() -> void:
 	stage.put_bodies(Bodies.make("angel", o.get("angel", {})), Bodies.make("demon", o.get("demon", {})))
 
 
+# (Dec 18: nothing is drawn until the whole set stands. Drawn part by part, each part's new shaders were compiled one lot
+# after another with the game stopped; added undrawn, the graphics driver works on all of them at once.)
+var _built := false
+
+
 func _wanted() -> bool:
-	return stage != null and main != null and str(main.mode) == "menu"
+	return _built and main != null and str(main.mode) == "menu"
 
 
 # Is the title screen up (and the main view's 3D off under it)?

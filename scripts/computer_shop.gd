@@ -328,7 +328,7 @@ static func _roof_kit(k: Dictionary, look: int, c: Dictionary) -> void:
 	var down := Vector3.RIGHT.cross(up)                            # down the slope (toward the street)
 	var metal := Color(0.7, 0.71, 0.73)
 	var zd := -hd + 0.9
-	SR.dish(k, Vector3(hw - 0.9, roof_y(zd) + 0.02, zd), Vector3(-0.35, 0.75, 0.6), 0.42, Color(0.9, 0.9, 0.88) if look != 1 else Color(0.22, 0.2, 0.2), metal)
+	SR.dish(k, Vector3(hw - 0.9, roof_y(zd) + 0.02, zd), Vector3(-0.35, 0.5, 0.6), 0.42, Color(0.9, 0.9, 0.88) if look != 1 else Color(0.22, 0.2, 0.2), metal, up)
 	if look != 1:
 		_condensers(k, look)
 	if look == 1:

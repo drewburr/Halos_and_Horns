@@ -121,6 +121,8 @@ func _special(kind: String) -> Node3D:
 			root.add_child(Shrine.new())
 		"ice":
 			root.add_child(load("res://scripts/main.gd").make_ice({"size": [4, 0.06, 4]}))
+		"water":
+			root.add_child(load("res://scripts/main.gd").make_water({"size": [4, 0.06, 4]}))
 		"effect":
 			var spark: Node3D = load("res://scripts/map_fx.gd").make({"kind": "sparkles", "scale": 0.3, "amount": 3.0}, true)
 			spark.get_node("Tag").queue_free()

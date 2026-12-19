@@ -21,6 +21,8 @@
 # Nothing that rests on a face is nearer than 5 mm to it; crossing boards lie in their own layers.
 extends RefCounted
 
+const BK = preload("res://scripts/holy_houses/bird_kit.gd")
+const LK = preload("res://scripts/holy_houses/lantern_kit.gd")
 const HH = preload("res://scripts/holy_houses.gd")
 
 # _fit's scale and shift for this model (measured on the built model)
@@ -224,41 +226,7 @@ static func _leaf(k, st: SurfaceTool, root: Vector3, dir: Vector3, nrm: Vector3,
 
 # A perching bird (a dove, or a raven), feet at `feet`, facing `face` (level), scale sc.
 static func _bird(k, feet: Vector3, face: Vector3, sc: float, raven: bool) -> void:
-	var CH: GDScript = load("res://scripts/cloud_houses.gd")
-	var st: SurfaceTool = k.st("iron") if raven else k.st("paint")
-	var eye_st: SurfaceTool = k.st("ember") if raven else k.st("paint")
-	var col := BIRD if raven else WHITE
-	var beak := Color(0.13, 0.12, 0.12) if raven else Color(0.86, 0.6, 0.56)
-	var eye := Color(1, 0.3, 0.1) if raven else Color(0.08, 0.06, 0.06)
-	var leg := Color(0.08, 0.07, 0.07) if raven else Color(0.86, 0.6, 0.56)
-	var f := Vector3(face.x, 0, face.z).normalized()
-	var s := Vector3.UP.cross(f).normalized()
-	var bf := (f * cos(0.3) + Vector3.UP * sin(0.3)).normalized()
-	var bu := bf.cross(s).normalized()
-	if bu.y < 0.0:
-		bu = -bu
-	var c := feet + Vector3.UP * 0.085 * sc
-	CH._ell(k, st, F(c), Basis(bf, bu, s), Vector3(0.11, 0.07, 0.066) * sc, col, 6, 12)
-	var head := c + f * 0.1 * sc + Vector3.UP * 0.075 * sc
-	k.blob(st, F(head), Vector3.ONE * (0.05 if raven else 0.046) * sc, col, 6, 10)
-	if raven:
-		k.blob(st, F(head - Vector3.UP * 0.035 * sc + f * 0.005 * sc), Vector3(0.04, 0.035, 0.04) * sc, col, 4, 8, 0.3)
-	k.lathe(st, [[0.0, -0.004, beak], [0.017 * sc, 0.0], [0.0, (0.085 if raven else 0.05) * sc]], 8, F(head + f * 0.034 * sc - Vector3.UP * 0.004 * sc), Callable(), _axis(f + Vector3.DOWN * (0.18 if raven else 0.1)))
-	for sg: float in [-1.0, 1.0]:
-		k.blob(eye_st, F(head + f * 0.022 * sc + s * sg * 0.041 * sc + Vector3.UP * 0.012 * sc), Vector3.ONE * 0.0085 * sc, eye, 3, 6)
-	var td := (-f * cos(0.32) - Vector3.UP * sin(0.32)).normalized()
-	var tn := td.cross(s).normalized()
-	CH._ell(k, st, F(c + td * 0.15 * sc), Basis(td, tn, s), Vector3(0.1, 0.012, 0.045 if raven else 0.04) * sc, col.darkened(0.06), 4, 10)
-	for sg: float in [-1.0, 1.0]:
-		var wd := (bf * cos(0.25) - Vector3.UP * sin(0.25)).normalized()
-		var ws := s * sg
-		var wn := wd.cross(ws).normalized()
-		CH._ell(k, st, F(c + ws * 0.048 * sc + Vector3.UP * 0.012 * sc - bf * 0.03 * sc), Basis(wd, wn, ws), Vector3(0.115, 0.047, 0.016) * sc, col.darkened(0.08), 4, 10)
-		var hip := c - Vector3.UP * 0.05 * sc + s * sg * 0.022 * sc
-		var foot := feet + s * sg * 0.022 * sc + Vector3.UP * 0.006
-		k.bar(st, F(hip), F(foot), 0.0055 * sc, leg, 4)
-		for t: float in [-0.5, 0.0, 0.5]:
-			k.bar(st, F(foot), F(foot + f.rotated(Vector3.UP, t) * 0.035 * sc - Vector3.UP * 0.002), 0.0035 * sc, leg, 3)
+	BK.bird(k, F(feet), face, sc, raven)
 
 
 # The nave roof: a point d up the slope from the eave (side sx), at z, h off the slates; a basis on the slope.
@@ -493,30 +461,8 @@ static func _tracery(k, hv: bool, look: int) -> void:
 
 # Brass lanterns on brackets either side of the door, glowing softly.
 static func _lanterns(k) -> void:
-	var ms: SurfaceTool = k.st("gilt")
 	for sx: float in [-1.0, 1.0]:
-		var x := sx * 1.08
-		_box(k, ms, Vector3(x, 2.42, FZ + 0.011), Vector3(0.08, 0.22, 0.012), GOLD, Basis(), 0.002)
-		var tip := Vector3(x, 2.47, FZ + 0.26)
-		_bar(k, ms, Vector3(x, 2.48, FZ + 0.01), tip, 0.011, GOLD)
-		_bar(k, ms, Vector3(x, 2.33, FZ + 0.01), Vector3(x, 2.47, FZ + 0.16), 0.008, GOLD)
-		k.torus(ms, F(tip + Vector3(0, 0.03, 0.02)), Vector3.RIGHT, 0.026, 0.006, GOLD, 12, 4)
-		var top := tip + Vector3(0, -0.02, -0.01)
-		k.torus(ms, F(top + Vector3(0, -0.02, 0)), Vector3.BACK, 0.018, 0.005, GOLD, 10, 4)
-		var b45 := Basis(Vector3.UP, PI / 4.0)
-		k.lathe(ms, [[0.0, -0.13, GOLD], [0.11, -0.13], [0.11, -0.118, null, true], [0.0, -0.04]], 4, F(top), Callable(), b45)
-		for cx: float in [-0.066, 0.066]:
-			for cz: float in [-0.066, 0.066]:
-				_bar(k, ms, top + Vector3(cx, -0.33, cz), top + Vector3(cx, -0.13, cz), 0.008, GOLD)
-		_box(k, ms, top + Vector3(0, -0.343, 0), Vector3(0.16, 0.026, 0.16), GOLD, Basis(), 0.006)
-		k.lathe(ms, [[0.03, 0.0, GOLD], [0.0, -0.05]], 8, F(top + Vector3(0, -0.356, 0)), Callable())
-		var gl: SurfaceTool = k.st("own_glow_holy")
-		for f: Array in [[Vector3.BACK, Vector3.RIGHT], [Vector3.RIGHT, Vector3.FORWARD], [Vector3.FORWARD, Vector3.LEFT], [Vector3.LEFT, Vector3.BACK]]:
-			var nn: Vector3 = f[0]
-			var u: Vector3 = f[1]
-			var a := top + nn * 0.06 - u * 0.06
-			var b := top + nn * 0.06 + u * 0.06
-			k.quad(gl, F(a + Vector3.UP * -0.326), F(b + Vector3.UP * -0.326), F(b + Vector3.UP * -0.134), F(a + Vector3.UP * -0.134), Color.WHITE, nn)
+		LK.wall(k, F(Vector3(sx * 1.08, 2.48, FZ)), Vector3.BACK, "holy")
 
 
 # The herald's two gilt trumpets crossed on the door hood's gable, a white ribbon bow where they cross.

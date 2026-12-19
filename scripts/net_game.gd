@@ -721,7 +721,7 @@ func s_map(packed: Array) -> void:
 	if m.is_empty():
 		push_warning("The host's map couldn't be read.")
 		return
-	if MapData.fingerprint(m) != MapData.fingerprint(main.map_data):
+	if main.map_pending() or MapData.fingerprint(m) != MapData.fingerprint(main.map_data):   # (pending: only part built)
 		main.load_map(m)
 	print("[net] map: %s" % m["name"])
 

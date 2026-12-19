@@ -24,6 +24,7 @@
 # and gives the glass an own transparent shader (pane UVs from HH._pane_uv). No glowing panes, no glowing cracks.
 extends RefCounted
 
+const LK = preload("res://scripts/holy_houses/lantern_kit.gd")
 const HH = preload("res://scripts/holy_houses.gd")
 const RM = preload("res://scripts/refined_models.gd")
 
@@ -213,7 +214,7 @@ static func _hell_door(k, look: int, rng: RandomNumberGenerator) -> void:
 	HH._door_skull(k, Vector3(DOOR_X, 3.04, 4.0), Vector3.BACK, 0.24)
 	# one lantern left on the hood, tilted, a sick light in its cracked glass; the other knocked over, dark
 	_lantern(k, Vector3(0.82, 3.25, 3.82), Basis(Vector3.BACK, 0.16) * Basis(Vector3.UP, 0.3), false, true)
-	_lantern(k, Vector3(3.12, 3.32, 3.78), Basis(Vector3.BACK, PI * 0.5) * Basis(Vector3.UP, 0.5), false, false)
+	_lantern(k, Vector3(3.12, 3.36, 3.78), Basis(Vector3.BACK, PI * 0.5) * Basis(Vector3.UP, 0.5), false, false)
 	# the urns: the left one cracked, dead stalks; the right one knocked over on the step, its soil spilt
 	_urn(k, Vector3(0.88, 0.1, 4.08), Basis(), Color(0.28, 0.25, 0.23), true)
 	_lilies(k, Vector3(0.88, 0.39, 4.08), rng, false)
@@ -419,18 +420,9 @@ static func _flat(side: String, r: Vector3) -> Vector3:
 # A lantern standing at `at` (its foot), turned by bas: lit = a glowing body (heaven warm, hell sick); unlit: the
 # frame alone, its glass gone.
 static func _lantern(k, at: Vector3, bas: Basis, hv: bool, lit: bool) -> void:
-	var fr: SurfaceTool = k.st("gilt" if hv else "iron")
 	var col := GOLD if hv else RUST
-	var xf := Transform3D(bas, at)
-	k.lathe(fr, [[0.0, 0.0, col], [0.06, 0.0], [0.06, 0.02], [0.035, 0.05], [0.04, 0.07], [0.0, 0.07]], 12, at, Callable(), bas)
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			k.bar(fr, xf * Vector3(sx * 0.055, 0.07, sz * 0.055), xf * Vector3(sx * 0.055, 0.33, sz * 0.055), 0.007, col, 5)
-	k.cbox(fr, xf * Vector3(0, 0.335, 0), Vector3(0.14, 0.014, 0.14), 0.003, col, bas)
-	k.lathe(fr, [[0.09, 0.0, col], [0.0, 0.1]], 4, xf * Vector3(0, 0.342, 0), Callable(), bas * Basis(Vector3.UP, PI * 0.25))
-	k.blob(fr, xf * Vector3(0, 0.47, 0), Vector3.ONE * 0.022, col, 6, 12)
-	if lit:
-		k.cbox(k.st("own_lamp" if hv else "own_sick"), xf * Vector3(0, 0.2, 0), Vector3(0.1, 0.25, 0.1), 0.004, Color.WHITE, bas)
+	k.lathe(k.st("gilt" if hv else "iron"), [[0.0, 0.0, col], [0.062, 0.0], [0.062, 0.016], [0.034, 0.034], [0.028, 0.052], [0.0, 0.052]], 10, at, Callable(), bas)
+	LK.hang(k, at + bas * Vector3(0, 0.448, 0), bas, "holy" if hv else "hell", lit)
 
 
 static func _urn(k, at: Vector3, bas: Basis, col: Color, cracked: bool) -> void:

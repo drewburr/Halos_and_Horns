@@ -161,11 +161,19 @@ static func wears(o: Dictionary, role: String, what: String) -> bool:
 # The HUD's lines, by set name only (never who): "Angels: Prismatic Seraph: Alarm Cherub cooldown 25% shorter".
 static func lines() -> Array:
 	var out := []
+	for r in rows():
+		out.append("%s set (%s): %s" % [r[1], "angels" if r[0] == "angel" else "demons", r[2]])
+	return out
+
+
+# The round's bonuses as [team, the set's name, what it does], for the HUD's lines and the Tab roster's list (Ted, Dec
+# 18: "an aura effects list, which displays whenever you hit the roster/tab button"). Never who wears one.
+static func rows() -> Array:
+	var out := []
 	var C = _auras()._chars()
 	for id in active:
 		var b: Dictionary = BONUSES[id]
-		var label: String = str(C.tall_info(id)[1]) if C.is_tall(id) else id
-		out.append("%s set (%s): %s" % [label, "angels" if b["team"] == "angel" else "demons", b["text"]])
+		out.append([b["team"], str(C.tall_info(id)[1]) if C.is_tall(id) else id, b["text"]])
 	return out
 
 

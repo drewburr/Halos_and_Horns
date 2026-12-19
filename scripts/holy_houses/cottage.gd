@@ -33,6 +33,8 @@
 # stone, timber and paint, and cuts the base's door leaves, one shutter and one pot out of hell's Dressing copy.
 extends RefCounted
 
+const BK = preload("res://scripts/holy_houses/bird_kit.gd")
+const LK = preload("res://scripts/holy_houses/lantern_kit.gd")
 const HH = preload("res://scripts/holy_houses.gd")
 const RM = preload("res://scripts/refined_models.gd")
 
@@ -86,6 +88,8 @@ static func build(k, hv: bool, look: int) -> void:
 		_heaven(k, look, rng)
 	else:
 		_hell(k, look, rng)
+	# the lantern by the door (the house's own is cut away in _remat)
+	LK.wall(k, LAMP + Vector3(0, 0.36, -0.285), Vector3.BACK, "holy" if hv else "hell", true, 0.0 if hv else 0.09)
 
 
 # ---------------------------------------------------------------- places
@@ -284,21 +288,11 @@ static func _bird(k, st: SurfaceTool, feet: Vector3, face: Vector3, sc: float, c
 
 
 static func _dove(k, feet: Vector3, face: Vector3) -> void:
-	var st: SurfaceTool = k.st("paint")
-	var head := _bird(k, st, feet, face, 1.0, WHITE, Color(0.9, 0.9, 0.9), Color(0.85, 0.6, 0.55))
-	var f := Vector3(face.x, 0, face.z).normalized()
-	var s := Vector3.UP.cross(f).normalized()
-	for sg: float in [-1.0, 1.0]:
-		k.blob(st, head + s * sg * 0.026 + f * 0.012 + Vector3.UP * 0.006, Vector3.ONE * 0.006, Color(0.08, 0.06, 0.05), 3, 6)
+	BK.bird(k, feet, face, 0.85, false)
 
 
 static func _raven(k, feet: Vector3, face: Vector3) -> void:
-	var st: SurfaceTool = k.st("own_raven")
-	var f := Vector3(face.x, 0, face.z).normalized()
-	_bird(k, st, feet, face, 1.5, RAVEN, RAVEN.lightened(0.04), RAVEN.lightened(0.08))
-	for sg: float in [-1.0, 1.0]:
-		var s := Vector3.UP.cross(f).normalized()
-		k.bar(st, feet + s * sg * 0.02 - Vector3.UP * 0.004, feet + s * sg * 0.022 + Vector3.UP * 0.07, 0.006, RAVEN, 4)
+	BK.bird(k, feet, face, 1.25, true)
 
 
 # A soft curl of smoke out of the taller pot: the stove is lit.
@@ -1568,6 +1562,8 @@ static func _cut(arrays: Array, boxes: Array) -> Array:
 
 # A cached copy of the walk-in's Mesh or Dressing with its surfaces' materials swapped (_pick); the Dressing's glass
 # gets the core's pane UVs; hell's Dressing loses what _cuts() names.
+# The walk-in's own door lantern (house_cottage.gd `lc`): everything of the dressing round it goes, ours hangs there.
+static var LAMP := Vector3(float(load("res://scripts/house_cottage.gd").DOOR[0]) - 1.25, 2.15, 3.3)
 static func _remat(src: ArrayMesh, tag: String, hv: bool, look: int) -> ArrayMesh:
 	var key := "%s:%d:%s:%d" % [tag, src.get_instance_id(), hv, look]
 	if _meshes.has(key):
@@ -1590,8 +1586,13 @@ static func _remat(src: ArrayMesh, tag: String, hv: bool, look: int) -> ArrayMes
 			flags = 0
 		elif not cuts.is_empty() and (mat == K.dmat("paint") or mat == K.dmat("iron")):
 			arrays = _cut(arrays, cuts)
+		if tag == "Dressing":
+			arrays = _cut(arrays, [[Transform3D(Basis(), LAMP + Vector3(0, 0.16, -0.06)), Vector3(0.17, 0.32, 0.24)]])
+			if (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).is_empty():
+				continue
+		var so := out.get_surface_count()
 		out.add_surface_from_arrays(src.surface_get_primitive_type(si), arrays, [], {}, flags)
-		out.surface_set_material(si, _pick(tag, src.surface_get_name(si), mat, hv, look))
-		out.surface_set_name(si, src.surface_get_name(si))
+		out.surface_set_material(so, _pick(tag, src.surface_get_name(si), mat, hv, look))
+		out.surface_set_name(so, src.surface_get_name(si))
 	_meshes[key] = out
 	return out

@@ -369,6 +369,12 @@ func _run() -> void:
 	var iced: Node3D = main.make_ice({"size": [4, 0.06, 4]})
 	check(iced.is_in_group("ice"), "ice is a slippery sheet")
 	iced.free()
+	var pond: Node3D = main.make_water({"size": [4, 0.06, 4]})
+	check(not pond.is_in_group("ice") and pond.find_children("*", "CollisionShape3D", true, false).size() == 1, "water is a sheet to walk on, not slippery")
+	pond.free()
+	var wet_map: Dictionary = main.MapData.clean({"pieces": [{"type": "water", "pos": [0, 0, 0], "size": [9, 5, 2.5]}]})
+	var kept: Array = wet_map.get("pieces", []).filter(func(q): return q["type"] == "water")
+	check(kept.size() == 1 and is_equal_approx(kept[0]["size"][1], 0.06) and is_equal_approx(kept[0]["size"][0], 9.0), "a saved water sheet loads, always thin")
 	var lantern := Models.instance("halloween/lantern_standing")
 	check(lantern.find_children("*", "OmniLight3D", true, false).size() == 1, "lit things (lanterns, torches, jack-o'-lanterns) give off light")
 	var grimy: MeshInstance3D = lantern.find_children("*", "MeshInstance3D", true, false)[0]

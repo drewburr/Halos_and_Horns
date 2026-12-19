@@ -21,6 +21,8 @@
 # on a face stands 5 mm or more off it.
 extends RefCounted
 
+const BK = preload("res://scripts/holy_houses/bird_kit.gd")
+const LK = preload("res://scripts/holy_houses/lantern_kit.gd")
 const HH = preload("res://scripts/holy_houses.gd")
 const FlameFX = preload("res://scripts/flame_fx.gd")
 
@@ -298,32 +300,7 @@ static func _lily_bed(k, C: Dictionary, rng: RandomNumberGenerator, c: Vector3, 
 
 # A perching dove, feet at `feet`, facing `face` (level), scale sc.
 static func _bird(k, feet: Vector3, face: Vector3, sc: float, col: Color, beak: Color, eye: Color, leg: Color) -> void:
-	var CH: GDScript = load("res://scripts/cloud_houses.gd")
-	var st: SurfaceTool = k.st("paint")
-	var f := Vector3(face.x, 0, face.z).normalized()
-	var s := Vector3.UP.cross(f).normalized()
-	var bf := (f * cos(0.3) + Vector3.UP * sin(0.3)).normalized()
-	var bu := bf.cross(s).normalized()
-	if bu.y < 0.0:
-		bu = -bu
-	var c := feet + Vector3.UP * 0.085 * sc
-	CH._ell(k, st, F(c), Basis(bf, bu, s), Vector3(0.11, 0.07, 0.066) * sc, col, 7, 14)
-	var head := c + f * 0.1 * sc + Vector3.UP * 0.075 * sc
-	k.blob(st, F(head), Vector3.ONE * 0.046 * sc, col, 7, 12)
-	k.lathe(st, [[0.0, -0.004, beak], [0.017 * sc, 0.0], [0.0, 0.05 * sc]], 8, F(head + f * 0.034 * sc - Vector3.UP * 0.004 * sc), Callable(), _axis(f + Vector3.DOWN * 0.1))
-	for sg: float in [-1.0, 1.0]:
-		k.blob(st, F(head + f * 0.022 * sc + s * sg * 0.041 * sc + Vector3.UP * 0.012 * sc), Vector3.ONE * 0.0085 * sc, eye, 4, 8)
-	var td := (-f * cos(0.32) - Vector3.UP * sin(0.32)).normalized()
-	CH._ell(k, st, F(c + td * 0.15 * sc), Basis(td, td.cross(s).normalized(), s), Vector3(0.1, 0.012, 0.04) * sc, col.darkened(0.06), 4, 10)
-	for sg: float in [-1.0, 1.0]:
-		var wd := (bf * cos(0.25) - Vector3.UP * sin(0.25)).normalized()
-		var ws := s * sg
-		CH._ell(k, st, F(c + ws * 0.048 * sc + Vector3.UP * 0.012 * sc - bf * 0.03 * sc), Basis(wd, wd.cross(ws).normalized(), ws), Vector3(0.115, 0.047, 0.016) * sc, col.darkened(0.08), 5, 12)
-		var hip := c - Vector3.UP * 0.05 * sc + s * sg * 0.022 * sc
-		var ft := feet + s * sg * 0.022 * sc + Vector3.UP * 0.006
-		k.bar(st, F(hip), F(ft), 0.0055 * sc, leg, 5)
-		for t: float in [-0.5, 0.0, 0.5]:
-			k.bar(st, F(ft), F(ft + f.rotated(Vector3.UP, t) * 0.035 * sc - Vector3.UP * 0.002), 0.0035 * sc, leg, 4)
+	BK.bird(k, F(feet), face, sc, false)
 
 
 # A horseshoe in the plane facing `face`, centre c, radius r, bar rb; `up` is where its heels point.
@@ -626,26 +603,7 @@ static func _bat(k, at: Vector3, C: Dictionary) -> void:
 
 # A brass lantern on a bracket off the right door post, a warm soft light.
 static func _lantern(k) -> void:
-	var ms: SurfaceTool = k.st("gilt")
-	var x := -1.509
-	_box(k, ms, Vector3(x, 1.98, ZT + 0.011), Vector3(0.07, 0.2, 0.01), GOLD)
-	_bar(k, ms, Vector3(x, 2.05, ZT + 0.01), Vector3(x, 2.05, ZT + 0.3), 0.011, GOLD)
-	_bar(k, ms, Vector3(x, 1.9, ZT + 0.01), Vector3(x, 2.05, ZT + 0.2), 0.008, GOLD)
-	var top := Vector3(x, 2.03, ZT + 0.27)
-	k.torus(ms, F(top + Vector3(0, -0.005, 0)), Vector3.RIGHT, 0.018, 0.005, GOLD, 10, 4)
-	k.lathe(ms, [[0.0, -0.13, GOLD], [0.112, -0.13], [0.112, -0.118, null, true], [0.0, -0.03]], 4, F(top), Callable(), Basis(Vector3.UP, PI / 4.0))
-	for cx: float in [-0.068, 0.068]:
-		for cz: float in [-0.068, 0.068]:
-			_bar(k, ms, top + Vector3(cx, -0.33, cz), top + Vector3(cx, -0.13, cz), 0.008, GOLD, 6)
-	_box(k, ms, top + Vector3(0, -0.343, 0), Vector3(0.165, 0.026, 0.165), GOLD, Basis(), 0.006)
-	k.lathe(ms, [[0.03, 0.0, GOLD], [0.0, -0.05]], 8, F(top + Vector3(0, -0.356, 0)), Callable())
-	var gl: SurfaceTool = k.st("own_glow_holy")
-	for f: Array in [[Vector3(0, 0, 1), Vector3(1, 0, 0)], [Vector3(1, 0, 0), Vector3(0, 0, -1)], [Vector3(0, 0, -1), Vector3(-1, 0, 0)], [Vector3(-1, 0, 0), Vector3(0, 0, 1)]]:
-		var n: Vector3 = f[0]
-		var u: Vector3 = f[1]
-		var a: Vector3 = top + n * 0.062 - u * 0.062
-		var b: Vector3 = top + n * 0.062 + u * 0.062
-		k.quad(gl, F(a + Vector3.UP * -0.326), F(b + Vector3.UP * -0.326), F(b + Vector3.UP * -0.134), F(a + Vector3.UP * -0.134), Color.WHITE, n)
+	LK.wall(k, F(Vector3(-1.509, 2.05, ZT)), Vector3.BACK, "holy")
 
 
 # A climbing cane: from root, wandering up through the given waypoints (x, y), on the plane z.

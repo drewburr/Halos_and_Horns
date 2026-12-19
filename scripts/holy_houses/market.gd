@@ -27,8 +27,10 @@
 # turned (_rev) goes into own buckets fed only by _t3 (colour per corner, no UVs); Kit-made pieces go into others.
 extends RefCounted
 
+const LK = preload("res://scripts/holy_houses/lantern_kit.gd")
 const HH = preload("res://scripts/holy_houses.gd")
 const RM = preload("res://scripts/refined_models.gd")
+const RF = preload("res://scripts/holy_houses/rotten_food.gd")
 
 const GOLD := Color(0.96, 0.8, 0.42)
 
@@ -67,16 +69,11 @@ const KINDS := {
 	"pearl": [0.055, 2, 3, Color(0.62, 0.58, 0.5)],
 	"manna": [0.078, 3, 3, Color(0.62, 0.5, 0.3)],
 	"cloudbread": [0.085, 3, 2, Color(0.8, 0.76, 0.66)],
-	"rotten_apple": [0.062, 4, 4, Color(0.12, 0.08, 0.04)],
-	"eyes": [0.055, 2, 3, Color(0.28, 0.06, 0.05)],
-	"loose_eyes": [0.05, 3, 4, Color(0.3, 0.05, 0.05)],
-	"pepper": [0.03, 4, 6, Color(0.25, 0.04, 0.02)],
-	"gourd": [0.11, 2, 1, Color(0.16, 0.12, 0.07)],
-	"charred": [0.078, 3, 3, Color(0.09, 0.07, 0.06)],
-	"plum": [0.052, 4, 4, Color(0.13, 0.06, 0.1)],
 }
 const HEAVEN_BINS := ["gold_apple", "pomegranate", "starfruit", "pearl", "manna", "cloudbread", "honeycomb", "gold_apple"]
-const HELL_BINS := ["rotten_apple", "eyes", "pepper", "gourd", "charred", "plum", "loose_eyes", "gourd"]
+# (hell's are rotten_food.gd's: a trestle of fruit, one of peppers and pumpkins, one of fish and meat, crates of eyes and
+# pumpkins)
+const HELL_BINS := ["apple", "plum", "pepper", "gourd", "fish", "meat", "eye", "gourd"]
 
 
 static func F(p: Vector3) -> Vector3:
@@ -95,22 +92,18 @@ static func material(bucket: String) -> Material:
 			m = _vc(0.35, 0.25, Color(1.0, 0.72, 0.3), 0.32)
 		"own_pearl":
 			m = _vc(0.12, 0.1, Color(0.95, 0.93, 1.0), 0.16)
-		"own_eye":
-			m = RM._paint(Color.WHITE, 0.12, 0.0)
-		"own_ember":
-			m = _vc(0.5, 0.0, Color(1.0, 0.28, 0.05), 0.7)
-		"own_face":
-			m = RM._glow(Color(1.0, 0.5, 0.1), 2.2)
+		"own_rot", "own_gourd":
+			m = RF.material(bucket)
 		"own_honey", "own_jar":
 			m = _vc(0.12, 0.0, Color(1.0, 0.6, 0.1), 0.1)
 		"own_ooze":
-			m = RM._paint(Color.WHITE, 0.06, 0.0)
+			m = RM._paint(Color.WHITE, 0.36, 0.0)   # (smoother than this it mirrors the sky and goes lilac)
 		"own_lamp_holy":
 			m = RM._glow(Color(1.0, 0.84, 0.58), 1.3)
 		"own_lamp_hell":
 			m = RM._glow(Color(0.6, 0.95, 0.28), 1.6)
 		"own_fly":
-			m = RM._paint(Color.WHITE, 0.3, 0.5)
+			m = RM._paint(Color.WHITE, 0.75, 0.0)
 		"own_oak_hell":
 			m = HH.cond_mat(load("res://scripts/refined_village_a.gd")._mat("oak"), 1.0)
 		_:
@@ -135,14 +128,15 @@ static func build(k, hv: bool, look: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2525 + (0 if hv else 70) + look * 11
 	var bins := _bins()
-	var kinds: Array = HEAVEN_BINS if hv else HELL_BINS
-	var tops := []
 	for i in bins.size():
-		tops.append(_heap(k, bins[i], kinds[i], rng))
+		if hv:
+			_heap(k, bins[i], HEAVEN_BINS[i], rng)
+		else:
+			RF.fill(k, HELL_BINS[i], bins[i][0], bins[i][1], bins[i][2], bins[i][3], rng)
 	if hv:
 		_heaven(k, look, rng)
 	else:
-		_hell(k, look, rng, tops)
+		_hell(k, look, rng)
 
 
 # ================================================================ small parts
@@ -386,13 +380,6 @@ static func _item(k, kind: String, at: Vector3, r: float, rng: RandomNumberGener
 		"pearl": _bunch(k, at + Vector3.UP * 0.04, (inw + Vector3.UP * 0.25).normalized(), 0.03, rng, false, true)
 		"manna": _manna(k, at, r, rng)
 		"cloudbread": _cloudbread(k, at, r, rng)
-		"rotten_apple": _rotten_apple(k, at, r, rng)
-		"eyes": _bunch(k, at + Vector3.UP * 0.045, (inw + Vector3.UP * 0.25).normalized(), 0.033, rng, true, true)
-		"loose_eyes": _eye(k, at, r * 0.85, (Vector3(rng.randf_range(-0.6, 0.6), 1.0, rng.randf_range(-0.2, 1.0))).normalized(), rng)
-		"pepper": _pepper(k, at, r, rng, (b * Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.2, 0.2), rng.randf_range(-1, 1))).normalized())
-		"gourd": _gourd(k, at, r * rng.randf_range(0.85, 1.05), rng, (Vector3(rng.randf_range(-0.5, 0.5), 0, 1)).normalized())
-		"charred": _charred(k, at, r, rng)
-		"plum": _plum(k, at, r, rng)
 
 
 # ---------------------------------------------------------------- heaven's produce
@@ -515,7 +502,7 @@ static func _bunch(k, top: Vector3, axis: Vector3, pr: float, rng: RandomNumberG
 				var look := ((c - (top + axis * L * float(row[1]))) + Vector3(rng.randf_range(-0.5, 0.5), 0.6, rng.randf_range(-0.2, 0.8)) * pr).normalized()
 				if cnt == 1:
 					look = (axis + Vector3(0, 0, 0.5)).normalized()
-				_eye(k, c, rr, look, rng)
+				RF.eye(k, c, rr, look, rng)
 			else:
 				var tint := Color(0.98, 0.88, 0.92) if rng.randf() < 0.5 else Color(0.86, 0.92, 1.0)
 				var base := Color(0.96, 0.95, 0.91).darkened(rng.randf_range(0.0, 0.06))
@@ -607,201 +594,10 @@ static func _comb_bin(k, fm: Vector3, b: Basis, inner: Vector2, hgt: float, rng:
 
 # ---------------------------------------------------------------- hell's produce
 
-static func _rotten_apple(k, at: Vector3, r: float, rng: RandomNumberGenerator, squash := 1.0) -> void:
-	var b := _pose(rng, 1.3)
-	var h := r * 1.55 * squash
-	var xf := Transform3D(b, at - b.y * h * 0.45)
-	var base := Color(0.22, 0.09, 0.04).lerp(Color(0.3, 0.2, 0.05), rng.randf()).darkened(rng.randf_range(0.1, 0.4))
-	var ph := rng.randf() * TAU
-	var sd := rng.randf() * 100.0
-	var mould := rng.randf()
-	var colf := func(t: float, a: float) -> Color:
-		var nz := _hn(a * 3.0, t * 5.0, sd)
-		var c := base.darkened(0.3 * nz)
-		if t > 0.3 and nz > 0.9 - mould * 0.12:
-			c = Color(0.62, 0.66, 0.5).lerp(Color(0.4, 0.48, 0.22), _hn(a, t, sd + 1.0))   # (grey-green fur)
-		return c
-	var shp := func(t: float, a: float) -> float:
-		return 1.0 - 0.16 * absf(sin(a * 2.0 + ph)) * sin(t * PI) - 0.06 * _hn(a, t, sd)
-	_rev(k, k.st("own_fruit"), xf, APPLE, r, h, 6, colf, shp)
-	if mould > 0.8:
-		# a tuft of fuzz on the worst
-		k.blob(k.st("paint"), F(xf * Vector3(r * 0.4, h * 0.7, 0)), Vector3(r * 0.4, r * 0.22, r * 0.35), Color(0.6, 0.64, 0.5), 3, 6, 0.35)
-
-
-static func _eye(k, c: Vector3, r: float, look: Vector3, rng: RandomNumberGenerator) -> void:
-	var iris: Color = [Color(0.85, 0.62, 0.05), Color(0.72, 0.1, 0.04), Color(0.45, 0.75, 0.15)][rng.randi() % 3]
-	var vein := rng.randf() * TAU
-	_rev(k, k.st("own_eye"), Transform3D(_axis(look), c - look.normalized() * r), EYE, r, r * 2.0, 6, func(t: float, a: float) -> Color:
-		if t > 0.99:
-			return Color(0.02, 0.015, 0.015)
-		if t > 0.7:
-			return iris
-		var wht := Color(0.94, 0.91, 0.82)
-		if t > 0.4 and absf(sin(a * 1.5 + vein)) > 0.85:
-			wht = Color(0.85, 0.42, 0.38)   # (bloodshot)
-		return wht)
-
-
-# An ember pepper: a tapered, bent pod, dark at the stalk and glowing to its tip.
-static func _pepper(k, at: Vector3, r: float, rng: RandomNumberGenerator, d: Vector3) -> void:
-	var L := r * 4.6
-	var bend := d.cross(Vector3.UP).normalized()
-	if bend.length() < 0.1:
-		bend = Vector3.RIGHT
-	var curl := rng.randf_range(0.2, 0.5) * (1.0 if rng.randf() < 0.5 else -1.0)
-	var path := []
-	var rad := [0.85, 1.0, 0.85, 0.55, 0.22]
-	for i in 5:
-		var t := i / 4.0
-		path.append(at + d * (t - 0.5) * L + bend * curl * L * t * t * 0.5)
-	var st: SurfaceTool = k.st("own_ember")
-	k.grp(st)
-	var n := 5
-	var rings := []
-	for i in 5:
-		var p: Vector3 = path[i]
-		var tg: Vector3 = ((path[mini(i + 1, 4)] as Vector3) - (path[maxi(i - 1, 0)] as Vector3)).normalized()
-		var uu := tg.cross(Vector3.UP if absf(tg.y) < 0.9 else Vector3.RIGHT).normalized()
-		var ww := tg.cross(uu)
-		var ring := []
-		for j in n:
-			var a := TAU * j / n
-			ring.append(p + (uu * cos(a) + ww * sin(a)) * r * float(rad[i]))
-		rings.append(ring)
-	var col := func(i: int) -> Color: return Color(0.45, 0.04, 0.02).lerp(Color(1.0, 0.5, 0.08), pow(i / 4.0, 1.5))
-	for i in 4:
-		var A: Array = rings[i]
-		var B: Array = rings[i + 1]
-		for j in n:
-			var j1 := (j + 1) % n
-			var o: Vector3 = ((A[j] as Vector3) + (B[j1] as Vector3)) * 0.5 - ((path[i] as Vector3) + (path[i + 1] as Vector3)) * 0.5
-			_t3(st, A[j], B[j], B[j1], col.call(i), col.call(i + 1), col.call(i + 1), o)
-			_t3(st, A[j], B[j1], A[j1], col.call(i), col.call(i + 1), col.call(i), o)
-	var tip: Vector3 = (path[4] as Vector3) + ((path[4] as Vector3) - (path[3] as Vector3)).normalized() * r * 0.6
-	var R4: Array = rings[4]
-	var R0: Array = rings[0]
-	for j in n:
-		var j1 := (j + 1) % n
-		_t3(st, R4[j], R4[j1], tip, col.call(4), col.call(4), Color(1.0, 0.65, 0.15), tip - (path[4] as Vector3))
-		_t3(st, R0[j], R0[j1], path[0], col.call(0), col.call(0), Color(0.3, 0.03, 0.02), (path[0] as Vector3) - (path[1] as Vector3))
-	# the stalk
-	var s0: Vector3 = path[0]
-	_bar(k, k.st("paint"), s0 + d * r * 0.1, s0 - d * r * 0.9 + Vector3.UP * r * 0.3, r * 0.16, Color(0.14, 0.16, 0.06), 4)
-
-
-# A gourd gone soft, a face cut in it that glows (face: the way it looks, level).
-static func _gourd(k, at: Vector3, r: float, rng: RandomNumberGenerator, face: Vector3) -> void:
-	var h := r * 1.15
-	var yaw := rng.randf() * TAU
-	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, rng.randf_range(-0.12, 0.12))
-	var xf := Transform3D(b, at - b.y * h * 0.5)
-	var skin: Color = [Color(0.62, 0.34, 0.08), Color(0.42, 0.4, 0.24), Color(0.5, 0.42, 0.3)][rng.randi() % 3]
-	var sd := rng.randf() * 50.0
-	var colf := func(t: float, a: float) -> Color:
-		var c: Color = skin.darkened(0.18 if int(round(a * 16.0 / TAU)) % 2 == 1 else 0.0)
-		var nz := _hn(a * 2.0, t * 3.0, sd)
-		if nz > 0.75:
-			c = c.lerp(Color(0.1, 0.08, 0.05), 0.7)   # (rot)
-		elif nz < 0.15:
-			c = c.lerp(Color(0.55, 0.6, 0.45), 0.5)
-		return c
-	var shp := func(t: float, a: float) -> float:
-		return 1.0 + 0.06 * cos(a * 8.0) * sin(t * PI)
-	var prof := [[0.0, 0.0], [0.75, 0.07], [1.0, 0.4], [0.85, 0.76], [0.4, 0.93], [0.0, 0.97]]
-	_rev(k, k.st("own_fruit"), xf, prof, r, h, 16, colf, shp)
-	# the face, on the surface toward `face` (ribs stand up to 6 %: the face 9 % out of the profile)
-	var st: SurfaceTool = k.st("own_face")
-	k.grp(st)
-	var fl := b.inverse() * face
-	var fa := atan2(fl.z, fl.x)
-	var S := func(da: float, y: float) -> Vector3:
-		var pr := 0.0
-		for i in prof.size() - 1:
-			var y0: float = prof[i][1]
-			var y1: float = prof[i + 1][1]
-			if y >= y0 and y <= y1:
-				pr = lerpf(float(prof[i][0]), float(prof[i + 1][0]), (y - y0) / maxf(y1 - y0, 0.0001))
-		var rr := r * pr * 1.09 + 0.003
-		return xf * Vector3(cos(fa + da) * rr, y * h, sin(fa + da) * rr)
-	var fo := xf.basis * Vector3(cos(fa), 0, sin(fa))
-	var g := Color.WHITE
-	for sg: float in [-1.0, 1.0]:
-		_t3(st, S.call(sg * 0.22, 0.56), S.call(sg * 0.5, 0.56), S.call(sg * 0.36, 0.74), g, g, g, fo)
-	var mouth := [[-0.55, 0.36], [-0.38, 0.3], [-0.28, 0.36], [-0.12, 0.28], [0.0, 0.35], [0.12, 0.28], [0.28, 0.36], [0.38, 0.3], [0.55, 0.36]]
-	for i in mouth.size() - 1:
-		var a: Array = mouth[i]
-		var bq: Array = mouth[i + 1]
-		var low := 0.2 + 0.04 * absf(float(a[0]))
-		_t3(st, S.call(a[0], a[1]), S.call(bq[0], bq[1]), S.call((float(a[0]) + float(bq[0])) * 0.5, low), g, g, g, fo)
-	# the stalk, curled
-	var top := xf * Vector3(0, h * 0.95, 0)
-	var sx := b.x
-	_tube(k, k.st("paint"), [top - b.y * 0.01, top + b.y * r * 0.35, top + b.y * r * 0.5 + sx * r * 0.2, top + b.y * r * 0.4 + sx * r * 0.38], r * 0.08, Color(0.18, 0.14, 0.08), 5)
-
-
-static func _charred(k, at: Vector3, r: float, rng: RandomNumberGenerator, b := Basis(), posed := true) -> void:
-	if posed:
-		b = Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.3, 0.3))
-	b = b * Basis().scaled(Vector3(1.45, 1.0, 0.95))
-	var h := r * 0.9
-	var xf := Transform3D(b, at - b.y * h * 0.45)
-	var sd := rng.randf() * 50.0
-	var colf := func(t: float, a: float) -> Color:
-		if t < 0.2:
-			return Color(0.26, 0.13, 0.05)
-		var c := Color(0.07, 0.055, 0.045).lerp(Color(0.2, 0.1, 0.04), 1.0 - t)
-		var nz := _hn(a * 2.0, t * 4.0, sd)
-		if nz > 0.9 and t > 0.5:
-			c = Color(0.3, 0.29, 0.28)   # (ash)
-		if t >= 0.6 and t < 0.99 and absf(sin(a)) < 0.2:
-			c = Color(0.32, 0.14, 0.05)   # (the split crust)
-		return c
-	var shp := func(t: float, a: float) -> float:
-		return 1.0 - 0.08 * _hn(a * 3.0, t, sd)
-	_rev(k, k.st("own_fruit"), xf, LOAF, r, h, 8, colf, shp)
-
-
-static func _plum(k, at: Vector3, r: float, rng: RandomNumberGenerator) -> void:
-	var b := _pose(rng, 1.0)
-	var h := r * 1.7
-	var xf := Transform3D(b, at - b.y * h * 0.45)
-	var sd := rng.randf() * 50.0
-	var furry := rng.randf()
-	var colf := func(t: float, a: float) -> Color:
-		var c := Color(0.17, 0.06, 0.13).lerp(Color(0.3, 0.24, 0.3), _hn(a, t, sd) * 0.5)
-		if t > 0.3 and _hn(a * 2.0, t * 2.0, sd + 3.0) > 0.88 - furry * 0.15:
-			c = Color(0.68, 0.7, 0.62)
-		return c
-	var shp := func(t: float, a: float) -> float:
-		return 1.0 - 0.14 * absf(sin(a * 3.0 + t * 7.0 + sd))
-	_rev(k, k.st("own_fruit"), xf, [[0.0, 0.0], [0.6, 0.04], [0.95, 0.35], [0.9, 0.7], [0.5, 0.95], [0.0, 1.0]], r, h, 6, colf, shp)
-
-
-# Flies: dark specks in a loose cloud round c.
-static func _flies(k, c: Vector3, rad: Vector3, n: int, rng: RandomNumberGenerator) -> void:
-	var st: SurfaceTool = k.st("own_fly")
-	var col := Color(0.03, 0.03, 0.035)
+# Flies sitting on a level top round c, within rad (x, z).
+static func _flies(k, c: Vector3, rad: Vector2, n: int, rng: RandomNumberGenerator) -> void:
 	for i in n:
-		var p := c + Vector3(rng.randf_range(-1, 1) * rad.x, rng.randf_range(-1, 1) * rad.y, rng.randf_range(-1, 1) * rad.z) * pow(rng.randf(), 0.5)
-		var s := rng.randf_range(0.007, 0.011)
-		var B := _pose(rng, PI)
-		var v := [B * Vector3(s, 0, 0), B * Vector3(-s * 0.6, 0, s * 0.8), B * Vector3(-s * 0.6, 0, -s * 0.8), B * Vector3(0, s * 1.2, 0)]
-		for f: Array in [[0, 1, 2], [0, 1, 3], [1, 2, 3], [2, 0, 3]]:
-			var a: Vector3 = v[f[0]]
-			var bb: Vector3 = v[f[1]]
-			var cc: Vector3 = v[f[2]]
-			k.tri(st, F(p + a), F(p + bb), F(p + cc), col, (a + bb + cc) / 3.0)
-
-
-static func _maggots(k, c: Vector3, spread: float, n: int, rng: RandomNumberGenerator) -> void:
-	var st: SurfaceTool = k.st("paint")
-	for i in n:
-		var p := c + Vector3(rng.randf_range(-spread, spread), rng.randf_range(0.0, 0.03), rng.randf_range(-spread, spread))
-		var a := rng.randf() * TAU
-		var d := Vector3(cos(a), 0.15, sin(a))
-		var s := Vector3(-d.z, 0, d.x) * 0.006
-		_tube(k, st, [p - d * 0.012, p + s, p + d * 0.012], 0.0045, Color(0.93, 0.89, 0.76), 4)
+		RF.fly(k, c + Vector3(rng.randf_range(-1, 1) * rad.x, 0, rng.randf_range(-1, 1) * rad.y), Vector3.UP, rng)
 
 
 # ================================================================ shared dressing
@@ -838,28 +634,7 @@ static func _bird(k, feet: Vector3, face: Vector3, sc: float, col: Color, beak: 
 
 # A lantern hanging from top, swung by tilt about z (Kit), in brass or iron; hell's has a pane out.
 static func _lantern(k, top: Vector3, tilt: float, hv: bool) -> void:
-	var ms: SurfaceTool = k.st("gilt") if hv else k.st("iron")
-	var col := GOLD if hv else Color(0.28, 0.14, 0.08)
-	var B := Basis(Vector3.BACK, tilt)
-	var P := func(v: Vector3) -> Vector3: return F(top + B * v)
-	k.torus(ms, P.call(Vector3(0, -0.02, 0)), B * Vector3.BACK, 0.017, 0.005, col, 8, 4)
-	k.lathe(ms, [[0.0, -0.12, col], [0.1, -0.12], [0.1, -0.11, null, true], [0.0, -0.035]], 4, F(top), Callable(), B * Basis(Vector3.UP, PI / 4.0))
-	for cx: float in [-0.06, 0.06]:
-		for cz: float in [-0.06, 0.06]:
-			k.bar(ms, P.call(Vector3(cx, -0.3, cz)), P.call(Vector3(cx, -0.12, cz)), 0.007, col, 5)
-	k.cbox(ms, P.call(Vector3(0, -0.312, 0)), Vector3(0.15, 0.024, 0.15), 0.005, col, B)
-	var gl: SurfaceTool = k.st("own_lamp_holy" if hv else "own_lamp_hell")
-	var faces := [[Vector3(0, 0, 1), Vector3(1, 0, 0)], [Vector3(1, 0, 0), Vector3(0, 0, -1)], [Vector3(0, 0, -1), Vector3(-1, 0, 0)], [Vector3(-1, 0, 0), Vector3(0, 0, 1)]]
-	for i in 4:
-		if not hv and i == 1:
-			continue
-		var n: Vector3 = faces[i][0]
-		var u: Vector3 = faces[i][1]
-		var a: Vector3 = n * 0.054 - u * 0.054
-		var b: Vector3 = n * 0.054 + u * 0.054
-		k.quad(gl, P.call(a + Vector3.UP * -0.298), P.call(b + Vector3.UP * -0.298), P.call(b + Vector3.UP * -0.124), P.call(a + Vector3.UP * -0.124), Color.WHITE, B * n)
-		if not hv:
-			k.quad(gl, P.call(a * 0.97 + Vector3.UP * -0.298), P.call(b * 0.97 + Vector3.UP * -0.298), P.call(b * 0.97 + Vector3.UP * -0.124), P.call(a * 0.97 + Vector3.UP * -0.124), Color.WHITE, -(B * n))
+	LK.hang(k, F(top), Basis(Vector3.BACK, tilt * 0.35), "holy" if hv else "hell")
 
 
 # The bracket off the left awning pole that the lantern hangs from (hell: bent down, the lantern askew).
@@ -916,7 +691,6 @@ static func _sign(k, hv: bool, look: int, rng: RandomNumberGenerator) -> void:
 		return Color(0.8, 0.62, 0.3).darkened(0.45 * absf(sin(a * 2.0))))
 	_bar(k, k.st("paint"), cc + up * 0.13, cc + up * 0.18 + T.basis.x * 0.02, 0.007, Color(0.2, 0.14, 0.08), 4)
 	_tube(k, k.st("paint"), [cc + T.basis.z * 0.02, cc + T.basis.z * 0.06 + T.basis.x * 0.04 + up * 0.03, cc + T.basis.z * 0.07 + T.basis.x * 0.09 + up * 0.0, cc + T.basis.z * 0.06 + T.basis.x * 0.12 - up * 0.03], 0.011, Color(0.92, 0.75, 0.68), 6)
-	_flies(k, cc + T.basis.z * 0.1, Vector3(0.18, 0.12, 0.08), 9, rng)
 
 
 # ================================================================ heaven
@@ -1093,7 +867,7 @@ static func _pavilion_heaven(k, rng: RandomNumberGenerator) -> void:
 
 # ================================================================ hell
 
-static func _hell(k, look: int, rng: RandomNumberGenerator, tops: Array) -> void:
+static func _hell(k, look: int, rng: RandomNumberGenerator) -> void:
 	_sign(k, false, look, rng)
 	_pole_lantern(k, false)
 	_counter_hell(k, rng)
@@ -1102,11 +876,6 @@ static func _hell(k, look: int, rng: RandomNumberGenerator, tops: Array) -> void
 	for x: float in [1.65, -1.65]:
 		_boarded(k, x, look, rng)
 	_ground_hell(k, look, rng)
-	# flies over the worst bins, maggots in the apples
-	for i: int in [0, 4, 5]:
-		_flies(k, (tops[i] as Vector3) + Vector3.UP * 0.25, Vector3(0.3, 0.18, 0.3), 22, rng)
-	_maggots(k, (tops[0] as Vector3) + Vector3.UP * 0.02, 0.2, 9, rng)
-	_maggots(k, (tops[5] as Vector3) + Vector3.UP * 0.01, 0.2, 6, rng)
 	var crow := Color(0.06, 0.06, 0.07)
 	var cb := Color(0.1, 0.09, 0.08)
 	_bird(k, Vector3(2.75, RAIL_Y, 0.47), Vector3(-0.3, 0, 1), 1.05, crow, cb, true)
@@ -1119,7 +888,7 @@ static func _counter_hell(k, rng: RandomNumberGenerator) -> void:
 	# charred loaves on a scorched board
 	_box(k, k.st("paint"), Vector3(-1.15, CY + 0.016, z), Vector3(0.52, 0.026, 0.24), Color(0.16, 0.1, 0.06))
 	for x: float in [-1.3, -1.1]:
-		_charred(k, Vector3(x, CY + 0.03 + 0.07 * 0.9 * 0.45, z), 0.07, rng, Basis(Vector3.UP, PI * 0.5 + rng.randf_range(-0.3, 0.3)), false)
+		RF.loaf(k, Vector3(x, CY + 0.064, z), 0.074, rng, Basis(Vector3.UP, PI * 0.5 + rng.randf_range(-0.3, 0.3)))
 	# a chopping block with a cleaver stuck in it, a stain, flies
 	var bx := -0.45
 	_lathe(k, k.st("paint"), [[0.0, 0.0, Color(0.28, 0.18, 0.11)], [0.12, 0.0], [0.125, 0.14], [0.0, 0.14, Color(0.22, 0.08, 0.06)]], 10, Vector3(bx, CY + 0.003, z))
@@ -1127,12 +896,13 @@ static func _counter_hell(k, rng: RandomNumberGenerator) -> void:
 	var cb := Basis(Vector3.UP, 0.4) * Basis(Vector3.BACK, 0.25)
 	_box(k, ir, Vector3(bx, CY + 0.143 + 0.05, z), Vector3(0.2, 0.12, 0.006), Color(0.35, 0.22, 0.14), cb, 0.002)
 	_bar(k, k.st("paint"), Vector3(bx, CY + 0.143 + 0.05, z) + cb * Vector3(0.09, 0.03, 0), Vector3(bx, CY + 0.143 + 0.05, z) + cb * Vector3(0.22, 0.05, 0), 0.014, Color(0.18, 0.12, 0.08), 6)
-	_flies(k, Vector3(bx, CY + 0.35, z), Vector3(0.16, 0.12, 0.12), 12, rng)
+	_flies(k, Vector3(bx, CY + 0.143, z + 0.05), Vector2(0.07, 0.03), 3, rng)
+	RF.fish(k, Vector3(-0.27, CY + 0.034, z + 0.02), Vector3(1, 0, 0.1), Vector3(0, 0, 1), 0.36, rng, true)
 	# a jar with eyeballs peeping out of its mouth
 	var jx := 0.25
 	_lathe(k, k.st("own_ooze"), [[0.0, 0.0, Color(0.2, 0.24, 0.12)], [0.06, 0.0], [0.07, 0.03], [0.07, 0.16], [0.05, 0.19], [0.05, 0.21], [0.044, 0.21], [0.044, 0.18], [0.0, 0.18]], 10, Vector3(jx, CY + 0.003, z))
 	for e: Array in [[Vector3(-0.015, 0.205, 0.0), Vector3(0, 1, 0.6)], [Vector3(0.02, 0.2, 0.012), Vector3(0.5, 1, 0.8)], [Vector3(0.0, 0.23, -0.012), Vector3(-0.3, 1, 0.9)]]:
-		_eye(k, Vector3(jx, CY, z) + (e[0] as Vector3), 0.024, (e[1] as Vector3).normalized(), rng)
+		RF.eye(k, Vector3(jx, CY, z) + (e[0] as Vector3), 0.026, (e[1] as Vector3).normalized(), rng)
 	# the rusty scale, dragged down on one side by a skull
 	var sx := 1.35
 	var rust := Color(0.3, 0.15, 0.08)
@@ -1174,12 +944,12 @@ static func _skull(k, base: Vector3, face: Vector3, sc: float) -> void:
 static func _stall_hell(k, rng: RandomNumberGenerator) -> void:
 	var x := 4.0
 	for z: float in [-2.2]:
-		_gourd(k, Vector3(x + rng.randf_range(-0.05, 0.05), STALL_TOP + 0.004 + 0.11 * 1.15 * 0.5, z), 0.11, rng, Vector3(1, 0, 0.6).normalized())
-	_gourd(k, Vector3(x + 0.12, STALL_TOP + 0.004 + 0.085 * 1.15 * 0.5, -1.62), 0.085, rng, Vector3(1, 0, -0.2).normalized())
+		RF.gourd(k, Vector3(x + rng.randf_range(-0.05, 0.05), STALL_TOP + 0.002, z), 0.16, rng, Vector3(1, 0, 0.6).normalized())
+	RF.gourd(k, Vector3(x + 0.12, STALL_TOP + 0.002, -1.62), 0.11, rng, Vector3(1, 0, -0.2).normalized())
 	_box(k, k.st("paint"), Vector3(x, STALL_TOP + 0.016, -0.8), Vector3(0.42, 0.026, 0.8), Color(0.16, 0.1, 0.06))
-	for i in 5:
-		_charred(k, Vector3(x + rng.randf_range(-0.08, 0.08), STALL_TOP + 0.03 + 0.07 * 0.9 * 0.45 + (0.05 if i == 4 else 0.0), -1.05 + i * 0.13 if i < 4 else -0.85), 0.07, rng, Basis(Vector3.UP, rng.randf_range(-0.3, 0.3)), false)
-	_flies(k, Vector3(x, STALL_TOP + 0.35, -0.8), Vector3(0.2, 0.15, 0.3), 14, rng)
+	for i in 4:
+		RF.loaf(k, Vector3(x + rng.randf_range(-0.04, 0.04), STALL_TOP + 0.066 + (0.075 if i == 3 else 0.0), -1.06 + i * 0.26 if i < 3 else -0.92), 0.08, rng, Basis(Vector3.UP, PI * 0.5 + rng.randf_range(-0.25, 0.25)))
+	_flies(k, Vector3(x + 0.17, STALL_TOP + 0.029, -0.8), Vector2(0.03, 0.35), 4, rng)
 	for bx: float in [3.6, 4.85]:
 		_ristra(k, Vector3(bx, STALL_BEAM - 0.005, 0.2), rng.randf_range(0.45, 0.65), rng)
 	_cobweb(k, Vector3(5.15 - 0.075, STALL_BEAM - 0.005, 0.2), -1.0, rng)
@@ -1188,13 +958,13 @@ static func _stall_hell(k, rng: RandomNumberGenerator) -> void:
 # A ristra: ember peppers tied up a string, hanging from top.
 static func _ristra(k, top: Vector3, len: float, rng: RandomNumberGenerator) -> void:
 	_bar(k, k.st("paint"), top, top - Vector3.UP * len, 0.004, Color(0.4, 0.33, 0.22), 4)
-	var n := int(len / 0.075)
+	var n := int(len / 0.105)
 	for i in n:
 		var y := 0.07 + i * (len - 0.08) / n
 		var a := i * 2.4 + rng.randf_range(-0.3, 0.3)
 		var out := Vector3(cos(a), 0, sin(a))
 		var p := top - Vector3.UP * y + out * 0.012
-		_pepper(k, p + (out * 0.6 + Vector3.DOWN).normalized() * 0.055, 0.022, rng, (out * 0.6 + Vector3.DOWN).normalized())
+		RF.pepper(k, p + (out * 0.6 + Vector3.DOWN).normalized() * 0.066, 0.024, rng, (out * 0.6 + Vector3.DOWN).normalized(), 5)
 
 
 static func _cobweb(k, corner: Vector3, sg: float, rng: RandomNumberGenerator) -> void:
@@ -1219,7 +989,7 @@ static func _pavilion_hell(k, rng: RandomNumberGenerator) -> void:
 	_cobweb(k, Vector3(-0.4 + 0.075, PAV_BEAM - 0.005, PAV_Z), 1.0, rng)
 	_cobweb(k, Vector3(2.4 - 0.075, PAV_BEAM - 0.005, PAV_Z), -1.0, rng)
 	# the demons' table: a gourd lantern and a tipped goblet, a slick of black under it
-	_gourd(k, Vector3(1.0, 4.19 + 0.004 + 0.1 * 1.15 * 0.5, -1.2), 0.1, rng, Vector3(0, 0, 1))
+	RF.gourd(k, Vector3(1.0, 4.19 + 0.002, -1.2), 0.12, rng, Vector3(0, 0, 1))
 	var ir: SurfaceTool = k.st("iron")
 	_lathe(k, ir, [[0.0, 0.0, Color(0.3, 0.15, 0.08)], [0.03, 0.0], [0.03, 0.01], [0.008, 0.02], [0.008, 0.07], [0.04, 0.12], [0.035, 0.12], [0.0, 0.08]], 8, Vector3(1.05, 4.19 + 0.041, -1.65), Basis(Vector3.BACK, PI * 0.5) * Basis(Vector3.UP, 0.0))
 	_puddle(k, Vector3(0.95, 4.19 + 0.003, -1.65), 0.14, rng)
@@ -1248,16 +1018,22 @@ static func _boarded(k, x: float, look: int, rng: RandomNumberGenerator) -> void
 
 # A slick of black rot on the ground (or a table): a wobbly disc.
 static func _puddle(k, c: Vector3, r: float, rng: RandomNumberGenerator) -> void:
-	var st: SurfaceTool = k.st("own_ooze")
-	var n := 12
-	var col := Color(0.06, 0.07, 0.04)
+	var st: SurfaceTool = k.st("own_slick")   # (matte: lying flat, any gloss is all sky)
+	var n := 24
+	var col := Color(0.24, 0.18, 0.04)
 	var rim := []
 	var ph := rng.randf() * TAU
 	for i in n:
 		var a := TAU * i / n
-		rim.append(c + Vector3(cos(a), 0, sin(a)) * r * (0.75 + 0.25 * sin(a * 3.0 + ph) + rng.randf_range(-0.08, 0.08)))
+		rim.append(Vector3(cos(a), 0, sin(a)) * r * (0.78 + 0.16 * sin(a * 3.0 + ph) + 0.07 * sin(a * 7.0 + ph * 2.0)))
+	k.grp(st)
+	var up := Vector3.UP * 0.005   # (a fat edge: it stands up off the ground)
 	for i in n:
-		_t3(st, c + Vector3.UP * 0.002, rim[i], rim[(i + 1) % n], Color(0.04, 0.05, 0.03), col, col, Vector3.UP)
+		var p: Vector3 = rim[i]
+		var q: Vector3 = rim[(i + 1) % n]
+		_t3(st, c + up, c + up + p * 0.93, c + up + q * 0.93, Color(0.1, 0.07, 0.02), col.darkened(0.3), col.darkened(0.3), Vector3.UP)
+		_t3(st, c + up + p * 0.93, c + p, c + q, col.darkened(0.3), col, col, Vector3.UP)
+		_t3(st, c + up + p * 0.93, c + q, c + up + q * 0.93, col.darkened(0.3), col, col.darkened(0.3), Vector3.UP)
 
 
 static func _ground_hell(k, look: int, rng: RandomNumberGenerator) -> void:
@@ -1266,8 +1042,8 @@ static func _ground_hell(k, look: int, rng: RandomNumberGenerator) -> void:
 	for i in 5:
 		var p := Vector3(-1.95 + rng.randf_range(-0.6, 0.6), 0.0, 3.85 + rng.randf_range(0.0, 0.45))
 		var sq := 1.0 if i % 3 != 0 else 0.45
-		_rotten_apple(k, p + Vector3.UP * 0.062 * 1.55 * sq * 0.45 + Vector3.UP * 0.008, 0.062, rng, sq)
-	_flies(k, Vector3(-1.9, 0.3, 4.05), Vector3(0.35, 0.2, 0.25), 18, rng)
+		RF.apple(k, p + Vector3.UP * (0.068 * 1.75 * sq * 0.5 + 0.004), 0.068, rng, Vector3(0, 0.9, 0.6), sq)
+	_flies(k, Vector3(-1.95, 0.011, 3.5), Vector2(0.22, 0.16), 5, rng)
 	_rat(k, Vector3(-1.35, 0, 4.25), Vector3(-1, 0, 0.4), look)
 	_rat(k, Vector3(3.3, 0, 2.55), Vector3(0.3, 0, -1), look)
 	# fallen shingles and rubble round the stall, broken crate boards

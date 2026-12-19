@@ -113,8 +113,8 @@ func finish() -> void:
 	_bar_target = 1.0
 	_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tw := create_tween()
-	tw.tween_interval(0.25)
-	tw.tween_property(_back, "modulate:a", 0.0, 0.8).set_trans(Tween.TRANS_SINE)
+	tw.tween_interval(0.1)
+	tw.tween_property(_back, "modulate:a", 0.0, 0.5).set_trans(Tween.TRANS_SINE)
 	tw.tween_callback(func():
 		gone.emit()
 		queue_free())

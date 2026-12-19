@@ -22,6 +22,8 @@
 # Front +z, origin the bottom middle, like the buildings they come from.
 extends RefCounted
 
+const BK = preload("res://scripts/holy_houses/bird_kit.gd")
+const LK = preload("res://scripts/holy_houses/lantern_kit.gd")
 const PG = preload("res://scripts/playground.gd")
 const RM = preload("res://scripts/refined_models.gd")
 
@@ -188,6 +190,8 @@ static func make(kind: String, look := 0) -> Node3D:
 		mi.name = "Ornament" + str(e[0]).capitalize()
 		mi.mesh = e[1]
 		mi.material_override = pair.material(e[0]) if str(e[0]).begins_with("own_") else _mat(e[0])
+		if str(e[0]).begins_with("lk_"):
+			LK.dress(mi, e[0])
 		root.add_child(mi)
 	if _has(pair, "adjust"):
 		pair.adjust(root, hv, look)
@@ -750,6 +754,10 @@ void fragment() {
 static func _mat(m: String) -> Material:
 	if _mats.has(m):
 		return _mats[m]
+	if m.begins_with("lk_"):   # (the shared lantern's own parts)
+		return LK.material(m)
+	if m.begins_with("bk_"):   # (the shared bird's)
+		return BK.material(m)
 	var out: Material
 	match m:
 		"glass_clear", "glass_stained", "glass_hell", "room_holy", "room_hell":
@@ -819,6 +827,8 @@ static func _close_up(w: Node3D, wkind: String, hv: bool, look: int, body: Stati
 		var m: MeshInstance3D = mi
 		if m.mesh is ArrayMesh:
 			m.mesh = _recolor(m.mesh, "mat", hv, look, String(m.name) == "Mesh")
+	if not hv:
+		_char_floor(w, load("res://scripts/perf.gd").INSIDE[wkind])
 	# the walls' own collision moves to our body; the liner is the solid core
 	var ob := w.get_node_or_null("Body")
 	if ob != null:
@@ -894,6 +904,39 @@ static func _close_up(w: Node3D, wkind: String, hv: bool, look: int, body: Stati
 			lf.position.y -= 0.05
 
 
+# Hell's hall: the boards seen through the open front door are charred, like the rooms behind (recoloured with the rest of
+# the house they came out a flat bright red in the sun: Ted, Dec 18).
+static func _char_floor(w: Node3D, box: Array) -> void:
+	var mi: MeshInstance3D = w.get_node_or_null("Mesh")
+	if mi == null or not (mi.mesh is ArrayMesh):
+		return
+	var src: ArrayMesh = mi.mesh
+	var key := "char:%d" % src.get_instance_id()
+	if not _slumped.has(key):
+		var out := ArrayMesh.new()
+		for si in src.get_surface_count():
+			var arr := src.surface_get_arrays(si)
+			var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var ns: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+			if arr[Mesh.ARRAY_COLOR] != null:
+				var cs: PackedColorArray = arr[Mesh.ARRAY_COLOR]
+				for i in vs.size():
+					var p := vs[i]
+					if ns[i].y > 0.9 and p.y < 1.2 and p.x > box[0] - 0.3 and p.x < box[1] + 0.3 and p.z > box[2] - 0.3 and p.z < box[3] + 0.3:
+						cs[i] = Color(0.021, 0.0125, 0.0095, cs[i].a)
+				arr[Mesh.ARRAY_COLOR] = cs
+			var fmt := src.surface_get_format(si)
+			var flags := 0
+			for ch in 4:
+				var sh := Mesh.ARRAY_FORMAT_CUSTOM_BASE + ch * Mesh.ARRAY_FORMAT_CUSTOM_BITS
+				flags |= ((fmt >> sh) & Mesh.ARRAY_FORMAT_CUSTOM_MASK) << sh
+			out.add_surface_from_arrays(src.surface_get_primitive_type(si), arr, [], {}, flags)
+			out.surface_set_material(si, src.surface_get_material(si))
+			out.surface_set_name(si, src.surface_get_name(si))
+		_slumped[key] = out
+	mi.mesh = _slumped[key]
+
+
 static func _walkin_key(wkind: String) -> String:
 	for k: String in BASES:
 		if BASES[k].get("w", "") == wkind:
@@ -901,31 +944,15 @@ static func _walkin_key(wkind: String) -> String:
 	return "cottage"
 
 
+# (Until Dec 18 its faces were wound the wrong way: the near side was culled and the room was drawn on the BACK of the far
+# sides, so whatever of the map stood inside the walls, Ted's hedge, showed through every window and doorway.)
 static func _liner_box(st: SurfaceTool, a: Vector3, b: Vector3) -> void:
 	var c := [Vector3(a.x, a.y, a.z), Vector3(b.x, a.y, a.z), Vector3(b.x, a.y, b.z), Vector3(a.x, a.y, b.z),
 		Vector3(a.x, b.y, a.z), Vector3(b.x, b.y, a.z), Vector3(b.x, b.y, b.z), Vector3(a.x, b.y, b.z)]
 	for f: Array in [[3, 2, 6, 7, Vector3.BACK], [1, 0, 4, 5, Vector3.FORWARD], [2, 1, 5, 6, Vector3.RIGHT], [0, 3, 7, 4, Vector3.LEFT], [7, 6, 5, 4, Vector3.UP], [0, 1, 2, 3, Vector3.DOWN]]:
 		st.set_normal(f[4])
-		for i in [0, 1, 2, 0, 2, 3]:
+		for i in [0, 2, 1, 0, 3, 2]:   # (clockwise seen from outside: Godot's front)
 			st.add_vertex(c[f[i]])
-
-
-static func _liner(a: Vector3, b: Vector3) -> ArrayMesh:
-	var key := "%s%s" % [a, b]
-	if _liners.has(key):
-		return _liners[key]
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var c := [Vector3(a.x, a.y, a.z), Vector3(b.x, a.y, a.z), Vector3(b.x, a.y, b.z), Vector3(a.x, a.y, b.z),
-		Vector3(a.x, b.y, a.z), Vector3(b.x, b.y, a.z), Vector3(b.x, b.y, b.z), Vector3(a.x, b.y, b.z)]
-	# four sides and the top, facing out (seen through the windows)
-	for f: Array in [[3, 2, 6, 7, Vector3.BACK], [1, 0, 4, 5, Vector3.FORWARD], [2, 1, 5, 6, Vector3.RIGHT], [0, 3, 7, 4, Vector3.LEFT], [7, 6, 5, 4, Vector3.UP]]:
-		st.set_normal(f[4])
-		for i in [0, 1, 2, 0, 2, 3]:
-			st.add_vertex(c[f[i]])
-	var m := st.commit()
-	_liners[key] = m
-	return m
 
 
 # ---------------------------------------------------------------- ornaments

@@ -138,7 +138,7 @@ const RULES := {
 	"scald_slow": ["dskills", "Liquid Fire", "...how slowly", 0.0, 1.5, 0.1, 1.0, "x", "How much it slows Blessing coming back (x1: to about a third; 0: not at all; x1.5: hardly any comes back)."],
 	"cd_powder": ["dskills", "Blinding Powder", "Cooldown", 0.25, 3.0, 0.25, 1.0, "x", "Time before it can be used again."],
 	"hc_powder": ["dskills", "Blinding Powder", "Hatred cost", 0.0, 3.0, 0.25, 1.0, "x", "How much Hatred it costs."],
-	"powder_size": ["dskills", "Blinding Powder", "Cloud size", 0.5, 2.5, 0.1, 1.0, "x", "How big the cloud is (x1: 1.6 m from the middle to the edge)."],
+	"powder_size": ["dskills", "Blinding Powder", "Cloud size", 0.5, 2.5, 0.1, 1.0, "x", "How big the cloud is (x1: 2 m from the middle to the edge)."],
 	"powder_life": ["dskills", "Blinding Powder", "Cloud lasts", 0.25, 3.0, 0.25, 1.0, "x", "How long it hangs there (x1: 8 s)."],
 	"blind_hold": ["dskills", "Blinding Powder", "All white for", 0.0, 4.0, 0.25, 1.0, "x", "How long the angel sees nothing but white (x1: 0.8 s)."],
 	"blind_fade": ["dskills", "Blinding Powder", "Sight comes back over", 0.25, 3.0, 0.25, 1.0, "x", "How long the white takes to fade back to full colour (x1: 3 s)."],

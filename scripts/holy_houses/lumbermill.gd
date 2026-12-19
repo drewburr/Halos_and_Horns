@@ -28,6 +28,8 @@
 # chains, rags.
 extends RefCounted
 
+const BK = preload("res://scripts/holy_houses/bird_kit.gd")
+const LK = preload("res://scripts/holy_houses/lantern_kit.gd")
 const HH = preload("res://scripts/holy_houses.gd")
 const CC = preload("res://scripts/crooked_crypt.gd")
 
@@ -366,11 +368,12 @@ static func _weathervane(k, C: Dictionary) -> void:
 		bar(k, g, b + Vector3.UP * 0.55 - d * 0.26, b + Vector3.UP * 0.55 + d * 0.26, 0.008, GOLD, 6)
 		for s: float in [-1.0, 1.0]:
 			k.lathe(g, [[0.018, 0.0, GOLD], [0.0, 0.05]], 6, b + Vector3.UP * 0.55 + d * s * 0.26, Callable(), axis(d * s))
-	bird(k, b + Vector3.UP * 0.92, Vector3(1, 0, 0.35), 1.5, false, C, k.st("gilt"), GOLD)
-	var tw := b + Vector3.UP * 1.0 + Vector3(0.23, -0.02, 0.08)
-	bar(k, g, tw, tw + Vector3(0.12, -0.03, 0.02), 0.004, GOLD, 4)
+	var bill := bird(k, b + Vector3.UP * 0.92, Vector3(1, 0, 0.35), 1.5, false, C, k.st("gilt"), GOLD)
+	var across := bill.basis.x.normalized()   # (the twig, held across its bill)
+	var tw := bill.origin - across * 0.045
+	bar(k, g, tw, tw + across * 0.12, 0.004, GOLD, 4)
 	for i in 3:
-		leaf(k, g, tw + Vector3(0.03 + 0.035 * i, -0.008 * i, 0.005), Vector3(0.3, -0.8 + 0.6 * (i % 2), 0.2), Vector3(0, 0, 1), 0.04, 0.014, GOLD)
+		leaf(k, g, tw + across * (0.075 + 0.02 * i), across * 0.6 + Vector3.UP * (-0.8 + 1.5 * (i % 2)), Vector3(0, 0, 1), 0.04, 0.014, GOLD)
 
 
 # ================================================================ hell: the bone mill
@@ -814,95 +817,17 @@ static func bramble(k, root: Vector3, out: Vector3, n: int, C: Dictionary, rng: 
 
 
 # A bird standing at feet, facing face: a dove (white, pink beak and legs) or a raven (black, heavy beak, ember eye).
-static func bird(k, feet: Vector3, face: Vector3, sc: float, raven: bool, C: Dictionary, st_over: SurfaceTool = null, col_over := Color(0, 0, 0, 0)) -> void:
-	var CH: GDScript = load("res://scripts/cloud_houses.gd")
-	var st: SurfaceTool = st_over if st_over != null else (k.st("iron") if raven else k.st("paint"))
-	var col: Color = col_over if col_over.a > 0.0 else (C["bird"] if C.has("bird") else Color(0.97, 0.97, 0.95))
-	var beak := col if col_over.a > 0.0 else (Color(0.13, 0.12, 0.12) if raven else Color(0.86, 0.6, 0.56))
-	var leg := beak if col_over.a > 0.0 else (Color(0.08, 0.07, 0.07) if raven else Color(0.86, 0.6, 0.56))
-	var eye_st: SurfaceTool = k.st("ember") if raven else st
-	var eye := Color(1, 0.3, 0.1) if raven else (col if col_over.a > 0.0 else Color(0.08, 0.06, 0.06))
-	var f := Vector3(face.x, 0, face.z).normalized()
-	var s := Vector3.UP.cross(f).normalized()
-	var bf := (f * cos(0.3) + Vector3.UP * sin(0.3)).normalized()
-	var bu := bf.cross(s).normalized()
-	if bu.y < 0.0:
-		bu = -bu
-	var c := feet + Vector3.UP * 0.085 * sc
-	CH._ell(k, st, c, Basis(bf, bu, s), Vector3(0.11, 0.07, 0.066) * sc, col, 7, 14)
-	var head := c + f * 0.1 * sc + Vector3.UP * 0.075 * sc
-	k.blob(st, head, Vector3.ONE * (0.05 if raven else 0.046) * sc, col, 7, 12)
-	if raven:
-		k.blob(st, head - Vector3.UP * 0.035 * sc + f * 0.005 * sc, Vector3(0.04, 0.035, 0.04) * sc, col, 5, 10, 0.3)
-	k.lathe(st, [[0.0, -0.004, beak], [0.017 * sc, 0.0], [0.0, (0.085 if raven else 0.05) * sc]], 8, head + f * 0.034 * sc - Vector3.UP * 0.004 * sc, Callable(), axis(f + Vector3.DOWN * (0.18 if raven else 0.1)))
-	for sg: float in [-1.0, 1.0]:
-		k.blob(eye_st, head + f * 0.022 * sc + s * sg * 0.041 * sc + Vector3.UP * 0.012 * sc, Vector3.ONE * 0.0085 * sc, eye, 4, 8)
-	var td := (-f * cos(0.32) - Vector3.UP * sin(0.32)).normalized()
-	var tn := td.cross(s).normalized()
-	CH._ell(k, st, c + td * 0.15 * sc, Basis(td, tn, s), Vector3(0.1, 0.012, 0.045 if raven else 0.04) * sc, col.darkened(0.06), 4, 10)
-	for sg: float in [-1.0, 1.0]:
-		var wd := (bf * cos(0.25) - Vector3.UP * sin(0.25)).normalized()
-		var ws := s * sg
-		var wn := wd.cross(ws).normalized()
-		CH._ell(k, st, c + ws * 0.048 * sc + Vector3.UP * 0.012 * sc - bf * 0.03 * sc, Basis(wd, wn, ws), Vector3(0.115, 0.047, 0.016) * sc, col.darkened(0.08), 5, 12)
-		var hip := c - Vector3.UP * 0.05 * sc + s * sg * 0.022 * sc
-		k.bar(st, hip, feet + s * sg * 0.022 * sc + Vector3.UP * 0.006, 0.0055 * sc, leg, 5)
-		for t: float in [-0.5, 0.0, 0.5]:
-			k.bar(st, feet + s * sg * 0.022 * sc + Vector3.UP * 0.006, feet + s * sg * 0.022 * sc + f.rotated(Vector3.UP, t) * 0.035 * sc + Vector3.UP * 0.004, 0.0035 * sc, leg, 4)
+static func bird(k, feet: Vector3, face: Vector3, sc: float, raven: bool, C: Dictionary, st_over: SurfaceTool = null, col_over := Color(0, 0, 0, 0)) -> Transform3D:
+	if st_over != null:
+		return BK.bird(k, feet, face, sc, raven, {"over": st_over, "col": col_over})
+	return BK.bird(k, feet, face, sc, raven)
 
 
 # A lantern on a wall bracket. T: origin on the wall's face where the bracket's plate sits, x along, y up, z out.
 # Heaven: polished brass, a warm soft light. Hell: rusted, the arm bent down, hanging askew from three links, a sickly
 # green light, one pane broken out.
-static func lantern(k, T: Transform3D, hv: bool, C: Dictionary) -> void:
-	var ms: SurfaceTool = k.st("gilt") if hv else k.st("iron")
-	var col: Color = C["metal"]
-	k.cbox(ms, T * Vector3(0, -0.05, 0.006), Vector3(0.07, 0.2, 0.01), 0.003, col, T.basis)
-	var tip := T * Vector3(0, 0.05 if hv else -0.04, 0.27)
-	k.bar(ms, T * Vector3(0, 0.06, 0.006), tip, 0.011, col, 8)
-	k.bar(ms, T * Vector3(0, -0.08, 0.006), T * Vector3(0, 0.05 if hv else -0.03, 0.17), 0.008, col, 6)
-	k.torus(ms, tip + T.basis.y * 0.03 + T.basis.z * 0.02, T.basis.x, 0.028, 0.006, col, 12, 4)
-	var hook := tip + T.basis.y * -0.02 + T.basis.z * -0.025
-	if hv:
-		_lantern_body(k, hook, Basis(), C, true)
-	else:
-		var p := hook
-		for i in 3:
-			var nxt := p + Vector3(0.006, -0.05, 0.002)
-			k.torus(ms, (p + nxt) * 0.5, Vector3.RIGHT if i % 2 == 0 else Vector3.BACK, 0.022, 0.005, col, 10, 4)
-			p = nxt
-		_lantern_body(k, p, Basis(T.basis.x, 0.22), C, false)
-
-
-static func _lantern_body(k, top: Vector3, B: Basis, C: Dictionary, hv: bool) -> void:
-	var ms: SurfaceTool = k.st("gilt") if hv else k.st("iron")
-	var col: Color = C["metal"]
-	var P := func(v: Vector3) -> Vector3: return top + B * v
-	k.torus(ms, P.call(Vector3(0, -0.022, 0)), B * Vector3.BACK, 0.018, 0.005, col, 10, 4)
-	k.lathe(ms, [[0.0, -0.13, col], [0.112, -0.13], [0.112, -0.118, null, true], [0.0, -0.04]], 4, top, Callable(), B * Basis(Vector3.UP, PI / 4.0))
-	for cx: float in [-0.068, 0.068]:
-		for cz: float in [-0.068, 0.068]:
-			k.bar(ms, P.call(Vector3(cx, -0.33, cz)), P.call(Vector3(cx, -0.13, cz)), 0.008, col, 6)
-	k.cbox(ms, P.call(Vector3(0, -0.343, 0)), Vector3(0.165, 0.026, 0.165), 0.006, col, B)
-	k.lathe(ms, [[0.03, 0.0, col], [0.0, -0.05]], 8, P.call(Vector3(0, -0.356, 0)), Callable(), B)
-	var gl: SurfaceTool = k.st("own_glow_holy" if hv else "own_glow_hell")
-	var glc := Color(1, 1, 1)
-	var faces := [[Vector3(0, 0, 1), Vector3(1, 0, 0)], [Vector3(1, 0, 0), Vector3(0, 0, -1)], [Vector3(0, 0, -1), Vector3(-1, 0, 0)], [Vector3(-1, 0, 0), Vector3(0, 0, 1)]]
-	for i in 4:
-		var n: Vector3 = faces[i][0]
-		var u: Vector3 = faces[i][1]
-		var a: Vector3 = n * 0.062 - u * 0.062
-		var b: Vector3 = n * 0.062 + u * 0.062
-		if not hv and i == 0:
-			continue
-		k.quad(gl, P.call(a + Vector3.UP * -0.326), P.call(b + Vector3.UP * -0.326), P.call(b + Vector3.UP * -0.134), P.call(a + Vector3.UP * -0.134), glc, B * n)
-		if not hv:
-			k.quad(gl, P.call(a * 0.98 + Vector3.UP * -0.326), P.call(b * 0.98 + Vector3.UP * -0.326), P.call(b * 0.98 + Vector3.UP * -0.134), P.call(a * 0.98 + Vector3.UP * -0.134), glc, -(B * n))
-	if not hv:
-		var n: Vector3 = faces[0][0]
-		var u: Vector3 = faces[0][1]
-		k.tri(gl, P.call(n * 0.062 - u * 0.062 + Vector3.UP * -0.326), P.call(n * 0.062 + u * 0.01 + Vector3.UP * -0.326), P.call(n * 0.062 - u * 0.062 + Vector3.UP * -0.25), glc, B * n)
-		k.blob(gl, P.call(Vector3(0, -0.262, 0)), Vector3(0.009, 0.016, 0.009), glc, 4, 6)
+static func lantern(k, T: Transform3D, hv: bool, _C: Dictionary) -> void:
+	LK.wall(k, T * Vector3(0, 0.06, 0), T.basis.z.normalized(), "holy" if hv else "hell", true, 0.0 if hv else 0.09)
 
 
 # A board-and-batten shutter flat on a wall. T: local x 0 at the hinge along the shutter's width w, y 0 at its foot up

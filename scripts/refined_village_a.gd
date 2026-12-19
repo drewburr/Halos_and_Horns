@@ -1630,7 +1630,10 @@ static func _framed(k: Dictionary, sd: Array, w: float, hgt: float, holes: Array
 		if gap > 1.3:
 			var n := int(gap / 0.9)
 			for j in range(1, n + 1):
-				more.append(lerpf(posts[i], posts[i + 1], float(j) / (n + 1)))
+				var sx := lerpf(posts[i], posts[i + 1], float(j) / (n + 1))
+				# (never across an opening: the walk-in Tavern's 1.2 m doorway had one standing in it, Ted Dec 18)
+				if not holes.any(func(h: Array) -> bool: return sx > float(h[0]) - T * 0.5 and sx < float(h[1]) + T * 0.5):
+					more.append(sx)
 	posts += more
 	posts.sort()
 	var kept := []
@@ -2635,20 +2638,13 @@ static func _tavern(root: Node3D, id: String) -> void:
 		for cz: float in [-2.05, -1.0]:
 			_beam(k, Vector3(2.0, FY + 0.1, cz), Vector3(3.0, FY + 0.1, cz), 0.12, 0.2, Vector3.BACK, OAK_D, cz)
 			_cask(k, Vector3(2.48, FY + 0.62, cz), Vector3.RIGHT, 0.95, 0.42, 0.37, 18, Color(0.48, 0.35, 0.24), 63.0 + cz)
-		for row in 3:
-			for i in 5 - row:
-				var lz := 0.35 + (i + row * 0.5) * 0.3
-				var ly := FY + 0.14 + row * 0.25
-				var a := Vector3(1.75 + rng.randf_range(-0.05, 0.05), ly, lz)
-				_rod(pl, a, a + Vector3(1.4 + rng.randf_range(-0.1, 0.1), 0, 0), 0.13, Color(0.36, 0.28, 0.2, 0.2).darkened(rng.randf_range(0.0, 0.2)), 7)
+		_firewood(k, Vector3(3.12, FY, 1.75), Vector3.FORWARD, Vector3.LEFT, 1.5, 1.1, 3, 5)
 		# casks stacked against the back
 		for e: Array in [[-1.66, 0.54], [-0.58, 0.54], [-1.12, 1.46]]:
 			_cask(k, Vector3(e[0], e[1], -3.48), Vector3.BACK, 0.98, 0.53, 0.47, 20, Color(0.47, 0.34, 0.23), 64.0 + float(e[0]))
-		# by the steps: a crate, logs
+		# by the steps: a crate, and firewood stacked against the wall (Ted, Dec 18: three dark rods lay there, "ugly")
 		_crate(k, Vector3(2.75, 0.0, 3.3), Vector3(0.75, 0.6, 0.7), 0.15, 71.0)
-		for i in 3:
-			var a := Vector3(0.45 + i * 0.05, 0.13 + (0.22 if i == 2 else 0.0), 3.15 + (0.25 if i == 2 else i * 0.5))
-			_rod(pl, a, a + Vector3(1.25, 0, rng.randf_range(-0.1, 0.1)), 0.13, Color(0.36, 0.28, 0.2, 0.2), 7)
+		_firewood(k, Vector3(0.5, 0.0, 3.16), Vector3.RIGHT, Vector3.FORWARD, 1.6, 0.44, 3, 6)
 		# the sign: a little cask hung from an iron bracket on the front post
 		var ir := _s(k, "iron")
 		var bp := Vector3(LX1, 3.75, LZ[2])
@@ -2657,6 +2653,63 @@ static func _tavern(root: Node3D, id: String) -> void:
 		for dz: float in [0.42, 0.72]:
 			_rod(ir, bp + Vector3(0, 0, dz), bp + Vector3(0, -0.3, dz), 0.008, IRON, 4)
 		_cask(k, bp + Vector3(0, -0.48, 0.57), Vector3.BACK, 0.48, 0.18, 0.15, 12, Color(0.55, 0.4, 0.26), 66.0, [0.15, 0.85]))
+
+
+# Split firewood stacked in a rack: `o` its front bottom corner, `u` along the stack (run m), `d` back into it (ln m: the
+# billets lie that way, cut ends to the front), rows high. Rounds, halves and quarters: dark bark, pale split faces.
+static func _firewood(k: Dictionary, o: Vector3, u: Vector3, d: Vector3, run: float, ln: float, rows: int, seed: int) -> void:
+	var pl := _s(k, "planks")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4400 + seed
+	var up := Vector3.UP
+	var bark := Color(0.42, 0.32, 0.23, 0.2)
+	var split := Color(0.62, 0.45, 0.28, 0.2)
+	var cut := Color(0.78, 0.61, 0.39, 0.2)
+	var rh := 0.17
+	# two bearers on the ground and a post at each corner
+	for t: float in [0.16, 0.84]:
+		_rod(pl, o + d * ln * t + up * 0.035, o + u * run + d * ln * t + up * 0.035, 0.035, bark, 5)
+		for e: float in [0.0, 1.0]:
+			_rod(pl, o + u * run * e + d * ln * t, o + u * run * e + d * ln * t + up * (0.07 + rows * rh + 0.09), 0.028, split.darkened(0.12), 5)
+	# [outline x, y in a cell (-0.5..0.5, 0..1), is the edge after it bark?]
+	var shapes := []
+	var rnd := []
+	for j in 8:
+		var a := TAU * (j + 0.5) / 8.0
+		rnd.append([cos(a) * 0.49, 0.5 + sin(a) * 0.5, true])
+	shapes.append(rnd)
+	shapes.append([[-0.49, 0.02, false], [0.49, 0.02, true], [0.4, 0.5, true], [0.17, 0.82, true], [-0.17, 0.84, true], [-0.4, 0.52, true]])
+	shapes.append([[-0.44, 0.02, false], [0.48, 0.04, true], [0.4, 0.46, true], [0.08, 0.84, true], [-0.4, 0.97, false]])
+	shapes.append([[-0.3, 0.02, false], [0.16, 0.05, false], [0.48, 0.9, true], [0.0, 0.98, true], [-0.46, 0.86, false]])
+	for row in rows:
+		var n := int((run - 0.07) / 0.2) - row % 2
+		var w := (run - 0.07) / (int((run - 0.07) / 0.2))
+		for i in n:
+			var sh: Array = shapes[[0, 1, 2, 3, 1, 2][rng.randi() % 6]]
+			var sx := 1.0 if rng.randf() < 0.5 else -1.0
+			var g := rng.randf_range(0.93, 1.0)
+			var c := o + u * (0.035 + w * (i + 0.5 + 0.5 * (row % 2))) + up * (0.07 + row * rh) + d * rng.randf_range(-0.02, 0.025)
+			var dk := rng.randf_range(0.0, 0.22)
+			var f := []
+			var b := []
+			for p: Array in sh:
+				var q: Vector3 = c + u * (float(p[0]) * sx * w * g) + up * (float(p[1]) * rh * g)
+				f.append(q)
+				b.append(q + d * ln * 0.97)
+			var mid := c + up * rh * 0.5
+			P.grp(pl)
+			for j in sh.size():
+				var j1 := (j + 1) % sh.size()
+				var m: Vector3 = (f[j] + f[j1]) * 0.5
+				var out: Vector3 = (f[j1] - f[j]).cross(d)
+				if out.dot(m - mid) < 0.0:
+					out = -out
+				if not sh[j][2]:
+					P.grp(pl)
+				CP._quad(pl, f[j], b[j], b[j1], f[j1], (bark if sh[j][2] else split).darkened(dk), out)
+			P.grp0(pl)
+			_poly(pl, f, cut.darkened(dk), -d)
+			_poly(pl, b, cut.darkened(dk), d)
 
 
 # The great tun (the tavern's, and the walk-in Tavern's: tavern.gd): lying along z with its middle at TC, TL long,

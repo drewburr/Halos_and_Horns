@@ -51,10 +51,10 @@ const PIECES := [
 	["block", "Block"], ["cylinder", "Cylinder"],   # (old maps only: not in the palette since Ted's Nov 26 notes)
 	["bouncy_once", "Bouncy (wooden, 1-use)"], ["bouncy", "Bouncy (metal, reusable)"],
 	["bouncy_super", "Super Bouncy (magic, reusable)"],
-	["light", "Light"], ["window", "Window picture (a room, or lit)"], ["sidewalk", "Sidewalk"], ["ice", "Ice (slippery)"], ["portal", "Portal (teleporter)"], ["effect", "Effect (sparkles, fireflies, fireworks...)"], ["shrine", "Shrine"], ["angel_spawn", "Angel start"], ["demon_spawn", "Demon start"],
+	["light", "Light"], ["window", "Window picture (a room, or lit)"], ["sidewalk", "Sidewalk"], ["ice", "Ice (slippery)"], ["water", "Water (a still sheet)"], ["portal", "Portal (teleporter)"], ["effect", "Effect (sparkles, fireflies, fireworks...)"], ["shrine", "Shrine"], ["angel_spawn", "Angel start"], ["demon_spawn", "Demon start"],
 ]
-const ROTATES := ["block", "cylinder", "prop", "model", "light", "ice", "sidewalk", "window", "ground", "building", "portal", "effect"]       # the others always sit upright
-const RESIZES := ["block", "cylinder", "model", "ice", "sidewalk", "window", "ground"]       # (a model's "size" is how much it's scaled on each axis)
+const ROTATES := ["block", "cylinder", "prop", "model", "light", "ice", "water", "sidewalk", "window", "ground", "building", "portal", "effect"]       # the others always sit upright
+const RESIZES := ["block", "cylinder", "model", "ice", "water", "sidewalk", "window", "ground"]       # (a model's "size" is how much it's scaled on each axis)
 const ONLY_ONE := ["shrine", "angel_spawn", "demon_spawn"]
 const SLABS := ["ground", "sidewalk"]       # sized in metres: their pull tabs stretch them (and turn corners)
 const GRID_STEPS := [0.05, 0.1, 0.25, 0.5, 1.0, 2.0]
@@ -465,6 +465,8 @@ func _make_node(p: Dictionary, i: int) -> Node3D:
 				n.add_child(Models.car_lights(p["model"], msc))
 		"ice":
 			n.add_child(main.make_ice(p))
+		"water":
+			n.add_child(main.make_water(p))
 		"ground":
 			var gbn := GroundBlock.from_piece(p)
 			Drape.ground(gbn, Transform3D(Basis.from_euler(MapData.rot_rad(p)), MapData.vec(p["pos"])), map["terrain"])
@@ -847,7 +849,7 @@ func _new_piece(kind: String, at: Vector3) -> Dictionary:
 		p["size"] = [4.0, 2.0, 4.0]
 		p["pos"][1] = at.y + 1.0
 		p["color"] = "#a09080"
-	elif kind == "ice":
+	elif kind in ["ice", "water"]:
 		p["size"] = [4.0, 0.06, 4.0]
 		p["pos"][1] = at.y + 0.03
 	elif kind == "portal":
@@ -1710,7 +1712,7 @@ func _rest_height(p: Dictionary) -> float:
 		return float(p["size"][1]) / 2.0
 	if p["type"] in ["angel_spawn", "demon_spawn"]:
 		return 0.1
-	if p["type"] == "ice":
+	if p["type"] in ["ice", "water"]:
 		return 0.03
 	if p["type"] == "portal":
 		return float(p.get("radius", 1.2)) + 0.1
@@ -3624,7 +3626,7 @@ func wheel_size(factor: float) -> void:
 				var bs := MapData.vec(p["size"]) if p.has("size") else Vector3.ONE
 				set_value(selected, "size", (bs * factor).clamp(Vector3.ONE * 0.25, Vector3.ONE * 4.0), "wheel-size")
 				_say("Size: " + size_words(piece(selected)), 1.5)
-		"block", "cylinder", "ice", "sidewalk", "window", "ground":
+		"block", "cylinder", "ice", "water", "sidewalk", "window", "ground":
 			set_value(selected, "size", MapData.vec(p["size"]) * factor, "wheel-size")
 		"portal":
 			set_value(selected, "radius", clampf(snappedf(float(p.get("radius", 1.2)) * factor, 0.05), Portal.MIN_RADIUS, Portal.MAX_RADIUS), "wheel-size")
@@ -4113,7 +4115,7 @@ func _build_ui() -> void:
 	var special := _palette_section(pal, "Special structures", true)
 	for p in PIECES:
 		var kind: String = p[0]
-		if kind in ["ice", "sidewalk"]:
+		if kind in ["ice", "water", "sidewalk"]:
 			continue   # (in Ground, with the floors and roads)
 		if kind in ["block", "cylinder"]:
 			continue   # (Ted, Nov 26: no use any more; old maps' ones still load and can be edited)
@@ -4182,6 +4184,7 @@ func _build_ui() -> void:
 			bcats = ["Powerables"]   # (Ted, Dec 10: levers, buttons, plates...: power_triggers.gd)
 		built_in.append([HollowBuildings.KINDS[bk], "building:" + bk, bcats])
 	built_in.append(["Ice (slippery)", "ice", ["Ground"]])
+	built_in.append(["Water (a still sheet)", "water", ["Ground"]])
 	# (the old "Sidewalk" piece is the "Sidewalk" ground block now: Nov 28)
 	for gk in GroundBlock.KINDS:
 		var gcats := ["Ground"]
@@ -5121,8 +5124,8 @@ func _sync_inspector() -> void:
 		for k in 2:
 			if not (_street_edits[k] as LineEdit).has_focus():
 				(_street_edits[k] as LineEdit).text = parts[k] if parts.size() > k else ""
-	if t == "ice":
-		_size_title.text = "Size (m; ice is always thin)"
+	if t in ["ice", "water"]:
+		_size_title.text = "Size (m; %s is always thin)" % t
 	_look_label.text = "Kind" if t == "ground" else "Appearance"
 	_rows["wear"].visible = _wears(p)
 	if _wears(p):
@@ -5477,7 +5480,7 @@ func shortcuts() -> Array:
 		out.append(["V or drag a tab", "extend"])
 	if t in ROTATES and not locked:
 		out.append(["Shift-wheel", "turn"])
-	if sculpt.is_empty() and not _can_paint() and not locked and (t in ["model", "block", "cylinder", "ice", "sidewalk", "window", "ground", "portal", "effect", "prop"]
+	if sculpt.is_empty() and not _can_paint() and not locked and (t in ["model", "block", "cylinder", "ice", "water", "sidewalk", "window", "ground", "portal", "effect", "prop"]
 			or (t == "building" and HollowBuildings.scalable(str(p.get("kind", ""))))):
 		out.append(["Alt-wheel", "size"])
 	if _rows.has("look") and (_rows["look"].visible or _rows["wear"].visible):

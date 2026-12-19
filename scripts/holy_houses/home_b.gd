@@ -23,6 +23,8 @@
 # by F(). Anything that rests on a face stands 5 mm or more off it; boards that cross lie in their own layers.
 extends RefCounted
 
+const BK = preload("res://scripts/holy_houses/bird_kit.gd")
+const LK = preload("res://scripts/holy_houses/lantern_kit.gd")
 const HH = preload("res://scripts/holy_houses.gd")
 
 const GOLD := Color(0.96, 0.8, 0.42)
@@ -639,61 +641,8 @@ static func _cat(k, C: Dictionary) -> void:
 
 # The lantern on its bracket from the bressumer, over the landing's right side. Heaven: polished brass, a soft warm
 # light. Hell: rusted, the arm bent down, hanging askew from a short chain, a sickly light, one pane broken out.
-static func _lantern_set(k, C: Dictionary, hv: bool) -> void:
-	var ms: SurfaceTool = k.st("gilt") if hv else k.st("iron")
-	var col: Color = C["metal"]
-	var x := 1.56
-	_box(k, ms, Vector3(x, 3.33, ZBR + 0.011), Vector3(0.07, 0.22, 0.012), col)
-	var tip := Vector3(x, 3.38 if hv else 3.27, 2.3)
-	_bar(k, ms, Vector3(x, 3.39, ZBR + 0.01), tip, 0.011, col)
-	_bar(k, ms, Vector3(x, 3.24, ZBR + 0.01), Vector3(x, 3.37 if hv else 3.28, 2.18), 0.008, col)
-	k.torus(ms, F(tip + Vector3(0, -0.01, 0.0)), Vector3.RIGHT, 0.026, 0.006, col, 12, 4)
-	var hook := tip + Vector3(0, -0.03, 0.0)
-	if hv:
-		_lantern(k, hook, 0.0, C, true)
-	else:
-		var p := hook
-		for i in 3:
-			var nxt := p + Vector3(0.006, -0.05, 0.002)
-			k.torus(ms, F((p + nxt) * 0.5), Vector3.RIGHT if i % 2 == 0 else Vector3.BACK, 0.022, 0.005, col, 10, 4)
-			p = nxt
-		_lantern(k, p, 0.22, C, false)
-
-
-static func _lantern(k, top: Vector3, tilt: float, C: Dictionary, hv: bool) -> void:
-	var ms: SurfaceTool = k.st("gilt") if hv else k.st("iron")
-	var col: Color = C["metal"]
-	var B := Basis(Vector3.BACK, tilt)
-	var P := func(v: Vector3) -> Vector3: return F(top + B * v)
-	k.torus(ms, P.call(Vector3(0, -0.022, 0)), B * Vector3.BACK, 0.018, 0.005, col, 10, 4)
-	var b45 := B * Basis(Vector3.UP, PI / 4.0)
-	k.lathe(ms, [[0.0, -0.13, col], [0.112, -0.13], [0.112, -0.118, null, true], [0.0, -0.04]], 4, F(top), Callable(), b45)
-	for cx: float in [-0.068, 0.068]:
-		for cz: float in [-0.068, 0.068]:
-			k.bar(ms, P.call(Vector3(cx, -0.33, cz)), P.call(Vector3(cx, -0.13, cz)), 0.008, col, 6)
-	k.cbox(ms, P.call(Vector3(0, -0.343, 0)), Vector3(0.165, 0.026, 0.165), 0.006, col, B)
-	k.lathe(ms, [[0.03, 0.0, col], [0.0, -0.05]], 8, P.call(Vector3(0, -0.356, 0)), Callable(), B)
-	var gl: SurfaceTool = k.st("own_glow_holy" if hv else "own_glow_hell")
-	var glc := Color(1, 1, 1)
-	var faces := [[Vector3(0, 0, 1), Vector3(1, 0, 0)], [Vector3(1, 0, 0), Vector3(0, 0, -1)], [Vector3(0, 0, -1), Vector3(-1, 0, 0)], [Vector3(-1, 0, 0), Vector3(0, 0, 1)]]
-	for i in 4:
-		var n: Vector3 = faces[i][0]
-		var u: Vector3 = faces[i][1]
-		var y0 := -0.326
-		var y1 := -0.134
-		var a: Vector3 = n * 0.062 - u * 0.062
-		var b: Vector3 = n * 0.062 + u * 0.062
-		if not hv and i == 0:
-			continue
-		k.quad(gl, P.call(a + Vector3.UP * y0), P.call(b + Vector3.UP * y0), P.call(b + Vector3.UP * y1), P.call(a + Vector3.UP * y1), glc, B * n)
-		if not hv:
-			k.quad(gl, P.call(a * 0.98 + Vector3.UP * y0), P.call(b * 0.98 + Vector3.UP * y0), P.call(b * 0.98 + Vector3.UP * y1), P.call(a * 0.98 + Vector3.UP * y1), glc, -(B * n))
-	if not hv:
-		var n: Vector3 = faces[0][0]
-		var u: Vector3 = faces[0][1]
-		k.tri(gl, P.call(n * 0.062 - u * 0.062 + Vector3.UP * -0.326), P.call(n * 0.062 + u * 0.01 + Vector3.UP * -0.326), P.call(n * 0.062 - u * 0.062 + Vector3.UP * -0.25), glc, B * n)
-		k.lathe(k.st("bone"), [[0.0, 0.0, Color(0.7, 0.68, 0.55)], [0.016, 0.0], [0.016, 0.05], [0.0, 0.055]], 8, P.call(Vector3(0, -0.33, 0)), Callable(), B)
-		k.blob(gl, P.call(Vector3(0, -0.262, 0)), Vector3(0.009, 0.016, 0.009), glc, 4, 6)
+static func _lantern_set(k, _C: Dictionary, hv: bool) -> void:
+	LK.wall(k, F(Vector3(1.56, 3.39, ZBR)), Vector3.BACK, "holy" if hv else "hell", true, 0.0 if hv else 0.09)
 
 
 # The bracket on the right-hand front corner post (x 2.31, z 1.365): a plate, an arm out with a scrolled stay.
@@ -895,35 +844,10 @@ static func _dormer_finial(k) -> void:
 
 # A perching bird (a dove, a canary, or a raven), feet at `feet`, facing `face` (level), scale sc.
 static func _bird(k, feet: Vector3, face: Vector3, sc: float, col: Color, beak: Color, eye: Color, st: SurfaceTool, eye_st: SurfaceTool, leg: Color, raven := false) -> void:
-	var CH: GDScript = load("res://scripts/cloud_houses.gd")
-	var f := Vector3(face.x, 0, face.z).normalized()
-	var s := Vector3.UP.cross(f).normalized()
-	var bf := (f * cos(0.3) + Vector3.UP * sin(0.3)).normalized()
-	var bu := bf.cross(s).normalized()
-	if bu.y < 0.0:
-		bu = -bu
-	var c := feet + Vector3.UP * 0.085 * sc
-	CH._ell(k, st, F(c), Basis(bf, bu, s), Vector3(0.11, 0.07, 0.066) * sc, col, 6, 12)
-	var head := c + f * 0.1 * sc + Vector3.UP * 0.075 * sc
-	k.blob(st, F(head), Vector3.ONE * (0.05 if raven else 0.046) * sc, col, 6, 10)
-	if raven:
-		k.blob(st, F(head - Vector3.UP * 0.035 * sc + f * 0.005 * sc), Vector3(0.04, 0.035, 0.04) * sc, col, 5, 10, 0.3)
-	k.lathe(st, [[0.0, -0.004, beak], [0.017 * sc, 0.0], [0.0, (0.085 if raven else 0.05) * sc]], 8, F(head + f * 0.034 * sc - Vector3.UP * 0.004 * sc), Callable(), _axis(f + Vector3.DOWN * (0.18 if raven else 0.1)))
-	for sg: float in [-1.0, 1.0]:
-		k.blob(eye_st, F(head + f * 0.022 * sc + s * sg * 0.041 * sc + Vector3.UP * 0.012 * sc), Vector3.ONE * 0.0085 * sc, eye, 4, 8)
-	var td := (-f * cos(0.32) - Vector3.UP * sin(0.32)).normalized()
-	var tn := td.cross(s).normalized()
-	CH._ell(k, st, F(c + td * 0.15 * sc), Basis(td, tn, s), Vector3(0.1, 0.012, 0.04 if not raven else 0.045) * sc, col.darkened(0.06), 4, 10)
-	for sg: float in [-1.0, 1.0]:
-		var wd := (bf * cos(0.25) - Vector3.UP * sin(0.25)).normalized()
-		var ws := s * sg
-		var wn := wd.cross(ws).normalized()
-		CH._ell(k, st, F(c + ws * 0.048 * sc + Vector3.UP * 0.012 * sc - bf * 0.03 * sc), Basis(wd, wn, ws), Vector3(0.115, 0.047, 0.016) * sc, col.darkened(0.08), 4, 10)
-		var hip := c - Vector3.UP * 0.05 * sc + s * sg * 0.022 * sc
-		k.bar(st, F(hip), F(feet + s * sg * 0.022 * sc + Vector3.UP * 0.006), 0.0055 * sc, leg, 5)
-		for t: float in [-0.5, 0.0, 0.5]:
-			var td2 := (f.rotated(Vector3.UP, t) * 0.035 * sc)
-			k.bar(st, F(feet + s * sg * 0.022 * sc + Vector3.UP * 0.006), F(feet + s * sg * 0.022 * sc + td2 + Vector3.UP * 0.004), 0.0035 * sc, leg, 4)
+	if raven or col.s < 0.2:
+		BK.bird(k, F(feet), face, sc, raven)
+	else:   # (a canary)
+		BK.bird(k, F(feet), face, sc, false, {"col": col, "beak": beak, "leg": leg, "iris": Color(0.1, 0.06, 0.05)})
 
 
 # ================================================================ hell

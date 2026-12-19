@@ -1,0 +1,138 @@
+# The map you last played is built behind the menu (main._map_work, Dec 18), not before it: Practice pressed early waits
+# for it, another map loaded meanwhile (a host's) wins, and the sliced build makes the same world as a build at once.
+#   godot --headless -s res://tests/test_map_later.gd
+# (Headless runs build the map at once, so the test starts the work itself, as _finish_loading does.)
+extends SceneTree
+
+const MapData = preload("res://scripts/map_data.gd")
+
+var main: Node
+var failures := 0
+
+
+func _initialize() -> void:
+	main = load("res://main.tscn").instantiate()
+	root.add_child(main)
+	_run.call_deferred()
+
+
+func check(cond: bool, what: String) -> void:
+	print(("PASS  " if cond else "FAIL  ") + what)
+	if not cond:
+		failures += 1
+
+
+func frames(n: int) -> void:
+	for i in n:
+		await process_frame
+
+
+# Waits for something, but never for good.
+func until(what: Callable, limit_ms := 60000) -> bool:
+	var t := Time.get_ticks_msec()
+	while not what.call():
+		if Time.get_ticks_msec() - t > limit_ms:
+			return false
+		await process_frame
+	return true
+
+
+func _map(title: String, extra: int) -> Dictionary:
+	var m := MapData.empty_map(title)
+	for i in 6 + extra:
+		m["pieces"].append({"type": "model", "model": "dungeon/wall", "pos": [i * 4.0 - 12.0, 0, -14], "rot": [0, 0, 0], "size": [1, 1, 1]})
+	m["pieces"].append({"type": "building", "kind": "shop", "pos": [12, 0, 10], "rot": [0, 0, 0], "look": 1})
+	m["pieces"].append({"type": "building", "kind": "cottage", "pos": [-14, 0, 10], "rot": [0, 0, 0], "look": 0})
+	m["pieces"].append({"type": "water", "pos": [0, 0.03, 4], "rot": [0, 0, 0], "size": [6, 0.06, 4]})
+	return m
+
+
+func _census() -> Array:
+	var kinds := {}
+	for c in main.world_root.get_children():
+		if not c.is_queued_for_deletion():
+			kinds[c.get_class()] = kinds.get(c.get_class(), 0) + 1
+	return [kinds, main.PLACED_PROPS.size() if "PLACED_PROPS" in main else 0]
+
+
+func _pend(path: String) -> void:
+	main._drop_map_later()
+	main._settings.set_value("maps", "last", path)
+	main._map_later = "waiting"
+	main._map_work()
+
+
+func _run() -> void:
+	await frames(10)
+	var here: String = main.map_path
+	var start: Dictionary = main.map_data
+	var a := MapData.user_path_for("Later A", false)
+	MapData.save_file(_map("Later A", 0), a)
+	var all: Dictionary = MapData.load_file(a)
+	check(all.get("name", "") == "Later A" and all["pieces"].size() >= 9, "a map to remember, saved")
+
+	# Built at once, to compare with.
+	main.load_map(all, a)
+	await frames(4)
+	var at_once := _census()
+	main.load_map(start, here)
+	await frames(4)
+
+	# Behind the menu, by itself.
+	_pend(a)
+	check(main.map_pending() and main.map_data["name"] != "Later A", "the menu is up and the last map isn't there yet")
+	check(await until(func(): return not main.map_pending()), "left alone, it gets built")
+	await frames(4)
+	check(main.map_data["name"] == "Later A" and main.map_path == a, "...and it's the one in use")
+	check(str(_census()) == str(at_once), "...the same world as built at once (%s)" % str(at_once))
+	main.load_map(start, here)
+	await frames(4)
+
+	# A host's map arrives part way.
+	_pend(a)
+	await frames(3)
+	main.load_map(_map("From the host", 3))
+	check(not main.map_pending() and main.map_data["name"] == "From the host", "another map loaded meanwhile ends the work")
+	await frames(90)
+	check(main.map_data["name"] == "From the host", "...and stays")
+	main.load_map(start, here)
+	await frames(4)
+
+	# Practice, pressed straight away (twice: the second press does nothing).
+	_pend(a)
+	main._when_map_ready(main.start_practice)
+	main._when_map_ready(main.start_practice)
+	check(main.mode == "menu" and main._map_screen != null, "Practice pressed early: the loading screen, not a half-built map")
+	check(await until(func(): return main.mode == "practice"), "...then the round starts")
+	check(main.map_data["name"] == "Later A" and not main.map_pending(), "...on the last map, all of it")
+	check(main._map_screen == null, "...with the loading screen let go")
+	main._show_menu("")
+	await frames(10)
+	main.load_map(start, here)
+	await frames(4)
+
+	# Joined a game while waiting for Practice: no practice round starts over it.
+	_pend(a)
+	main._when_map_ready(main.start_practice)
+	await frames(2)
+	main.mode = "client"
+	await frames(30)
+	check(main.mode == "client", "a game joined meanwhile isn't thrown over by the Practice that was waiting")
+	main.mode = "menu"
+	main._drop_map_later()
+
+	# Creative opened while the map is still on its way.
+	_pend(a)
+	await frames(2)
+	main.open_editor()
+	await frames(20)
+	check(main.editor != null and main.editor.active(), "Creative opens at once")
+	var editing: String = main.editor.map.get("name", "") if "map" in main.editor else ""
+	main._show_menu("")
+	await until(func(): return not main.map_pending(), 60000)
+	await frames(4)
+	check(main.mode == "menu" and main.map_data["name"] == "Later A" and not main.map_pending(), "...and leaving it brings the last map back (was building \"%s\")" % editing)
+
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(a))
+	print("\n%s: %d failure(s)" % ["ALL PASSED" if failures == 0 else "FAILURES", failures])
+	quit(1 if failures else 0)

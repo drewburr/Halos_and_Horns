@@ -8,18 +8,21 @@
 #     the crank handles are sleeved in brass; a bed of white lilies and daisies rings the foot of the well, a white
 #     rose climbs the left-hand post, two pots of white flowers stand on the coping; a brass lantern hangs from the
 #     ridge beam with a soft warm light; a dove on the ridge.
-#   hell: a well gone foul. Tar has welled up near to the rim, black and oily, bubbling, a skull and ribs half sunk in
-#     it, and has spilled over the coping in three runs down the wall into pools in the grass. Somebody tried to shut
-#     it: planks were nailed across the shaft and the windlass chained and padlocked, but the planks are broken
-#     upward from below and claw marks score the coping. The rope is rotten and runs down into the tar; a rusted bucket
-#     lies spilled in the grass; dead stalks and thistles round the foot, a dead bramble on the left-hand post, a fallen
+#   hell: no water at all (lava_well.gd: the lava, the bones, the light). Lava has welled up near to the rim under a
+#     cracked crust, a skull, ribs and long bones half sunk in it, a skeleton's hand over the coping, and has spilled in
+#     three runs down the wall into cooling pools in the grass. Somebody tried to shut it: planks were nailed across the
+#     shaft and the windlass chained and padlocked, but the planks are broken upward from below and claw marks score
+#     the coping. The rope has burnt through; the bucket on the rim is full of lava, a rusted one lies spilled in the grass; dead stalks and thistles round the foot, a dead bramble on the left-hand post, a fallen
 #     coping stone and rubble, bones; shakes slipped and missing on the roof; a rusted lantern hanging askew from the
 #     ridge beam with a sickly light; ravens on the windlass and the ridge.
 # Everything is placed in the builder's raw coordinates (measured off _well) and mapped onto the fitted model by F().
 # Ornaments stand 5 mm or more off the faces they sit on; none share a plane.
 extends RefCounted
 
+const LK = preload("res://scripts/holy_houses/lantern_kit.gd")
 const HH = preload("res://scripts/holy_houses.gd")
+
+const LW = preload("res://scripts/holy_houses/lava_well.gd")
 
 const GOLD := Color(0.96, 0.8, 0.42)
 
@@ -40,7 +43,7 @@ const RS := 0.5986        # sin and cos of the pitch
 const RC := 0.8006
 const RIDGE_Y := 4.9      # standing on the ridge
 const RB_Y := 4.61        # the ridge beam's underside
-const WATER_Y := 0.8      # heaven's water, hell's tar
+const WATER_Y := 0.8      # heaven's water, hell's lava
 const TAR_Y := 0.86
 
 const WATER_SHADER := """
@@ -80,31 +83,6 @@ void fragment() {
 	EMISSION = col * 0.35 + vec3(1.0, 0.97, 0.85) * glint * 2.5;
 }
 """
-const TAR_SHADER := """
-shader_type spatial;
-render_mode cull_back;
-varying vec3 wp;
-float hgt(vec2 p, float t) {
-	return sin(p.x * 7.0 + sin(p.y * 5.0 + t * 0.3) * 1.5) * 0.5 + sin(p.y * 9.0 - t * 0.25 + sin(p.x * 4.0) * 2.0) * 0.5;
-}
-void vertex() {
-	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-}
-void fragment() {
-	vec2 p = wp.xz + vec2(wp.y * 0.7);
-	float t = TIME;
-	vec2 e = vec2(0.01, 0.0);
-	float hx = (hgt(p + e.xy, t) - hgt(p - e.xy, t)) / 0.02;
-	float hz = (hgt(p + e.yx, t) - hgt(p - e.yx, t)) / 0.02;
-	vec3 nw = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
-	nw = normalize(nw + vec3(-hx, 0.0, -hz) * 0.035);
-	NORMAL = normalize((VIEW_MATRIX * vec4(nw, 0.0)).xyz);
-	float s = smoothstep(0.2, 1.0, hgt(p * 1.7, t * 0.5));
-	ALBEDO = mix(vec3(0.01, 0.008, 0.008), vec3(0.05, 0.012, 0.014), s * 0.4) * COLOR.rgb;
-	ROUGHNESS = 0.07;
-	SPECULAR = 0.75;
-}
-"""
 
 static var _own := {}
 static var _ropes := {}
@@ -122,9 +100,11 @@ static func material(bucket: String) -> Material:
 	var RM: GDScript = load("res://scripts/refined_models.gd")
 	var m: Material
 	match bucket:
-		"own_water", "own_tar":
+		"own_lava", "own_bone":
+			m = LW.material(bucket)
+		"own_water":
 			var sh := Shader.new()
-			sh.code = WATER_SHADER if bucket == "own_water" else TAR_SHADER
+			sh.code = WATER_SHADER
 			var sm := ShaderMaterial.new()
 			sm.shader = sh
 			m = sm
@@ -184,7 +164,9 @@ static func build(k, hv: bool, look: int) -> void:
 
 # The rope's hanging run (from the drum to the bucket) goes, both themes: heaven has its chain, hell its rotten rope.
 # Rope more than 14 cm off the axle is dropped (the wound coils reach 13 cm).
-static func adjust(root: Node3D, _hv: bool, _look: int) -> void:
+static func adjust(root: Node3D, hv: bool, _look: int) -> void:
+	if not hv:
+		LW.light(root)
 	for mi in root.find_children("Rope", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
 		if not (m.mesh is ArrayMesh):
@@ -327,34 +309,7 @@ static func _lantern(k, C: Dictionary, hv: bool) -> void:
 		var nxt := p + Vector3(0.0 if hv else 0.006, -0.05, 0.0 if hv else 0.004)
 		k.torus(ms, F((p + nxt) * 0.5), Vector3.RIGHT if i % 2 == 0 else Vector3.BACK, 0.022, 0.005, col, 10, 4)
 		p = nxt
-	var tilt := 0.0 if hv else 0.24
-	var B := Basis(Vector3.BACK, tilt)
-	var top := p
-	var P := func(v: Vector3) -> Vector3: return F(top + B * v)
-	k.torus(ms, P.call(Vector3(0, -0.018, 0)), B * Vector3.BACK, 0.018, 0.005, col, 10, 4)
-	k.lathe(ms, [[0.0, -0.13, col], [0.112, -0.13], [0.112, -0.118, null, true], [0.0, -0.035]], 4, F(top), Callable(), B * Basis(Vector3.UP, PI / 4.0))
-	for cx: float in [-0.068, 0.068]:
-		for cz: float in [-0.068, 0.068]:
-			k.bar(ms, P.call(Vector3(cx, -0.33, cz)), P.call(Vector3(cx, -0.13, cz)), 0.008, col, 6)
-	k.cbox(ms, P.call(Vector3(0, -0.343, 0)), Vector3(0.165, 0.026, 0.165), 0.006, col, B)
-	k.lathe(ms, [[0.03, 0.0, col], [0.0, -0.05]], 8, P.call(Vector3(0, -0.356, 0)), Callable(), B)
-	var gl: SurfaceTool = k.st("own_glow_holy" if hv else "own_glow_hell")
-	var faces := [[Vector3(0, 0, 1), Vector3(1, 0, 0)], [Vector3(1, 0, 0), Vector3(0, 0, -1)], [Vector3(0, 0, -1), Vector3(-1, 0, 0)], [Vector3(-1, 0, 0), Vector3(0, 0, 1)]]
-	for i in 4:
-		if not hv and i == 0:
-			continue
-		var nn: Vector3 = faces[i][0]
-		var u: Vector3 = faces[i][1]
-		var a: Vector3 = nn * 0.062 - u * 0.062
-		var b: Vector3 = nn * 0.062 + u * 0.062
-		k.quad(gl, P.call(a + Vector3.UP * -0.326), P.call(b + Vector3.UP * -0.326), P.call(b + Vector3.UP * -0.134), P.call(a + Vector3.UP * -0.134), Color.WHITE, B * nn)
-		if not hv:
-			k.quad(gl, P.call(a * 0.98 + Vector3.UP * -0.326), P.call(b * 0.98 + Vector3.UP * -0.326), P.call(b * 0.98 + Vector3.UP * -0.134), P.call(a * 0.98 + Vector3.UP * -0.134), Color.WHITE, -(B * nn))
-	if not hv:
-		var nn: Vector3 = faces[0][0]
-		var u: Vector3 = faces[0][1]
-		k.tri(gl, P.call(nn * 0.062 - u * 0.062 + Vector3.UP * -0.326), P.call(nn * 0.062 + u * 0.01 + Vector3.UP * -0.326), P.call(nn * 0.062 - u * 0.062 + Vector3.UP * -0.25), Color.WHITE, B * nn)
-		k.blob(gl, P.call(Vector3(0, -0.262, 0)), Vector3(0.009, 0.016, 0.009), Color.WHITE, 4, 6)
+	LK.hang(k, F(p), Basis(Vector3.BACK, 0.0 if hv else 0.09), "holy" if hv else "hell")
 
 
 # The roof (front slope sz +1, back -1): a point d up the slope from the eave, at x, h off the shakes.
@@ -551,20 +506,11 @@ static func _coping_pot(k, foot: Vector3, C: Dictionary, rng: RandomNumberGenera
 # ================================================================ hell
 
 static func _hell(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
-	var tar: SurfaceTool = k.st("own_tar")
-	_disc(k, tar, Vector3(0, TAR_Y, 0), 0.812, 28, Color.WHITE)
-	_disc(k, tar, BK + Vector3(0, 0.285, 0), 0.169, 14, Color.WHITE)
-	# bubbles, and what the tar has taken
-	for b: Array in [[Vector3(-0.3, TAR_Y, 0.25), 0.05], [Vector3(0.18, TAR_Y, 0.42), 0.035], [Vector3(-0.1, TAR_Y, -0.35), 0.04], [Vector3(0.45, TAR_Y, 0.1), 0.03], [Vector3(-0.5, TAR_Y, -0.1), 0.026]]:
-		var r: float = b[1]
-		k.blob(tar, F(b[0]), Vector3(r, r * 0.75, r), Color.WHITE, 4, 10)
-	var Cs := C.duplicate()
-	Cs["bone"] = Color(0.5, 0.42, 0.33)
-	_skull(k, Vector3(0.12, TAR_Y + 0.025, -0.05), Vector3(0.6, 0.35, 0.7), 1.0, Cs)
-	_ribs(k, C)
-	var bn: SurfaceTool = k.st("bone")
-	_bar(k, bn, Vector3(-0.45, TAR_Y - 0.05, 0.35), Vector3(-0.28, TAR_Y + 0.2, 0.52), 0.017, C["bone"], 8)
-	k.blob(bn, F(Vector3(-0.28, TAR_Y + 0.2, 0.52)), Vector3(0.03, 0.028, 0.03), C["bone"], 5, 8)
+	var lava: SurfaceTool = k.st("own_lava")
+	LW.bubbles(k, lava)   # (first: they set the bucket's UV2)
+	_disc(k, lava, Vector3(0, TAR_Y, 0), 0.812, 28, Color.WHITE)
+	_disc(k, lava, BK + Vector3(0, 0.318, 0), 0.169, 14, Color(0.9, 0.9, 0.9))
+	LW.bones(k, C["bone"])
 	for a: float in [0.75, 3.55, 5.0]:
 		_tar_run(k, a, C, rng)
 	_boards(k, C, rng)
@@ -580,7 +526,7 @@ static func _hell(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	_box(k, sst, _ring(4.1, 1.5, 0.06), Vector3(0.32, 0.13, 0.42), Color(0.5, 0.48, 0.45, 0.2), Basis(Vector3.UP, 0.6) * Basis(Vector3.BACK, 0.18), 0.02)
 	_rubble(k, _ring(3.95, 1.42), 0.2, C, rng, 9)
 	_rubble(k, _ring(1.1, 1.45), 0.16, C, rng, 6)
-	_bones(k, _ring(2.0, 1.48), C, rng, 4)
+	LW.grass_bones(k, _ring(2.0, 1.5), C["bone"])
 	_roof_damage(k, C, rng)
 	var ir: SurfaceTool = k.st("iron")
 	var eye: SurfaceTool = k.st("ember")
@@ -588,38 +534,9 @@ static func _hell(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	_bird(k, Vector3(0.95, RIDGE_Y, 0.0), Vector3(-0.8, 0, -0.5), 1.25, C["bird"], Color(0.13, 0.12, 0.12), Color(1, 0.3, 0.1), ir, eye, Color(0.08, 0.07, 0.07), true)
 
 
-static func _skull(k, c: Vector3, face: Vector3, sc: float, C: Dictionary) -> void:
-	var bn: SurfaceTool = k.st("bone")
-	var col: Color = C["bone"]
-	var f := face.normalized()
-	var s := Vector3.UP.cross(f).normalized()
-	var u := f.cross(s).normalized()
-	var B := Basis(s, u, f)
-	var CH: GDScript = load("res://scripts/cloud_houses.gd")
-	CH._ell(k, bn, F(c), B, Vector3(0.07, 0.068, 0.085) * sc, col, 7, 12)
-	CH._ell(k, bn, F(c + B * Vector3(0, -0.045, 0.05) * sc), B, Vector3(0.055, 0.04, 0.04) * sc, col.darkened(0.05), 5, 10)
-	var dark := Color(0.05, 0.035, 0.03)
-	for g: float in [-1.0, 1.0]:
-		k.blob(bn, F(c + B * Vector3(g * 0.028, -0.01, 0.07) * sc), Vector3(0.019, 0.017, 0.012) * sc, dark, 4, 8)
-	k.blob(bn, F(c + B * Vector3(0, -0.04, 0.082) * sc), Vector3(0.008, 0.012, 0.006) * sc, dark, 3, 6)
-
-
-# Ribs arching out of the tar and back in: a carcass sunk on its side.
-static func _ribs(k, C: Dictionary) -> void:
-	var bn: SurfaceTool = k.st("bone")
-	for i in 5:
-		var x := -0.15 + i * 0.07
-		var pts := []
-		for j in 9:
-			var t := j / 8.0
-			pts.append(Vector3(x + 0.02 * sin(t * PI), TAR_Y - 0.02 + 0.16 * sin(t * PI) * (1.0 - i * 0.12), 0.28 + 0.24 * t))
-		_tube(k, bn, pts, 0.009, C["bone"].darkened(0.3 + 0.06 * (i % 2)), 5)
-	_bar(k, bn, Vector3(-0.2, TAR_Y + 0.01, 0.29), Vector3(0.2, TAR_Y + 0.005, 0.27), 0.016, C["bone"].darkened(0.1), 6)
-
-
-# Tar welled over the coping at angle a: a flat run over the top and down the outside, a pool in the grass.
+# Lava welled over the coping at angle a: a flat run over the top and down the outside, a pool in the grass.
 static func _tar_run(k, a: float, C: Dictionary, rng: RandomNumberGenerator) -> void:
-	var st: SurfaceTool = k.st("own_tar")
+	var st: SurfaceTool = k.st("own_lava")
 	var dirv := _ring(a, 1.0)
 	var side := Vector3(-sin(a), 0, cos(a))
 	var g := rng.randf_range(0.85, 1.2)
@@ -641,8 +558,9 @@ static func _tar_run(k, a: float, C: Dictionary, rng: RandomNumberGenerator) -> 
 		_ribbon(k, st, p2, [0.03, 0.022, 0.016, 0.012], Vector3(-sin(aa), 0, cos(aa)), _ring(aa, 1.0), 0.009)
 		k.blob(st, F((p2[3] as Vector3) + _ring(aa, 0.008) + Vector3(0, -0.01, 0)), Vector3(0.017, 0.024, 0.017), Color.WHITE, 4, 8)
 	var pc := _ring(a, RO + 0.3, 0.0)
-	k.blob(st, F(pc), Vector3(0.24, 0.014, 0.2) * g, Color.WHITE, 4, 14)
-	k.blob(st, F(pc + _ring(a + 1.4, 0.2)), Vector3(0.1, 0.012, 0.09), Color.WHITE, 3, 10)
+	var cool := Color(0.62, 0.62, 0.62)   # (crusting over)
+	k.blob(st, F(pc), Vector3(0.24, 0.03, 0.2) * g, cool, 4, 20)
+	k.blob(st, F(pc + _ring(a + 1.4, 0.2)), Vector3(0.1, 0.024, 0.09), cool, 4, 14)
 
 
 # A flat run of liquid along path (raw), its half width per point, lying on a surface whose normal at each point is
@@ -686,9 +604,10 @@ static func _boards(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	var ir: SurfaceTool = k.st("iron")
 	var col: Color = C["board"]
 	var y := COP_Y + 0.0175
-	_box(k, st, Vector3(0, y, 0.45), Vector3(2.2, 0.025, 0.2), col.lightened(0.05), Basis(), 0.005, true)
-	for x: float in [-1.0, -0.72, 0.72, 1.0]:
-		_nail(k, ir, Vector3(x, y + 0.0125, 0.45), Vector3.UP, C["metal"])
+	col = col.darkened(0.35)   # (scorched from below)
+	_box(k, st, Vector3(0, y, 0.64), Vector3(1.9, 0.025, 0.17), col.lightened(0.05), Basis(), 0.005, true)
+	for x: float in [-0.88, -0.64, 0.64, 0.88]:
+		_nail(k, ir, Vector3(x, y + 0.0125, 0.64), Vector3.UP, C["metal"])
 	# the broken one: each half hinged up on its outer end
 	for s: float in [-1.0, 1.0]:
 		var outer := s * 1.12
@@ -771,7 +690,10 @@ static func _chain_links(k, ir: SurfaceTool, path: Array, col: Color) -> void:
 static func _rotten_rope(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	var st: SurfaceTool = k.st("paint")
 	var col: Color = C["rope"]
-	_tube(k, st, [Vector3(0.3, AY - 0.12, -0.04), Vector3(0.3, 1.4, -0.06), Vector3(0.29, 1.1, -0.07), Vector3(0.28, TAR_Y - 0.05, -0.08)], 0.013, col, 7)
+	_tube(k, st, [Vector3(0.3, AY - 0.12, -0.04), Vector3(0.3, 1.4, -0.06), Vector3(0.295, 1.24, -0.065)], 0.013, col, 7)
+	# (burnt through above the lava: a charred end, an ember on it)
+	_tube(k, st, [Vector3(0.295, 1.245, -0.065), Vector3(0.293, 1.19, -0.067), Vector3(0.288, 1.15, -0.066)], 0.0115, Color(0.05, 0.04, 0.035), 6)
+	k.blob(k.st("ember"), F(Vector3(0.288, 1.148, -0.066)), Vector3(0.009, 0.008, 0.009), Color.WHITE, 3, 6)
 	_tube(k, st, [Vector3(-0.32, AY - 0.12, 0.03), Vector3(-0.33, 1.45, 0.05), Vector3(-0.34, 1.33, 0.06)], 0.012, col.darkened(0.1), 7)
 	var e := Vector3(-0.34, 1.33, 0.06)
 	for i in 6:
@@ -793,7 +715,7 @@ static func _fallen_bucket(k, C: Dictionary) -> void:
 	for t: float in [0.06, 0.27]:
 		k.torus(ir, F(foot + ax * 0.32 * t / 0.32), ax, 0.19 - 0.02 * t / 0.32 + 0.006, 0.007, C["metal"], 18, 4)
 	var mouth := foot + ax * 0.33 + Vector3(0, -0.14, 0)
-	k.blob(k.st("own_tar"), F(mouth + ax * 0.16 + Vector3(0, -0.04, 0)), Vector3(0.22, 0.014, 0.16), Color.WHITE, 4, 12)
+	k.blob(k.st("own_lava"), F(mouth + ax * 0.16 + Vector3(0, -0.04, 0)), Vector3(0.22, 0.03, 0.16), Color(0.5, 0.5, 0.5), 4, 18)
 
 
 # Dead stalks and thistles round the foot, where the flowers would be.
@@ -850,24 +772,6 @@ static func _bramble(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 				k.lathe(st, [[0.003, 0.0, col], [0.0, 0.016]], 4, F(p + t * 0.04 * q + nrm * 0.005), Callable(), _axis(nrm + t * 0.4))
 			if rng.randf() < 0.25:
 				_leaf(k, st, p, Vector3(rng.randf_range(-0.6, 0.6), -1.0, side * 0.3), Vector3(0, 0.2, side), 0.05, 0.028, C["dead2"])
-
-
-static func _bones(k, c: Vector3, C: Dictionary, rng: RandomNumberGenerator, n := 4) -> void:
-	var bn: SurfaceTool = k.st("bone")
-	var col: Color = C["bone"]
-	for i in n:
-		var yaw := rng.randf() * TAU
-		var d := Vector3(cos(yaw), rng.randf_range(-0.03, 0.08), sin(yaw)).normalized()
-		var L := rng.randf_range(0.2, 0.3)
-		var m := c + Vector3(rng.randf_range(-0.1, 0.1), 0.022 + 0.022 * (i % 3), rng.randf_range(-0.06, 0.06))
-		var a := m - d * L * 0.5
-		var b := m + d * L * 0.5
-		var cc := col.darkened(rng.randf_range(0.0, 0.15))
-		_bar(k, bn, a, b, 0.016, cc, 8)
-		var side := d.cross(Vector3.UP).normalized()
-		for e: Vector3 in [a, b]:
-			k.blob(bn, F(e + side * 0.012), Vector3.ONE * 0.025, cc, 5, 8)
-			k.blob(bn, F(e - side * 0.012), Vector3.ONE * 0.022, cc, 5, 8)
 
 
 static func _rubble(k, c: Vector3, r: float, C: Dictionary, rng: RandomNumberGenerator, n: int) -> void:

@@ -49,21 +49,26 @@ const MAX_GRID := 1600           # copies in one floor, at most
 #   effect: fireflies, sparkles, fireworks... looks only ("kind", "scale", "amount", "color", "color2", "color3": map_fx.gd)
 #   sidewalk: a raised concrete slab ("size"); window: a picture for a window ("size" x/y, "look" 0..4)
 const MapFx = preload("res://scripts/map_fx.gd")
-const TYPES := ["block", "cylinder", "prop", "model", "light", "ice", "sidewalk", "window", "ground", "building", "bouncy", "bouncy_once", "bouncy_super", "shrine", "angel_spawn", "demon_spawn", "portal", "effect"]
+const TYPES := ["block", "cylinder", "prop", "model", "light", "ice", "sidewalk", "window", "ground", "building", "bouncy", "bouncy_once", "bouncy_super", "shrine", "angel_spawn", "demon_spawn", "portal", "effect", "water"]
 const SHAPED := ["block", "cylinder"]
 
 
 static func load_file(path: String) -> Dictionary:
-	if not FileAccess.file_exists(path):
-		return {}
+	return from_text(read_text(path))
+
+
+# A map file as text, "" if there's none to read (the file only, so a background task may do it: main._map_work).
+static func read_text(path: String) -> String:
+	if path == "" or not FileAccess.file_exists(path):
+		return ""
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null or f.get_length() > MAX_BYTES:
-		return {}
-	return from_text(f.get_as_text())
+		return ""
+	return f.get_as_text()
 
 
 static func from_text(text: String) -> Dictionary:
-	if text.length() > MAX_BYTES:
+	if text == "" or text.length() > MAX_BYTES:
 		return {}
 	var parsed = JSON.parse_string(text)
 	if typeof(parsed) != TYPE_DICTIONARY:
@@ -468,9 +473,9 @@ static func clean(raw: Dictionary) -> Dictionary:
 			c["channel"] = int(_num(p.get("channel"), 1.0, 50.0, 1.0))
 			c["way"] = int(_num(p.get("way"), 0.0, 2.0, 0.0))
 			c["color"] = _color(p.get("color"), "#8a5cff")
-		elif t == "ice":
+		elif t in ["ice", "water"]:
 			var isz := _vec(p.get("size"), 0.5, 100.0, Vector3(4, 0.06, 4))
-			c["size"] = _arr(Vector3(isz.x, 0.06, isz.z))   # a slippery sheet: always thin
+			c["size"] = _arr(Vector3(isz.x, 0.06, isz.z))   # a slippery (or wet) sheet: always thin
 		elif t in ["bouncy", "bouncy_once", "bouncy_super"]:
 			var pad_look := int(_num(p.get("look"), 0.0, {"bouncy": 7.0, "bouncy_once": 8.0, "bouncy_super": 11.0}[t], 0.0))
 			if pad_look > 0:

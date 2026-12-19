@@ -85,6 +85,9 @@ func _run() -> void:
 	var mixed := SetBonuses.compute([["demon", dragon], ["demon", set_of("LanternGhost", "demon")], ["angel", set_of("PrismaticSeraph", "angel")]])
 	SetBonuses.set_active(mixed)
 	check(mixed.size() == 3, "three sets, three bonuses (%s)" % str(mixed))
+	var listed := SetBonuses.rows()
+	check(listed.size() == 3 and listed.all(func(r): return r.size() == 3 and r[0] in ["angel", "demon"] and r[1] != "" and r[2] != ""),
+			"the Tab roster's list names each set and what it does (%s)" % str(listed))
 	check(near(Skills.cooldown("fire"), base["cd_fire"] * 0.75) and near(Skills.cooldown("minion"), base["cd_minion"] * 0.5)
 			and near(Skills.cooldown("cherub"), base["cd_cherub"] * 0.75), "Hellfire x0.75, Minion x0.5, Alarm Cherub x0.75 together")
 

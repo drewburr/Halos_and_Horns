@@ -20,6 +20,8 @@
 # on a face stands 5 mm or more off it.
 extends RefCounted
 
+const BK = preload("res://scripts/holy_houses/bird_kit.gd")
+const LK = preload("res://scripts/holy_houses/lantern_kit.gd")
 const HH = preload("res://scripts/holy_houses.gd")
 
 const GOLD := Color(0.96, 0.8, 0.42)
@@ -293,35 +295,7 @@ static func _bloom(k, c: Vector3, out: Vector3, r: float, C: Dictionary) -> void
 
 # A perching bird (a dove, or a raven), feet at `feet`, facing `face` (level), scale sc.
 static func _bird(k, feet: Vector3, face: Vector3, sc: float, col: Color, beak: Color, eye: Color, leg: Color, raven := false) -> void:
-	var CH: GDScript = load("res://scripts/cloud_houses.gd")
-	var st: SurfaceTool = k.st("paint")
-	var est: SurfaceTool = k.st("ember") if raven else st
-	var f := Vector3(face.x, 0, face.z).normalized()
-	var s := Vector3.UP.cross(f).normalized()
-	var bf := (f * cos(0.3) + Vector3.UP * sin(0.3)).normalized()
-	var bu := bf.cross(s).normalized()
-	if bu.y < 0.0:
-		bu = -bu
-	var c := feet + Vector3.UP * 0.085 * sc
-	CH._ell(k, st, F(c), Basis(bf, bu, s), Vector3(0.11, 0.07, 0.066) * sc, col, 7, 14)
-	var head := c + f * 0.1 * sc + Vector3.UP * 0.075 * sc
-	k.blob(st, F(head), Vector3.ONE * (0.05 if raven else 0.046) * sc, col, 7, 12)
-	if raven:
-		k.blob(st, F(head - Vector3.UP * 0.035 * sc + f * 0.005 * sc), Vector3(0.04, 0.035, 0.04) * sc, col, 5, 10, 0.3)
-	k.lathe(st, [[0.0, -0.004, beak], [0.017 * sc, 0.0], [0.0, (0.085 if raven else 0.05) * sc]], 8, F(head + f * 0.034 * sc - Vector3.UP * 0.004 * sc), Callable(), _axis(f + Vector3.DOWN * (0.18 if raven else 0.1)))
-	for sg: float in [-1.0, 1.0]:
-		k.blob(est, F(head + f * 0.022 * sc + s * sg * 0.041 * sc + Vector3.UP * 0.012 * sc), Vector3.ONE * 0.0085 * sc, eye, 4, 8)
-	var td := (-f * cos(0.32) - Vector3.UP * sin(0.32)).normalized()
-	CH._ell(k, st, F(c + td * 0.15 * sc), Basis(td, td.cross(s).normalized(), s), Vector3(0.1, 0.012, 0.045 if raven else 0.04) * sc, col.darkened(0.06), 4, 10)
-	for sg: float in [-1.0, 1.0]:
-		var wd := (bf * cos(0.25) - Vector3.UP * sin(0.25)).normalized()
-		var ws := s * sg
-		CH._ell(k, st, F(c + ws * 0.048 * sc + Vector3.UP * 0.012 * sc - bf * 0.03 * sc), Basis(wd, wd.cross(ws).normalized(), ws), Vector3(0.115, 0.047, 0.016) * sc, col.darkened(0.08), 5, 12)
-		var hip := c - Vector3.UP * 0.05 * sc + s * sg * 0.022 * sc
-		var ft := feet + s * sg * 0.022 * sc + Vector3.UP * 0.006
-		k.bar(st, F(hip), F(ft), 0.0055 * sc, leg, 5)
-		for t: float in [-0.5, 0.0, 0.5]:
-			k.bar(st, F(ft), F(ft + f.rotated(Vector3.UP, t) * 0.035 * sc - Vector3.UP * 0.002), 0.0035 * sc, leg, 4)
+	BK.bird(k, F(feet), face, sc, raven)
 
 
 static func _chain(k, st: SurfaceTool, path: Array, big: float, r: float, col: Color) -> void:
@@ -605,45 +579,12 @@ static func _garland(k, C: Dictionary, rng: RandomNumberGenerator, hv: bool) -> 
 
 # A lantern on a bracket off a door post (x), hanging out over the landing. Hell (lit false for the second): rusted,
 # the arm bent, askew on a chain, a dim red light, one pane out; or only its bare bent bracket.
-static func _lantern(k, x: float, C: Dictionary, hv: bool, lit := true) -> void:
-	var ms: SurfaceTool = k.st("gilt") if hv else k.st("iron")
-	var col: Color = C["metal"]
-	_box(k, ms, Vector3(x, 2.82, ZT + 0.011), Vector3(0.07, 0.2, 0.01), col)
-	var tip := Vector3(x, 2.89 if hv else 2.8, ZT + 0.3)
-	_bar(k, ms, Vector3(x, 2.89, ZT + 0.01), tip, 0.011, col)
-	_bar(k, ms, Vector3(x, 2.74, ZT + 0.01), Vector3(x, 2.89 if hv else 2.82, ZT + 0.2), 0.008, col)
-	if not lit:
-		return
-	var top := tip + Vector3(0, -0.02, -0.03)
-	var tilt := 0.0
-	if not hv:
-		var p := top
-		for i in 3:
-			var nxt := p + Vector3(0.006, -0.05, 0.002)
-			k.torus(ms, F((p + nxt) * 0.5), Vector3.RIGHT if i % 2 == 0 else Vector3.BACK, 0.022, 0.005, col, 10, 4)
-			p = nxt
-		top = p
-		tilt = 0.22
-	var B := Basis(Vector3.BACK, tilt)
-	var P := func(v: Vector3) -> Vector3: return F(top + B * v)
-	k.torus(ms, P.call(Vector3(0, -0.022, 0)), B * Vector3.BACK, 0.018, 0.005, col, 10, 4)
-	k.lathe(ms, [[0.0, -0.13, col], [0.112, -0.13], [0.112, -0.118, null, true], [0.0, -0.04]], 4, F(top), Callable(), B * Basis(Vector3.UP, PI / 4.0))
-	for cx: float in [-0.068, 0.068]:
-		for cz: float in [-0.068, 0.068]:
-			k.bar(ms, P.call(Vector3(cx, -0.33, cz)), P.call(Vector3(cx, -0.13, cz)), 0.008, col, 6)
-	k.cbox(ms, P.call(Vector3(0, -0.343, 0)), Vector3(0.165, 0.026, 0.165), 0.006, col, B)
-	var gl: SurfaceTool = k.st("own_glow_holy" if hv else "own_glow_hell")
-	var faces := [[Vector3(0, 0, 1), Vector3(1, 0, 0)], [Vector3(1, 0, 0), Vector3(0, 0, -1)], [Vector3(0, 0, -1), Vector3(-1, 0, 0)], [Vector3(-1, 0, 0), Vector3(0, 0, 1)]]
-	for i in 4:
-		var n: Vector3 = faces[i][0]
-		var u: Vector3 = faces[i][1]
-		if not hv and i == 0:
-			continue   # (the broken pane)
-		var a: Vector3 = n * 0.062 - u * 0.062
-		var b: Vector3 = n * 0.062 + u * 0.062
-		k.quad(gl, P.call(a + Vector3.UP * -0.326), P.call(b + Vector3.UP * -0.326), P.call(b + Vector3.UP * -0.134), P.call(a + Vector3.UP * -0.134), Color.WHITE, B * n)
-		if not hv:
-			k.quad(gl, P.call(a * 0.98 + Vector3.UP * -0.326), P.call(b * 0.98 + Vector3.UP * -0.326), P.call(b * 0.98 + Vector3.UP * -0.134), P.call(a * 0.98 + Vector3.UP * -0.134), Color.WHITE, -(B * n))
+static func _lantern(k, x: float, _C: Dictionary, hv: bool, lit := true) -> void:
+	var at := F(Vector3(x, 2.89, ZT))
+	if lit:
+		LK.wall(k, at, Vector3.BACK, "holy" if hv else "hell", true, 0.0 if hv else 0.09)
+	else:
+		LK.bracket(k, at, Vector3.BACK, "holy" if hv else "hell")   # (its lantern long gone)
 
 
 # A handrail up one side of the steps (x): turned newels top and bottom, a rail between. Heaven: white newels, a brass
@@ -714,7 +655,7 @@ static func _wreath(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	var st: SurfaceTool = k.st("paint")
 	var c := Vector3(TC.x, TC.y, HZ + 0.035)
 	var R := 0.75
-	k.torus(st, F(c), Vector3.BACK, R, 0.024, C["leaf"].darkened(0.35), 40, 6)
+	k.torus(st, F(c), Vector3.BACK, R, 0.024, C["leaf"].darkened(0.35), 28, 5)
 	for i in 22:
 		var a := TAU * i / 22.0
 		var radial := Vector3(cos(a), sin(a), 0)

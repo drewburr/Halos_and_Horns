@@ -26,6 +26,8 @@
 # rubble, the surface shader and the repaint): see "shared" below.
 extends RefCounted
 
+const BK = preload("res://scripts/holy_houses/bird_kit.gd")
+const LK = preload("res://scripts/holy_houses/lantern_kit.gd")
 const HH = preload("res://scripts/holy_houses.gd")
 const TBP := "res://scripts/town_buildings.gd"
 
@@ -624,39 +626,10 @@ static func climber(k, f: Dictionary, u0: float, half: float, top: float, hv: bo
 				k.blob(p, rp + o * 0.02, Vector3(0.015, 0.015, 0.015), Color(0.99, 0.95, 0.8), 2, 4)
 
 
-# A lantern standing at `at` (its foot), turned by bas: lit heaven warm / hell sickly; unlit: the frame, glass gone.
-static func lantern(k, at: Vector3, bas: Basis, hv: bool, lit: bool) -> void:
-	var fr: SurfaceTool = k.st("gilt" if hv else "iron")
-	var col := GOLD if hv else RUST
-	var xf := Transform3D(bas, at)
-	k.lathe(fr, [[0.0, 0.0, col], [0.06, 0.0], [0.06, 0.02], [0.035, 0.05], [0.04, 0.07], [0.0, 0.07]], 12, at, Callable(), bas)
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			k.bar(fr, xf * Vector3(sx * 0.055, 0.07, sz * 0.055), xf * Vector3(sx * 0.055, 0.33, sz * 0.055), 0.007, col, 5)
-	k.cbox(fr, xf * Vector3(0, 0.335, 0), Vector3(0.14, 0.014, 0.14), 0.003, col, bas)
-	k.lathe(fr, [[0.09, 0.0, col], [0.0, 0.1]], 4, xf * Vector3(0, 0.342, 0), Callable(), bas * Basis(Vector3.UP, PI * 0.25))
-	k.blob(fr, xf * Vector3(0, 0.47, 0), Vector3.ONE * 0.022, col, 6, 12)
-	if lit:
-		k.cbox(k.st("own_lamp" if hv else "own_sick"), xf * Vector3(0, 0.2, 0), Vector3(0.1, 0.25, 0.1), 0.004, Color.WHITE, bas)
-
-
 # A lantern on a wall bracket (a back plate on the face at depth d0, an arm out 0.25 with a stay under it).
 # tilt: the lantern leaning on a loosened arm (hell).
 static func wall_lantern(k, f: Dictionary, u: float, y: float, d0: float, hv: bool, lit: bool, tilt: float) -> void:
-	var fr: SurfaceTool = k.st("gilt" if hv else "iron")
-	var col := GOLD if hv else RUST
-	var bas := B(f)
-	k.cbox(fr, P(f, u, y - 0.04, d0 + 0.007), Vector3(0.09, 0.24, 0.014), 0.003, col, bas)
-	var arm := bas * Basis(Vector3.RIGHT, -tilt * 0.5)
-	var tipp := P(f, u, y, d0) + arm * Vector3(0, 0, 0.25)
-	k.bar(fr, P(f, u, y, d0 + 0.005), tipp, 0.011, col, 6)
-	k.tube(fr, [P(f, u, y - 0.14, d0 + 0.005), P(f, u, y - 0.08, d0 + 0.1), P(f, u, y - 0.012, d0 + 0.19)], 0.007, col, 5)
-	if lit or tilt > -0.3:
-		lantern(k, tipp + Vector3.UP * 0.011 - (f["n"] as Vector3) * 0.03, bas * Basis(Vector3.RIGHT, tilt * 0.6) * Basis(Vector3.BACK, tilt * 0.3), hv, lit)
-	else:
-		# smashed: the frame hanging upside down off the arm's end by its ring
-		chain(k, [tipp, tipp + Vector3.DOWN * 0.12])
-		lantern(k, tipp + Vector3.DOWN * 0.62, bas * Basis(Vector3.BACK, PI - 0.25), hv, false)
+	LK.wall(k, P(f, u, y, d0), f["n"], "holy" if hv else "hell", lit, clampf(tilt, -0.5, 0.12))
 
 
 # A cobweb in a corner c, strung along e1 and e2 (a1, a2 long).
@@ -700,22 +673,7 @@ static func rubble(k, spots: Array, look: int, rng: RandomNumberGenerator) -> vo
 
 # A bird at `at` (its feet) facing dir: a dove (heaven: white) or a raven (hell). `peck`: head down to the ground.
 static func bird(k, at: Vector3, dir: Vector3, hv: bool, peck := false) -> void:
-	var p: SurfaceTool = k.st("paint")
-	dir = Vector3(dir.x, 0, dir.z).normalized()
-	var col := Color(0.95, 0.95, 0.93) if hv else Color(0.06, 0.06, 0.07)
-	var wing := Color(0.78, 0.8, 0.84) if hv else Color(0.1, 0.1, 0.13)
-	var sc := 1.0 if hv else 1.35
-	var side := dir.cross(Vector3.UP).normalized()
-	var body := at + Vector3.UP * 0.07 * sc
-	var ax := (dir + Vector3.UP * (-0.35 if peck else 0.25)).normalized()
-	k.lathe(p, [[0.0, -0.1 * sc, wing], [0.03 * sc, -0.07 * sc, col], [0.048 * sc, -0.01 * sc], [0.045 * sc, 0.04 * sc], [0.028 * sc, 0.075 * sc], [0.0, 0.09 * sc]], 8, body, Callable(), yb(ax))
-	var head := body + ax * 0.085 * sc + Vector3.UP * (0.035 if not peck else -0.02) * sc
-	k.blob(p, head, Vector3.ONE * 0.026 * sc, col, 4, 8)
-	var bk := dir if not peck else (dir + Vector3.DOWN * 1.2).normalized()
-	k.lathe(p, [[0.009 * sc, 0.0, Color(0.85, 0.6, 0.45) if hv else Color(0.04, 0.04, 0.04)], [0.0, 0.028 * sc]], 5, head + bk * 0.02 * sc, Callable(), yb(bk))
-	k.cbox(p, body - ax * 0.12 * sc + Vector3.UP * 0.005, Vector3(0.05, 0.008, 0.08) * sc, 0.002, wing, Basis(side, Vector3.UP, -dir) * Basis(Vector3.RIGHT, 0.2))
-	for s: float in [-1.0, 1.0]:
-		k.bar(p, body + side * s * 0.014 - Vector3.UP * 0.035 * sc, at + side * s * 0.014 + dir * 0.005, 0.0035, Color(0.8, 0.45, 0.4) if hv else Color(0.05, 0.05, 0.05), 4)
+	BK.bird(k, at, dir, 0.85 if hv else 1.15, not hv, {"pitch": -0.75 if peck else 0.0})
 
 
 # A chain through pts: links of round bar, alternate links turned.
