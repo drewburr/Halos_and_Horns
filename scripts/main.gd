@@ -134,6 +134,11 @@ var fires := {}              # fire id -> Fire node (everyone; angels check if t
 var _fire_counter := 0
 var powerups                 # power-up drops and pickups (powerups.gd)
 var bouncies := {}            # one-use bouncy id -> node (this round)
+var _pours := {}             # decider: who is pouring Liquid Fire: key -> {node, until, last, n}
+var _puddles := {}           # decider: id -> {pos, r, until}
+var _powders := {}           # decider: id -> {pos, r, from, until, got: angels it has gone off on}
+var _pool_count := 0
+var _pool_tick := 0.0
 var _auth_fires := {}        # decider: fire id -> {owner, pos, lit_at, until} (who earns Hatred from it)
 var _naughty_tick := 0.0
 var _cherub_check := 0.0
@@ -185,6 +190,7 @@ var lobby_map_label: Label
 var _map_pick: OptionButton      # host: which map
 var _kick_pick: OptionButton     # host: who to kick
 var _time_pick := {}            # picker label -> chosen index
+var white_rect: ColorRect        # Blinding Powder: the white, and the world coming back
 var heat_rect: ColorRect         # Hellfire screen distortion
 var hold_bar: ColorRect          # "returning to demon form" progress, under the crosshair
 var hold_fill: ColorRect
@@ -1704,6 +1710,7 @@ func _reset_round_props(seed_value: int) -> void:
 	powerups.reset()
 	_auth_cherubs.clear()
 	_auth_fires.clear()
+	_clear_pools()
 	fires.clear()
 	_possessions.clear()
 	rng.seed = seed_value
@@ -3669,6 +3676,7 @@ func _process(delta: float) -> void:
 	if is_authority():
 		_check_cherubs(delta)
 		_check_naughty(delta)
+		_check_pools(delta)
 		if state == State.HUNTING:
 			powerups.decider_tick(delta)
 			_check_sense(delta)
@@ -3905,6 +3913,7 @@ func online_back_to_lobby() -> void:
 	# four times a second until their time ran out)
 	_auth_cherubs.clear()
 	_auth_fires.clear()
+	_clear_pools()
 	cherubs.clear()
 	fires.clear()
 	if round_root:
@@ -4252,6 +4261,20 @@ func authority_skill(user: Node3D, user_key: int, id: String, origin: Vector3, d
 			print("[decider] hellfire lit")
 			if GameRules.splashes() > 0:
 				get_tree().create_timer(flight[1]).timeout.connect(func(): _fire_splash(user_key, spot))
+		"pour":
+			# (the first puddle now, the rest as they move: _check_pools)
+			_pours[user_key] = {"node": user, "until": _now() + Skills.pour_time(), "last": Vector3.INF, "n": 0}
+			_pour_tick(user_key)
+			print("[decider] liquid fire pouring")
+		"powder":
+			_pool_count += 1
+			var at := ground_below(user.global_position + Vector3.UP * 0.2, [user]) + Vector3.UP * Skills.POWDER_HEIGHT
+			if at.y < user.global_position.y - 1.0:
+				at.y = user.global_position.y + 0.3   # (left in mid-air, it hangs there)
+			_powders[_pool_count] = {"pos": at, "r": Skills.powder_radius(), "from": _now() + Skills.POWDER_ARM,
+					"until": _now() + Skills.powder_lifetime(), "got": {}}
+			broadcast_fx("powder", [at, Skills.powder_radius(), Skills.powder_lifetime()])
+			print("[decider] blinding powder left")
 		"fear":
 			# Every angel close by who can see the demon panics.
 			var from: Vector3 = user.global_position
@@ -4426,6 +4449,8 @@ func _is_flying(key: int, node: Node) -> bool:
 static var _word_voice: AudioStreamWAV
 
 
+const LiquidFire = preload("res://scripts/liquid_fire.gd")
+const BlindPowder = preload("res://scripts/blind_powder.gd")
 const NeutralizeFx = preload("res://scripts/neutralize_fx.gd")
 
 
@@ -4864,6 +4889,8 @@ func _my_effects() -> Dictionary:
 	out["burning"] = player.burning
 	out["feared"] = player.feared
 	out["skill_lock"] = player.skill_lock
+	out["scalded"] = player.scalded
+	out["blinded"] = player.blinded
 	out["exhausted"] = player.exhausted   # (the Hatred Neutralizer's cost)
 	return out
 
@@ -5030,6 +5057,90 @@ func _check_naughty(delta: float) -> void:
 			var off: Vector3 = a.global_position - f["pos"]
 			if Vector2(off.x, off.z).length() <= f.get("r", Skills.FIRE_RADIUS) and off.y > -0.5 and off.y < 1.5:
 				award_hatred(f["owner"], Skills.fire_hatred() * 0.5, "an angel is roasting in your fire")
+
+
+# ---- Liquid Fire and Blinding Powder (Ted, Dec 17; built Dec 18) ----
+# The host / practice game lays the puddles and decides who is in one or walked into a cloud. Nothing sent out says whose
+# they are: only where.
+
+func _clear_pools() -> void:
+	_pours.clear()
+	_puddles.clear()
+	_powders.clear()
+
+
+# One puddle under a pouring demon, if they have gone far enough since the last.
+func _pour_tick(key: int) -> void:
+	var p: Dictionary = _pours[key]
+	var at: Vector3 = p["node"].global_position
+	if (p["last"] as Vector3).is_finite() and at.distance_to(p["last"]) < Skills.POUR_STEP:
+		return
+	var spot := ground_below(at + Vector3.UP * 0.2, [p["node"]])
+	if at.y - spot.y > Skills.POUR_MAX_DROP:
+		return
+	var r := Skills.pour_radius() * (Skills.POUR_FIRST if p["n"] == 0 else 1.0)
+	_pool_count += 1
+	_puddles[_pool_count] = {"pos": spot, "r": r, "until": _now() + Skills.pour_lifetime()}
+	broadcast_fx("puddle", [spot, r, Skills.pour_lifetime(), p["n"]])
+	p["last"] = at
+	p["n"] += 1
+
+
+func _check_pools(delta: float) -> void:
+	if _pours.is_empty() and _puddles.is_empty() and _powders.is_empty():
+		return
+	var t := _now()
+	if not _pours.is_empty():
+		var demons := {}
+		for e in team_entries():
+			if e[2] == "demon":
+				demons[e[0]] = true
+		for key in _pours.keys():
+			# (caught, or gone: no more comes out)
+			if t > _pours[key]["until"] or not is_instance_valid(_pours[key]["node"]) or not demons.has(key):
+				_pours.erase(key)
+			else:
+				_pour_tick(key)
+	_pool_tick -= delta
+	if _pool_tick > 0.0:
+		return
+	_pool_tick = 0.1
+	for d: Dictionary in [_puddles, _powders]:
+		for id in d.keys():
+			if t > d[id]["until"]:
+				d.erase(id)
+	if state != State.HUNTING:
+		return   # (angels are safe until the hunt starts)
+	for e in team_entries():
+		if e[2] != "angel" or not is_instance_valid(e[1]):
+			continue
+		var feet: Vector3 = e[1].global_position
+		for id in _puddles:
+			if _in_puddle(feet, _puddles[id]):
+				if mode == "practice":
+					player.scald(Skills.scald_time())
+				elif net:
+					net.scald_player(e[0], Skills.scald_time())
+				break
+		for id in _powders:
+			var c: Dictionary = _powders[id]
+			if t < c["from"] or c["got"].has(e[0]):
+				continue
+			var chest := feet + Vector3.UP * clampf(c["pos"].y - feet.y, 0.2, 1.5)
+			if chest.distance_to(c["pos"]) > c["r"]:
+				continue
+			c["got"][e[0]] = true
+			broadcast_fx("powder_flash", [chest])
+			if mode == "practice":
+				player.blind(Skills.blind_hold(), Skills.blind_fade())
+			elif net:
+				net.blind_player(e[0], Skills.blind_hold(), Skills.blind_fade())
+			print("[decider] blinding powder went off")
+
+
+func _in_puddle(feet: Vector3, p: Dictionary) -> bool:
+	var off: Vector3 = feet - p["pos"]
+	return Vector2(off.x, off.z).length() <= p["r"] and off.y > -0.5 and off.y < Skills.POUR_REACH_UP
 
 
 # Decider: is this spot inside a burning Hellfire pool?
@@ -5246,6 +5357,21 @@ func fx(kind: String, args: Array) -> void:
 			f.add_to_group("hellfire")   # (snow_tracks.gd: it melts the snow)
 			_fx_parent().add_child(f)
 			fires[args[0]] = f
+		"puddle":   # (Liquid Fire: one puddle of a trail)
+			var pud := LiquidFire.new()
+			pud.radius = clampf(float(args[1]), 0.2, 5.0)
+			pud.life_time = clampf(float(args[2]), 0.5, 30.0)
+			pud.serial = int(args[3])
+			pud.position = args[0]
+			_fx_parent().add_child(pud)
+		"powder":
+			var cloud := BlindPowder.new()
+			cloud.radius = clampf(float(args[1]), 0.2, 6.0)
+			cloud.life_time = clampf(float(args[2]), 0.5, 40.0)
+			cloud.position = args[0]
+			_fx_parent().add_child(cloud)
+		"powder_flash":
+			BlindPowder.flash(_fx_parent(), args[0])
 		"kick":
 			Effects.puff(_fx_parent(), args[0], Color(1.0, 0.95, 0.6, 0.8), 1.2)
 		"knock":
@@ -6131,6 +6257,13 @@ func _build_hud() -> void:
 	heat_rect.visible = false
 	hud.add_child(heat_rect)
 
+	white_rect = ColorRect.new()
+	white_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	white_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	white_rect.material = BlindPowder.white_material()
+	white_rect.visible = false
+	hud.add_child(white_rect)
+
 	blind_rect = ColorRect.new()
 	blind_rect.color = Color(0.06, 0.03, 0.1)
 	blind_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -6667,6 +6800,11 @@ func _update_hud(delta: float) -> void:
 	_hurt_time -= delta
 	hurt_rect.color.a = clampf(_hurt_time, 0.0, 0.25) * 1.4
 	heat_rect.visible = player.burning > 0.0
+	white_rect.visible = player.blinded > 0.0 and role == "angel" and state == State.HUNTING
+	if white_rect.visible:
+		var sight := Skills.blind_look(player.blinded, player.blind_fade)
+		(white_rect.material as ShaderMaterial).set_shader_parameter("white", sight.x)
+		(white_rect.material as ShaderMaterial).set_shader_parameter("grey", sight.y)
 	if heat_rect.visible:
 		(heat_rect.material as ShaderMaterial).set_shader_parameter("strength", clampf(player.burning / Skills.fire_linger(), 0.25, 1.0))
 	if player.burning > 0.0:   # standing in demon fire: orange glow at the edges of sight

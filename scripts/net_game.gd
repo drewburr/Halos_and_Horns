@@ -486,7 +486,7 @@ func _reset_round_mirrors(rec: Dictionary) -> void:
 	rec["active_at"] = now()
 	rec["dash_until"] = 0.0
 	rec["locked_until"] = 0.0
-	for k in ["fast_hatred_until", "quick_throw_until", "quick_skills_until", "sense_until", "vanish_until", "exhausted_until"]:
+	for k in ["fast_hatred_until", "quick_throw_until", "quick_skills_until", "sense_until", "vanish_until", "exhausted_until", "scalded_until"]:
 		rec[k] = 0.0
 	rec["sense_near"] = false
 
@@ -1556,7 +1556,10 @@ func throw_stamina_ok(rec: Dictionary, t: float) -> bool:
 	var regen := THROW_REGEN * (6.0 if t < rec.get("quick_throw_until", 0.0) else 1.0) * GameRules.f("throw_regen")
 	regen *= TeamLean.allow("angel", "blessing")   # (team ahead: Steady Grace)
 	# (stamina_time can be ahead of now: exhaustion holds the stamina at 0 until it ends)
-	rec["stamina"] = minf(rec["stamina"] + regen * maxf(t - rec["stamina_time"], 0.0), THROW_STAMINA_MAX)
+	# (Liquid Fire: the part of that time they were scalded counts for less)
+	var dt := maxf(t - rec["stamina_time"], 0.0)
+	var slow := clampf(rec.get("scalded_until", 0.0) - rec["stamina_time"], 0.0, dt)
+	rec["stamina"] = minf(rec["stamina"] + regen * (dt - slow * (1.0 - Skills.scald_regen())), THROW_STAMINA_MAX)
 	rec["stamina_time"] = maxf(t, rec["stamina_time"])
 	var cost := THROW_COST * GameRules.f("throw_cost")
 	if rec["stamina"] < -cost:
@@ -2132,6 +2135,42 @@ func scare_player(id: int, from: Vector3, seconds: float) -> void:
 func s_scared(from: Vector3, seconds: float) -> void:
 	print("[net] scared!")
 	main.player.scare(from, seconds)
+
+
+# An angel is standing in Liquid Fire (main._check_pools): their Blessing is gone and comes back slowly. The host's copy
+# of it too, a little leniently: they hear of it a moment later than we do.
+func scald_player(id: int, seconds: float) -> void:
+	if id == 1:
+		main.player.scald(seconds)
+	elif peers.has(id):
+		scald(peers[id], now(), seconds)
+		s_scald.rpc_id(id, seconds)
+
+
+func scald(rec: Dictionary, t: float, seconds: float) -> void:
+	rec["stamina"] = minf(rec["stamina"], 0.0)
+	rec["stamina_time"] = maxf(t, rec["stamina_time"])
+	rec["scalded_until"] = maxf(rec.get("scalded_until", 0.0), t + maxf(seconds - Skills.SCALD_HOST_SLACK, 0.0))
+
+
+@rpc("authority", "call_remote", "reliable")
+func s_scald(seconds: float) -> void:
+	if main.player.scalded <= 0.0:
+		print("[net] scalded!")
+	main.player.scald(clampf(seconds, 0.0, 10.0))
+
+
+func blind_player(id: int, hold: float, fade: float) -> void:
+	if id == 1:
+		main.player.blind(hold, fade)
+	elif peers.has(id):
+		s_blind.rpc_id(id, hold, fade)
+
+
+@rpc("authority", "call_remote", "reliable")
+func s_blind(hold: float, fade: float) -> void:
+	print("[net] blinded!")
+	main.player.blind(clampf(hold, 0.0, 5.0), clampf(fade, 0.0, 10.0))
 
 
 func burn_player(id: int, seconds: float) -> void:

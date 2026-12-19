@@ -1,0 +1,213 @@
+# One puddle of Liquid Fire (Ted, Dec 17: "The demon pours out liquid fire wherever they're standing, or running. This
+# leaves a puddle/trail of demon-fire"). main.gd decides where they go and who is standing in one; this is the look.
+# The molten surface is noise measured in WORLD metres, so the puddles of a trail share one pattern and run together.
+# Low flames lick up off it. No particles; materials and meshes are shared (per-puddle numbers are instance uniforms).
+# Sounds are Hellfire's own (fire_sounds.gd: already made at start-up), so there is nothing new to synthesize.
+extends Node3D
+
+const Sfx = preload("res://scripts/sfx.gd")
+const Effects = preload("res://scripts/effects.gd")
+const Fire = preload("res://scripts/fire.gd")
+const FireSounds = preload("res://scripts/fire_sounds.gd")
+
+const GROW := 0.35        # seconds to spread out
+const COOL := 1.2         # ...and to crust over and go at the end
+const LIGHT_EVERY := 4    # only every 4th puddle of a trail has a lamp and a voice
+const POUR_DB := -17.0
+const BURN_DB := -21.0
+
+var radius := 0.95
+var life_time := 6.0
+var serial := 0           # its place in the trail (0: where the pouring began)
+var _age := 0.0
+var _pool: MeshInstance3D
+var _flames: MeshInstance3D
+var _light: OmniLight3D
+var _burn: AudioStreamPlayer3D
+
+static var _cache := {}
+
+# (whole-number hash: the fract/sin ones break along cell edges)
+const POOL_SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, blend_mix, fog_disabled, shadows_disabled;
+instance uniform float grow = 1.0;
+instance uniform float cool = 0.0;     // 0 molten .. 1 crusted over and gone
+varying vec3 wp;
+float h2(ivec2 p) {
+	uint n = uint(p.x) * 1597334677u ^ uint(p.y) * 3812015801u;
+	n = (n ^ (n >> 15u)) * 2246822519u;
+	n ^= n >> 13u;
+	return float(n & 65535u) / 65535.0;
+}
+float vn(vec2 x) {
+	ivec2 i = ivec2(floor(x));
+	vec2 f = fract(x);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h2(i), h2(i + ivec2(1, 0)), f.x), mix(h2(i + ivec2(0, 1)), h2(i + ivec2(1, 1)), f.x), f.y);
+}
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	vec2 q = wp.xz;
+	float t = TIME;
+	float edge = length(UV * 2.0 - 1.0) * 1.22 + (vn(q * 2.3) - 0.5) * 0.42 + (vn(q * 6.1) - 0.5) * 0.12;
+	float inside = 1.0 - smoothstep(grow * 0.9, grow, edge);
+	// slow currents, then bright seams where the crust parts
+	vec2 w = vec2(vn(q * 1.3 + vec2(t * 0.22, 0.0)), vn(q * 1.3 + vec2(7.3, -t * 0.19)));
+	float f = vn(q * 2.1 + w * 2.2 + vec2(0.0, t * 0.16)) * 0.65 + vn(q * 5.3 + w * 3.1 - vec2(t * 0.3, 0.0)) * 0.35;
+	float seam = 1.0 - smoothstep(0.0, 0.17, abs(f - 0.5));
+	float hot = clamp(0.24 + 0.58 * seam + 0.5 * (f - 0.45) - cool * 0.85, 0.0, 1.0);
+	vec3 c = mix(vec3(0.05, 0.008, 0.012), vec3(0.75, 0.04, 0.012), smoothstep(0.05, 0.35, hot));
+	c = mix(c, vec3(2.0, 0.42, 0.03), smoothstep(0.35, 0.68, hot));
+	c = mix(c, vec3(2.7, 1.45, 0.3), smoothstep(0.75, 1.0, hot));
+	ALBEDO = c;
+	ALPHA = inside * 0.96 * (1.0 - smoothstep(0.45, 1.0, cool));
+}
+"""
+
+# Low flames standing on the puddle (Fire._quads: each quad's random numbers are in its colour).
+const FLAME_SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, blend_mix, fog_disabled, shadows_disabled;
+instance uniform float seed = 0.0;
+instance uniform float fade = 0.0;
+varying vec2 uvv;
+varying float sd;
+varying float ph;
+NOISE
+void vertex() {
+	float s = COLOR.r;
+	float ang = COLOR.g * 6.2831853 + seed * 3.0;
+	float p = fract(TIME * (0.6 + s * 0.5) + s * 7.31 + seed);
+	float r = sqrt(COLOR.b) * 0.72;
+	vec3 right = transpose(mat3(MODEL_MATRIX)) * INV_VIEW_MATRIX[0].xyz;
+	right.y = 0.0;
+	right = normalize(right + vec3(1e-4, 0.0, 0.0));
+	float grow = sin(3.14159 * p) * (1.0 - fade);
+	float sway = sin(TIME * 5.0 + s * 40.0 + UV.y * 3.0) * 0.07 * UV.y;
+	VERTEX = vec3(cos(ang) * r, 0.0, sin(ang) * r) + right * ((UV.x - 0.5) * (0.3 + s * 0.2) + sway)
+			+ vec3(0.0, UV.y * (0.34 + s * 0.42) * grow, 0.0);
+	uvv = UV;
+	sd = s;
+	ph = p;
+}
+void fragment() {
+	float y = uvv.y;
+	float prof = pow(1.0 - y, 1.1) * (0.55 + 0.45 * smoothstep(0.0, 0.3, y));
+	float f = vnoise(vec3(uvv.x * 4.0, y * 3.0 - TIME * 4.0, sd * 17.0));
+	float f2 = vnoise(vec3(uvv.x * 9.0, y * 6.0 - TIME * 6.5, sd * 5.0));
+	float d = abs(uvv.x - 0.5 + (f - 0.5) * 0.75 * y) * 2.0 / max(prof, 0.001);
+	float k = (1.0 - d) * 0.85 + (f2 - 0.5) * (0.4 + 0.9 * y) - y * 0.1;   // (torn at the tip, or they stand there like cones)
+	ALBEDO = fire_ramp(0.42 + k * 0.5 - y * 0.2 - ph * 0.1);
+	ALPHA = smoothstep(0.0, 0.6, k) * (1.0 - smoothstep(0.55, 1.0, ph)) * smoothstep(0.0, 0.2, y) * (1.0 - fade) * 0.9;
+}
+"""
+
+
+static func _mat(key: String) -> ShaderMaterial:
+	if not _cache.has(key):
+		var sh := Shader.new()
+		sh.code = POOL_SHADER if key == "pool" else FLAME_SHADER.replace("NOISE", Fire.NOISE)
+		var m := ShaderMaterial.new()
+		m.shader = sh
+		m.render_priority = 0 if key == "pool" else 1
+		_cache[key] = m
+	return _cache[key]
+
+
+static func _disc() -> PlaneMesh:
+	if not _cache.has("disc"):
+		var p := PlaneMesh.new()
+		p.size = Vector2(2, 2)
+		_cache["disc"] = p
+	return _cache["disc"]
+
+
+static func _part(mesh: Mesh, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
+static func _flame_mesh() -> ArrayMesh:
+	var n: int = [3, 5, 7][clampi(Effects.quality, 0, 2)]
+	return Fire._quads("pour%d" % n, n, 1313, AABB(Vector3(-1.2, -0.1, -1.2), Vector3(2.4, 1.2, 2.4)))
+
+
+func _ready() -> void:
+	_pool = _part(_disc(), _mat("pool"))
+	_flames = _part(_flame_mesh(), _mat("flame"))
+	_flames.set_instance_shader_parameter("seed", fposmod(global_position.x * 1.7 + global_position.z * 2.9, 7.0))
+	add_child(_pool)
+	add_child(_flames)
+	basis = Fire._basis_up(_normal())
+	# (each a hair higher than the one before, so a trail's puddles never fight over a pixel)
+	_pool.position.y = 0.03 + 0.002 * float(serial % 6)
+	_flames.position.y = 0.03
+	if serial % LIGHT_EVERY == 0:
+		_light = OmniLight3D.new()
+		_light.light_color = Color(1.0, 0.4, 0.12)
+		_light.omni_range = 4.0
+		_light.light_specular = 0.0
+		_light.light_volumetric_fog_energy = 0.0
+		_light.position.y = 0.6
+		add_child(_light)
+		_burn = _voice(FireSounds.burn(), BURN_DB)
+	if serial == 0:
+		_voice(FireSounds.ignite(), POUR_DB).pitch_scale = 0.8
+	_update()
+
+
+func _voice(stream: AudioStream, db: float) -> AudioStreamPlayer3D:
+	var v := AudioStreamPlayer3D.new()
+	v.bus = Sfx.BUS
+	v.unit_size = 6.0
+	v.max_distance = 45.0
+	v.volume_db = db
+	v.stream = stream
+	add_child(v)
+	v.play()
+	return v
+
+
+func _normal() -> Vector3:
+	var at := global_position
+	var hit := get_world_3d().direct_space_state.intersect_ray(
+			PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.5, at + Vector3.DOWN * 0.5))
+	var n: Vector3 = hit.get("normal", Vector3.UP)
+	return n.normalized() if n.y > 0.4 else Vector3.UP
+
+
+func _update() -> void:
+	var g := clampf(_age / GROW, 0.0, 1.0)
+	var cool := clampf(1.0 - (life_time - _age) / COOL, 0.0, 1.0)
+	_pool.scale = Vector3(radius, 1.0, radius) * 1.15   # (its ragged edge averages out at `radius`)
+	_pool.set_instance_shader_parameter("grow", lerpf(0.3, 1.0, 1.0 - (1.0 - g) * (1.0 - g)))
+	_pool.set_instance_shader_parameter("cool", cool)
+	_flames.scale = Vector3(radius, 1.0, radius) * lerpf(0.4, 1.0, g)
+	_flames.set_instance_shader_parameter("fade", maxf(cool, 1.0 - g))
+	if _light:
+		var t := Time.get_ticks_msec() * 0.001 + serial
+		_light.light_energy = (1.1 + 0.15 * sin(t * 9.0) + 0.1 * sin(t * 23.0)) * g * (1.0 - cool)
+		_burn.volume_db = BURN_DB + linear_to_db(maxf(1.0 - cool, 0.01))
+
+
+func _process(delta: float) -> void:
+	_age += delta
+	if _age >= life_time:
+		queue_free()
+		return
+	_update()
+
+
+# fx_warmup.gd: both shaders, tiny, as they are drawn in a game.
+static func warm_node() -> Node3D:
+	var n := Node3D.new()
+	n.add_child(_part(_disc(), _mat("pool")))
+	n.add_child(_part(_flame_mesh(), _mat("flame")))
+	n.scale = Vector3.ONE * 0.002
+	return n

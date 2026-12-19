@@ -1317,6 +1317,87 @@ func _run() -> void:
 	main.role = "angel"
 	player.set_role("angel")
 
+	# Liquid Fire (Ted, Dec 17): pours for 4 s, a puddle where they stand and a trail as they run; an angel in it has no
+	# Blessing at all, and it comes back slowly until 2 s after.
+	main.role = "demon"
+	player.set_role("demon")
+	main.state = main.State.HUNTING
+	player.loadout["demon"] = ["pour", "powder"]
+	player.global_position = clear_lane(Vector3(-14, 0.1, 6), Vector3(1, 0, 0), 14.0)
+	player.velocity = Vector3.ZERO
+	await frames(10)
+	var lf_at: Vector3 = player.global_position
+	var lf_hatred: float = player.hatred
+	check(player.use_skill(0), "a demon pours Liquid Fire")
+	check(player.hatred <= lf_hatred - Skills.hatred_cost("pour") + 1.0 and player.skill_cd.get("pour", 0.0) > 5.0, "...it costs Hatred and has a cooldown")
+	await frames(20)
+	check(main._puddles.size() == 1, "...standing still it's one puddle (%d)" % main._puddles.size())
+	for i in 30:
+		player.global_position = lf_at + Vector3(i * 0.2, 0, 0)
+		await frames(1)
+	check(main._puddles.size() >= 6 and main._puddles.size() <= 9, "...running 6 m leaves a trail (%d puddles)" % main._puddles.size())
+	var lf_n: int = main._puddles.size()
+	player.global_position += Vector3(0, 9, 0)
+	await frames(1)
+	check(main._puddles.size() == lf_n, "...none from high up in the air")
+	main.role = "angel"
+	player.set_role("angel")
+	await frames(2)
+	check(main._pours.is_empty(), "...and a caught demon stops pouring")
+	player.throw_stamina = player.THROW_STAMINA_MAX
+	main.state = main.State.HIDING
+	player.global_position = lf_at + Vector3(0, 0.05, 0)
+	player.velocity = Vector3.ZERO
+	await frames(10)
+	check(player.scalded <= 0.0, "...it's harmless before the hunt")
+	main.state = main.State.HUNTING
+	await frames(10)
+	check(player.throw_stamina < 5.0 and player.scalded > 1.5, "an angel in Liquid Fire has no Blessing left (%.1f)" % player.throw_stamina)
+	check(main._my_effects().get("scalded", 0.0) > 0.0, "...and the Scalded icon shows")
+	check(not player.try_throw(), "...so can't throw")
+	main._puddles.clear()
+	player.scald(Skills.scald_time())
+	await frames(60)
+	var lf_slow: float = player.throw_stamina
+	check(player.scalded > 0.5 and lf_slow > 0.5, "...a second after stepping out some is back (%.1f)" % lf_slow)
+	player.scalded = 0.0
+	player.throw_stamina = 0.0
+	await frames(60)
+	check(lf_slow < player.throw_stamina * 0.5, "...slower than usual (%.1f against %.1f)" % [lf_slow, player.throw_stamina])
+	check(not main._in_puddle(Vector3(0, 0.8, 0), {"pos": Vector3.ZERO, "r": 1.0}) and main._in_puddle(Vector3(0, 0.1, 0), {"pos": Vector3.ZERO, "r": 1.0}),
+			"...and it can be jumped over")
+	var lf_net: Node = load("res://scripts/net_game.gd").new()
+	var lf_rec := {"stamina": 100.0, "stamina_time": 10.0}
+	var lf_ref := {"stamina": 0.0, "stamina_time": 10.0}
+	lf_net.scald(lf_rec, 10.0, Skills.scald_time())
+	check(lf_rec["stamina"] <= 0.0, "host: its copy of a scalded angel's Blessing is empty")
+	lf_net.throw_stamina_ok(lf_rec, 11.0)
+	lf_net.throw_stamina_ok(lf_ref, 11.0)
+	check(lf_rec["stamina"] < lf_ref["stamina"], "...and fills back up slower (%.1f against %.1f)" % [lf_rec["stamina"], lf_ref["stamina"]])
+	lf_net.free()
+
+	# Blinding Powder: a cloud where the demon stood; an angel who walks in sees white, then the world comes back.
+	var bp_demon = get_nodes_in_group("demon")[0]
+	bp_demon.global_position = lf_at
+	player.global_position = lf_at + Vector3(6, 0.05, 0)
+	player.velocity = Vector3.ZERO
+	main.authority_skill(bp_demon, 7, "powder", lf_at, Vector3.FORWARD, Vector3.ZERO, -1)
+	await frames(30)
+	check(main._powders.size() == 1 and player.blinded <= 0.0, "Blinding Powder: the cloud hangs there, nobody near it is blinded")
+	player.global_position = lf_at + Vector3(0.8, 0.05, 0)
+	player.velocity = Vector3.ZERO
+	await frames(10)
+	check(player.blinded > Skills.blind_fade(), "...an angel who walks in is blinded (%.1f s)" % player.blinded)
+	check(main.white_rect.visible and (main.white_rect.material as ShaderMaterial).get_shader_parameter("white") >= 1.0, "...their screen is all white")
+	await frames(int((Skills.blind_hold() + Skills.blind_fade() * 0.5) * 60.0))
+	var bp_half: float = (main.white_rect.material as ShaderMaterial).get_shader_parameter("white")
+	check(bp_half > 0.05 and bp_half < 0.9, "...then it comes back bit by bit (%.2f)" % bp_half)
+	await frames(int(Skills.blind_fade() * 0.5 * 60.0) + 12)
+	check(player.blinded <= 0.0 and not main.white_rect.visible, "...to full sight, and standing in the same cloud doesn't blind them again")
+	main._clear_pools()
+	player.scalded = 0.0
+	player.throw_stamina = player.THROW_STAMINA_MAX
+
 	# The shrine: the only place to swap skills mid-round, and it takes 3 s in total.
 	main.state = main.State.HUNTING
 	main.role = "demon"          # (the Hellfire check above switched only the player to demon)

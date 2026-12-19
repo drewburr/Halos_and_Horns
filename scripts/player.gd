@@ -166,6 +166,9 @@ var _pull_time := 0.0
 var minion: Node3D = null     # our decoy, if we have one out (main creates it)
 var vanish_time := 0.0         # Invisibility: seconds left
 var pick_minion_form: Callable # main: a random prop type that's on the map right now
+var scalded := 0.0            # seconds left of Liquid Fire's slow Blessing (Dec 18; main / the host tells us: scald())
+var blinded := 0.0            # seconds left of Blinding Powder: the white, then...
+var blind_fade := 1.0         # ...this many at the end for the world to come back
 var burning := 0.0            # seconds left standing in demon fire (main refreshes it)
 var feared := 0.0             # seconds left panicking from a demon's Fear
 var _fear_from := Vector3.ZERO
@@ -258,6 +261,8 @@ func set_role(new_role: String) -> void:
 	clear_dash()
 	_pull_time = 0.0
 	burning = 0.0
+	scalded = 0.0
+	blinded = 0.0
 	feared = 0.0
 	vanish_time = 0.0
 	powerups.clear()
@@ -785,6 +790,7 @@ func _physics_step(delta: float) -> void:
 		burning -= delta
 		throw_stamina = maxf(throw_stamina - Skills.fire_blessing_burn() * delta, 0.0)   # (0 unless the Custom rule is on: Ted, Dec 13)
 
+	blinded = maxf(blinded - delta, 0.0)
 	_update_prop_pose(delta, (test_input.get("run", false) if not test_input.is_empty() else Input.is_action_pressed("run")) and controls_ok())
 	_update_head_bob(delta, current.length())
 	_update_camera_juice(delta, input_dir)
@@ -1677,7 +1683,7 @@ func use_skill(slot: int) -> bool:
 			exhausted = Skills.exhaust_time()
 			if exhausted > 0.0:
 				throw_stamina = 0.0
-		"fire", "fear":
+		"fire", "fear", "pour", "powder":
 			hatred -= Skills.hatred_cost(id)
 	skill_cd[id] = Skills.cooldown(id)
 	skill_used.emit(id, origin, dir, point, index)
@@ -2028,7 +2034,22 @@ func _update_sprint(delta: float, wants_to_run: bool) -> void:
 		sprint_stamina = minf(sprint_stamina + SPRINT_REGEN * GameRules.f("angel_sprint" if role == "angel" else "demon_sprint") * TeamLean.mult(role, "stamina") * delta, SPRINT_MAX)
 
 
+# We stepped in Liquid Fire: every drop of Blessing gone, and it comes back slowly for a while.
+func scald(seconds: float) -> void:
+	throw_stamina = 0.0
+	scalded = maxf(scalded, seconds)
+
+
+# Blinding Powder went off in our face.
+func blind(hold: float, fade: float) -> void:
+	if hold + fade >= blinded:
+		blinded = hold + fade
+		blind_fade = fade
+
+
 func _update_throw_stamina(delta: float) -> void:
+	var slow := Skills.scald_regen() if scalded > 0.0 else 1.0
+	scalded = maxf(scalded - delta, 0.0)
 	if exhausted > 0.0:
 		# (the Hatred Neutralizer's cost: the stamina stays gone until it wears off, then refills as usual)
 		exhausted = maxf(exhausted - delta, 0.0)
@@ -2037,7 +2058,7 @@ func _update_throw_stamina(delta: float) -> void:
 	if _throw_regen_wait > 0.0:
 		_throw_regen_wait -= delta
 	elif burning <= 0.0:   # no refilling while standing in demon fire
-		throw_stamina = minf(throw_stamina + THROW_REGEN * throw_regen_multiplier * GameRules.f("throw_regen") * TeamLean.mult(role, "blessing") * delta, THROW_STAMINA_MAX)
+		throw_stamina = minf(throw_stamina + THROW_REGEN * slow * throw_regen_multiplier * GameRules.f("throw_regen") * TeamLean.mult(role, "blessing") * delta, THROW_STAMINA_MAX)
 
 
 # Subtle first-person bob while moving, plus a small dip when landing.

@@ -41,6 +41,12 @@ const SKILLS := {
 		"desc": "Fling a fireball from your hands; where it lands, fire burns for 6 seconds and splashes out into a few more pools around it. Angels caught in it are slowed, stagger about and can barely see straight. Costs Hatred, and the fireball shows where it came from."},
 	"fear": {"team": "demon", "label": "Fear", "cooldown": 7.5, "hatred": 55.0,
 		"desc": "Let out a hellish shriek. Every angel within 10 m who can see you panics for 2 seconds: they run off in a blind scatter, away from you, and their aim shakes all over the place (they can still throw, swing and use skills, good luck hitting anything)."},
+	# (Ted, Dec 17: "The demon pours out liquid fire wherever they're standing, or running"; "a cloud of dust floating above
+	# the ground". Every number of both is a first guess.)
+	"pour": {"team": "demon", "label": "Liquid Fire", "cooldown": 9.0, "hatred": 40.0,
+		"desc": "Pour liquid fire out from under you for 4 seconds: it pools where you stand and leaves a burning trail wherever you run. An angel who sets foot in it loses ALL their Blessing at once, and it comes back slowly until 2 seconds after they're out. It burns for 6 seconds, and angels can jump over it."},
+	"powder": {"team": "demon", "label": "Blinding Powder", "cooldown": 10.0, "hatred": 35.0,
+		"desc": "Leave a cloud of glittering dust hanging in the air where you are, for 8 seconds. It goes off in the face of any angel who walks into it: a fiery flash, and their whole screen goes white, then slowly comes back. Each cloud gets each angel once."},
 	"possess": {"team": "demon", "label": "Possess", "cooldown": 1.5,
 		"desc": "Become a real prop instead of a copy (press its key while aiming at the prop). The one you leave behind slowly dissolves."},
 }
@@ -123,6 +129,23 @@ const FIRE_SPLASH_HOP := 0.5      # ...each blob takes this long to hop there
 const FIRE_SLOW := 0.6            # angels in fire move at 60% speed
 const FIRE_BLESSING_BURN := 45.0  # blessing stamina burned per second while burning: only with the Custom rule "Hellfire
                                   # drains Blessing" on (Ted, Dec 13: off as standard; the Hatred and slowing stay)
+# Liquid Fire and Blinding Powder (Dec 18; first guesses)
+const POUR_TIME := 4.0            # seconds it keeps pouring out of them
+const POUR_STEP := 0.8            # m between the puddles of a trail
+const POUR_RADIUS := 0.95         # a puddle, middle to edge...
+const POUR_FIRST := 1.4           # ...the one where they stood when it began is this much wider
+const POUR_LIFETIME := 6.0
+const POUR_MAX_DROP := 3.0        # flying higher than this above the ground, it burns out before it lands
+const POUR_REACH_UP := 0.6        # feet higher than this above a puddle are clear of it (so it can be jumped)
+const SCALD_TIME := 2.0           # Blessing comes back slowly for this long after stepping out...
+const SCALD_REGEN := 0.35         # ...at this share of the usual rate
+const SCALD_HOST_SLACK := 0.2     # the host's own copy of it ends this much early (the angel hears of it a moment late)
+const POWDER_RADIUS := 1.6
+const POWDER_HEIGHT := 1.2        # its middle hangs this high above the ground
+const POWDER_LIFETIME := 8.0
+const POWDER_ARM := 0.3           # seconds before a fresh cloud can go off
+const BLIND_HOLD := 0.8           # seconds of nothing but white...
+const BLIND_FADE := 3.0           # ...and then this long for the world to come back
 const CHERUB_BURN_TIME := 1.5     # an Alarm Cherub left in Hellfire this long burns up (playtest, Nov 26; first guess)
 # (Ted, Dec 13: "Vacuum ball is op": reach, pull and time each a notch down; first guesses)
 const VACUUM_RADIUS := 4.5         # reach when it bursts open (Nov 18: 6 "does very little", then 8; Ted, Nov 26: about 2/3-3/4 of 8; Dec 13: was 5.5)
@@ -259,6 +282,52 @@ static func vacuum_time() -> float:
 # Share of the way to the middle one yank pulls a demon, 'power' 0 (just opened) .. 1 (the end).
 static func vacuum_pull(power: float) -> float:
 	return clampf((VACUUM_PULL + VACUUM_PULL_GROW * power) * GameRules.f("vacuum_pull"), 0.0, 0.98)
+
+
+static func pour_time() -> float:
+	return POUR_TIME * GameRules.f("pour_time")
+
+
+static func pour_radius() -> float:
+	return POUR_RADIUS * GameRules.f("pour_size")
+
+
+static func pour_lifetime() -> float:
+	return POUR_LIFETIME * GameRules.f("pour_life")
+
+
+static func scald_time() -> float:
+	return SCALD_TIME * GameRules.f("scald_time")
+
+
+# Share of the usual rate Blessing comes back at while scalded (the rule scales how much is taken off it).
+static func scald_regen() -> float:
+	return clampf(1.0 - (1.0 - SCALD_REGEN) * GameRules.f("scald_slow"), 0.0, 1.0)
+
+
+static func powder_radius() -> float:
+	return POWDER_RADIUS * GameRules.f("powder_size")
+
+
+static func powder_lifetime() -> float:
+	return POWDER_LIFETIME * GameRules.f("powder_life")
+
+
+static func blind_hold() -> float:
+	return BLIND_HOLD * GameRules.f("blind_hold")
+
+
+static func blind_fade() -> float:
+	return BLIND_FADE * GameRules.f("blind_fade")
+
+
+# What a blinded angel sees with `left` seconds to go, the last `fade` of them the coming back: x how white (1: nothing
+# else), y how grey what's behind it is. The white thins first; the colours are the last thing to return.
+static func blind_look(left: float, fade: float) -> Vector2:
+	if left <= 0.0:
+		return Vector2.ZERO
+	var k := clampf(left / maxf(fade, 0.01), 0.0, 1.0)
+	return Vector2(smoothstep(0.1, 1.0, k), smoothstep(0.0, 0.6, k))
 
 
 static func neutralize_range() -> float:

@@ -18,6 +18,8 @@ const INFO := {
 	"feared": ["Fear", Color(0.65, 0.2, 0.75), false],
 	"skill_lock": ["Vacuumed", Color(0.6, 0.35, 1.0), false],
 	"exhausted": ["Exhausted", Color(0.72, 0.84, 1.0), false],   # (the Hatred Neutralizer's cost: no throwing)
+	"scalded": ["Scalded", Color(1.0, 0.3, 0.1), false],   # (Liquid Fire: Blessing comes back slowly)
+	"blinded": ["Blinded", Color(0.95, 0.92, 0.85), false],   # (Blinding Powder)
 	"sense": ["Cherub Sense", Color(1.0, 0.88, 0.35), true],
 	"quick_throw": ["Quick Blessings", Color(1.0, 0.9, 0.45), true],
 	"quick_skills": ["Quick Skills", Color(0.5, 0.85, 1.0), true],
@@ -129,6 +131,15 @@ class Icon extends VBoxContainer:
 				f.draw_line(m + Vector2(-9, 9), m + Vector2(5, -5), c, 2.5)
 				f.draw_colored_polygon(PackedVector2Array([m + Vector2(11, -14), m + Vector2(14, -7), m + Vector2(12, -4),
 						m + Vector2(10, -4), m + Vector2(8, -7)]), Color(0.55, 0.8, 1.0))
+			"scalded":   # a blessing orb melting into a puddle
+				f.draw_arc(m + Vector2(0, -4), 8.0, 0.0, TAU, 24, Color(1.0, 0.85, 0.45), 2.5, true)
+				f.draw_colored_polygon(PackedVector2Array([m + Vector2(-14, 12), m + Vector2(-9, 7), m + Vector2(-3, 9),
+						m + Vector2(2, 5), m + Vector2(8, 8), m + Vector2(14, 12), m + Vector2(7, 15), m + Vector2(-7, 15)]), c)
+			"blinded":   # an eye, struck out
+				f.draw_arc(m + Vector2(0, 7), 14.0, PI * 1.2, PI * 1.8, 16, c, 2.5, true)
+				f.draw_arc(m + Vector2(0, -7), 14.0, PI * 0.2, PI * 0.8, 16, c, 2.5, true)
+				f.draw_circle(m, 4.0, c)
+				f.draw_line(m + Vector2(-11, 11), m + Vector2(11, -11), Color(1.0, 0.35, 0.2), 3.0)
 			"skill_lock":   # a swirl
 				for i in 3:
 					f.draw_arc(m, 4.0 + i * 4.0, i * 1.3, i * 1.3 + PI * 1.4, 16, c, 2.5, true)

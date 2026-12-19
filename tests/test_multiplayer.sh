@@ -24,7 +24,7 @@ if [ "${RELAY:-0}" = 1 ]; then
 	NET="--relay=127.0.0.1:24699"
 fi
 
-"$GODOT" --headless -- $HOST_ARG $NET --name=Abe --autobot --give-sense --sure-drops --autostart=5 --hide=14 --hunt=150 --quit-after-round --skills=possess,fear 	--roles=Abe:demon,Ava:angel,Ben:demon,Cal:angel,Dee:demon > "$OUT/host.log" 2>&1 &
+"$GODOT" --headless -- $HOST_ARG $NET --name=Abe --autobot --give-sense --sure-drops ${BEN_SKILLS:+--sure-pools} --autostart=5 --hide=14 --hunt=150 --quit-after-round --skills=possess,fear 	--roles=Abe:demon,Ava:angel,Ben:demon,Cal:angel,Dee:demon > "$OUT/host.log" 2>&1 &
 PIDS=($!)
 sleep 3
 if [ -n "$RELAY_PID" ]; then
@@ -40,7 +40,7 @@ for n in Ava Ben Cal Dee; do
 	[ "$n" = "Dee" ] && extra="--cheat=teleport,fly --skills=teleport,fly"
 	[ "$n" = "Ava" ] && extra="--skills=cherub,vacuum --say=hello_everyone --cheat=claim --wear-set=GlassSaint"
 	[ "$n" = "Cal" ] && extra="--skills=dash,leap"
-	[ "$n" = "Ben" ] && extra="--skills=fire,minion --sayteam=demons_only_secret --kaboom --wear-set=InfernalDragon"
+	[ "$n" = "Ben" ] && extra="--skills=${BEN_SKILLS:-fire,minion} --sayteam=demons_only_secret --kaboom --wear-set=InfernalDragon"
 	timeout 240 "$GODOT" --headless -- --join=$JOIN $NET --name=$n --autobot --quit-after-round $extra > "$OUT/$n.log" 2>&1 &
 	PIDS+=($!)
 	sleep 0.5
@@ -133,6 +133,17 @@ if grep -q 'used minion' "$OUT/Ben.log"; then
 fi
 if grep -qE '(Ava|Ben|Cal|Dee) sat still too long' "$OUT/host.log"; then
 	check "...and that player's game was told" "grep -q 'forced to taunt' '$OUT/Ava.log' '$OUT/Ben.log' '$OUT/Cal.log' '$OUT/Dee.log'"
+fi
+# (BEN_SKILLS=pour,powder tests/test_multiplayer.sh: the Dec 18 skills in a real match)
+if grep -q 'BOT Ben: used pour' "$OUT/Ben.log"; then
+	check "Liquid Fire: the host poured it" "grep -q 'liquid fire pouring' '$OUT/host.log'"
+	grep -q 'scalded!' "$OUT/Ava.log" "$OUT/Cal.log" && echo "PASS  ...and a joined angel was scalded" || echo "NOTE  nobody stepped in the Liquid Fire this time"
+fi
+if grep -q 'BOT Ben: used powder' "$OUT/Ben.log"; then
+	check "Blinding Powder: the host left the cloud" "grep -q 'blinding powder left' '$OUT/host.log'"
+	if grep -q 'blinding powder went off' "$OUT/host.log"; then
+		check "...and the angel who walked in was blinded" "cat '$OUT'/*.log | grep -q 'blinded!'"
+	fi
 fi
 if grep -q 'BOT Abe: used fear' "$OUT/host.log"; then
 	check "Fear: the host scattered the angels near the demon" "grep -qE 'fear: [1-9] angel' '$OUT/host.log'"

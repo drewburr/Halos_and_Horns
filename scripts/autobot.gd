@@ -279,10 +279,14 @@ class FallWatch extends Node:
 
 
 func _play_demon(delta: float, p) -> void:
+	if "--sure-pools" in OS.get_cmdline_user_args():   # (a test host: pools so wide that the angels must be in them)
+		main.GameRules.current["pour_size"] = 14.0
+		main.GameRules.current["powder_size"] = 9.0
 	if _hidden:
 		p.test_input = {}
 		_try_fire(p)
 		_try_fear(p)
+		_try_pools(p)
 		_try_minion(p, delta)
 		_try_escape(p)
 		_try_kaboom(p)
@@ -387,6 +391,22 @@ func _try_fire(p) -> void:
 			if p.use_skill(slot):
 				_log_once("fire")
 			return
+
+
+# Demon with Liquid Fire or Blinding Powder (Dec 18): leave it underfoot once an angel comes close.
+func _try_pools(p) -> void:
+	if main.state != main.State.HUNTING:
+		return
+	for id in ["pour", "powder"]:
+		var slot: int = p.loadout["demon"].find(id)
+		if slot < 0 or _used.has(id):
+			continue
+		for eid in main.net.remotes:
+			var r = main.net.remotes[eid]
+			if r.role == "angel" and r.visible and r.global_position.distance_to(p.global_position) < 12.0:
+				if p.use_skill(slot):
+					_log_once(id)
+				break
 
 
 # Hidden demon with Fear: shriek once an angel comes close.
