@@ -1,3 +1,4 @@
+# (Ted, Dec 19: "If you can't enter it. Shut the door": both front doors are shut now, whatever is said of them below.)
 # Heavenly / Hellish Cottage (solid), note #25 rebuild. The walk-in cottage (house_cottage.gd) closed up by the core:
 # a 7 x 6 m lime-rendered cottage (walls x +-3.5, z +-3.0 outer faces, 3.1 high) on a fieldstone footing (faces 0.04
 # proud, 0.55 high), oak corner posts, a deep thatch with half-hipped ends (top surface y = 6.344 - 0.9 |z|, 0.484
@@ -575,7 +576,8 @@ static func _hell(k, look: int, rng: RandomNumberGenerator) -> void:
 	_holes(k, look, rng)
 	_thatch_rot(k, look, rng)
 	_pots(k)
-	_hell_door(k, look, rng)
+	for i in 12:   # (the stable door was kicked in; it is shut now, Ted, Dec 19: its random numbers are still drawn, so nothing else moves)
+		rng.randf()
 	_boarded(k, rng)
 	_hanging_shutter(k, look)
 	_dead_box(k, rng)
@@ -719,72 +721,6 @@ static func _pots(k) -> void:
 		var a := -1.9 + 0.08 * sin(e.x * 30.0)
 		pts.append(POT0 + Vector3(cos(a) * (e.y + 0.002), e.x, sin(a) * (e.y + 0.002)))
 	k.tube(p, pts, 0.004, Color(0.03, 0.025, 0.02), 4)
-
-
-# The stable door kicked in: the upper left half hanging off its top strap inside the doorway, the lower left half
-# lying against the wall outside, the right lower half standing open and charred, the right upper half gone (its
-# straps torn on the jamb).
-static func _hell_door(k, look: int, rng: RandomNumberGenerator) -> void:
-	var ir: SurfaceTool = k.st("iron")
-	var paint: Color = HH.HELL["paint"][look]
-	var col := Color(paint.r * 0.7, paint.g * 0.7, paint.b * 0.7)
-	var w := 0.755
-	var hinge_l := Vector3(-2.0585, 0.0, 2.666)
-	var hinge_r := Vector3(-0.5415, 0.0, 2.666)
-	# upper left half: opened 45 degrees, dropped off its top strap (turned in its own plane about the strap)
-	var th := deg_to_rad(45.0)
-	var b0 := Basis(Vector3(cos(th), 0, -sin(th)), Vector3.UP, Vector3(sin(th), 0, cos(th)))
-	var h := 1.16
-	var yh := h - 0.14
-	var phi := 0.34
-	var shift := yh * sin(phi) + 0.03
-	var xf := Transform3D(b0, hinge_l + Vector3.UP * 1.405) * Transform3D(Basis(), Vector3(shift, 0, 0.012)) \
-			* Transform3D(Basis(), Vector3(0, yh, 0)) * Transform3D(Basis(Vector3.BACK, -phi), Vector3.ZERO) * Transform3D(Basis(), Vector3(0, -yh, 0))
-	_half(k, xf, w, h, col, 0.35, rng, false)
-	# its top strap, bent from the jamb's pintle to the leaf; the bottom one torn off it, left on the jamb
-	var top := xf * Vector3(0.05, yh, 0.03)
-	k.tube(ir, [hinge_l + Vector3(-0.01, 1.405 + yh, 0.02), hinge_l + Vector3(0.0, 1.405 + yh - 0.03, 0.03), top], 0.009, RUST, 5)
-	k.tube(ir, [hinge_l + Vector3(-0.01, 1.53, 0.02), hinge_l + Vector3(0.05, 1.5, 0.08), hinge_l + Vector3(0.09, 1.43, 0.09)], 0.009, RUST, 5)
-	# lower left half: leaning on the wall left of the door, back to the render
-	var lean := 0.2
-	var lx := Basis(Vector3.RIGHT, -lean)
-	var lb := Basis(Vector3.UP, -0.05) * lx
-	var foot := Vector3(-3.27, 0.0, HD + 0.006 + 1.04 * sin(lean) + 0.0435 * cos(lean))
-	_half(k, Transform3D(lb, foot), w, 1.2, col, 0.5, rng, true)
-	# right lower half: still on its hinges, open 75 degrees, charred
-	var tr := deg_to_rad(75.0)
-	var br := Basis(Vector3(-cos(tr), 0, -sin(tr)), Vector3.UP, Vector3(sin(tr), 0, -cos(tr)))
-	_half(k, Transform3D(br, hinge_r + Vector3.UP * 0.19), w, 1.2, col, 0.2, rng, false)
-	# right upper half gone: its two straps torn and twisted on the jamb
-	for y: float in [1.62, 2.38]:
-		var a := hinge_r + Vector3(0.012, y, 0.02)
-		k.tube(ir, [a, a + Vector3(-0.07, -0.02, 0.05), a + Vector3(-0.11, -0.09, 0.03)], 0.009, RUST, 5)
-
-
-# A stable-door half: x 0..w across from the hinge, y 0..h, the boards' front face z 0.028; two ledges and a brace on
-# the back (z -0.03..0), strap hinges and nails on the front. burn: how sound the paint is (0 burnt black).
-static func _half(k, xf: Transform3D, w: float, h: float, col: Color, burn: float, rng: RandomNumberGenerator, broken: bool) -> void:
-	var st: SurfaceTool = k.st("own_wood")
-	var bas := xf.basis.orthonormalized()
-	var nb := 4
-	var bw := w / nb
-	for i in nb:
-		var c2 := Color(col.r, col.g, col.b, clampf(burn + rng.randf_range(-0.2, 0.2), 0.0, 1.0)).darkened(0.04 * (i % 2))
-		if broken and i == nb - 1:
-			# the end board split off: a stub with a slanted break
-			k.board(st, xf * Vector3(bw * (i + 0.5), h * 0.3, 0.014), Vector3(bw - 0.004, h * 0.6, 0.028), c2, bas, 0.004)
-			continue
-		k.board(st, xf * Vector3(bw * (i + 0.5), h * 0.5, 0.014), Vector3(bw - 0.004, h, 0.028), c2, bas, 0.004)
-	var lc := Color(col.r * 0.8, col.g * 0.8, col.b * 0.8, clampf(burn - 0.1, 0.0, 1.0))
-	for y: float in [0.16, h - 0.16]:
-		k.board(st, xf * Vector3(w * 0.5, y, -0.0135), Vector3(w - 0.08, 0.11, 0.03), lc, bas, 0.005)
-	RM.brace(k.st("own_brace"), xf.origin, bas.x, bas.y, bas.z, Vector2(0.12, 0.16 + 0.055), Vector2(w - 0.12, h - 0.16 - 0.055),
-			Vector2(1, 0), Vector2(1, 0), 0.09, 0.026, -0.0135, Color(lc.r, lc.g, lc.b), 3.0 + xf.origin.x)
-	var ir: SurfaceTool = k.st("iron")
-	for y: float in [0.16, h - 0.16]:
-		k.cbox(ir, xf * Vector3(0.24, y, 0.0315), Vector3(0.44, 0.04, 0.008), 0.002, RUST, bas)
-		for nx: float in [0.1, 0.25, 0.4]:
-			k.lathe(ir, [[0.0, 0.0, RUST], [0.008, 0.0], [0.008, 0.003], [0.0, 0.005]], 6, xf * Vector3(nx, y, 0.035), Callable(), bas * Basis(Vector3.RIGHT, PI * 0.5))
 
 
 # Planks nailed across the front window's trim (jamb faces 0.05 out, the lintel's 0.062): the top one over the
@@ -1509,18 +1445,10 @@ static func _clean(m: Material) -> Material:
 	return _shaders[key]
 
 
-# What hell cuts out of the Dressing: the base's four door half-leaves, the front window's left shutter, the taller
+# What hell cuts out of the Dressing: the front window's left shutter, the taller
 # pot. [box transform (unit axes), half extents].
 static func _cuts() -> Array:
 	var out := []
-	var d: Dictionary = load("res://scripts/house_cottage.gd").door(0)
-	var lw: float = d["lw"]
-	for lf: Dictionary in d["L"]:
-		var p: Vector3 = lf["p"]
-		var ad: Vector3 = lf["ad"]
-		var rd: Vector3 = lf["rd"]
-		var c := Vector3(p.x, 1.385, p.z) + ad * ((lw + 0.04) * 0.5)
-		out.append([Transform3D(Basis(ad, Vector3.UP, rd), c), Vector3((lw + 0.08) * 0.5, 1.25, 0.12)])
 	out.append([Transform3D(Basis(), Vector3(0.465, 1.62, 3.08)), Vector3(0.36, 0.62, 0.06)])
 	out.append([Transform3D(Basis(), POT1 + Vector3.UP * 0.25), Vector3(0.15, 0.26, 0.15)])
 	return out

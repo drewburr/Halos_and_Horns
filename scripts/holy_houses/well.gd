@@ -511,8 +511,8 @@ static func _hell(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	_disc(k, lava, Vector3(0, TAR_Y, 0), 0.812, 28, Color.WHITE)
 	_disc(k, lava, BK + Vector3(0, 0.318, 0), 0.169, 14, Color(0.9, 0.9, 0.9))
 	LW.bones(k, C["bone"])
-	for a: float in [0.75, 3.55, 5.0]:
-		_tar_run(k, a, C, rng)
+	for i in 9:   # (no lava runs down the wall any more: Ted, Dec 19, "looks like plastic or wax": its random numbers are still drawn, so nothing else moves)
+		rng.randf()
 	_boards(k, C, rng)
 	_claws(k, C)
 	_windlass_chain(k, C)
@@ -532,69 +532,6 @@ static func _hell(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	var eye: SurfaceTool = k.st("ember")
 	_bird(k, Vector3(-0.85, AY + 0.084, 0.0), Vector3(0.2, 0, 1.0), 1.15, C["bird"], Color(0.13, 0.12, 0.12), Color(1, 0.3, 0.1), ir, eye, Color(0.08, 0.07, 0.07), true, 0.35)
 	_bird(k, Vector3(0.95, RIDGE_Y, 0.0), Vector3(-0.8, 0, -0.5), 1.25, C["bird"], Color(0.13, 0.12, 0.12), Color(1, 0.3, 0.1), ir, eye, Color(0.08, 0.07, 0.07), true)
-
-
-# Lava welled over the coping at angle a: a flat run over the top and down the outside, a pool in the grass.
-static func _tar_run(k, a: float, C: Dictionary, rng: RandomNumberGenerator) -> void:
-	var st: SurfaceTool = k.st("own_lava")
-	var dirv := _ring(a, 1.0)
-	var side := Vector3(-sin(a), 0, cos(a))
-	var g := rng.randf_range(0.85, 1.2)
-	var rad := [[COP_I - 0.02, TAR_Y + 0.02, 0.1], [COP_I + 0.01, COP_Y + 0.02, 0.09], [1.0, COP_Y + 0.022, 0.085], [COP_O - 0.01, COP_Y + 0.02, 0.08],
-			[COP_O + 0.018, 1.0, 0.065], [COP_O + 0.016, 0.94, 0.055], [RO + 0.03, 0.89, 0.045], [RO + 0.022, 0.72, 0.034], [RO + 0.022, 0.5, 0.028],
-			[RO + 0.023, 0.3, 0.036], [RO + 0.05, 0.08, 0.06], [RO + 0.13, 0.014, 0.1]]
-	var path := []
-	var ws := []
-	for e: Array in rad:
-		path.append(Vector3(cos(a) * float(e[0]), e[1], sin(a) * float(e[0])))
-		ws.append(float(e[2]) * g)
-	_ribbon(k, st, path, ws, side, dirv, 0.013)
-	# two thinner drips off the coping's face, each ending in a drop
-	for s: float in [-1.0, 1.0]:
-		var aa := a + s * 0.075 * g
-		var ln := rng.randf_range(0.25, 0.45)
-		var p2 := [Vector3(cos(aa) * (COP_O + 0.012), 1.0, sin(aa) * (COP_O + 0.012)), Vector3(cos(aa) * (COP_O + 0.01), 0.94, sin(aa) * (COP_O + 0.01)),
-				Vector3(cos(aa) * (RO + 0.025), 0.88, sin(aa) * (RO + 0.025)), Vector3(cos(aa) * (RO + 0.02), 0.88 - ln, sin(aa) * (RO + 0.02))]
-		_ribbon(k, st, p2, [0.03, 0.022, 0.016, 0.012], Vector3(-sin(aa), 0, cos(aa)), _ring(aa, 1.0), 0.009)
-		k.blob(st, F((p2[3] as Vector3) + _ring(aa, 0.008) + Vector3(0, -0.01, 0)), Vector3(0.017, 0.024, 0.017), Color.WHITE, 4, 8)
-	var pc := _ring(a, RO + 0.3, 0.0)
-	var cool := Color(0.62, 0.62, 0.62)   # (crusting over)
-	k.blob(st, F(pc), Vector3(0.24, 0.03, 0.2) * g, cool, 4, 20)
-	k.blob(st, F(pc + _ring(a + 1.4, 0.2)), Vector3(0.1, 0.024, 0.09), cool, 4, 14)
-
-
-# A flat run of liquid along path (raw), its half width per point, lying on a surface whose normal at each point is
-# found from the run's tangent and `side` (the run's across, level); bulging h off it, a little sunk into it.
-static func _ribbon(k, st: SurfaceTool, path: Array, ws: Array, side: Vector3, outv: Vector3, h: float) -> void:
-	k.grp(st)
-	var rings := []
-	var n := path.size()
-	for i in n:
-		var p0: Vector3 = path[maxi(i - 1, 0)]
-		var p1: Vector3 = path[mini(i + 1, n - 1)]
-		var tg := (p1 - p0).normalized()
-		var up := side.cross(tg).normalized()
-		if up.dot(Vector3.UP + outv) < 0.0:
-			up = -up
-		var ring := []
-		for j in 10:
-			var an := TAU * j / 10.0
-			var sn := sin(an)
-			ring.append((path[i] as Vector3) + side * cos(an) * float(ws[i]) + up * (sn * h if sn > 0.0 else sn * h * 0.4))
-		rings.append(ring)
-	for i in n - 1:
-		var A: Array = rings[i]
-		var B: Array = rings[i + 1]
-		for j in 10:
-			var j1 := (j + 1) % 10
-			var o: Vector3 = ((A[j] as Vector3) + (B[j1] as Vector3)) * 0.5 - ((path[i] as Vector3) + (path[i + 1] as Vector3)) * 0.5
-			k.quad(st, F(A[j]), F(B[j]), F(B[j1]), F(A[j1]), Color.WHITE, o)
-	for e in [0, n - 1]:
-		var R: Array = rings[e]
-		var c: Vector3 = path[e]
-		var o: Vector3 = (c - (path[1] as Vector3)) if e == 0 else (c - (path[n - 2] as Vector3))
-		for j in 10:
-			k.tri(st, F(c), F(R[j]), F(R[(j + 1) % 10]), Color.WHITE, o)
 
 
 # The planks that were nailed across the shaft: one still whole, one broken in two and both halves lifted from below,

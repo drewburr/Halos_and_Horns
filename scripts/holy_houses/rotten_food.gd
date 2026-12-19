@@ -632,24 +632,6 @@ static func worm(k, p: Vector3, out: Vector3) -> void:
 	_rod(k, k.st("own_rot"), [p - out * 0.01, p + out * 0.03, p + out * 0.055 + x * 0.018, p + out * 0.05 + x * 0.045, p + out * 0.03 + x * 0.058], [0.0075, 0.0085, 0.008, 0.0075, 0.005], Color(0.72, 0.4, 0.36, 0.05), 5)
 
 
-# Slime over a crate's edge: from p (on top of the edge), out over it and down ln, ending in a drop.
-static func drip(k, p: Vector3, out: Vector3, ln: float, w: float, col: Color) -> void:
-	_plain()
-	var sd := Vector3.UP.cross(out).normalized()
-	var rings := []
-	var cols := []
-	for e: Array in [[-0.05, 0.004, 1.5, 0.004], [-0.012, 0.005, 1.1, 0.005], [0.006, -0.008, 0.9, 0.006], [0.008, -ln * 0.55, 0.45, 0.005], [0.01, -ln * 0.85, 0.62, 0.009], [0.009, -ln, 0.4, 0.007]]:
-		var o := out if float(e[1]) < 0.0 else (Vector3.UP if float(e[0]) < -0.02 else (out + Vector3.UP).normalized())
-		var c := p + out * float(e[0]) + Vector3.UP * float(e[1])
-		var ring := []
-		for j in 4:
-			var a := TAU * j / 4 + 0.4
-			ring.append(c + sd * cos(a) * w * float(e[2]) + o * sin(a) * float(e[3]))
-		rings.append(ring)
-		cols.append(col)
-	_loft(k, k.st("own_ooze"), p - out * 0.06 + Vector3.UP * 0.003, rings, p + out * 0.009 - Vector3.UP * (ln + 0.006), cols)
-
-
 # ---------------------------------------------------------------- a bin
 
 const SPECS := {
@@ -661,7 +643,6 @@ const SPECS := {
 	"meat": {"r": 0.078, "n": 0, "top": 0, "bed": Color(0.2, 0.045, 0.035, 0.4), "flies": 7},
 	"eye": {"r": 0.056, "n": 4, "top": 4, "bed": Color(0.3, 0.05, 0.04, 0.4), "flies": 2},
 }
-const SLIME := {"apple": Color(0.34, 0.3, 0.06), "plum": Color(0.26, 0.07, 0.14), "fish": Color(0.36, 0.4, 0.2), "meat": Color(0.3, 0.02, 0.02)}
 
 
 # Fill one bin: fm the middle of its floor, yaw its turn, inner its inside, hgt its sides. Returns its top middle.
@@ -729,8 +710,9 @@ static func fill(k, kind: String, fm: Vector3, yaw: float, inner: Vector2, hgt: 
 			maggot(k, (e[0] as Vector3) + Vector3(rng.randf_range(-0.02, 0.02), 0.001, rng.randf_range(-0.02, 0.02)), rng, 1.25)
 	if kind == "apple":
 		worm(k, sit[-2][0], (Vector3.UP + front * 0.4).normalized())
-	# what has run out over the front edge
-	if SLIME.has(kind):
-		for x: float in [-0.5, 0.45]:
-			drip(k, fm + b * Vector3((x + rng.randf_range(-0.15, 0.15)) * inner.x * 0.5, hgt + 0.003, inner.y * 0.5 + 0.025), front, rng.randf_range(0.07, 0.19), rng.randf_range(0.011, 0.018), SLIME[kind])
+	# (no slime running over the bin's front: Ted, Dec 19, the dribbles "do not at all look like they belong". Its random
+	# draws stay, so the rest of the market's rot lies where it did.)
+	if kind in ["apple", "plum", "fish", "meat"]:
+		for i in 6:
+			rng.randf()
 	return fm + Vector3.UP * (base + r * 2.0)

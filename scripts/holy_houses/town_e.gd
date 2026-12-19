@@ -59,6 +59,7 @@ static func build(k, hv: bool, look: int) -> void:
 static func _heaven(k, look: int, rng: RandomNumberGenerator) -> void:
 	var F := TA.front(ZF)
 	TA.pane(k, F, L0, 0.142, L1, 2.247, LZ - 0.02, 1, true)
+	TA.shut_leaf(k, F, 0.0, 1.03, 2.1, LZ, true, TA.HOLY_DOOR[look])   # (shut: Ted, Dec 19)
 	k.cbox(k.st("paint"), TA.P(F, 0.0, 0.15, -0.13), Vector3(0.82, 0.012, 0.2), 0.004, Color(0.62, 0.5, 0.32))
 	for s: float in [-1.0, 1.0]:
 		TA.wall_lantern(k, F, s * 4.21, 1.9, 0.06, true, true, 0.0)
@@ -288,7 +289,7 @@ static func _hell(k, look: int, rng: RandomNumberGenerator) -> void:
 	var p: SurfaceTool = k.st("paint")
 	# the door: shut, charred, its glass gone, chained and padlocked; the dark shop behind
 	TA.pane(k, F, L0, 0.142, L1, 2.247, LZ - 0.04, 2, true)
-	_shut_leaf(k, F, rng)
+	TA.shut_leaf(k, F, 0.0, 1.03, 2.1, LZ, false)
 	var ir: SurfaceTool = k.st("iron")
 	for s: float in [-1.0, 1.0]:
 		k.cbox(ir, TA.P(F, s * 0.56, 1.15, 0.032), Vector3(0.05, 0.1, 0.014), 0.003, RUST, TA.B(F))
@@ -350,31 +351,6 @@ static func _hell(k, look: int, rng: RandomNumberGenerator) -> void:
 	TA.rubble(k, spots, look, rng)
 	for c: Vector3 in [Vector3(4.7, 0.07, 1.0), Vector3(-4.72, 0.07, -1.4), Vector3(-2.0, 0.07, ZB - 0.32)]:
 		k.cbox(p, c, Vector3(0.48, 0.14, 0.26), 0.01, [Color(0.3, 0.27, 0.26), Color(0.25, 0.14, 0.12)][look], Basis(Vector3.UP, rng.randf_range(0, TAU)) * Basis(Vector3.RIGHT, 0.12))
-
-
-# The shop door shut in its lobby (its face at LZ): charred stiles and rails, the lower panel, the glass gone from
-# the upper light.
-static func _shut_leaf(k, F: Dictionary, _rng: RandomNumberGenerator) -> void:
-	var wd: SurfaceTool = k.st("own_wood")
-	var col := Color(0.22, 0.12, 0.09)
-	var th := 0.035
-	var w := 1.03
-	var h := 2.1
-	var d := LZ - th * 0.5
-	for s: float in [-1.0, 1.0]:
-		k.board(wd, TA.P(F, s * (w * 0.5 - 0.06), 0.145 + h * 0.5, d), Vector3(0.12, h, th), Color(col.r, col.g, col.b, 0.35), TA.B(F), 0.006)
-	for e: Array in [[0.11, 0.22], [h * 0.47, 0.14], [h - 0.06, 0.12]]:
-		k.board(wd, TA.P(F, 0.0, 0.145 + float(e[0]), d), Vector3(w - 0.24, float(e[1]), th), Color(col.r, col.g, col.b, 0.3), TA.B(F), 0.006)
-	k.board(wd, TA.P(F, 0.0, 0.145 + (0.22 + h * 0.47 - 0.07) * 0.5, d - 0.004), Vector3(w - 0.24, h * 0.47 - 0.07 - 0.22, 0.022), Color(col.r, col.g, col.b, 0.2), TA.B(F), 0.004)
-	var gp: SurfaceTool = k.st("own_gloss")
-	var gy0 := 0.145 + h * 0.47 + 0.07
-	var gx := w * 0.5 - 0.12
-	for cn: Array in [[-gx, gy0, 1.0, 1.0], [gx, gy0, -1.0, 1.0], [gx, 0.145 + h - 0.12, -1.0, -1.0]]:
-		var a := TA.P(F, cn[0], cn[1], d)
-		var b := a + Vector3(float(cn[2]) * 0.22, 0, 0)
-		var c := a + Vector3(0, float(cn[3]) * 0.3, 0)
-		k.tri(gp, a, b, c, Color(0.08, 0.08, 0.09), Vector3.BACK)
-		k.tri(gp, a, c, b, Color(0.08, 0.08, 0.09), Vector3.FORWARD)
 
 
 # ---------------------------------------------------------------- adjust

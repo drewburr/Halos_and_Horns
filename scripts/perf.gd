@@ -387,6 +387,9 @@ static func split_inside(root: Node3D, kind: String) -> void:
 	if not enabled or not INSIDE.has(kind):
 		return
 	var box: Array = INSIDE[kind]
+	if load("res://scripts/house_kit.gd").shut_all:
+		box = box.duplicate()   # (a solid house loses its inside, not its shut front door: the leaf hangs on the wall's inner side)
+		box[3] -= 0.35
 	for c in root.get_children():
 		if not (c is MeshInstance3D) or c.name == "Mesh" or not ((c as MeshInstance3D).mesh is ArrayMesh):
 			continue

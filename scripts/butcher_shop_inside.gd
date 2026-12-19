@@ -767,8 +767,6 @@ static func _block(k: Dictionary, at: Vector3, i: int) -> void:
 	var food := K.s(k, "food")
 	BS().splat(food, at + Vector3(0.25 - 0.4 * i, top - at.y + 0.003, 0.1), Vector3.RIGHT, Vector3.BACK, Vector3.UP, 0.13, 81 + i)
 	BS().splat(food, at + Vector3(-0.35 + 0.6 * i, top - at.y + 0.003, -0.18), Vector3.RIGHT, Vector3.BACK, Vector3.UP, 0.07, 91 + i)
-	for j in 3:   # (it ran down the block's front)
-		BS().drip(food, at + Vector3(0.1 - 0.4 * i + j * 0.09, top - at.y - 0.01, 0.403), Vector3.RIGHT, Vector3.BACK, 0.05 + 0.035 * j, 0.012)   # (on the top's face, not below it)
 	if i != 0:
 		return
 	# the cleaver sunk in it
@@ -832,19 +830,12 @@ static func _blood(k: Dictionary) -> void:
 	for j in 9:
 		var p := a.lerp(b, (j + 0.5) / 9.0) + Vector3(rng.randf_range(-0.05, 0.05), 0, rng.randf_range(-0.05, 0.05))
 		B._dot(st, p, Vector3.RIGHT, Vector3.FORWARD, Vector3.UP, rng.randf_range(0.018, 0.04), B.BLOOD)
-	# walls: by the saw (back wall), beside the smokehouse (left wall), under the hatch (both sides)
+	# walls: by the saw (back wall), beside the smokehouse (left wall), by the hatch
 	var bz := -WALL_Z - 0.019   # (the tiles' face)
 	B.splat(st, Vector3(3.95, 1.25, bz), Vector3.RIGHT, Vector3.UP, Vector3.BACK, 0.17, 301)
-	for j in 4:
-		B.drip(st, Vector3(3.82 + j * 0.09, 1.16, bz + 0.0005), Vector3.RIGHT, Vector3.BACK, 0.18 + 0.11 * (j % 3), 0.014)
 	var lx := -WALL_X + 0.019
 	B.splat(st, Vector3(lx, 1.05, -3.2), Vector3.BACK, Vector3.UP, Vector3.RIGHT, 0.13, 302)
-	for j in 2:
-		B.drip(st, Vector3(lx + 0.0005, 0.98, -3.25 + j * 0.1), Vector3.BACK, Vector3.RIGHT, 0.22 + 0.1 * j, 0.013)
-	var front := PZ + PT * 0.5 + 0.021
 	var back := PZ - PT * 0.5 - 0.021
-	for j in 3:
-		B.drip(st, Vector3(float(HATCH[0]) - 0.4 + j * 0.35, float(HATCH[2]) - 0.06, front), Vector3.RIGHT, Vector3.BACK, 0.15 + 0.1 * j, 0.014)
 	B.handprint(st, Vector3(2.35, 1.2, back), Vector3.LEFT, Vector3.UP, Vector3.FORWARD, 1.0, 11)
 	B.handprint(st, Vector3(WALL_X - 0.019, 1.15, 1.55), Vector3.BACK, Vector3.UP, Vector3.LEFT, 1.0, 12)
 	B.handprint(st, Vector3(-4.2, 1.25, back), Vector3.LEFT, Vector3.UP, Vector3.FORWARD, 0.9, 13)

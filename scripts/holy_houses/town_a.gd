@@ -68,8 +68,9 @@ static func build(k, hv: bool, look: int) -> void:
 
 static func _heaven(k, look: int, rng: RandomNumberGenerator) -> void:
 	var F := front(ZF)
-	# the open door: the lit shop beyond the lobby, a mat on its tiles
+	# the door, shut (Ted, Dec 19): the lit shop through its glass, a mat on its tiles
 	pane(k, F, L0, 0.142, L1, 2.247, LZ - 0.02, 1, true)
+	shut_leaf(k, F, (L0 + L1) * 0.5, 1.03, 2.1, LZ, true, HOLY_DOOR[look])
 	k.cbox(k.st("paint"), P(F, -1.8, 0.15, -0.13), Vector3(0.8, 0.012, 0.2), 0.004, Color(0.62, 0.5, 0.32))
 	# brass carriage lamps on the left pilaster and the pier
 	wall_lantern(k, F, -2.51, 1.9, 0.06, true, true, 0.0)
@@ -290,9 +291,11 @@ static func _roof_garden(k, rng: RandomNumberGenerator) -> void:
 
 static func _hell(k, look: int, rng: RandomNumberGenerator) -> void:
 	var F := front(ZF)
-	# the gutted shop through the doorway; the door torn off and propped across it
-	pane(k, F, L0, 0.142, L1, 2.247, LZ - 0.02, 2, true)
-	leaning_leaf(k, F, -1.8, 1.04, 2.1, 0.33, 0.06, 0.035, rng)
+	# the door, shut and charred (Ted, Dec 19), its glass gone; the gutted shop behind
+	pane(k, F, L0, 0.142, L1, 2.247, LZ - 0.04, 2, true)
+	shut_leaf(k, F, (L0 + L1) * 0.5, 1.03, 2.1, LZ, false)
+	for i in 8:   # (the leaf that leaned here: its random numbers are still drawn, so nothing else moves)
+		rng.randf()
 	# the display window boarded
 	boards(k, F, -0.58, 2.36, [0.84, 1.14, 1.47, 1.77, 2.1], 0.032, rng, 2)
 	# the awning burnt away: rags off the roller box and the front rail
@@ -753,38 +756,34 @@ static func hanging_box(k, f: Dictionary, u: float, y0: float, wide: float, rng:
 	k.blob(k.st("paint"), P(f, u - 0.1, y0 + 0.016, 0.14), flat(f, Vector3(0.3, 0.012, 0.05)), SOIL, 3, 8, 0.3)
 
 
-# A door leaf torn off and propped across a doorway (its foot on the pavement at depth d_foot, leaning back to the
-# frame at d_top): charred, its glass panel smashed out (shards left in the beads). w, h: the leaf.
-static func leaning_leaf(k, f: Dictionary, u: float, w: float, h: float, d_foot: float, d_top: float, roll: float, rng: RandomNumberGenerator) -> void:
-	var lean := atan2(d_foot - d_top, h)
-	var bas := B(f) * Basis(Vector3.BACK, roll) * Basis(Vector3.RIGHT, -lean)
-	var o := P(f, u, 0.035, d_foot + 0.025)
-	var xf := Transform3D(bas, o)
-	var wd: SurfaceTool = k.st("own_wood")
-	var col := Color(0.22, 0.12, 0.09)
-	var th := 0.045
-	# stiles, rails, the lower panel; the upper opening empty
+const HOLY_DOOR := [Color(0.97, 0.97, 0.95), Color(0.98, 0.96, 0.91)]
+
+# A front door shut in its opening (the leaf's middle at u, its face at depth lz, its foot on the sill): stiles, rails,
+# a lower panel, an upper light. Heaven painted, a gilt knob; hell charred, the light's glass gone but for shards.
+static func shut_leaf(k, f: Dictionary, u: float, w: float, h: float, lz: float, hv: bool, paint := Color.WHITE) -> void:
+	var wd: SurfaceTool = k.st("paint" if hv else "own_wood")
+	var tone := func(a: float, dk: float) -> Color:
+		return paint.darkened(dk) if hv else Color(0.22, 0.12, 0.09, a)
+	var y0 := 0.145
+	var th := 0.035
+	var d := lz - th * 0.5
 	for s: float in [-1.0, 1.0]:
-		k.board(wd, xf * Vector3(s * (w * 0.5 - 0.06), h * 0.5, 0), Vector3(0.12, h, th), Color(col.r, col.g, col.b, 0.35), bas, 0.006)
+		k.board(wd, P(f, u + s * (w * 0.5 - 0.06), y0 + h * 0.5, d), Vector3(0.12, h, th), tone.call(0.35, 0.0), B(f), 0.006)
 	for e: Array in [[0.11, 0.22], [h * 0.47, 0.14], [h - 0.06, 0.12]]:
-		k.board(wd, xf * Vector3(0, float(e[0]), 0), Vector3(w - 0.24, float(e[1]), th), Color(col.r, col.g, col.b, 0.3), bas, 0.006)
-	k.board(wd, xf * Vector3(0, (0.22 + h * 0.47 - 0.07) * 0.5, -0.005), Vector3(w - 0.24, h * 0.47 - 0.07 - 0.22, 0.025), Color(col.r, col.g, col.b, 0.2), bas, 0.004)
-	# glass shards in the upper opening's corners
-	var p: SurfaceTool = k.st("own_gloss")
-	var gy0 := h * 0.47 + 0.07
-	var gy1 := h - 0.12
+		k.board(wd, P(f, u, y0 + float(e[0]), d), Vector3(w - 0.24, float(e[1]), th), tone.call(0.3, 0.02), B(f), 0.006)
+	k.board(wd, P(f, u, y0 + (0.22 + h * 0.47 - 0.07) * 0.5, d - 0.004), Vector3(w - 0.24, h * 0.47 - 0.07 - 0.22, 0.022), tone.call(0.2, 0.06), B(f), 0.004)
+	if hv:
+		k.blob(k.st("gilt"), P(f, u + w * 0.5 - 0.06, y0 + 1.0, lz + 0.03), Vector3(0.028, 0.028, 0.022), GOLD, 6, 12)
+		return
+	var gp: SurfaceTool = k.st("own_gloss")
+	var gy0 := y0 + h * 0.47 + 0.07
 	var gx := w * 0.5 - 0.12
-	for cn: Array in [[-gx, gy0, 1.0, 1.0], [gx, gy0, -1.0, 1.0], [gx, gy1, -1.0, -1.0], [-gx, gy1 - 0.3, 1.0, -0.5]]:
-		var a := Vector3(cn[0], cn[1], 0.0)
-		var b := a + Vector3(float(cn[2]) * rng.randf_range(0.15, 0.35), 0, 0)
-		var c := a + Vector3(0, float(cn[3]) * rng.randf_range(0.15, 0.4), 0)
-		k.tri(p, xf * a, xf * b, xf * c, Color(0.08, 0.08, 0.09), bas.z)
-		k.tri(p, xf * a, xf * c, xf * b, Color(0.08, 0.08, 0.09), -bas.z)
-	# the hinges torn out with it, a ring handle
-	var ir: SurfaceTool = k.st("iron")
-	for y: float in [0.3, h - 0.3]:
-		k.cbox(ir, xf * Vector3(-w * 0.5 + 0.1, y, th * 0.5 + 0.004), Vector3(0.2, 0.05, 0.006), 0.002, RUST, bas)
-	k.torus(ir, xf * Vector3(w * 0.5 - 0.12, h * 0.47, th * 0.5 + 0.014), bas.z, 0.04, 0.008, RUST, 12, 4)
+	for cn: Array in [[-gx, gy0, 1.0, 1.0], [gx, gy0, -1.0, 1.0], [gx, y0 + h - 0.12, -1.0, -1.0]]:
+		var a := P(f, u + float(cn[0]), cn[1], d)
+		var b := a + (f["r"] as Vector3) * float(cn[2]) * 0.22
+		var c := a + Vector3(0, float(cn[3]) * 0.3, 0)
+		k.tri(gp, a, b, c, Color(0.08, 0.08, 0.09), f["n"])
+		k.tri(gp, a, c, b, Color(0.08, 0.08, 0.09), -(f["n"] as Vector3))
 
 
 # ---------------------------------------------------------------- shared: materials

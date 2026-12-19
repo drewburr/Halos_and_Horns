@@ -205,29 +205,13 @@ static func _standing(ti: int, side: int) -> Dictionary:
 	return {}
 
 
-# The gate battered in: black behind (the leaves' face), their charred stumps; the ram across the step; soot up the
+# The gate (shut, the barracks' own charred leaves; it held); the ram across the step; soot up the
 # porch; manacles chained to the right tower; a sickly lantern on the left; cobwebs in the porch's top corners.
 static func _hell_gate(k, look: int, rng: RandomNumberGenerator) -> void:
 	var f := F()
 	var p: SurfaceTool = k.st("paint")
-	var bz := GATE_BACK + 0.06
-	var spring := GTOP - GW
-	var pts := [Vector3(-GW + 0.01, 0.0, bz), Vector3(GW - 0.01, 0.0, bz)]
-	for i in 13:
-		var a := float(i) / 12.0 * PI
-		pts.append(Vector3(cos(a) * (GW - 0.01), spring + sin(a) * (GW - 0.01), bz))
-	for i in range(1, pts.size() - 1):
-		k.tri(p, f.call(pts[0]), f.call(pts[i]), f.call(pts[i + 1]), Color(0.02, 0.015, 0.015), Vector3.BACK)
-	var bw := 0.112
-	for i in 12:
-		if i in [5, 6]:
-			continue
-		var x := -GW + 0.02 + bw * (float(i) + 0.5)
-		var top := rng.randf_range(0.3, 1.3) * (1.0 if i < 5 else 0.7)
-		var bc := Vector3(x, top * 0.5, bz + 0.035)
-		var b := Basis(Vector3.RIGHT, Vector3.UP, Vector3.BACK).rotated(Vector3.BACK, rng.randf_range(-0.04, 0.04))
-		k.board(p, f.call(bc), Vector3(bw - 0.008, top, 0.05), CHAR2.lerp(CHAR, rng.randf()), b, 0.006)
-		k.cbox(p, f.call(bc + Vector3.UP * (top * 0.5 - 0.02) + Vector3.BACK * 0.002), Vector3(bw - 0.002, 0.05, 0.052), 0.01, Color(0.03, 0.025, 0.02), b)
+	for i in 30:   # (the gate was battered in; it is shut now, Ted, Dec 19: its random numbers are still drawn, so nothing else moves)
+		rng.randf()
 	# the ram: an oak trunk with an iron cap and bands, rope slings, lying across the step, one end up on it
 	var a0 := Vector3(-1.5, 0.2, PZ + 0.55)
 	var a1 := Vector3(1.6, 0.42, PZ + 0.32)

@@ -1,3 +1,4 @@
+# (Ted, Dec 19: "If you can't enter it. Shut the door": both front doors are shut now, whatever is said of them below.)
 # Heavenly / Hellish Townhouse (solid), note #25 rebuild. The walk-in townhouse (house_townhouse.gd) closed up by
 # the core: a two-storey Georgian brick house (walls x -4..4, z -3.5..3.5, faces), a stone plinth, a string course
 # (3.15..3.45, out 0.08), a cornice, stone lintels with keystones, window architraves (u +-0.752, out 0.066, sill
@@ -132,17 +133,7 @@ static func _heaven(k, look: int, rng: RandomNumberGenerator) -> void:
 
 static func _heaven_door(k, look: int, rng: RandomNumberGenerator) -> void:
 	var g: SurfaceTool = k.st("gilt")
-	var door: Color = HH.HOLY["paint"][look] if look == 0 else Color(0.97, 0.95, 0.9)
-	# the two leaves standing open into the lit hall, 72 degrees, polished paint, gilt knobs
-	var h := 2.12
-	var w := 0.82
-	for sd: float in [-1.0, 1.0]:
-		var hinge := Vector3(DOOR_X + sd * 0.8, 0.165, 3.17)
-		var b0 := Basis(Vector3.RIGHT * -sd, Vector3.UP, Vector3.BACK * -sd)
-		var xf := Transform3D(Basis(Vector3.UP, -deg_to_rad(72.0) * sd) * b0, hinge)
-		_leaf(k, xf, w, h, door, 1.0, false, "own_gloss", rng)
-		for zs: float in [-1.0, 1.0]:
-			k.blob(g, xf * Vector3(w - 0.075, 1.0, zs * 0.045), Vector3(0.026, 0.026, 0.018), GOLD, 6, 12)
+	# (the door is the house's own, shut: Ted, Dec 19, "If you can't enter it. Shut the door")
 	# a threshold mat on the top step, a brass strip at the sill
 	k.cbox(k.st("paint"), Vector3(DOOR_X, 0.158, 3.7), Vector3(0.9, 0.016, 0.34), 0.006, Color(0.2, 0.3, 0.52) if look == 0 else Color(0.55, 0.2, 0.18))
 	k.cbox(k.st("paint"), Vector3(DOOR_X, 0.168, 3.7), Vector3(0.78, 0.006, 0.24), 0.002, Color(0.86, 0.78, 0.55))
@@ -188,28 +179,9 @@ static func _hell(k, look: int, rng: RandomNumberGenerator) -> void:
 
 static func _hell_door(k, look: int, rng: RandomNumberGenerator) -> void:
 	var ir: SurfaceTool = k.st("iron")
-	var paint: Color = HH.HELL["paint"][look]
-	# the right leaf: charred, hanging off its top hinge, swung 30 degrees into the hall, its free edge dropped
-	var h := 2.12
-	var w := 0.82
-	var phi := -0.1
-	var s := h * absf(sin(phi)) + 0.02
-	var pivot := Vector3(2.78, 2.36, 3.15)
-	var b0 := Basis(Vector3.LEFT, Vector3.UP, Vector3.FORWARD)
-	var xf := Transform3D(Basis(Vector3.UP, deg_to_rad(-30.0)) * b0, pivot) * Transform3D(Basis(), Vector3(s, 0, 0)) \
-		* Transform3D(Basis(Vector3.BACK, phi), Vector3.ZERO) * Transform3D(Basis(), Vector3(0, -h, 0))
-	_leaf(k, xf, w, h, paint, 0.25, true, "own_wood", rng)
-	# its strap hinges: the bottom one still on the leaf, its jamb end torn; the top one bent out from the jamb
-	for y: float in [0.3, h - 0.3]:
-		k.cbox(ir, xf * Vector3(0.18, y, -0.026), Vector3(0.34, 0.04, 0.006), 0.002, RUST, xf.basis.orthonormalized())
-	var top := xf * Vector3(0.02, h - 0.3, -0.03)
-	k.tube(ir, [Vector3(2.8, 2.06, 3.2), Vector3(2.79, 2.12, 3.16), top], 0.012, RUST, 5)
-	# the left leaf gone: its two hinge straps torn and twisted on the jamb, a splinter of its stile on the top one
-	for y: float in [0.45, 1.98]:
-		var a := Vector3(1.2, y, 3.19)
-		k.tube(ir, [a, a + Vector3(0.08, -0.02, -0.06), a + Vector3(0.12, -0.09, -0.08)], 0.011, RUST, 5)
-	var sp := Basis(Vector3.BACK, deg_to_rad(-14.0)) * Basis(Vector3.UP, 0.4)
-	k.board(k.st("own_wood"), Vector3(1.33, 1.66, 3.1), Vector3(0.07, 0.62, 0.04), Color(0.1, 0.08, 0.07, 0.3), sp)
+	# (the door is the house's own, shut. The leaf that hung here is still worked out, into a Kit nobody keeps, so the
+	# random numbers after it, and all they place, stay as they were)
+	_leaf(k.get_script().new(), Transform3D(), 0.82, 2.12, HH.HELL["paint"][look], 0.25, true, "own_wood", rng)
 	# a horned skull nailed on the hood
 	HH._door_skull(k, Vector3(DOOR_X, 3.04, 4.0), Vector3.BACK, 0.24)
 	# one lantern left on the hood, tilted, a sick light in its cracked glass; the other knocked over, dark

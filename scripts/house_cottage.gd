@@ -90,7 +90,7 @@ static func build(b, look: int, HB) -> void:
 static func door(look: int) -> Dictionary:
 	var sp := DK.on_wall("front", W, D, DOOR[0], FLOOR, T)
 	sp.merge({"side": "front", "u": DOOR[0], "w": DOOR[1], "h": float(DOOR[2]) - FLOOR, "z_in": -T * 0.5 - 0.026,
-		"style": "plank", "leaves": 2, "split": 1.25, "open": -1.0, "exterior": true, "frame": "heavy", "proud": 0.05,
+		"style": "plank", "leaves": 2, "split": 1.25, "open": 0.0 if K.shut_all else -1.0, "exterior": true, "frame": "heavy", "proud": 0.05,
 		"clear": [0.05, 0.045], "col": Color(SHUT[look]).darkened(0.1), "frame_col": WOOD_DARK}, true)
 	return DK.make(sp)
 
@@ -271,7 +271,8 @@ static var _cache := {}
 
 static func dress(root: Node3D, look: int) -> void:
 	look = clampi(look, 0, 3)
-	if not _cache.has(look):
+	var ck := look + (10 if K.shut_all else 0)   # (a solid house's windows are shut)
+	if not _cache.has(ck):
 		var k := {}
 		for w: Array in WINDOWS:
 			K.window(k, W, D, w, CREAM, Vector2i(2, 3))
@@ -293,10 +294,10 @@ static func dress(root: Node3D, look: int) -> void:
 		P.hbox(K.s(k, "paint"), Vector3(hw - T - 0.05, 1.72, -1.2), Vector3(0.025, 0.09, 1.0), pc)
 		for i in 4:
 			DK.tube(K.s(k, "paint"), [Vector3(hw - T - 0.06, 1.72, -1.6 + i * 0.27), Vector3(hw - T - 0.14, 1.75, -1.6 + i * 0.27)], 0.013, pc.darkened(0.2), 6)
-		_cache[look] = K.commit(k)
+		_cache[ck] = K.commit(k)
 	var mi := MeshInstance3D.new()
 	mi.name = "Dressing"
-	mi.mesh = _cache[look]
+	mi.mesh = _cache[ck]
 	mi.set_meta("no_collide", true)
 	root.add_child(mi)
 	K.light(root, Vector3(0.0, 2.55, 0.2), Color(1.0, 0.84, 0.62), 0.75, 6.0)

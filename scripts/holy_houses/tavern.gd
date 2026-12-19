@@ -423,30 +423,6 @@ static func _tankard(k, st: SurfaceTool, at: Vector3, ax: Vector3, col: Color, d
 	_tube(k, st, [at + B * Vector3(0.044, 0.03, 0), at + B * Vector3(0.075, 0.04, 0), at + B * Vector3(0.075, 0.09, 0), at + B * Vector3(0.042, 0.1, 0)], 0.007, col.darkened(0.1), 5)
 
 
-# A wet streak down a face (out its normal): from top, `len` down, tapering, fading.
-static func _streak(k, top: Vector3, out: Vector3, len: float, w: float, col: Color, rng: RandomNumberGenerator) -> void:
-	var st: SurfaceTool = k.st("own_wet")
-	var side := Vector3.UP.cross(out).normalized()
-	var n := 5
-	var prev_a := top - side * w * 0.5
-	var prev_b := top + side * w * 0.5
-	for i in n:
-		var t := float(i + 1) / n
-		var c := top + Vector3.DOWN * len * t + side * rng.randf_range(-0.02, 0.02)
-		var ww := w * lerpf(1.0, 0.35, t)
-		var a := c - side * ww * 0.5
-		var b := c + side * ww * 0.5
-		var c0 := Color(col.r, col.g, col.b, col.a * (1.0 - float(i) / n))
-		var c1 := Color(col.r, col.g, col.b, col.a * (1.0 - t))
-		for v: Array in [[prev_a, c0], [b, c1], [a, c1], [prev_a, c0], [prev_b, c0], [b, c1]]:
-			st.set_normal(out)
-			st.set_color(v[1])
-			st.set_uv(Vector2.ZERO)
-			st.add_vertex(F(v[0]))
-		prev_a = a
-		prev_b = b
-
-
 # A flat irregular pool on the ground (y), radius r (x) by r * sq (z), in own_wet.
 static func _pool(k, c: Vector3, r: float, sq: float, col: Color, rng: RandomNumberGenerator) -> void:
 	var st: SurfaceTool = k.st("own_wet")
@@ -878,13 +854,8 @@ static func _tun_rot(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 		var bas := Basis(Vector3.RIGHT, a) * Basis(Vector3.BACK, PI * 0.5)
 		var dir := Basis(Vector3.RIGHT, a) * Vector3.UP
 		_box(k, ob, Vector3(x, 7.12, HZ + 0.035) + dir * 0.38, Vector3(0.76, 0.16, 0.04), col, bas, 0.005, true)
-	# streaks: from the tap, from under the sprung staves, from a crack
-	var wet: Color = C["wet"]
-	var out := Vector3.BACK
-	_streak(k, Vector3(-2.1, 4.41, HZ + 0.007), out, 0.28, 0.1, wet, rng)
-	_streak(k, Vector3(-0.38, 7.08, HZ + 0.007), out, 1.4, 0.16, wet, rng)
-	_streak(k, Vector3(0.55, 6.4, HZ + 0.007), out, 1.2, 0.09, wet, rng)
-	_streak(k, Vector3(-1.6, 6.9, HZ + 0.007), out, 0.9, 0.08, wet, rng)
+	for i in 20:   # (no wet streaks any more, Ted, Dec 19: its random numbers are still drawn, so nothing else moves)
+		rng.randf()
 	# the front band burst on the left side: its end peeling away and hanging
 	var ir: SurfaceTool = k.st("iron")
 	var z := BANDS[1] as float

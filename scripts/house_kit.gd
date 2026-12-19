@@ -1680,6 +1680,11 @@ static func picture(k: Dictionary, c: Vector3, out: Vector3, wide: float, tall: 
 			st.add_vertex(corners[j])
 
 
+# True while a solid, can't-go-in house is being built from a walk-in (holy_houses.gd): every casement is made shut,
+# drawing and collision alike (Ted, Dec 19: their open windows looked like ways in). Caches of a walk-in's meshes key on it.
+static var shut_all := false
+
+
 # A glazed window in its opening: a frame and casements of small panes. win = [side, u, w, bottom, top, state]:
 # state 0 shut, 1 thrown wide open (an angel can climb out: the whole opening is clear), 2 ajar. Building size w x d.
 # `bars`: panes across x down each leaf. The frame sits `depth` in from the wall's outer face.
@@ -1728,7 +1733,7 @@ static func casement(w: float, d: float, win: Array, depth := 0.07) -> Dictionar
 	var leaves := 2 if ww > 0.95 else 1
 	var lw := (ww - fw * 2.0) / leaves - 0.002
 	var lh := hh - fw * 2.0 - 0.004
-	var state: int = win[5]
+	var state: int = 0 if shut_all else int(win[5])
 	var dep := 0.045
 	var list := []
 	for i in leaves:
@@ -1748,7 +1753,7 @@ static func casement(w: float, d: float, win: Array, depth := 0.07) -> Dictionar
 # The collision of a window that is not shut (a shut one is one pane: shut_window): its frame's four members, and each
 # open leaf where it stands.
 static func window_collide(b, w: float, d: float, win: Array, depth := 0.07) -> void:
-	if int(win[5]) == 0:
+	if shut_all or int(win[5]) == 0:
 		shut_window(b, w, d, win, depth)
 		return
 	var cm := casement(w, d, win, depth)

@@ -5,7 +5,7 @@
 # demons only, see below). Flat-roofed behind a parapet; on it a giant cleaver sunk in a chopping block, horns at the
 # corners, iron spikes, the smokehouse chimney smoking. Out front: a striped awning, two shop windows (sealed window
 # displays: hams and sausage strings on hooks), a glazed door (DoorKit, propped open outward), the name board in solid
-# capitals (Snap ITC, baked into butcher_lettering.gd) with blood running off them. Back: a steel door (propped open)
+# capitals (Snap ITC, baked into butcher_lettering.gd). Back: a steel door (propped open)
 # and the delivery chute. Inside: butcher_shop_inside.gd.
 # Demon-only gaps (Ted, Dec 16: demons are 1.10x now; a crouched one is 0.70 m tall and 0.462 m wide, an angel 0.70 wide
 # and 1.05 tall crouched): two narrow casements thrown wide (clear 0.57 m wide), the delivery chute in the back wall
@@ -317,7 +317,7 @@ static func _glazing(k: Dictionary, win: Array, c: Dictionary, words: String) ->
 	CS().text(st, words, Transform3D(Basis(Vector3.UP, PI) * bas, p), 0.12, u1 - u0 - 0.4, ink)
 
 
-# The name board's solid capitals (butcher_lettering.gd) with blood running off them down the board.
+# The name board's solid capitals (butcher_lettering.gd).
 static func _sign(k: Dictionary, look: int, c: Dictionary) -> void:
 	var face := HD + 0.114   # (the board is a looks-only box: it grows 4 mm)
 	var mid: float = (SIGN[0] + SIGN[1]) * 0.5
@@ -325,20 +325,6 @@ static func _sign(k: Dictionary, look: int, c: Dictionary) -> void:
 	var name: String = NAMES[look]
 	var h := minf(0.48, (SIGN[1] - SIGN[0] - 0.6) / maxf(LET.width(name), 0.1))
 	letters(K.s(k, c["letter_m"]), name, Transform3D(Basis(), Vector3(mid, y, face - 0.002)), h, c["letter"])
-	# blood welling out under the letters and running down the board: round runs, each ending in a fat bead
-	var food := K.s(k, "food")
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 6660 + look
-	var half := LET.width(name) * h * 0.5
-	for i in 11:
-		var x := mid - half * 0.92 + half * 1.84 * (i + rng.randf_range(0.15, 0.85)) / 11.0
-		var top := y - h * 0.3
-		var len := rng.randf_range(0.1, top - SIGN[2] - 0.08)
-		var r := rng.randf_range(0.011, 0.018)
-		var col := BLOOD if i % 3 != 1 else BLOOD_DK
-		var z := face + r * 0.45
-		P.tube(food, [Vector3(x, top, z), Vector3(x + rng.randf_range(-0.01, 0.01), top - len * 0.5, z), Vector3(x, top - len, z)], r, col, 8)
-		P.blob(food, Vector3(x, top - len - r * 1.6, z + r * 0.2), Vector3(r * 1.7, r * 1.7, r * 1.5), col, 0.0, 0.0, Color(-1, 0, 0), 5)
 	# crossed bones at both ends of the board
 	for sx: float in [-1.0, 1.0]:
 		var bc := Vector3(mid + sx * 4.83, (SIGN[2] + SIGN[3]) * 0.5, face + 0.04)
@@ -432,11 +418,7 @@ static func _crest(k: Dictionary, c: Dictionary) -> void:
 		var n := Vector3.BACK * sg
 		# the hanging hole near the spine, a dark disc each side
 		_dot(K.s(k, "iron"), xf * Vector3(-0.42, 0.52, sg * 0.0265), right, upv, n, 0.07, Color(0.08, 0.07, 0.07))
-		# blood splashed on the blade, running down to the block
-		for i in 5:
-			var u := -0.5 + i * 0.25
-			var top := xf * Vector3(u + 0.05 * sg, 0.34 + 0.08 * sin(i * 2.3), sg * 0.0265)
-			drip(blood, top, right, n, 0.2 + 0.05 * (i % 3), 0.018, BLOOD if i % 2 == 0 else BLOOD_DK)
+		# blood splashed on the blade
 		splat(blood, xf * Vector3(-0.1 + 0.2 * sg, 0.3, sg * 0.027), right, upv, n, 0.12, 40 + int(sg))
 	# the handle: a steel bolster, a wooden grip with three rivets
 	var steel := K.s(k, "steel")
@@ -503,8 +485,6 @@ static func _back(k: Dictionary, c: Dictionary) -> void:
 	var n := Vector3.FORWARD
 	var r := Vector3.LEFT
 	splat(food, Vector3(cx + 0.62, 0.55, z - 0.002), r, Vector3.UP, n, 0.16, 51)
-	for i in 3:
-		drip(food, Vector3(cx + 0.55 + i * 0.07, 0.5, z - 0.003), r, n, 0.18 + 0.08 * i, 0.016)
 	handprint(food, Vector3(BACK[0] - 0.75, 1.2, z - 0.002), r, Vector3.UP, n, 1.0, 7)
 
 
@@ -519,27 +499,13 @@ static func bone(st: SurfaceTool, a: Vector3, b: Vector3, r: float, col: Color) 
 			P.blob(st, kc - Vector3.UP * r * 1.15, Vector3(r * 1.15, r * 1.15, r * 1.15), col, 0.0, 0.0, Color(-1, 0, 0), 5)
 
 
-# Blood run down the walls from under the coping (the parapet's front and the right side, where the street sees it),
-# a splash and a handprint by the shop door.
+# A splash and a handprint by the shop door. (No blood runs or drips anywhere on this shop: Ted, Dec 19, "Remove all the
+# blood drips".)
 static func _facade_blood(k: Dictionary) -> void:
 	var food := K.s(k, "food")
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 616
-	var top := H + PAR - 0.03
-	for i in 14:
-		var x := lerpf(-5.6, 5.6, (i + rng.randf_range(0.2, 0.8)) / 14.0)
-		if absf(x) < 0.75:   # (the crest drips on its own)
-			continue
-		var len := rng.randf_range(0.12, top - H - 0.1)
-		drip(food, Vector3(x, top, HD + 0.005), Vector3.RIGHT, Vector3.BACK, len, rng.randf_range(0.022, 0.04), BLOOD if i % 3 else BLOOD_DK)
-	for i in 6:
-		var z := lerpf(-5.2, 5.2, (i + rng.randf_range(0.2, 0.8)) / 6.0)
-		drip(food, Vector3(HW + 0.005, top, z), Vector3.FORWARD, Vector3.RIGHT, rng.randf_range(0.12, top - H - 0.1), rng.randf_range(0.022, 0.035))
 	var face := HD + 0.006
 	handprint(food, Vector3(DOOR[0] + float(DOOR[1]) * 0.5 + 0.42, 1.3, face), Vector3.RIGHT, Vector3.UP, Vector3.BACK, 1.0, 21)
 	splat(food, Vector3(DOOR[0] - float(DOOR[1]) * 0.5 - 0.55, 0.62, face), Vector3.RIGHT, Vector3.UP, Vector3.BACK, 0.17, 22)
-	for i in 3:
-		drip(food, Vector3(DOOR[0] - float(DOOR[1]) * 0.5 - 0.62 + i * 0.07, 0.56, face + 0.001), Vector3.RIGHT, Vector3.BACK, 0.12 + 0.07 * i, 0.016)
 
 
 # ---------------------------------------------------------------- cartoon blood
@@ -573,26 +539,8 @@ static func _dot(st: SurfaceTool, c: Vector3, right: Vector3, up: Vector3, n: Ve
 		CP._tri(st, c, c + (right * cos(a0) + up * sin(a0)) * r, c + (right * cos(a1) + up * sin(a1)) * r, col, n)
 
 
-# A run of blood down a wall from `top`, flat on it (n out of it, right along it): narrowing as it goes, a fat drop at
-# its foot.
-static func drip(st: SurfaceTool, top: Vector3, right: Vector3, n: Vector3, len: float, w: float, col := BLOOD) -> void:
-	var down := n.cross(right).normalized()
-	if down.dot(Vector3.DOWN) < 0.0:
-		down = -down
-	var segs := 3
-	for i in segs:
-		var t0 := float(i) / segs
-		var t1 := float(i + 1) / segs
-		var w0 := w * (1.0 - 0.35 * t0)
-		var w1 := w * (1.0 - 0.35 * t1)
-		var p0 := top + down * len * t0
-		var p1 := top + down * len * t1
-		CP._quad(st, p0 - right * w0, p0 + right * w0, p1 + right * w1, p1 - right * w1, col, n)
-	_dot(st, top + down * (len + w * 0.55) + n * 0.0005, right, -down, n, w * 1.25, col)
-
-
-# A bloody handprint, flat (s: its size, 1 a big hand): the palm, four fingers and a thumb, two smears run down.
-static func handprint(st: SurfaceTool, c: Vector3, right: Vector3, up: Vector3, n: Vector3, s: float, seed: int, col := BLOOD) -> void:
+# A bloody handprint, flat (s: its size, 1 a big hand): the palm, four fingers and a thumb.
+static func handprint(st: SurfaceTool, c: Vector3, right: Vector3, up: Vector3, n: Vector3, s: float, _seed: int, col := BLOOD) -> void:
 	var m := 14
 	for i in m:
 		var a0 := TAU * i / m
@@ -604,10 +552,6 @@ static func handprint(st: SurfaceTool, c: Vector3, right: Vector3, up: Vector3, 
 		var dir := (up * cos(float(f[3])) + right * sin(float(f[3]))).normalized()
 		_finger(st, base, dir, right, n, float(f[2]) * s, 0.0085 * s, col)
 	_finger(st, c + (right * 0.045 - up * 0.01) * s + lift, (right * 0.85 + up * 0.5).normalized(), right, n, 0.05 * s, 0.009 * s, col)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed
-	for i in 2:
-		drip(st, c + (right * rng.randf_range(-0.03, 0.03) - up * 0.04) * s + lift * 2.0, right, n, rng.randf_range(0.06, 0.14) * s, 0.008 * s, col)
 
 
 static func _finger(st: SurfaceTool, base: Vector3, dir: Vector3, right: Vector3, n: Vector3, len: float, w: float, col: Color) -> void:

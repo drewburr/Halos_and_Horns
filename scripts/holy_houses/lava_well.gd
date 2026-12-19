@@ -1,6 +1,6 @@
 # What the Hellish Well holds (Ted, Dec 18: "a hellish well probably doesn't have water coming from it"; the bones were
 # "a cool idea, but poorly carried out"): slow lava under a cooling crust, and the dead that went in.
-#   own_lava  the shaft's surface, the bucket's, the runs down the wall and their pools. Plates of crust with ropy folds,
+#   own_lava  the shaft's surface, the bucket's. Plates of crust with ropy folds,
 #             the cracks between them glowing; hot rings where a bone or the shaft wall meets it (SEGS: keep them with
 #             bones()). Vertex colour r = how hot (1 the well, less for what has spilled and is cooling). UV + UV2.x = a
 #             bubble's offset from its middle, UV2.y = 1 + its phase (0: no bubble): it swells, bursts and starts again.

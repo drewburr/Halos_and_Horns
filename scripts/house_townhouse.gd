@@ -345,7 +345,8 @@ static func _fire_mat() -> ShaderMaterial:
 
 static func dress(root: Node3D, look: int) -> void:
 	look = clampi(look, 0, 3)
-	if not _cache.has(look):
+	var ck := look + (10 if K.shut_all else 0)   # (a solid house's windows are shut)
+	if not _cache.has(ck):
 		var k := {}
 		var trim := Color(TRIM[look])
 		for w: Array in W1 + W2:
@@ -374,10 +375,10 @@ static func dress(root: Node3D, look: int) -> void:
 		K.hang(k, "townhouse", look, 3, Vector3(BREAST[0] - 0.05, F2 + 1.95, -2.2), Vector3.LEFT, 0.5, 0.4)
 		K.hang(k, "townhouse", look, 4, Vector3(-0.8, F2 + 1.7, PART_Z + 0.08), Vector3.BACK, 0.6, 0.45)
 		K.hang(k, "townhouse", look, 5, Vector3(-1.2, F2 + 1.8, hd - T - 0.06), Vector3.FORWARD, 0.45, 0.55)
-		_cache[look] = K.commit(k)
+		_cache[ck] = K.commit(k)
 	var mi := MeshInstance3D.new()
 	mi.name = "Dressing"
-	mi.mesh = _cache[look]
+	mi.mesh = _cache[ck]
 	mi.set_meta("no_collide", true)
 	root.add_child(mi)
 	K.light(root, Vector3(0.6, F2 - 0.6, 0.4), Color(1.0, 0.86, 0.66), 0.75, 7.0)
@@ -423,7 +424,7 @@ static func _doors(k: Dictionary, look: int) -> void:
 static func door(look: int) -> Dictionary:
 	var sp := DK.on_wall("front", W, D, DOOR[0], FLOOR, T)
 	sp.merge({"side": "front", "u": DOOR[0], "w": DOOR[1], "h": float(DOOR[2]) - FLOOR, "z_in": -T * 0.5 - 0.026,
-		"style": "panel", "panels": 6, "leaves": 2, "transom": TRANSOM - FLOOR, "open": -1.0, "exterior": true,
+		"style": "panel", "panels": 6, "leaves": 2, "transom": TRANSOM - FLOOR, "open": 0.0 if K.shut_all else -1.0, "exterior": true,
 		"hardware": "knob", "col": Color(DOOR_COL[look]), "frame_col": Color(TRIM[look]), "casing_in": [0.085, 0.045],
 		"plinth_in": [0.2, 0.05], "casing_out": [0.22, 0.03], "plinth_out": [0.32, 0.06], "clear": [0.05, 0.05],
 		"mats": {"leaf": "gloss"}}, true)

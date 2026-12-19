@@ -56,8 +56,9 @@ static func build(k, hv: bool, look: int) -> void:
 static func _heaven(k, look: int, rng: RandomNumberGenerator) -> void:
 	var F := TA.front(ZF)
 	var p: SurfaceTool = k.st("paint")
-	# the open door into a lit hall, a brass lamp, the bell plate, the milk on the step
+	# the door, shut, the lit hall through its glass, a brass lamp, the bell plate, the milk on the step
 	TA.pane(k, F, DA, 0.142, DC, DHEAD, -0.29, 1, true)
+	TA.shut_leaf(k, F, (DA + DC) * 0.5, DC - DA - 0.01, DHEAD - 0.15, -0.266, true, TA.HOLY_DOOR[look])   # (shut: Ted, Dec 19)
 	TA.wall_lantern(k, F, -2.58, 1.95, 0.0, true, true, 0.0)
 	var g: SurfaceTool = k.st("gilt")
 	k.cbox(g, TA.P(F, -0.95, 1.35, 0.011), Vector3(0.09, 0.24, 0.01), 0.003, GOLD, TA.B(F))

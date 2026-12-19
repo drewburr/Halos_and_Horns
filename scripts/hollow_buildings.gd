@@ -1436,7 +1436,7 @@ static func _built(kind: String, look: int) -> Dictionary:
 	if not KINDS.has(kind):
 		kind = "cottage"
 	var low := Graphics.quality <= 0
-	var key := "%s_%d_%d" % [kind, look, int(low)]
+	var key := "%s_%d_%d%s" % [kind, look, int(low), "_shut" if load("res://scripts/house_kit.gd").shut_all else ""]
 	if _cache.has(key):
 		return _cache[key]
 	var b := Bld.new()

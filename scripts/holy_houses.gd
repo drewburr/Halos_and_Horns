@@ -170,7 +170,10 @@ static func make(kind: String, look := 0) -> Node3D:
 	body.name = "Body"
 	body.collision_layer = 1
 	if b.has("w"):
+		var HK = load("res://scripts/house_kit.gd")
+		HK.shut_all = true   # (Ted, Dec 19: no window that looks like a way in)
 		var w: Node3D = _HB().make(b["w"], 0)
+		HK.shut_all = false
 		_close_up(w, b["w"], hv, look, body)
 		root.add_child(w)
 	else:
@@ -816,8 +819,8 @@ static func _close_up(w: Node3D, wkind: String, hv: bool, look: int, body: Stati
 		if n.has_meta("inside") or String(n.name).ends_with("Inside"):
 			gone.append(n)
 		elif n.get_script() != null and n is Node3D and String((n.get_script() as Script).resource_path).ends_with("door_leaf.gd"):
-			n.call("set_open", true, true)   # (note #25, Ted: "the Hellish Townhouse not even having an open front door")
-			n.set_script(null)   # (open for good: no "door" group, nothing to toggle)
+			n.call("set_open", false, true)   # (Ted, Dec 19: "If you can't enter it. Shut the door"; it stood open since note #25)
+			n.set_script(null)   # (shut for good: no "door" group, nothing to toggle)
 			leaves.append(n)
 	for n in gone:
 		if is_instance_valid(n):
@@ -896,12 +899,6 @@ static func _close_up(w: Node3D, wkind: String, hv: bool, look: int, body: Stati
 	csd.shape = bsd
 	csd.position = Vector3((hall[0] + hall[1]) * 0.5, (y0 + hall[3]) * 0.5, z1 + 0.05)
 	body.add_child(csd)
-	if not hv:
-		# hell: one leaf hangs off its top hinge, dropped and twisted (the house's neglect at its front door)
-		if not leaves.is_empty():
-			var lf: Node3D = leaves[0]
-			lf.rotate_object_local(Vector3.BACK, 0.09)
-			lf.position.y -= 0.05
 
 
 # Hell's hall: the boards seen through the open front door are charred, like the rooms behind (recoloured with the rest of
@@ -975,7 +972,7 @@ static func _ornaments(key: String, hv: bool, look: int) -> Array:
 	var k := PG.Kit.new()
 	var b: Dictionary = BASES[key]
 	_pair(key).build(k, hv, look)
-	# (note #25: the walk-ins' front doors stand open now: _open_door in _close_up)
+	# (the walk-ins' front doors are their own, shut: K.shut_all, Ted, Dec 19)
 	var out := []
 	var names: Array = k.sts.keys()
 	names.sort()

@@ -44,9 +44,6 @@ const BX := 2.95           # the bays' gable faces (x mirrored)
 const BAYS := [-0.6, 1.4]
 const FZ := 3.3            # the tower's front face
 const FLOOR := 0.34        # the tower plinth's top: the doorway's floor
-const HALL_X := 0.535      # the hall drawn inside the open door
-const HALL_Y := 2.42
-const HALL_Z := 0.75
 const RIDGE_TOP := 5.366   # the nave's ridge tiles' top
 
 const GOLD := Color(0.96, 0.8, 0.42)
@@ -240,134 +237,9 @@ static func _rbas(sx: float, ang: float) -> Basis:
 	return Basis(Vector3.BACK.rotated(n, ang), n, up.rotated(n, ang))
 
 
-# ================================================================ the doorway (both: the leaf of planks is gone)
-
-# The hall inside the open door: two side walls, a ceiling and a far wall, all facing in (the plinth's top is its floor).
-static func _hall(k, hv: bool, look: int) -> void:
-	var s: SurfaceTool = k.st("paint")
-	var z0 := FZ - 0.245
-	var z1 := HALL_Z
-	var y0 := FLOOR - 0.03
-	# the walls in bands, each with its own colour (shading toward the far end and up: depth, not a flat slab)
-	var near := Color(0.9, 0.86, 0.78) if hv else Color(0.1, 0.08, 0.075)
-	var far := Color(0.98, 0.9, 0.72) if hv else Color(0.2, 0.06, 0.035)
-	var top := Color(0.72, 0.66, 0.56) if hv else Color(0.04, 0.035, 0.035)
-	var NB := 4
-	for i in NB:
-		var za := lerpf(z0, z1, float(i) / NB)
-		var zb := lerpf(z0, z1, float(i + 1) / NB)
-		var ca := near.lerp(far, float(i) / NB)
-		for sx: float in [-1.0, 1.0]:
-			var x := sx * HALL_X
-			for j in 2:
-				var ya := lerpf(y0, HALL_Y, j * 0.5)
-				var yb := lerpf(y0, HALL_Y, (j + 1) * 0.5)
-				k.grp(s)
-				k.quad(s, F(Vector3(x, ya, za)), F(Vector3(x, ya, zb)), F(Vector3(x, yb, zb)), F(Vector3(x, yb, za)), ca.lerp(top, j * 0.6), Vector3(-sx, 0, 0))
-		k.grp(s)
-		k.quad(s, F(Vector3(-HALL_X, HALL_Y, za)), F(Vector3(HALL_X, HALL_Y, za)), F(Vector3(HALL_X, HALL_Y, zb)), F(Vector3(-HALL_X, HALL_Y, zb)), top.darkened(0.3), Vector3.DOWN)
-	for j in 3:
-		var ya := lerpf(y0, HALL_Y, j / 3.0)
-		var yb := lerpf(y0, HALL_Y, (j + 1) / 3.0)
-		k.grp(s)
-		k.quad(s, F(Vector3(-HALL_X, ya, z1)), F(Vector3(HALL_X, ya, z1)), F(Vector3(HALL_X, yb, z1)), F(Vector3(-HALL_X, yb, z1)), far.lerp(top, j * 0.45), Vector3.BACK)
-	if hv:
-		# the altar at the far end: a white stone table, its cloth, two candles lit; a small stained window over it.
-		# A blue runner with gilt edges down the floor.
-		var blue: Color = [Color(0.36, 0.55, 0.84), Color(0.62, 0.22, 0.24)][look]
-		_box(k, s, Vector3(0, FLOOR + 0.004, (z0 + z1) * 0.5 + 0.22), Vector3(0.42, 0.006, z0 - z1 - 0.1), blue, Basis(), 0.002)
-		for sx: float in [-1.0, 1.0]:
-			_box(k, k.st("gilt"), Vector3(sx * 0.2, FLOOR + 0.008, (z0 + z1) * 0.5 + 0.22), Vector3(0.02, 0.004, z0 - z1 - 0.1), GOLD, Basis(), 0.001)
-		var az := z1 + 0.25
-		_box(k, k.st("own_stone_holy"), Vector3(0, FLOOR + 0.42, az), Vector3(0.62, 0.84, 0.36), Color(0.95, 0.93, 0.9, 0.2), Basis(), 0.01)
-		_box(k, s, Vector3(0, FLOOR + 0.85, az), Vector3(0.7, 0.024, 0.42), WHITE, Basis(), 0.004)
-		_box(k, s, Vector3(0, FLOOR + 0.72, az + 0.215), Vector3(0.7, 0.24, 0.008), WHITE, Basis(), 0.002)
-		_box(k, k.st("gilt"), Vector3(0, FLOOR + 0.6, az + 0.221), Vector3(0.7, 0.02, 0.006), GOLD, Basis(), 0.002)
-		for sx: float in [-1.0, 1.0]:
-			var cb := Vector3(sx * 0.24, FLOOR + 0.862, az - 0.05)
-			k.lathe(k.st("gilt"), [[0.0, 0.0, GOLD], [0.045, 0.0], [0.04, 0.015], [0.012, 0.03], [0.01, 0.12], [0.03, 0.14], [0.03, 0.15], [0.0, 0.15]], 10, F(cb))
-			k.lathe(s, [[0.0, 0.15, WHITE], [0.016, 0.15], [0.016, 0.33], [0.0, 0.335]], 8, F(cb))
-			k.blob(k.st("own_glow_holy"), F(cb + Vector3.UP * 0.36), Vector3(0.012, 0.026, 0.012), Color.WHITE, 4, 6)
-		_window_lancet(k, Vector3(0, FLOOR + 1.15, z1 + 0.006), 0.16, 0.78)
-	else:
-		# rubble on the floor
-		for i in 4:
-			var p := Vector3(0.38 * (1.0 if i % 2 == 0 else -1.0) + 0.04 * i, FLOOR + 0.04, z1 + 0.35 + 0.35 * i)
-			k.blob(k.st("own_stone_hell"), F(p), Vector3(0.09, 0.06, 0.08), Color(HH.HELL["stone"][look].r, HH.HELL["stone"][look].g, HH.HELL["stone"][look].b, 0.6), 4, 8, 0.25)
-
-
-# A small stained-glass lancet on the hall's far wall: coloured panes radiating from a gilt boss, gilt cames round it.
-static func _window_lancet(k, foot: Vector3, hw: float, h: float) -> void:
-	var st: SurfaceTool = k.st("stained")
-	var cols := [Color(0.75, 0.12, 0.16), Color(0.15, 0.3, 0.85), Color(0.95, 0.7, 0.2), Color(0.2, 0.6, 0.35), Color(0.55, 0.25, 0.75)]
-	var pts := _arch(hw, 0.0, h, 4)
-	var c := Vector2(0, h * 0.55)
-	for i in pts.size():
-		var a: Vector2 = pts[i]
-		var b: Vector2 = pts[(i + 1) % pts.size()]
-		k.tri(st, F(foot + Vector3(c.x, c.y, 0)), F(foot + Vector3(a.x, a.y, 0)), F(foot + Vector3(b.x, b.y, 0)), cols[i % cols.size()], Vector3.BACK)
-	var g: SurfaceTool = k.st("gilt")
-	var ring := pts.map(func(p: Vector2) -> Vector3: return F(foot + Vector3(p.x, p.y, 0.008)))
-	ring.append(ring[0])
-	k.tube(g, ring, 0.008, GOLD, 4)
-	k.blob(g, F(foot + Vector3(c.x, c.y, 0.01)), Vector3(0.02, 0.02, 0.008), GOLD, 4, 8)
-
-
-# A door leaf (half the pointed door): the frame T has x across the leaf from its hinge edge (0) to its meeting edge
-# (0.55), y up from the doorway's floor, z out of its face. ragged: its foot burnt away (hell).
-static func _door_leaf(k, T: Transform3D, hv: bool, ragged: bool, rng: RandomNumberGenerator) -> void:
-	var w := 0.54
-	var spring := 2.35 - 1.1 * 0.866 - FLOOR
-	var pts := []
-	var foot := 0.005
-	if ragged:
-		var n := 6
-		for i in n + 1:
-			var x := w * i / n
-			pts.append(Vector2(x, 0.16 + rng.randf_range(0.0, 0.14) * (1.0 if i % 2 == 0 else 0.5)))
-	else:
-		pts.append(Vector2(0, foot))
-		pts.append(Vector2(w, foot))
-	# the meeting edge up to the apex, then the arch down to the hinge edge's top (an arch of radius 1.1 round the far
-	# springing, x = 1.1 here)
-	var top := 2.35 - FLOOR - 0.01
-	for i in 7:
-		var x := w - w * i / 6.0
-		var y := spring + sqrt(maxf(1.1 * 1.1 - (x - 1.1) * (x - 1.1), 0.0)) - 0.01
-		pts.append(Vector2(x, minf(y, top)))
-	var s: SurfaceTool = k.st("paint")
-	var col := Color(0.94, 0.93, 0.9) if hv else Color(0.13, 0.095, 0.08)
-	_plate(k, s, T, pts, 0.045, col)
-	# the joints between its boards, 3 mm proud: thin fillets
-	for j in 3:
-		var x := w * (j + 1) / 4.0
-		var yt := minf(spring + sqrt(maxf(1.21 - (x - 1.1) * (x - 1.1), 0.0)) - 0.03, top - 0.02)
-		var yb := 0.03 if not ragged else 0.32
-		k.cbox(s, F(T * Vector3(x, (yb + yt) * 0.5, 0.0255)), Vector3(0.012, yt - yb, 0.006), 0.002, col.darkened(0.25), T.basis)
-	# its strap hinges on the face, a ring handle near the meeting edge
-	var ms: SurfaceTool = k.st("gilt" if hv else "iron")
-	var mc := GOLD if hv else RUST
-	for yy: float in [0.35, spring - 0.2]:
-		if ragged and yy < 0.5:
-			continue
-		var c := T * Vector3(w * 0.36, yy, 0.026)
-		k.cbox(ms, F(c), Vector3(w * 0.66, 0.05, 0.006), 0.002, mc, T.basis)
-	k.torus(ms, F(T * Vector3(w - 0.09, 1.0, 0.05)), T.basis.z, 0.045, 0.007, mc, 12, 4)
-	k.bar(ms, F(T * Vector3(w - 0.09, 1.045, 0.02)), F(T * Vector3(w - 0.09, 1.045, 0.045)), 0.012, mc, 6)
-
-
 # ================================================================ heaven
 
 static func _heaven(k, look: int, rng: RandomNumberGenerator) -> void:
-	_hall(k, true, look)
-	# the doors folded back against the hall's walls
-	for sx: float in [-1.0, 1.0]:
-		var hinge := Vector3(sx * 0.5, FLOOR, FZ - 0.26)
-		var ang := deg_to_rad(84.0)
-		var across := Vector3(-sx * cos(ang), 0, -sin(ang))   # from the hinge toward the meeting edge
-		# (its face, once the door's outside, now turned to the hall's middle; the right leaf's frame is mirrored)
-		var T := Transform3D(Basis(across, Vector3.UP, across.cross(Vector3.UP).normalized() * -sx), hinge)
-		_door_leaf(k, T, true, false, rng)
 	_belfry_glow(k)
 	_halo(k)
 	_tracery(k, true, look)
@@ -655,21 +527,9 @@ static func _climber(k, rng: RandomNumberGenerator, hv: bool) -> void:
 # ================================================================ hell
 
 static func _hell(k, look: int, rng: RandomNumberGenerator) -> void:
-	_hall(k, false, look)
-	_embers(k, rng)
+	for i in 34:   # (the burnt hall and the torn-off leaves went when the doors were shut, Ted, Dec 19: its random numbers are still drawn, so nothing else moves)
+		rng.randf()
 	_fallen_bell(k)
-	# one leaf hangs off its top hinge, swung in and dropped; the other leans against the tower right of the door
-	var ang := deg_to_rad(38.0)
-	var across := Vector3(cos(ang), 0, -sin(ang))
-	var hinge_top := Vector3(-0.33, FLOOR + 1.85, FZ - 0.26)   # (torn off its lower hinge, the top one wrenched out)
-	var sag := -0.1
-	var B := Basis(across, Vector3.UP, across.cross(Vector3.UP).normalized())
-	var Tsag := Transform3D(Basis(B.z, sag), Vector3.ZERO)
-	var T := Transform3D(Tsag.basis * B, hinge_top + Tsag.basis * (B * Vector3(0, -1.85, 0)))
-	_door_leaf(k, T, false, true, rng)
-	var lean := asin((3.62 - 0.0225 - (FZ + 0.01)) / 2.0)
-	var Tl := Transform3D(Basis(Vector3.RIGHT, -lean), Vector3(0.92, 0.0, 3.62))
-	_door_leaf(k, Tl, false, false, rng)
 	_snapped_chain(k)
 	_cobweb(k, Vector3(TH, 2.15, 2.4), 1.0)
 	_cobweb(k, Vector3(-TH, 1.7, 2.4), -1.0)
@@ -704,21 +564,7 @@ static func _hell(k, look: int, rng: RandomNumberGenerator) -> void:
 	_rubble(k, look, Vector3(0.75, 0.0, -3.45), 0.2, rng, 8)
 
 
-# Embers of a fire on the hall's floor near its far end, charred sticks across them.
-static func _embers(k, rng: RandomNumberGenerator) -> void:
-	var c := Vector3(0.05, FLOOR, HALL_Z + 0.45)
-	var e: SurfaceTool = k.st("ember")
-	for i in 9:
-		var a := rng.randf() * TAU
-		var r := rng.randf_range(0.0, 0.17)
-		k.blob(e, F(c + Vector3(cos(a) * r, 0.018, sin(a) * r)), Vector3(0.05, 0.022, 0.04) * rng.randf_range(0.6, 1.0), Color.WHITE, 3, 6)
-	var o: SurfaceTool = k.st("own_oak_hell")
-	for i in 3:
-		var yaw := TAU * i / 3.0 + 0.3
-		_box(k, o, c + Vector3(0, 0.05 + 0.03 * i, 0), Vector3(0.42, 0.04, 0.045), Color(0.1, 0.08, 0.07), Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, 0.12), 0.006, true)
-
-
-# The bell, fallen through the tower, lying on its side across the doorway's floor, its mouth to the front right; its
+# The bell, fallen through the tower, lying on its side on the ground right of the step, its mouth to the front right; its
 # broken headstock behind it, the clapper thrown clear.
 static func _fallen_bell(k) -> void:
 	var ir: SurfaceTool = k.st("iron")
@@ -728,7 +574,7 @@ static func _fallen_bell(k) -> void:
 	var phi := atan((rm - rc) / L)
 	var hd := Vector3(0.5, 0, 0.866)
 	var ax := (hd * cos(phi) + Vector3.UP * sin(phi)).normalized()
-	var mouth := Vector3(0.06, FLOOR + 0.004 + rm * cos(phi), FZ - 0.03)
+	var mouth := Vector3(1.3, 0.004 + rm * cos(phi), 4.2)
 	var crown := mouth - ax * L
 	var b := _axis(ax)
 	var ver := Color(0.3, 0.4, 0.33)
@@ -740,7 +586,7 @@ static func _fallen_bell(k) -> void:
 	k.torus(ir, F(crown - ax * 0.05), b.x, 0.06, 0.014, IRON, 12, 5)
 	# the headstock: a charred beam on the floor behind it, an iron strap still round it
 	var o: SurfaceTool = k.st("own_oak_hell")
-	var beam_c := Vector3(-0.22, FLOOR + 0.065, 2.32)
+	var beam_c := Vector3(1.95, 0.065, 3.72)
 	var bb := Basis(Vector3.UP, 0.45)
 	_box(k, o, beam_c, Vector3(0.5, 0.12, 0.13), Color(0.14, 0.1, 0.08), bb, 0.01, true)
 	_box(k, ir, beam_c + bb.x * 0.12, Vector3(0.05, 0.134, 0.144), RUST, bb, 0.003)
@@ -1162,7 +1008,7 @@ static func _rubble(k, look: int, c: Vector3, r: float, rng: RandomNumberGenerat
 		k.blob(st, F(p), Vector3(s * 1.2, s * 0.8, s), col, 4, 8, 0.25)
 
 
-# ================================================================ adjust: the doorway opened, glass, the spire
+# ================================================================ adjust: glass, the spire
 
 static var _cache := {}
 
@@ -1173,8 +1019,6 @@ static func adjust(root: Node3D, hv: bool, look: int) -> void:
 		if not (mi.mesh is ArrayMesh):
 			continue
 		match String(mi.name):
-			"Planks":
-				gone.append(mi)   # (the door's leaf: drawn open here)
 			"Glass":
 				if hv:
 					mi.material_override = HH._mat(HH.glass_name(true, look, 1))
@@ -1182,21 +1026,21 @@ static func adjust(root: Node3D, hv: bool, look: int) -> void:
 				if not hv:
 					gone.append(mi)   # (the winged orb lies fallen by the tower)
 			"Iron":
-				mi.mesh = _edit(mi.mesh, "iron%s" % hv, not hv, true, -1)
+				if not hv:
+					mi.mesh = _edit(mi.mesh, "iron", true, -1)
 			"Slate", "Lead":
 				if not hv:
-					mi.mesh = _edit(mi.mesh, "lean", true, false, -1)
+					mi.mesh = _edit(mi.mesh, "lean", true, -1)
 			"Stone":
 				if not hv:
-					mi.mesh = _edit(mi.mesh, "tone", false, false, look)
+					mi.mesh = _edit(mi.mesh, "tone", false, look)
 	for mi: MeshInstance3D in gone:
 		mi.get_parent().remove_child(mi)
 		mi.free()
 
 
-# A cached copy of src: leaned (the spire above its crack; the iron rod bent over besides), with the door's hinges and
-# ring dropped (door), or the hell stone's tones by kind (tone >= 0).
-static func _edit(src: ArrayMesh, tag: String, lean: bool, door: bool, tone: int) -> ArrayMesh:
+# A cached copy of src: leaned (the spire above its crack; the iron rod bent over besides), or the hell stone's tones by kind (tone >= 0).
+static func _edit(src: ArrayMesh, tag: String, lean: bool, tone: int) -> ArrayMesh:
 	var key := "%d:%s:%d" % [src.get_instance_id(), tag, tone]
 	if _cache.has(key):
 		return _cache[key]
@@ -1245,24 +1089,6 @@ static func _edit(src: ArrayMesh, tag: String, lean: bool, door: bool, tone: int
 					var r := clampf(c.get_luminance() / maxf(base.get_luminance(), 0.01), 0.6, 1.4)
 					pc[i] = Color(minf(tc.r * r, 1.0), minf(tc.g * r, 1.0), minf(tc.b * r, 1.0), c.a)
 				arrays[Mesh.ARRAY_COLOR] = pc
-		if door:
-			# drop the triangles of the door's hinges and ring (they hung on the leaf of planks)
-			var idx = arrays[Mesh.ARRAY_INDEX]
-			var tri := PackedInt32Array()
-			if idx == null or (idx as PackedInt32Array).is_empty():
-				for i in vs.size():
-					tri.append(i)
-			else:
-				tri = idx
-			var keep := PackedInt32Array()
-			for i in range(0, tri.size() - 2, 3):
-				var m := (vs[tri[i]] + vs[tri[i + 1]] + vs[tri[i + 2]]) / 3.0
-				if absf(m.x) < 0.62 and m.y < 2.45 and m.z > 2.95 and m.z < 3.25:
-					continue
-				keep.append(tri[i])
-				keep.append(tri[i + 1])
-				keep.append(tri[i + 2])
-			arrays[Mesh.ARRAY_INDEX] = keep
 		var fmt: int = src.surface_get_format(si)
 		var flags := 0
 		for ch in 4:

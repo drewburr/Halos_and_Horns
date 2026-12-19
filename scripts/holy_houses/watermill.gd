@@ -334,31 +334,16 @@ static func _hell(k, C: Dictionary, rng: RandomNumberGenerator, look: int) -> vo
 	var tar: SurfaceTool = k.st("own_tar")
 	var tc := Color(0.03, 0.025, 0.02)
 	var ir: SurfaceTool = k.st("iron")
-	# tar: through the gap in the trough's side and over the edge; down the trestle's leg to a puddle; drips under
-	# the trough; bubbles on the pool; dripping off the buckets
-	var prev := []
-	for i in 5:
-		var t := float(i) / 4.0
-		var y := FY + 0.05 - 0.48 * t
-		var row := [Vector3(1.25 + 0.06 * t, y, ZC + 0.39 + 0.02 * t), Vector3(1.9 - 0.08 * t, y - 0.06 * sin(t * PI), ZC + 0.39 + 0.02 * t)]
-		if i > 0:
-			k.quad(tar, prev[0], prev[1], row[1], row[0], tc, Vector3.BACK)
-		prev = row
-	k.quad(tar, Vector3(1.2, FY + 0.06, ZC + 0.33), Vector3(1.95, FY + 0.06, ZC + 0.33), Vector3(1.9, FY + 0.06, ZC + 0.39), Vector3(1.25, FY + 0.06, ZC + 0.39), tc, Vector3.UP)
-	for i in 9:
-		var y := FY - 0.12 - i * 0.72 + rng.randf_range(-0.1, 0.1)
-		k.blob(tar, Vector3(TX + 0.066, y, ZC + 0.42 + rng.randf_range(-0.03, 0.03)), Vector3(0.012, rng.randf_range(0.18, 0.4), 0.035), tc, 3, 6)
-	k.blob(tar, Vector3(TX + 0.2, 0.012, ZC + 0.45), Vector3(0.3, 0.012, 0.22), tc, 3, 10, 0.2)
-	for x: float in [2.05, 2.6, 3.1]:
-		k.blob(tar, Vector3(x, FY - 0.06, ZC + rng.randf_range(-0.2, 0.2)), Vector3(0.018, 0.06, 0.018), tc, 3, 6)
+	# (no tar leaking down the trestle or dripping off the trough and buckets: Ted, Dec 19; it only pours over the wheel)
+	for i in 30:   # (those drips: its random numbers are still drawn, so nothing else moves)
+		rng.randf()
+	# bubbles on the pool
 	for i in 9:
 		var c := Vector3(rng.randf_range(-2.7, 2.7), 0.07, rng.randf_range(-2.9, -1.1))
 		var r := rng.randf_range(0.03, 0.07)
 		k.blob(tar, c, Vector3(r, r * 0.7, r), tc, 4, 8)
-	for i in 10:
-		var a := deg_to_rad(rng.randf_range(185.0, 265.0))
-		var d := Vector3(cos(a), sin(a), 0)
-		k.blob(tar, WC + d * (WR - 0.03) + Vector3(0, -0.05, rng.randf_range(WZ0 + 0.15, WZ1 - 0.15)), Vector3(0.016, rng.randf_range(0.04, 0.09), 0.016), tc, 3, 6)
+	for i in 30:   # (the drips off the buckets: its random numbers are still drawn, so nothing else moves)
+		rng.randf()
 	# a fish's skeleton on the kerb
 	_fish_bones(k, Vector3(-1.0, 0.14, -0.87), C)
 	# the side door chained and padlocked; teeth: an open sack of them, more spilt in the grass

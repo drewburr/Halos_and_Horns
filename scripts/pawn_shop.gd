@@ -257,7 +257,7 @@ static func dress(root: Node3D, look: int) -> void:
 
 # Buckets into one mesh: HouseKit's materials, the Den's PARTS (lips, gums, teeth, horns) and this shop's own.
 const DEN_BUCKETS := ["tooth", "gum", "horn"]
-const UV_BUCKETS := ["pw_haze", "pw_soot"]
+const UV_BUCKETS := ["pw_haze", "pw_soot", "pw_sign"]
 
 
 static func commit(k: Dictionary, low := false) -> ArrayMesh:
@@ -557,8 +557,41 @@ static func _cloud_arch(k: Dictionary, look: int, c: Dictionary) -> void:
 
 # The name in neon on its backer: the letters (one of them burning at half strength, steady; one breathing slowly),
 # the slogan under them, a tube round the board, a faint glow card behind, two brackets and a transformer box.
+#   Dec 19 (a note: the sign "flickers when the player or builder moves around"): the glow card lay exactly in the backer's
+# drawn face (a looks-only box grows 4 mm), so the two fought; it stands 6 mm off it now. And the Soul Exchange's thin
+# letters and border broke up at a distance: look 0 shows its neon as one picture with mipmaps on a quad
+# (assets/textures/pawn/soul_exchange.png, drawn from _tubes() by tools/make_pawn_sign.gd: run it again after changing
+# the name, slogan, colours or layout), and the picture's X flickers like a tube about to go (SIGN_SHADER).
+const PICTURE := "res://assets/textures/pawn/soul_exchange.png"
+const PIC_SIZE := Vector2(5.5, 1.3)      # what the picture covers, the board's own size
+
+
+# Where the tired letter (the X) is on the picture, left to right, 0..1.
+static func tired_span(look: int) -> Vector2:
+	var TF = load("res://scripts/town_fronts.gd")
+	var nm: String = NAMES[look]
+	var wide: float = float(TF.glyphs(nm)[1])
+	var h := 0.46 * minf(1.0, (SIGN[1] - SIGN[0] - 0.4) / (wide * 0.46))
+	var a: float = -wide * h * 0.5 + float(TF.glyphs(nm.substr(0, TIRED[look]))[1]) * h
+	var b: float = -wide * h * 0.5 + float(TF.glyphs(nm.substr(0, TIRED[look] + 1))[1]) * h
+	return Vector2(a / PIC_SIZE.x + 0.5, b / PIC_SIZE.x + 0.5)
+
+
 static func _neon(k: Dictionary, look: int, c: Dictionary) -> void:
-	var neon := K.s(k, "pw_neon")
+	if look == 0:
+		var mx: float = (SIGN[0] + SIGN[1]) * 0.5
+		var my: float = (SIGN[2] + SIGN[3]) * 0.5
+		var hf := PIC_SIZE * 0.5
+		var pz := HD + 0.118
+		uv_quad(uv_st(k, "pw_sign"), Vector3(mx - hf.x, my - hf.y, pz), Vector3(mx + hf.x, my - hf.y, pz), Vector3(mx + hf.x, my + hf.y, pz),
+				Vector3(mx - hf.x, my + hf.y, pz), Vector3.BACK, Vector2(0, 1), Vector2(1, 0), Color.WHITE)
+	else:
+		_tubes(K.s(k, "pw_neon"), look, c)
+	_sign_fittings(k, c["neon"])
+
+
+# The letters, the slogan and the border tube.
+static func _tubes(neon: SurfaceTool, look: int, c: Dictionary) -> void:
 	var nm: String = NAMES[look]
 	var z := HD + 0.1 + 0.012
 	var mid: float = (SIGN[0] + SIGN[1]) * 0.5
@@ -597,12 +630,21 @@ static func _neon(k: Dictionary, look: int, c: Dictionary) -> void:
 			loop.append(Vector3(float(corner[0]) + cos(a) * r, float(corner[1]) + sin(a) * r, z + 0.02))
 	loop.append(loop[0])
 	DK.tube(neon, loop, 0.012, Color(c["neon2"] if holy(look) else c["neon"], 1.0), 6, false, false)
+
+
+# What holds it: clear posts, the glow card, the transformer box.
+static func _sign_fittings(k: Dictionary, col: Color) -> void:
+	var z := HD + 0.1 + 0.012
+	var x0: float = SIGN[0] + 0.09
+	var x1: float = SIGN[1] - 0.09
+	var y0: float = SIGN[2] + 0.09
+	var y1: float = SIGN[3] - 0.09
 	for p: Vector3 in [Vector3(x0 + 0.6, y1, 0), Vector3(x1 - 0.6, y1, 0), Vector3(x0 + 0.6, y0, 0), Vector3(x1 - 0.6, y0, 0)]:
 		DK.tube(K.s(k, "glass"), [Vector3(p.x, p.y, HD + 0.1), Vector3(p.x, p.y, z + 0.012)], 0.006, Color.WHITE, 5)
 	# the glow card just off the board (mixed over it, faint)
 	var haze := uv_st(k, "pw_haze")
-	uv_quad(haze, Vector3(SIGN[0] + 0.03, SIGN[2] + 0.03, HD + 0.104), Vector3(SIGN[1] - 0.03, SIGN[2] + 0.03, HD + 0.104),
-			Vector3(SIGN[1] - 0.03, SIGN[3] - 0.03, HD + 0.104), Vector3(SIGN[0] + 0.03, SIGN[3] - 0.03, HD + 0.104), Vector3.BACK,
+	uv_quad(haze, Vector3(SIGN[0] + 0.03, SIGN[2] + 0.03, HD + 0.11), Vector3(SIGN[1] - 0.03, SIGN[2] + 0.03, HD + 0.11),
+			Vector3(SIGN[1] - 0.03, SIGN[3] - 0.03, HD + 0.11), Vector3(SIGN[0] + 0.03, SIGN[3] - 0.03, HD + 0.11), Vector3.BACK,
 			Vector2(0, 0), Vector2(1, 1), Color(col, 0.28))
 	# the transformer box on the false front beside the board, and its conduit
 	var iron := K.s(k, "iron")
@@ -753,6 +795,42 @@ void fragment() {
 }
 """
 
+# The Soul Exchange's picture (no glow card in it); between x_at.x and x_at.y and above the slogan is the X: lit, then every few
+# seconds one to three short dips, now and then out for a second (at most about two flashes a second).
+const SIGN_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_back, shadows_disabled;
+uniform sampler2D pic : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform vec2 x_at = vec2(0.4, 0.5);
+
+float hh(float k, float j) {
+	uint h = uint(int(k) + 4096) * 1597334677u ^ uint(int(j) + 64) * 3812015801u;
+	h = (h ^ (h >> 16u)) * 2246822519u;
+	return float((h ^ (h >> 13u)) & 65535u) / 65535.0;
+}
+float tube(float t) {
+	const float P = 5.0;
+	float k = floor(t / P);
+	float s = t - k * P - hh(k, 0.0) * 1.4;
+	if (s < 0.0) { return 1.0; }
+	float n = 1.0 + floor(hh(k, 1.0) * 2.99);
+	float i = floor(s / 0.45);
+	if (i < n) {
+		return s - i * 0.45 < 0.17 + 0.1 * hh(k, 2.0 + i) ? 0.25 * hh(k, 6.0 + i) : 0.6 + 0.4 * hh(k, 10.0 + i);
+	}
+	s -= n * 0.45;
+	float len = 0.5 + 1.1 * hh(k, 14.0);
+	if (hh(k, 15.0) < 0.45 && s < len + 0.2) { return s < len ? 0.0 : 0.5; }
+	return 1.0;
+}
+void fragment() {
+	vec4 c = texture(pic, UV);
+	float is_x = step(x_at.x, UV.x) * step(UV.x, x_at.y) * step(UV.y, 0.62) * step(0.1, UV.y);
+	ALBEDO = mix(c.rgb, mix(pow(vec3(0.2, 0.06, 0.05), vec3(2.2)), c.rgb, tube(TIME)), is_x);
+	ALPHA = c.a;
+}
+"""
+
 # The faint glow round the neon: a card over the backer, mixed (not added) and strongest in its middle.
 const HAZE_SHADER := """
 shader_type spatial;
@@ -809,6 +887,13 @@ static func material(m: String) -> Material:
 		return _mats[m]
 	var out: Material
 	match m:
+		"pw_sign":
+			var sm := ShaderMaterial.new()
+			sm.shader = _shader(m, SIGN_SHADER)
+			sm.set_shader_parameter("pic", load(PICTURE))
+			sm.set_shader_parameter("x_at", tired_span(0))
+			sm.render_priority = 1   # (over the glow card)
+			out = sm
 		"pw_neon", "pw_haze", "pw_soot":
 			var sm := ShaderMaterial.new()
 			sm.shader = _shader(m, {"pw_neon": NEON_SHADER, "pw_haze": HAZE_SHADER, "pw_soot": SOOT_SHADER}[m])

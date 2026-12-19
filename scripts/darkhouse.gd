@@ -1413,14 +1413,9 @@ void fragment() {
 		// soot and damp running down the tower in long streaks, and the stone darker low down where the ooze has soaked it
 		col *= 1.0 - 0.32 * smoothstep(0.55, 0.9, dk_n(vec2(q.x * 2.2, q.y * 0.12) + 31.0)) * ((mode == 0) ? 1.0 : 0.4);
 		col *= 1.0 - 0.35 * stain;
-		// ooze: welling out of the joints where a patch is festering, running down from them in drips that end in a drop
+		// ooze: welling out of the joints where a patch is festering (no drips: Ted, Dec 19)
 		float oz_here = smoothstep(0.5, 0.72, dk_n(q * 0.45 + 9.3) * 0.7 + dk_n(q * 1.9 + 3.0) * 0.3) * ((mode == 0) ? 1.0 : 0.55);
-		float dw = 0.008 + 0.012 * dk_h(cell + 17.0);
-		float dl = rh * (0.25 + 0.7 * dk_h(cell + 19.0)) * oz_here;
-		float has = step(0.55, dk_h(cell + 21.0)) * step(0.02, dl) * (mode == 0 ? 1.0 : 0.0);
-		float drip = smoothstep(dw, dw * 0.4, abs(fx - sx)) * (1.0 - smoothstep(dl * 0.75, dl, below)) * has;
-		drip = max(drip, smoothstep(dw * 1.7, dw * 1.1, length(vec2(fx - sx, below - dl * 0.85))) * has);
-		float oz = max(joint * oz_here, drip) * (1.0 - gone);
+		float oz = joint * oz_here * (1.0 - gone);
 		// the dry joints are dark, sunk; a block fallen out is a black socket
 		col *= 1.0 - 0.55 * joint * (1.0 - oz);
 		height -= joint * 0.006;
@@ -1439,7 +1434,7 @@ void fragment() {
 		rough = mix(0.9, 0.3, oz);
 		spec = mix(0.3, 0.45, oz);
 		height += oz * 0.0015;
-		float core = joint * (1.0 - smoothstep(0.0, jw * 0.45, dj)) * oz_here + drip * 0.35;
+		float core = joint * (1.0 - smoothstep(0.0, jw * 0.45, dj)) * oz_here;
 		emit = ooze_glow * glow * core * (0.85 + 0.15 * sin(TIME * 0.7 + q.x * 0.9 + q.y * 0.5)) * (1.0 - gone);
 	} else if (mode == 2) {
 		float g = dk_n(q * 3.0) * 0.6 + dk_n(q * 11.0) * 0.4;
