@@ -4,12 +4,13 @@
 # six-sided prisms of ice standing on end, tapering to a point below, a bevelled point on top, flat facets in a few
 # blues, light cyan on top, a white star of a glint):
 #   - 0 snowflakes drifting down round him, swaying and turning (left where they fell from, so running he trails them);
-#   - 1 ice crystals floating round him at his middle, each turning slowly about its own long axis as it goes round
-#     (so its facets slide across it, a face at a time catching the light), rocking a little: drawn in the sprite as a
-#     real six-sided prism seen from the side, flat cel-shaded facets (light cyan, pale blue, mid blue, deep blue by
-#     how each faces the light), a pale line along each edge, a white star glinting on its top that brightens and
-#     dims slowly (about 5 s). Bigger than the old splinters (and fewer), narrow sprites so the pixels go on the
-#     crystal. They go where he goes;
+#   - 1 ice crystals forming round him at his middle, each turning slowly about its own long axis (so its facets
+#     slide across it, a face at a time catching the light), rocking a little: drawn in the sprite as a real six-sided
+#     prism seen from the side, flat cel-shaded facets (light cyan, pale blue, mid blue, deep blue by how each faces
+#     the light), a pale line along each edge, a white star glinting on its top that brightens and dims slowly (about
+#     5 s). Each has a life of about 4 s (Dec 18; Ted: "too large and kinda boring. Can we have them first appear
+#     small, then grow to about 65% (maximum) as big as they do now, and then shrink and disappear?"), then forms
+#     again elsewhere; their ages are mixed round the ring. Running, they stay where they formed and shrink there;
 #   - 2 cold mist rolling off him along the ground, spreading and thinning (left behind as he runs).
 # Sizes, counts and speeds are first guesses, by eye.
 #
@@ -38,7 +39,7 @@
 extends RefCounted
 
 const LABEL := "Rime"
-const PARTS := [28, 12, 8]   # snowflakes, ice crystals, mist (48)
+const PARTS := [28, 16, 8]   # snowflakes, ice crystals, mist (52)
 
 const HELPERS := """
 // An ice crystal (Ted's picture, Dec 17) in its sprite, q in its own height units (y -1..1 up, x across): a long
@@ -102,16 +103,20 @@ const VERTEX := """
 			ex = tm * (0.4 + 0.5 * rnd) + rnd * 6.0;
 			fade = smoothstep(0.0, 0.15, age) * (1.0 - smoothstep(0.82, 1.0, age));
 		} else if (part == 1) {
-			// ice crystals floating slowly round him at his middle, bobbing, each turning about its own long axis
-			float an = s1 * 6.2832 + tm * (0.26 + 0.1 * s2);
-			float r = 0.58 + 0.06 * sin(tm * 0.5 + s2 * 6.0);
-			pc = vec3(cos(an) * r, 0.6 + s3 * 0.9 + 0.06 * sin(tm * 0.7 + s1 * 9.0), sin(an) * r);
-			sz = 0.25 + 0.1 * s2;
+			// ice crystals forming in the air round him at his middle: each grows from a speck, hangs a moment, then
+			// shrinks away and forms again somewhere else, turning about its own long axis all the while
+			P = mix(3.4, 4.6, s2); t = tm / P + fract(s1 * 5.0); cy = floor(t); age = fract(t);
+			rnd = hf(cy, s3 + 0.17);   // (its shape and lean too: another crystal every life)
+			float an = s1 * 6.2832 + tm * 0.26 + (rnd - 0.5) * 1.1;
+			float r = 0.5 + 0.2 * hf(cy, s3 + 0.41);
+			pc = vec3(cos(an) * r, 0.5 + 1.05 * hf(cy, s3 + 0.73) + 0.1 * age, sin(an) * r);
+			// (one formed on the run grows quicker: at the standing pace it was full size only 10 m behind him)
+			float quick = smoothstep(0.5, 1.5, aura_speed(age * P));
+			float grown = smoothstep(0.0, mix(0.42, 0.13, quick), age) * (1.0 - smoothstep(mix(0.6, 0.3, quick), 1.0, age));
+			sz = (0.25 + 0.1 * s2) * 0.65 * grown;   // (at most 65% of the first ones: Ted, Dec 17)
 			asp = vec2(0.6, 1.0);   // (narrow, so the pixels go on the crystal: the fragment's 0.6 matches)
 			ex = tm * (0.3 + 0.25 * s3) + s2 * 6.0;   // its turn about its long axis (a whole turn in 13-20 s)
-			rnd = s2;
-			fade = 1.0;
-			trail = 0.0;   // (no life of their own: standing they go round him, moving they are shed along his path)
+			fade = smoothstep(0.0, 0.05, age) * (1.0 - smoothstep(0.95, 1.0, age));   // (a speck never pops)
 		} else {
 			// cold mist rolling off him along the ground, spreading and thinning
 			P = mix(3.2, 4.6, s2); t = tm / P + s1; cy = floor(t); age = fract(t); rnd = hf(cy, s3);
