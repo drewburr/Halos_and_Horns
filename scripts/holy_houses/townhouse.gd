@@ -270,7 +270,7 @@ static func _flowers(k, side: String, u: float, top: float, rng: RandomNumberGen
 		var base := _p(side, u + du, top + 0.03, 0.27)
 		var tip := base + Vector3.UP * rng.randf_range(0.22, 0.3) + o * 0.03
 		k.tube(p, [base, tip], 0.004, Color(0.3, 0.5, 0.24), 4)
-		k.lathe(p, [[0.0, 0.0, Color(0.9, 0.88, 0.7)], [0.006, 0.0], [0.01, 0.04, WHITE], [0.03, 0.075], [0.026, 0.08]], 8, tip, Callable(), _yb(Vector3.UP + o * 0.5))
+		k.lathe(p, [[0.0, 0.0, Color(0.9, 0.88, 0.7)], [0.006, 0.0], [0.01, 0.04, WHITE], [0.03, 0.075], [0.026, 0.08, null, true], [0.0, 0.05]], 8, tip, Callable(), _yb(Vector3.UP + o * 0.5))
 	# ivy over the box's front
 	for i in 2:
 		var du := -0.35 + i * 0.7 + rng.randf_range(-0.08, 0.08)
@@ -382,6 +382,20 @@ static func _along(side: String) -> Vector3:
 	return Vector3.RIGHT if side == "front" or side == "back" else Vector3.BACK
 
 
+# k.tube through pts, broken into separate capped tubes at a joint so sharp that the rings there would fold (a
+# segment running back against the joint's averaged ring turns its faces inside out).
+static func _tube(k, st: SurfaceTool, pts: Array, r: float, col: Color, n: int) -> void:
+	var run := [pts[0]]
+	for i in range(1, pts.size()):
+		run.append(pts[i])
+		if i < pts.size() - 1:
+			var t: Vector3 = ((pts[i + 1] as Vector3) - (pts[i - 1] as Vector3)).normalized()
+			if ((pts[i] as Vector3) - (pts[i - 1] as Vector3)).dot(t) < 3.0 * r or ((pts[i + 1] as Vector3) - (pts[i] as Vector3)).dot(t) < 3.0 * r:
+				k.tube(st, run, r, col, n)
+				run = [pts[i]]
+	k.tube(st, run, r, col, n)
+
+
 # Half-sizes given as (along the wall, up, out of it) to world axes.
 static func _flat(side: String, r: Vector3) -> Vector3:
 	return r if side == "front" or side == "back" else Vector3(r.z, r.y, r.x)
@@ -420,12 +434,12 @@ static func _lilies(k, soil: Vector3, rng: RandomNumberGenerator, hv: bool) -> v
 		if hv:
 			var tip := base + Vector3.UP * rng.randf_range(0.42, 0.58) + d * 0.1
 			k.tube(p, [base, base + Vector3.UP * 0.25 + d * 0.03, tip], 0.005, Color(0.3, 0.48, 0.22), 5)
-			k.lathe(p, [[0.0, 0.0, Color(0.92, 0.88, 0.6)], [0.007, 0.0], [0.012, 0.05, WHITE], [0.038, 0.1], [0.033, 0.106]], 8, tip, Callable(), _yb(Vector3.UP + d * 0.9))
+			k.lathe(p, [[0.0, 0.0, Color(0.92, 0.88, 0.6)], [0.007, 0.0], [0.012, 0.05, WHITE], [0.038, 0.1], [0.033, 0.106, null, true], [0.0, 0.065]], 8, tip, Callable(), _yb(Vector3.UP + d * 0.9))
 			k.blob(p, base + Vector3.UP * 0.12 + d * 0.06, Vector3(0.025, 0.11, 0.025), LEAF, 4, 8)
 		else:
 			var hgt := rng.randf_range(0.25, 0.45)
 			var tip := base + Vector3.UP * hgt * 0.7 + d * 0.16
-			k.tube(p, [base, base + Vector3.UP * hgt, tip], 0.005, _jit(DEAD, rng, 0.2), 4)
+			_tube(k, p, [base, base + Vector3.UP * hgt, tip], 0.005, _jit(DEAD, rng, 0.2), 4)
 			k.blob(p, tip, Vector3(0.02, 0.025, 0.02), Color(0.07, 0.05, 0.04), 4, 8)
 
 
@@ -580,7 +594,7 @@ static func _rubble(k, look: int, rng: RandomNumberGenerator) -> void:
 		k.cbox(p, at, Vector3(0.215, 0.065, 0.102), 0.012, _jit(brick, rng, 0.2), Basis(Vector3.UP, rng.randf_range(0, TAU)))
 	# a chimney pot fallen off the right stack, broken, by the right wall
 	var pot := Color(0.38, 0.27, 0.22)
-	k.lathe(p, [[0.13, 0.0, pot.darkened(0.12)], [0.12, 0.05, pot], [0.1, 0.3], [0.12, 0.34], [0.12, 0.36, pot.darkened(0.3)], [0.08, 0.36, Color(0.06, 0.05, 0.05)], [0.07, 0.2], [0.0, 0.2]], 12, Vector3(4.28, 0.13, 2.6), Callable(), _yb(Vector3(0.1, 0.02, -1.0)))
+	k.lathe(p, [[0.0, 0.0, Color(0.06, 0.05, 0.05)], [0.13, 0.0, pot.darkened(0.12)], [0.12, 0.05, pot], [0.1, 0.3], [0.12, 0.34], [0.12, 0.36, pot.darkened(0.3)], [0.08, 0.36, Color(0.06, 0.05, 0.05)], [0.07, 0.2], [0.0, 0.2]], 12, Vector3(4.28, 0.13, 2.6), Callable(), _yb(Vector3(0.1, 0.02, -1.0)))
 	for i in 3:
 		k.cbox(p, Vector3(4.22 + i * 0.05, 0.01, 2.15 - i * 0.12), Vector3(0.09, 0.012, 0.06), 0.003, pot, Basis(Vector3.UP, i * 1.1))
 
