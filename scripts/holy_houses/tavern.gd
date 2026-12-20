@@ -437,8 +437,8 @@ static func _pool(k, c: Vector3, r: float, sq: float, col: Color, rng: RandomNum
 	var cc := Color(col.r, col.g, col.b, col.a)
 	var ce := Color(col.r, col.g, col.b, col.a * 0.4)
 	for i in n:
-		# (clockwise from above: Godot's front faces)
-		for v: Array in [[c, cc], [rim[(i + 1) % n], ce], [rim[i], ce]]:
+		# (clockwise from above: Godot's front faces; Dec 20: it was the other way round, the pool faced down)
+		for v: Array in [[c, cc], [rim[i], ce], [rim[(i + 1) % n], ce]]:
 			st.set_normal(Vector3.UP)
 			st.set_color(v[1])
 			st.set_uv(Vector2.ZERO)
@@ -622,7 +622,8 @@ static func _window_box(k, T: Transform3D, C: Dictionary, rng: RandomNumberGener
 	# ivy over the front edge
 	for i in 5:
 		var x := -0.34 + 0.17 * i + rng.randf_range(-0.03, 0.03)
-		var pts := [T * Vector3(x, y + 0.065, 0.19), T * Vector3(x, y + 0.08, 0.225), T * Vector3(x + 0.02, y - 0.05, 0.228), T * Vector3(x - 0.01, y - 0.17 - rng.randf_range(0.0, 0.1), 0.226)]
+		# (Dec 20: a gentler bend over the lip: the old hairpin turned the tube's first stretch inside out)
+		var pts := [T * Vector3(x, y + 0.065, 0.17), T * Vector3(x, y + 0.075, 0.228), T * Vector3(x + 0.02, y - 0.05, 0.228), T * Vector3(x - 0.01, y - 0.17 - rng.randf_range(0.0, 0.1), 0.226)]
 		_tube(k, st, pts, 0.004, C["ivy"].darkened(0.2), 4)
 		for j in range(1, 4):
 			var p: Vector3 = pts[j]
@@ -664,8 +665,10 @@ static func _pail(k, C: Dictionary) -> void:
 	var g: SurfaceTool = k.st("gilt")
 	for y: float in [0.06, 0.26]:
 		var r := lerpf(0.14, 0.17, (y - 0.004) / 0.296)
-		_lathe(k, g, [[r + 0.002, y - 0.012, GOLD], [r + 0.01, y - 0.008], [r + 0.01, y + 0.008], [r + 0.002, y + 0.012]], 18, PAIL)
-	_lathe(k, k.st("own_glow_holy"), [[0.0, 0.0, Color.WHITE], [0.15, 0.0]], 16, PAIL + Vector3(0, 0.25, 0))
+		# (Dec 20: the hoop's inner edges sunk in the pail's wall, and the ambrosia traced inward so it faces up, its rim
+		# in the wall: no gap to look through into either's back)
+		_lathe(k, g, [[r - 0.003, y - 0.012, GOLD], [r + 0.01, y - 0.008], [r + 0.01, y + 0.008], [r - 0.003, y + 0.012]], 18, PAIL)
+	_lathe(k, k.st("own_glow_holy"), [[0.157, 0.0, Color.WHITE], [0.0, 0.0]], 16, PAIL + Vector3(0, 0.25, 0))
 	_tube(k, g, [PAIL + Vector3(-0.165, 0.28, 0), PAIL + Vector3(-0.12, 0.42, 0), PAIL + Vector3(0, 0.46, 0), PAIL + Vector3(0.12, 0.42, 0), PAIL + Vector3(0.165, 0.28, 0)], 0.006, GOLD, 5)
 
 
@@ -742,7 +745,7 @@ static func _vine(k, C: Dictionary, rng: RandomNumberGenerator, hv: bool) -> voi
 	var tub := Vector3(-2.3, FY, -2.72)
 	var tcol: Color = Color(0.82, 0.8, 0.76) if hv else Color(0.3, 0.26, 0.22)
 	_lathe(k, k.st("own_stone_holy" if hv else "own_stone_hell"), [[0.0, 0.004, Color(tcol.r, tcol.g, tcol.b, 0.2)], [0.15, 0.004], [0.18, 0.3], [0.165, 0.3, null, true], [0.15, 0.26], [0.0, 0.26]], 16, tub)
-	_lathe(k, st, [[0.0, 0.0, C["soil"] if hv else Color(0.12, 0.09, 0.07)], [0.155, 0.0]], 16, tub + Vector3(0, 0.268, 0))
+	_lathe(k, st, [[0.155, 0.0, C["soil"] if hv else Color(0.12, 0.09, 0.07)], [0.0, 0.0]], 16, tub + Vector3(0, 0.268, 0))   # (traced inward: faces up)
 	var z := ZB - 0.07
 	var trunk := _cane(rng, [tub + Vector3(0, 0.27, 0.05), Vector3(-2.28, 1.9, z), Vector3(-2.35, 2.5, z), Vector3(-2.25, 3.0, z), Vector3(-2.1, 3.3, z)], 0.03)
 	var bark: Color = Color(0.4, 0.3, 0.2) if hv else Color(0.18, 0.13, 0.1)
@@ -788,7 +791,7 @@ static func _hell(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 		_box(k, k.st("paint"), Vector3(-0.6 + cos(a) * 0.15, 0.2875 + 0.008 + 0.004 * i, 3.82 + sin(a) * 0.1), Vector3(0.06, 0.008, 0.045), Color(0.55, 0.4, 0.28), Basis(Vector3.UP, a) * Basis(Vector3.BACK, 0.2), 0.002)
 	_rubble(k, Vector3(-3.15, 0.0, 2.95), 0.28, C, rng, 10)
 	_rubble(k, Vector3(2.9, 0.0, 2.9), 0.2, C, rng, 6)
-	_pool(k, PAIL + Vector3(0, 0.001, 0), 0.5, 0.75, C["wet"], rng)
+	_pool(k, PAIL + Vector3(0, 0.004, 0), 0.5, 0.75, C["wet"], rng)
 	# windows: the front left boarded, cobwebs at the front right; one side window boarded, the other's shutter hanging
 	# off one hinge; the back window boarded
 	_boarded(k, _frame(Vector3(-2.15, 0.0, ZT), Vector3.RIGHT, Vector3.BACK), 0.35, 2.0, 2.75, C, rng)
@@ -810,7 +813,7 @@ static func _hell(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	_cobweb(k, Vector3(3.3, 4.2, 2.32), Vector3.DOWN, Vector3.FORWARD, 0.25, C["web"])
 	_vine(k, C, rng, false)
 	_rubble(k, Vector3(0.6, 0.0, -3.3), 0.25, C, rng, 8)
-	_pool(k, Vector3(-1.12, 0.001, -3.65), 0.6, 0.5, C["wet"], rng)
+	_pool(k, Vector3(-1.12, 0.004, -3.65), 0.6, 0.5, C["wet"], rng)
 
 
 # The sign: its cask and rods gone (adjust); the board hangs by one chain off the bracket, split, a goblet daubed on it.
@@ -836,14 +839,16 @@ static func _hell_sign(k, C: Dictionary) -> void:
 	var pts := []
 	for v: Vector2 in [Vector2(-0.09, 0.15), Vector2(0.09, 0.15), Vector2(0.07, 0.07), Vector2(0.015, 0.03), Vector2(0.015, -0.06), Vector2(0.06, -0.09), Vector2(-0.06, -0.09), Vector2(-0.015, -0.06), Vector2(-0.015, 0.03), Vector2(-0.07, 0.07)]:
 		pts.append(P.call(Vector3(ex, -0.22 + v.y, 0.22 + v.x)))
-	var g := Vector3.ZERO
-	for p: Vector3 in pts:
-		g += p
-	g /= pts.size()
 	var n := B * Vector3.RIGHT
 	var st: SurfaceTool = k.st("paint")
-	for i in pts.size():
-		k.tri(st, F(g), F(pts[i]), F(pts[(i + 1) % pts.size()]), red, n)
+	# (Dec 20: drawn as three convex pieces, cup, stem and foot: a fan from the middle of this concave outline folded
+	# over itself at the stem)
+	# over itself at the stem); a back on the same corners, as the split between the boards shows it from behind
+	for side: float in [1.0, -1.0]:
+		k.grp(st)
+		for f: Array in [[0, 1, 2, 3, 8, 9], [3, 4, 7, 8], [4, 5, 6, 7]]:
+			for i in range(1, f.size() - 1):
+				k.tri(st, F(pts[f[0]]), F(pts[f[i]]), F(pts[f[i + 1]]), red, n * side)
 
 
 # The tun gone rotten: two staves of its head sprung, wet streaks down it, a band burst and peeling off its side,

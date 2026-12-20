@@ -390,8 +390,10 @@ static func _urn(k, at: Vector3, look: int, rng: RandomNumberGenerator) -> void:
 			var root := top + Vector3(cos(a) * 0.07, -0.05, sin(a) * 0.07)
 			var lobes := func(t: float) -> float: return absf(cos(t * 2.5))
 			var tint := Color(1.0, 0.8, 0.58).lerp(Color(1.0, 0.9, 0.7), rng.randf())
-			k.lathe(s, [[0.007, 0.0, LEAF2], [0.012, 0.06], [0.014, 0.1, tint.lightened(0.3)], [0.024, 0.2, tint], [0.05, 0.26, null, false, 0.3], [0.075, 0.29, null, false, 0.6]], 12, F(root), lobes, _axis(hang))
-			k.lathe(s, [[0.07, 0.288, tint.darkened(0.12), false, 0.6], [0.046, 0.258, null, false, 0.3], [0.02, 0.19], [0.0, 0.14]], 12, F(root), lobes, _axis(hang))
+			# (Dec 20: closed: the outside starts from a point and the inside starts on the outside's lip, so the two
+			# meet; a 5 mm gap round the lip showed both sheets' backs)
+			k.lathe(s, [[0.0, 0.0, LEAF2], [0.012, 0.06], [0.014, 0.1, tint.lightened(0.3)], [0.024, 0.2, tint], [0.05, 0.26, null, false, 0.3], [0.075, 0.29, null, false, 0.6]], 12, F(root), lobes, _axis(hang))
+			k.lathe(s, [[0.075, 0.29, tint.darkened(0.12), false, 0.6], [0.046, 0.258, null, false, 0.3], [0.02, 0.19], [0.0, 0.14]], 12, F(root), lobes, _axis(hang))
 
 
 # A broad oval leaf (both sides), from root along dir, cupped a little, its face turned up.
@@ -442,7 +444,10 @@ static func _lily_bed(k, look: int, rng: RandomNumberGenerator, c: Vector3, half
 	var st: SurfaceTool = k.st("own_stone_holy")
 	var sc := Color(0.93, 0.91, 0.87, 0.2) if look == 0 else Color(0.95, 0.87, 0.74, 0.2)
 	var s: SurfaceTool = k.st("paint")
-	k.quad(s, F(c + Vector3(-half.x, 0.012, -half.y)), F(c + Vector3(half.x, 0.012, -half.y)), F(c + Vector3(half.x, 0.012, half.y)), F(c + Vector3(-half.x, 0.012, half.y)), SOIL, Vector3.UP)
+	# (Dec 20: an underside on the same corners, its own smoothing group: a closed card, no open rim under the kerb)
+	for o: Vector3 in [Vector3.UP, Vector3.DOWN]:
+		k.grp(s)
+		k.quad(s, F(c + Vector3(-half.x, 0.012, -half.y)), F(c + Vector3(half.x, 0.012, -half.y)), F(c + Vector3(half.x, 0.012, half.y)), F(c + Vector3(-half.x, 0.012, half.y)), SOIL, o)
 	for sz: float in [-1.0, 1.0]:
 		_box(k, st, c + Vector3(0, 0.035, sz * (half.y + 0.025)), Vector3(half.x * 2.0 + 0.1, 0.07, 0.05), sc, Basis(), 0.008)
 	for sx: float in [-1.0, 1.0]:
@@ -467,8 +472,9 @@ static func _lily(k, s: SurfaceTool, base: Vector3, h: float, face: Vector3, rng
 	var dir := (face + Vector3.UP * 0.25).normalized()
 	var b := _axis(dir)
 	var lobes := func(a: float) -> float: return absf(cos(a * 3.0))
-	k.lathe(s, [[0.006, 0.0, PETAL.darkened(0.1)], [0.011, 0.022], [0.02, 0.045, PETAL], [0.036, 0.064, null, false, 0.35], [0.05, 0.072, null, false, 0.6]], 10, F(top), lobes, b)
-	k.lathe(s, [[0.046, 0.072, PETAL.darkened(0.05), false, 0.6], [0.033, 0.064, null, false, 0.35], [0.018, 0.046], [0.0, 0.02]], 10, F(top), lobes, b)
+	# (Dec 20: closed as the urn's trumpets: from a point, the inside starting on the outside's lip)
+	k.lathe(s, [[0.0, 0.0, PETAL.darkened(0.1)], [0.011, 0.022], [0.02, 0.045, PETAL], [0.036, 0.064, null, false, 0.35], [0.05, 0.072, null, false, 0.6]], 10, F(top), lobes, b)
+	k.lathe(s, [[0.05, 0.072, PETAL.darkened(0.05), false, 0.6], [0.033, 0.064, null, false, 0.35], [0.018, 0.046], [0.0, 0.02]], 10, F(top), lobes, b)
 	for i in 3:
 		var a := TAU * i / 3.0
 		var tip := top + b * Vector3(cos(a) * 0.013, 0.064, sin(a) * 0.013)
@@ -508,7 +514,20 @@ static func _climber(k, rng: RandomNumberGenerator, hv: bool) -> void:
 			fine.append(a)
 			fine.append(a.lerp(b, 0.5) + Vector3(rng.randf_range(-0.03, 0.03), 0, 0))
 		fine.append(pts[-1])
-		_tube(k, s, fine, 0.013, col, 5)
+		# (Dec 20: where a cane turns back on itself (hell's tips bend down again) it loops out from the wall in four
+		# steps: one hairpin corner turned the tube's last stretch inside out. Only the tube: no random draws added.)
+		var tp := fine.duplicate()
+		var i := 1
+		while i < tp.size() - 1:
+			var P: Vector3 = tp[i]
+			var u: Vector3 = (P - (tp[i - 1] as Vector3)).normalized()
+			if u.dot(((tp[i + 1] as Vector3) - P).normalized()) < -0.3:
+				for q in range(4, 0, -1):
+					var th := q * PI / 4.0
+					tp.insert(i + 1, P + u * 0.03 * sin(th) + Vector3.FORWARD * 0.03 * (1.0 - cos(th)))
+				i += 4
+			i += 1
+		_tube(k, s, tp, 0.013, col, 5)
 		for j in range(1, fine.size()):
 			var p: Vector3 = fine[j]
 			var t := ((fine[j] as Vector3) - (fine[j - 1] as Vector3)).normalized()
@@ -941,7 +960,11 @@ static func _dead_stalks(k, c: Vector3, rng: RandomNumberGenerator) -> void:
 		var lean := Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)).normalized()
 		var top := p + Vector3.UP * h + lean * 0.06
 		var droop := top + lean * 0.05 - Vector3.UP * 0.06
-		_tube(k, s, [p, p + Vector3.UP * h * 0.6 + lean * 0.02, top, droop], 0.0045, DEAD.lightened(rng.randf_range(0.0, 0.1)), 4)
+		# (Dec 20: the bend over the top in short even steps: the sharp turn from the long stalk down into the droop
+		# turned the tube inside out there); and a first step from 1 cm under the grass, leant, so the tube's sides start
+		# square to the lean (from a straight-up start they lay along it and twisted flat at the droop)
+		var mid := p + Vector3.UP * h * 0.6 + lean * 0.02
+		_tube(k, s, [p - Vector3.UP * 0.01 - lean * 0.004, p, mid, top - (top - mid).normalized() * 0.035, top, top + lean * 0.035 + Vector3.UP * 0.005, droop], 0.0045, DEAD.lightened(rng.randf_range(0.0, 0.1)), 4)
 		k.blob(s, F(droop), Vector3(0.014, 0.018, 0.014), Color(0.18, 0.13, 0.09), 3, 6)
 		_leaf(k, s, p + Vector3.UP * 0.05, (lean + Vector3.DOWN * 0.4).normalized(), Vector3.UP, 0.09, 0.02, Color(0.3, 0.22, 0.13))
 
