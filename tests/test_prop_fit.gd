@@ -158,6 +158,34 @@ func _run() -> void:
 	check(not player._fit_on and player.shape_node.basis.y.dot(Vector3.UP) > 0.99, "back in the open the keys' box lies flat again")
 	check(player.prop_pose().basis.y.dot(Vector3.UP) > 0.97, "...and so does the look (%.2f)" % player.prop_pose().basis.y.dot(Vector3.UP))
 
+	# ---- Over a seam (Dec 20, Ted: a disco ball rolled one way along Muffy's Town's road and not back: two road pieces
+	# a mm or two apart in height, and the flat bottom of its shape caught the higher one's edge) ----
+	var seam := [_slab(ORG + Vector3(30, -0.5, 30), Vector3(6, 1, 4)), _slab(ORG + Vector3(36, -0.498, 30), Vector3(6, 1, 4))]
+	await frames(3)
+	for t: String in ["party_disco_ball", "crate", ""]:
+		for way: float in [1.0, -1.0]:
+			player.unpossess()
+			player.test_input = {}
+			await frames(2)
+			var from := ORG + Vector3(33.0 - way * 1.5, 0.05, 30)
+			player.global_position = from
+			player.velocity = Vector3.ZERO
+			player.rotation.y = 0.0
+			await frames(2)
+			if t != "":
+				player.force_possess(t)
+			await frames(10)
+			for i in 90:
+				player.pivot.rotation.y = wrapf((-PI * 0.5 if way > 0.0 else PI * 0.5) - player.rotation.y, -PI, PI)
+				player.test_input = {"dir": Vector2(0, -1)}
+				await frames(1)
+			player.test_input = {}
+			var got: float = (player.global_position.x - from.x) * way
+			check(got > 2.5, "%s goes %s over a 2 mm seam between two floors (%.2f m)" % [t if t != "" else "the demon", "up" if way > 0.0 else "down", got])
+	for s: Node in seam:
+		s.queue_free()
+	await frames(2)
+
 	# ---- Other screens lie its box the way it's drawn ----
 	var tip := Basis(Vector3.RIGHT, PI * 0.5)
 	var rp: Node3D = load("res://scripts/remote_player.gd").new()
