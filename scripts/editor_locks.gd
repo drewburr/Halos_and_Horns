@@ -293,3 +293,54 @@ static func _shape(p: Vector2, open: bool, aa: float) -> Color:
 	col = dark.lerp(col, c)
 	col.a = lerpf(cov.call(shape - 0.09) * 0.85, 1.0, c)
 	return col
+
+
+# ---- padlocks over the settings a lock blocks (Ted, RL 27 note 8, Dec 19-20: "can you add the same padlock overlay
+# over every setting that you cannot adjust while the lock is also selected. It would need to be faint enough so you
+# could still see through it... For things that have an x, y, z, a rectangular box with the padlock overlay in the very
+# center of the box... try to minimize how many of the images there are"). `wrap(content)` puts a see-through box
+# over `content` (one over all three x/y/z rows, one over the buttons a lock stops, one over a prop's size), shown by
+# `show(on)`; it takes the clicks while shown, so nothing under it changes by accident.
+
+class Cover extends Control:
+	var on := false
+
+	func _init() -> void:
+		name = "LockCover"
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tooltip_text = "Locked in place: untick \"Locked in place (K)\" at the top (or press K) to change these"
+		visible = false
+
+	func show_lock(v: bool) -> void:
+		on = v
+		visible = v
+		mouse_filter = Control.MOUSE_FILTER_STOP if v else Control.MOUSE_FILTER_IGNORE
+		queue_redraw()
+
+	func _draw() -> void:
+		var r := Rect2(Vector2.ZERO, size).grow(-1.0)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.1, 0.08, 0.03, 0.3)
+		sb.border_color = Color(1.0, 0.8, 0.3, 0.55)
+		sb.set_border_width_all(1)
+		sb.set_corner_radius_all(5)
+		draw_style_box(sb, r)
+		var px := clampf(minf(r.size.y * 0.55, r.size.x * 0.3), 18.0, 44.0)
+		var tex: Texture2D = EditorLocksIcons.get_icon(roundi(px))
+		draw_texture_rect(tex, Rect2(r.get_center() - Vector2(px, px) * 0.5, Vector2(px, px)), false, Color(1, 1, 1, 0.5))
+
+
+# (Cover can't reach the outer script's statics by name before it has loaded: this hands it the icon)
+class EditorLocksIcons:
+	static func get_icon(px: int) -> Texture2D:
+		return load("res://scripts/editor_locks.gd").icon(px, true)
+
+
+# `content` with a Cover over it (a PanelContainer stacks its children in the same rectangle). Returns [wrapper, cover].
+static func wrap(content: Control) -> Array:
+	var holder := PanelContainer.new()
+	holder.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	holder.add_child(content)
+	var cover := Cover.new()
+	holder.add_child(cover)
+	return [holder, cover]

@@ -476,6 +476,10 @@ static func clean(raw: Dictionary) -> Dictionary:
 		elif t in ["ice", "water"]:
 			var isz := _vec(p.get("size"), 0.5, 100.0, Vector3(4, 0.06, 4))
 			c["size"] = _arr(Vector3(isz.x, 0.06, isz.z))   # a slippery (or wet) sheet: always thin
+			if t == "water":
+				var fl := int(_num(p.get("flow"), 0, 10, 0))
+				if fl > 0:
+					c["flow"] = fl   # still (0) .. a roaring river (10), along its own x (RL 27 note 6)
 		elif t in ["bouncy", "bouncy_once", "bouncy_super"]:
 			var pad_look := int(_num(p.get("look"), 0.0, {"bouncy": 7.0, "bouncy_once": 8.0, "bouncy_super": 11.0}[t], 0.0))
 			if pad_look > 0:
@@ -502,6 +506,10 @@ static func clean(raw: Dictionary) -> Dictionary:
 			var rep := int(_num(p.get("repeat"), 1, MAX_REPEAT, 1))
 			if rep > 1:
 				c["repeat"] = rep   # copies end to end (a wall dragged longer)
+			if Models.entry(c["model"]).get("extra", "") == "flicker" and typeof(p.get("flicker")) in [TYPE_INT, TYPE_FLOAT]:
+				var fs := int(_num(p.get("flicker"), 1, 10, 10))
+				if fs < 10:
+					c["flicker"] = fs   # a flickering street light's speed, 1 slow .. 10 (RL 27 note 7)
 			if p.get("lights", false) == true and Models.is_car(c["model"]):
 				c["lights"] = true   # headlights and tail lights on
 			if typeof(p.get("color")) == TYPE_STRING:

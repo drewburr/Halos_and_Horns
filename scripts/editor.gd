@@ -85,9 +85,14 @@ var _wear_pick: OptionButton
 var _palette_sections := []    # [header button, VBox of buttons] for each category
 var _palette_groups := []      # [label, "Props" / "Structures"]
 var _palette_scroll: ScrollContainer
-var _palette_where: Label
+var _palette_where: Button     # (RL 27 note 3: also the open list's header, kept at the top: click it to shut that list)
+var _where_section := []      # ...the section it stands for
+var _palette_families := []   # [family button, its section, members [[label, kind]...]] (RL 27: hover for the variants)
+var _flyout: PanelContainer
+var _flyout_from: Button
 var _palette_buttons := []     # [button, lowercase search text, its section]
 var placing := ""              # armed palette piece: "block", "prop:barrel", ...
+var place_lift := 0.0          # PageUp / PageDown while placing: how far above what's under the mouse it goes (RL 27 note 4)
 var drag := ""                 # "", "move", "rotate", "scale"
 var axis := ""                 # "", "x", "y", "z"
 var local_axes := false
@@ -116,7 +121,7 @@ var _group_btn: Button
 var _ungroup_btn: Button
 var _member_start := {}       # index -> [position, basis] when a move/turn began
 var _member_before := {}      # index -> piece copy (to undo a cancelled drag online)
-const SHARE_KEYS := ["look", "wear", "color", "color2", "color3", "lights", "always", "flicker", "energy", "range", "spot", "angle", "fixed", "no_possess", "no_copy", "style", "fringe", "hours", "letters", "streets", "broken", "lit", "inside", "night_only", "still", "dry"]
+const SHARE_KEYS := ["look", "wear", "color", "color2", "color3", "lights", "always", "flicker", "energy", "range", "spot", "angle", "fixed", "no_possess", "no_copy", "style", "fringe", "hours", "letters", "streets", "broken", "lit", "inside", "night_only", "still", "dry", "flow"]
 var _size_reset: Button
 var _prop_size: SpinBox
 var _prop_hp: SpinBox
@@ -223,7 +228,9 @@ var _portal_channel: SpinBox
 var _portal_radius: SpinBox
 var _portal_way: OptionButton
 var _portal_note: Label
-var _fx_kind: OptionButton
+var _fx_kind                   # GroupedPick (RL 27)
+var _fx_color1: ColorPickerButton   # (RL 27 note 9: an effect's three colours side by side)
+var _kind_pick                 # GroupedPick: a ground block's Kind, in groups (RL 27)
 var _fx_scale: SpinBox
 var _fx_amount: SpinBox
 var _fx_palette: OptionButton
@@ -248,8 +255,26 @@ var _no_copy_check: CheckBox
 var _locked_check: CheckBox
 var _lock_row: PanelContainer
 var _lock_marks                # EditorLocks: a faint padlock over every locked piece / group
+var _street_flicker_row: HBoxContainer
+var _street_flicker_check: CheckBox
+var _street_flicker_speed: HSlider
+var _street_flicker_words: Label
+const STREET_LIGHTS := ["city/streetlight", "city/streetlight_flicker"]
+var _water_flow: HSlider
+var _water_flow_words: Label
+var _lock_covers := []         # EditorLocks.Cover: padlock boxes over the settings a lock stops (RL 27 note 8)
 var _snap_check: CheckBox
 var _local_check: CheckBox
+# The overhaul (Ted, RL 27, Dec 18-20): one top line with drop-down drawers, palette families with a fly-out, grouped
+# pickers on the right, padlocks over locked settings, effect names on or off (CreativeMenus, GroupedPick).
+const CreativeMenus = preload("res://scripts/creative_menus.gd")
+const GroupedPick = preload("res://scripts/grouped_pick.gd")
+var _top_bar: HFlowContainer
+var _drawers := []             # the drop-down drawers (PanelContainer), one per top-bar button
+var _drawer_buttons := []      # ...and their buttons
+var _land_button: Button
+var effect_names := false      # names over every effect (off: only the selected one's; Ted, RL 27 note 2)
+var _fx_names_check: CheckBox
 
 
 # ---------------- entering and leaving ----------------
@@ -512,6 +537,9 @@ func _make_node(p: Dictionary, i: int) -> Node3D:
 		"effect":
 			n.add_child(MapFx.make(p, true))
 			_add_pick_box(n, Vector3(0.5, 0.5, 0.5), -0.25)
+			var fx_tag := n.find_child("Tag", true, false) as Label3D
+			if fx_tag != null:
+				fx_tag.visible = effect_names or i == selected or i in members   # (RL 27 note 2: names on or off)
 		"portal":
 			var pr := float(p.get("radius", 1.2))
 			n.add_child(Portal.make(p))
@@ -1345,7 +1373,7 @@ func begin(kind: String) -> void:
 		var ssz := MapData.vec(piece(selected)["size"])
 		_ext_axis = 2 if ssz.x >= ssz.z else 3
 		_ext_side = 1
-	if kind == "stretch" and not t in SLABS:
+	if kind == "stretch" and not t in SLABS and not _is_curb(piece(selected)):
 		return
 	if kind == "extend" and t != "model" and not _is_moat(piece(selected)):
 		_say("Only structures (walls, fences...), ground blocks and edgings can be extended. Blocks can just be resized (T).", 3.0)
@@ -1536,6 +1564,8 @@ func drag_update(ray_from: Vector3, ray_dir: Vector3, mouse_pos: Vector2) -> voi
 				_say("Lining with %s: %d, then round the corner %d more. Let go to finish (then pull the new end's tab to turn again), Esc to cancel." % [piece_name(p), r1, turned], 999.0)
 			else:
 				_say(("Extending %s: %d in a row" % [piece_name(p), r1] if r2 <= 1 else "Extending %s: %d x %d" % [piece_name(p), r1, r2]) + ". Swing out to the side to turn a corner. Let go to finish, Esc to cancel.", 999.0)
+		"stretch" when _is_curb(_drag_piece):
+			_curb_stretch(ray_from, ray_dir, snap)
 		"stretch":
 			# A slab (ground block, sidewalk, edging) pulled by one side: that side follows the mouse and the
 			# opposite one stays put. Pulled by an END (the tab at the end of a run, or any tab of a square
@@ -1795,6 +1825,10 @@ func _snap_on() -> bool:
 func _unhandled_input(event: InputEvent) -> void:
 	if not active() or not ui.visible:
 		return   # (Settings is open over us: its keys, Esc included, go to it)
+	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed and drawer_open():
+		_close_drawers()   # (a click anywhere off a top-bar drawer shuts it, and does nothing else)
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event
 		if mb.button_index == MOUSE_BUTTON_RIGHT:
@@ -1880,6 +1914,10 @@ func _key(ev: InputEventKey) -> void:
 			_leave_holder.visible = false   # (Esc again: keep building)
 		get_viewport().set_input_as_handled()
 		return
+	if k == KEY_ESCAPE and drawer_open():
+		_close_drawers()   # (a top-bar drawer shuts first)
+		get_viewport().set_input_as_handled()
+		return
 	if k == KEY_ESCAPE and _style_box != null and _style_box.visible:
 		_style_box.visible = false   # (the style chooser shuts first)
 		get_viewport().set_input_as_handled()
@@ -1921,7 +1959,9 @@ func _key(ev: InputEventKey) -> void:
 			KEY_K: toggle_locked()   # (lock / unlock the selection: Ted, Dec 15)
 			KEY_F: focus_selected()
 			KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_PAGEUP, KEY_PAGEDOWN:
-				if selected >= 0:
+				if placing != "" and placing != COPY and k in [KEY_PAGEUP, KEY_PAGEDOWN]:
+					lift_placing(1 if k == KEY_PAGEUP else -1, ev.alt_pressed)
+				elif selected >= 0:
 					if ev.shift_pressed and not ev.echo:
 						slide_to_touch(k)
 					else:
@@ -1952,7 +1992,7 @@ func _click(at: Vector2) -> void:
 		return
 	if placing != "":
 		var kind := placing
-		place(kind, _place_point(at))
+		place(kind, _place_point(at) + Vector3.UP * place_lift)
 		if not Input.is_physical_key_pressed(KEY_SHIFT):
 			placing = ""
 			_say("Placed%s. (Hold Shift while clicking to place several.)" % ((" " + piece_name(piece(selected))) if selected >= 0 else ""), 3.0)
@@ -2162,6 +2202,8 @@ func _tabs() -> Array:
 	var p := piece(selected)
 	if p["type"] in SLABS:
 		return _slab_tabs(p)
+	if _is_curb(p):
+		return _curb_tabs(p)
 	if _is_moat(p):
 		var mstep: Vector3 = _ext_steps(p)[0]
 		var mbase := MapData.vec(p["pos"]) + Vector3.UP * 1.0
@@ -2198,6 +2240,66 @@ func _slab_tabs(p: Dictionary) -> Array:
 			[3, 1, xf * Vector3(0, 0, sz.z * 0.5) + lift], [3, -1, xf * Vector3(0, 0, -sz.z * 0.5) + lift]]
 
 
+# ---- curbs' pull tabs (RL 27 note 5: "add green and blue adjustment spheres to all curb structures, so I can
+# just grab and stretch a curb in one direction (without having to go in and manually change the x y z size settings)").
+# A green ball at each end (its own x: longer, shorter) and a blue one on each side (its own z: wider, narrower); the
+# opposite side stays put. Axis codes 4 (own x) and 5 (own z); the size is still its scale ("size"), 0.1 to 10.
+
+func _is_curb(p: Dictionary) -> bool:
+	return p.get("type", "") == "building" and str(p.get("kind", "")) in HollowBuildings.CURBS
+
+
+func _curb_tabs(p: Dictionary) -> Array:
+	var i := index_of(str(p.get("id", ""))) if p.has("id") else selected
+	if i < 0:
+		i = selected
+	if i < 0 or i >= nodes.size() or not is_instance_valid(nodes[i]):
+		return []
+	var n: Node3D = nodes[i]
+	if (n.global_transform.basis.orthonormalized() * Vector3.UP).y < 0.9:
+		return []   # (tipped on its side: no tabs, as for slabs)
+	var b := _local_box(n)
+	var c := b.get_center()
+	var y := b.end.y + 0.2
+	var xf := n.global_transform
+	return [[4, 1, xf * Vector3(b.end.x, y, c.z)], [4, -1, xf * Vector3(b.position.x, y, c.z)],
+			[5, 1, xf * Vector3(c.x, y, b.end.z)], [5, -1, xf * Vector3(c.x, y, b.position.z)]]
+
+
+func _curb_stretch(ray_from: Vector3, ray_dir: Vector3, snap: bool) -> void:
+	var p := piece(selected)
+	var ai := 0 if _ext_axis == 4 else 2
+	var s0 := MapData.vec(_drag_piece["size"]) if _drag_piece.has("size") else Vector3.ONE
+	var basis := Basis.from_euler(MapData.rot_rad(_drag_piece))
+	var dir := basis * (Vector3.RIGHT if ai == 0 else Vector3.BACK)
+	var pos0 := MapData.vec(_drag_piece["pos"])
+	# its box at scale 1, in its own space (the node's box is the scaled one)
+	var b := _local_box(nodes[selected]) if selected < nodes.size() and is_instance_valid(nodes[selected]) else AABB()
+	var cur := MapData.vec(p["size"]) if p.has("size") else Vector3.ONE
+	var lo := b.position[ai] / maxf(cur[ai], 0.001)
+	var hi := b.end[ai] / maxf(cur[ai], 0.001)
+	var f := lo if _ext_side > 0 else hi        # the side that stays put
+	var g := hi if _ext_side > 0 else lo        # the side being pulled
+	if absf(g - f) < 0.01 or absf(ray_dir.y) < 0.03:
+		return
+	var top := pos0.y + b.end.y
+	var hit = Plane(Vector3.UP, top).intersects_ray(ray_from, ray_dir)
+	if hit == null or (hit - pos0).length() > 250.0:
+		return
+	var fixed := pos0 + dir * f * s0[ai]
+	var unit := absf(g - f)
+	var length := absf((hit as Vector3 - fixed).dot(dir))
+	length = snappedf(length, grid if snap else 0.01)
+	var k := clampf(length / unit, 0.1, 10.0)
+	var s := s0
+	s[ai] = k
+	var np := pos0 + dir * f * (s0[ai] - k)
+	p["size"] = [snappedf(s.x, 0.001), snappedf(s.y, 0.001), snappedf(s.z, 0.001)]
+	p["pos"] = [snappedf(np.x, 0.001), snappedf(np.y, 0.001), snappedf(np.z, 0.001)]
+	_refresh_piece(selected)
+	_say("%s: %.2f m %s. Let go to finish, Esc to cancel." % [piece_name(p), unit * k, "long" if ai == 0 else "wide"], 999.0)
+
+
 # Is this tab at an END of the slab (the end of a run, or any side of a square piece)? Ends can turn corners;
 # the tabs on a run's long sides just make it wider.
 func _slab_end(p: Dictionary, axis_index: int) -> bool:
@@ -2208,7 +2310,7 @@ func _slab_end(p: Dictionary, axis_index: int) -> bool:
 # Which way a tab points, out from its piece.
 func _tab_out(p: Dictionary, axis_index: int, side: int) -> Vector3:
 	if axis_index >= 2:
-		return Basis.from_euler(MapData.rot_rad(p)) * (Vector3.RIGHT if axis_index == 2 else Vector3.BACK) * float(side)
+		return Basis.from_euler(MapData.rot_rad(p)) * (Vector3.RIGHT if axis_index in [2, 4] else Vector3.BACK) * float(side)
 	return (_ext_steps(p)[axis_index] as Vector3).normalized() * float(side)
 
 
@@ -2633,7 +2735,10 @@ func _process(delta: float) -> void:
 		_place_style_box()
 	_update_preview()
 	_update_palette_where()
+	_tend_flyout()
 	_tend_pickers()
+	if drawer_open():
+		_place_drawers()
 	_count_time -= delta
 	if _count_time <= 0.0:
 		_count_time = 0.5
@@ -2703,7 +2808,7 @@ func _draw_lines() -> void:
 	for k in tabs.size():
 		var t: Array = tabs[k]
 		var outward := _tab_out(sel_p, t[0], t[1])
-		var c := Color(0.4, 1.0, 0.6) if t[0] == 0 or (t[0] >= 2 and _slab_end(sel_p, t[0])) else Color(0.5, 0.8, 1.0)
+		var c := Color(0.4, 1.0, 0.6) if t[0] == 0 or t[0] == 4 or (t[0] in [2, 3] and _slab_end(sel_p, t[0])) else Color(0.5, 0.8, 1.0)
 		var rr := 0.14 * maxf(1.0, camera.global_position.distance_to(t[2]) / 8.0)
 		_tab_balls[k].position = t[2]
 		_tab_balls[k].scale = Vector3.ONE * rr
@@ -3730,7 +3835,7 @@ func _update_preview() -> void:
 		_boxes.erase(-1)
 		_ghostify(_preview)
 		_preview_kind = placing
-	_preview_to(_new_piece(placing, _place_point(_mouse())))
+	_preview_to(_new_piece(placing, _place_point(_mouse()) + Vector3.UP * place_lift))
 
 
 # The see-through piece shown while placing, moved to where it would go. A ground block is made again there
@@ -3864,10 +3969,10 @@ func _update_counts() -> void:
 			props += 1
 		elif p.get("type", "") not in ["angel_spawn", "demon_spawn"]:
 			others += 1
-	var text := "   On this map: %d structures, %d props" % [others, props]
+	var text := "%d structures · %d props" % [others, props]   # (short: the top bar is one line now)
 	var extra := int(map.get("random_props", 0))
 	if extra > 0:
-		text += " (+%d random each round)" % extra
+		text += " (+%d random)" % extra
 	if _count_label.text != text:
 		_count_label.text = text
 
@@ -3882,34 +3987,66 @@ func _mouse_over_ui() -> bool:
 # ---------------- the panels ----------------
 
 func _build_ui() -> void:
+	effect_names = bool(_pref("effect_names", false))
 	ui = CanvasLayer.new()
 	ui.layer = 5
 	add_child(ui)
 
-	# Top: the map itself
+	# Top: ONE line (Ted, RL 27, Dec 18: "some of it could be 'sub-menued' to clean it up a bit to hopefully just one
+	# line. Maybe appropriate outlining or highlighting for the most frequently used of the top-menu options"). What is
+	# used all the time is on the line, Save and Test play outlined in gold; the map's own settings drop down from
+	# File / Map / Sky / Land / View (`_drawer`; one open at a time, a click anywhere else or Esc shuts it).
 	var top := PanelContainer.new()
 	_top_panel = top
 	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	ui.add_child(top)
 	var rows := VBoxContainer.new()
 	top.add_child(rows)
-	var bar := HFlowContainer.new()   # (wraps onto more lines with big text)
-	bar.add_theme_constant_override("separation", 8)
+	var bar := HFlowContainer.new()   # (still wraps onto a second line if the text is very big)
+	bar.add_theme_constant_override("h_separation", 6)
+	bar.add_theme_constant_override("v_separation", 4)
 	rows.add_child(bar)
-	_label(bar, " Map:")
+	_top_bar = bar
+	# -- File: new, open, where it saves
+	var file_box := _drawer(bar, "File", "New map, open a map, the maps folder")
+	var file_row := _drawer_row(file_box, "")
+	_new_button = _small_button(file_row, "New map", func():
+		_close_drawers()
+		new_map())
+	_small_button(file_row, "Open maps folder", func(): OS.shell_open(ProjectSettings.globalize_path(MapData.USER_DIR)))
+	_open_pick = OptionButton.new()
+	_open_pick.custom_minimum_size.x = 260
+	_open_pick.focus_mode = Control.FOCUS_NONE
+	_open_pick.item_selected.connect(func(idx):
+		var p = _open_pick.get_item_metadata(idx)
+		if p is String and p != "":
+			_close_drawers()
+			open(p)
+		_open_pick.select(0))
+	_drawer_row(file_box, "Open:").add_child(_open_pick)
+	_shared_check = CheckBox.new()
+	_shared_check.text = "Save into the shared maps folder"
+	_shared_check.focus_mode = Control.FOCUS_NONE
+	_shared_check.tooltip_text = "Save into the shared maps folder (set it in Settings), so friends syncing that folder get it too"
+	_shared_check.toggled.connect(func(on):
+		shared_save = on and MapData.has_shared()
+		if on and not MapData.has_shared():
+			_shared_check.set_pressed_no_signal(false)
+			_say("Pick a shared maps folder first: Settings > Shared maps folder.", 4.0))
+	_drawer_row(file_box, "").add_child(_shared_check)
+	# -- Map: its name, size and colours
+	var map_box := _drawer(bar, "Map", "The map's name, who made it, its size, ceiling, random props and colours")
 	_name_edit = LineEdit.new()
-	_name_edit.custom_minimum_size.x = 170
+	_name_edit.custom_minimum_size.x = 220
 	_name_edit.max_length = 40
 	_name_edit.text_changed.connect(func(t): set_setting("name", t if t.strip_edges() != "" else "Untitled map"))
-	bar.add_child(_name_edit)
-	_label(bar, "By:")
+	_drawer_row(map_box, "Name:").add_child(_name_edit)
 	_author_edit = LineEdit.new()
-	_author_edit.custom_minimum_size.x = 120
+	_author_edit.custom_minimum_size.x = 220
 	_author_edit.max_length = 40
 	_author_edit.text_changed.connect(func(t): set_setting("author", t))
-	bar.add_child(_author_edit)
+	_drawer_row(map_box, "By:").add_child(_author_edit)
 	for s in [["size", "Size", 10, 200, 1], ["ceiling", "Ceiling", 6, 120, 1], ["random_props", "Random props", 0, 300, 1]]:
-		_label(bar, s[1] + ":")
 		var spin := SpinBox.new()
 		spin.min_value = s[2]
 		spin.max_value = s[3]
@@ -3918,46 +4055,54 @@ func _build_ui() -> void:
 				"ceiling": "How high anyone can go", "random_props": "Props scattered at random each round, on top of the ones you place"}[s[0]]
 		var key: String = s[0]
 		spin.value_changed.connect(func(v): set_setting(key, int(v) if key == "random_props" else float(v)))
-		bar.add_child(spin)
+		_drawer_row(map_box, s[1] + ":").add_child(spin)
 		_setting_spins[key] = spin
-	_label(bar, "Ground:")
+	var crow0 := _drawer_row(map_box, "Ground:")
 	_ground_pick = ColorPickerButton.new()
-	_ground_pick.custom_minimum_size = Vector2(36, 28)
+	_ground_pick.custom_minimum_size = Vector2(46, 28)
 	_ground_pick.edit_alpha = false
 	_ground_pick.color_changed.connect(func(c): set_setting("ground_color", "#" + c.to_html(false)))
 	_tame_picker(_ground_pick)
-	bar.add_child(_ground_pick)
-	_label(bar, "Walls:")
+	crow0.add_child(_ground_pick)
+	_label(crow0, "  Walls:")
 	_wall_pick = ColorPickerButton.new()
-	_wall_pick.custom_minimum_size = Vector2(36, 28)
+	_wall_pick.custom_minimum_size = Vector2(46, 28)
 	_wall_pick.edit_alpha = false
 	_wall_pick.color_changed.connect(func(c): set_setting("wall_color", "#" + c.to_html(false)))
 	_tame_picker(_wall_pick)
-	bar.add_child(_wall_pick)
-	_label(bar, "Time:")
+	crow0.add_child(_wall_pick)
+	# -- Sky: time, day cycle, weather, what's past the walls
+	var sky_box := _drawer(bar, "Sky", "Time of day, day cycle, weather and the scenery past the walls")
 	_time_pick = OptionButton.new()
 	for tn in MapData.TIMES:
 		_time_pick.add_item(tn.capitalize())
 	_time_pick.item_selected.connect(func(i): set_setting("time", MapData.TIMES[i]))
 	_time_pick.focus_mode = Control.FOCUS_NONE
-	bar.add_child(_time_pick)
-	_label(bar, "Weather:")
+	_drawer_row(sky_box, "Time:").add_child(_time_pick)
+	_cycle_pick = OptionButton.new()
+	for cm in MapData.CYCLES:
+		_cycle_pick.add_item("Off" if cm == 0 else "%d min" % cm)
+	_cycle_pick.item_selected.connect(func(i): set_setting("cycle", MapData.CYCLES[i]))
+	_cycle_pick.focus_mode = Control.FOCUS_NONE
+	_cycle_pick.tooltip_text = "Time passes: day, dusk, night, dawn and round again, starting from the Time above"
+	_drawer_row(sky_box, "Day cycle:").add_child(_cycle_pick)
 	_weather_pick = OptionButton.new()
 	for wn in ["Sunny, clear", "Sunny, some clouds", "Cloudy", "Light fog", "Snow", "Rain"]:
 		_weather_pick.add_item(wn)
 	_weather_pick.item_selected.connect(func(i): set_setting("weather", MapData.WEATHERS[i]))
 	_weather_pick.focus_mode = Control.FOCUS_NONE
-	bar.add_child(_weather_pick)
-	_label(bar, "Scenery:")
+	_drawer_row(sky_box, "Weather:").add_child(_weather_pick)
 	_backdrop_pick = OptionButton.new()
 	for bn in Backdrop.NAMES:
 		_backdrop_pick.add_item(bn)
 	_backdrop_pick.tooltip_text = "What you see past the map's walls"
 	_backdrop_pick.item_selected.connect(func(i): set_setting("backdrop", MapData.BACKDROPS[i]))
 	_backdrop_pick.focus_mode = Control.FOCUS_NONE
-	bar.add_child(_backdrop_pick)
-	# Hills: a template of land under the map (Ted, Dec 2)
-	_label(bar, "Land:")
+	_drawer_row(sky_box, "Scenery:").add_child(_backdrop_pick)
+	# -- Land: hills under the map (Ted, Dec 2) and shaping them by hand
+	var land_box := _drawer(bar, "Land", "Hills under the map, and sculpting them by hand")
+	_land_button = _drawer_buttons[_drawer_buttons.size() - 1]
+	var lrow0 := _drawer_row(land_box, "Land:")
 	_terrain_pick = OptionButton.new()
 	_terrain_pick.add_item("Flat")
 	for b in Terrain.BIOMES:
@@ -3965,108 +4110,99 @@ func _build_ui() -> void:
 	_terrain_pick.tooltip_text = "Hills under the map, painted for the kind of land you pick (grass and rock, snow, sand, hell's ash, cloud, a lake or a river). Flat takes them away. Anything already built moves up and down with the ground."
 	_terrain_pick.item_selected.connect(func(i): set_terrain("" if i == 0 else str(Terrain.BIOMES.keys()[i - 1])))
 	_terrain_pick.focus_mode = Control.FOCUS_NONE
-	bar.add_child(_terrain_pick)
-	_small_button(bar, "New hills", func(): set_terrain(str(map["terrain"].get("biome", "")), true)).tooltip_text = "The same kind of land, shaped differently"
-	# Shaping the land by hand (Ted, Dec 2)
-	_label(bar, "Sculpt:")
+	lrow0.add_child(_terrain_pick)
+	_small_button(lrow0, "New hills", func(): set_terrain(str(map["terrain"].get("biome", "")), true)).tooltip_text = "The same kind of land, shaped differently"
 	_sculpt_pick = OptionButton.new()
 	for sm in ["Off", "Raise", "Lower", "Smooth", "Flatten"]:
 		_sculpt_pick.add_item(sm)
 	_sculpt_pick.tooltip_text = "Shape the land by hand: hold the left mouse button and move over the ground. Raise and Lower build it up or dig it out, Smooth rounds off bumps, Flatten levels it to the height where you started. (On flat ground the map becomes Meadow land to shape.)"
 	_sculpt_pick.item_selected.connect(func(i): _set_sculpt(["", "raise", "lower", "smooth", "flatten"][i]))
 	_sculpt_pick.focus_mode = Control.FOCUS_NONE
-	bar.add_child(_sculpt_pick)
-	_label(bar, "Brush (m):")
+	_drawer_row(land_box, "Sculpt:").add_child(_sculpt_pick)
+	var lrow2 := _drawer_row(land_box, "Brush (m):")
 	_sculpt_size = SpinBox.new()
 	_sculpt_size.min_value = 1.0
 	_sculpt_size.max_value = 20.0
 	_sculpt_size.step = 0.5
 	_sculpt_size.value = 4.0
 	_sculpt_size.tooltip_text = "How far the brush reaches from the middle (Alt + wheel changes it while sculpting)"
-	bar.add_child(_sculpt_size)
-	_label(bar, "Strength:")
+	lrow2.add_child(_sculpt_size)
+	_label(lrow2, "  Strength:")
 	_sculpt_strength = SpinBox.new()
 	_sculpt_strength.min_value = 1
 	_sculpt_strength.max_value = 10
 	_sculpt_strength.step = 1
 	_sculpt_strength.value = 5
 	_sculpt_strength.tooltip_text = "How fast the brush raises, lowers, smooths or flattens (1 gentle, 10 strong)"
-	bar.add_child(_sculpt_strength)
+	lrow2.add_child(_sculpt_strength)
 	_sculpt_tilt = CheckBox.new()
-	_sculpt_tilt.text = "Tilt"
+	_sculpt_tilt.text = "Tilt the brush with the slope"
 	_sculpt_tilt.button_pressed = true
 	_sculpt_tilt.focus_mode = Control.FOCUS_NONE
 	_sculpt_tilt.tooltip_text = "The brush lies on the slope: on a hill face Raise and Lower push the ground out of or into the face, and Flatten makes a level ramp along the slope where you started. Off: straight up and down, and Flatten levels to the height where you started."
-	bar.add_child(_sculpt_tilt)
-	_label(bar, "Day cycle:")
-	_cycle_pick = OptionButton.new()
-	for cm in MapData.CYCLES:
-		_cycle_pick.add_item("Off" if cm == 0 else "%d min" % cm)
-	_cycle_pick.item_selected.connect(func(i): set_setting("cycle", MapData.CYCLES[i]))
-	_cycle_pick.focus_mode = Control.FOCUS_NONE
-	_cycle_pick.tooltip_text = "Time passes: day, dusk, night, dawn and round again, starting from the Time above"
-	bar.add_child(_cycle_pick)
-
-	var bar2 := HFlowContainer.new()
-	bar2.add_theme_constant_override("separation", 8)
-	rows.add_child(bar2)
-	_new_button = _small_button(bar2, "New", new_map)
-	_open_pick = OptionButton.new()
-	_open_pick.custom_minimum_size.x = 200
-	_open_pick.item_selected.connect(func(idx):
-		var p = _open_pick.get_item_metadata(idx)
-		if p is String and p != "":
-			open(p)
-		_open_pick.select(0))
-	bar2.add_child(_open_pick)
-	_save_button = _small_button(bar2, "Save", func(): save())
-	_shared_check = CheckBox.new()
-	_shared_check.text = "Shared"
-	_shared_check.focus_mode = Control.FOCUS_NONE
-	_shared_check.tooltip_text = "Save into the shared maps folder (set it in Settings), so friends syncing that folder get it too"
-	_shared_check.toggled.connect(func(on):
-		shared_save = on and MapData.has_shared()
-		if on and not MapData.has_shared():
-			_shared_check.set_pressed_no_signal(false)
-			_say("Pick a shared maps folder first: Settings > Shared maps folder.", 4.0))
-	bar2.add_child(_shared_check)
-	_small_button(bar2, "Open maps folder", func(): OS.shell_open(ProjectSettings.globalize_path(MapData.USER_DIR)))
-	_test_button = _small_button(bar2, "Test play", test_play)
-	_test_role_button = _small_button(bar2, "as: Demon", func():
+	_drawer_row(land_box, "").add_child(_sculpt_tilt)
+	# -- View: what Creative shows (Ted, RL 27 note 2: the effects' names "were beautiful when you're looking for
+	# them, but they're pretty distracting most of the time")
+	var view_box := _drawer(bar, "View", "What Creative shows over the map")
+	_fx_names_check = CheckBox.new()
+	_fx_names_check.text = "Names over effects (the selected one's always shows)"
+	_fx_names_check.focus_mode = Control.FOCUS_NONE
+	_fx_names_check.button_pressed = effect_names
+	_fx_names_check.toggled.connect(func(on): set_effect_names(on))
+	_drawer_row(view_box, "").add_child(_fx_names_check)
+	bar.add_child(VSeparator.new())
+	# -- the ones used all the time: outlined
+	_save_button = _small_button(bar, "Save", func(): save())
+	_save_button.tooltip_text = "Save the map (Ctrl + S)"
+	_outline(_save_button)
+	_test_button = _small_button(bar, "▶ Test play", test_play)
+	_test_button.tooltip_text = "Play the map as it is now (Back to Creative brings you here)"
+	_outline(_test_button)
+	_test_role_button = _small_button(bar, "as: Demon", func():
 		test_role = "angel" if test_role == "demon" else "demon"
 		_test_role_button.text = "as: " + test_role.capitalize())
 	_test_role_button.tooltip_text = "Which side you play when you test the map (click to switch)."
-	_small_button(bar2, "Undo", undo)
-	_small_button(bar2, "Redo", redo)
+	bar.add_child(VSeparator.new())
+	_small_button(bar, "Undo", undo).tooltip_text = "Ctrl + Z"
+	_small_button(bar, "Redo", redo).tooltip_text = "Ctrl + Y"
+	bar.add_child(VSeparator.new())
 	_snap_check = CheckBox.new()
 	_snap_check.text = "Snap"
+	_snap_check.focus_mode = Control.FOCUS_NONE
 	_snap_check.button_pressed = snapping
+	_snap_check.tooltip_text = "Moves snap to the step on the right, turns to 15° (hold Shift or Alt to let go of it for a moment)"
 	_snap_check.toggled.connect(func(on): snapping = on)
-	bar2.add_child(_snap_check)
+	bar.add_child(_snap_check)
 	var grid_pick := OptionButton.new()
 	for g in GRID_STEPS:
 		grid_pick.add_item("%s m" % str(g))
 	grid_pick.select(GRID_STEPS.find(grid))
+	grid_pick.focus_mode = Control.FOCUS_NONE
 	grid_pick.item_selected.connect(func(idx): grid = GRID_STEPS[idx])
 	grid_pick.tooltip_text = "Snap step (rotation snaps to 15°)"
-	bar2.add_child(grid_pick)
+	bar.add_child(grid_pick)
 	_local_check = CheckBox.new()
-	_local_check.text = "Piece's own axes"
+	_local_check.text = "Own axes"
+	_local_check.focus_mode = Control.FOCUS_NONE
+	_local_check.tooltip_text = "Move and turn along the piece's own axes instead of the world's"
 	_local_check.toggled.connect(func(on):
 		local_axes = on
 		if drag == "move": _start_move_ray())
-	bar2.add_child(_local_check)
-	_small_button(bar2, "Settings", func(): main.open_settings_from_editor())
-	_exit_button = _small_button(bar2, "Exit", _try_exit)
-	_stop_button = _small_button(bar2, "Stop the music", func(): stop_animating())
-	_stop_button.visible = false
+	bar.add_child(_local_check)
+	bar.add_child(VSeparator.new())
 	# (structures and props on the map, _update_counts: up here with the map's own things since Dec 10, so the
 	# right panel is only ever about what's selected)
 	_count_label = Label.new()
 	_count_label.add_theme_color_override("font_color", Color(0.78, 0.8, 0.86))
 	_count_label.tooltip_text = "Pieces on this map: structures (everything that isn't a prop or a start), placed props, and the random props each round adds"
 	_count_label.mouse_filter = Control.MOUSE_FILTER_PASS
-	bar2.add_child(_count_label)
+	bar.add_child(_count_label)
+	_stop_button = _small_button(bar, "Stop the music", func(): stop_animating())
+	_stop_button.visible = false
+	_small_button(bar, "Settings", func():
+		_close_drawers()
+		main.open_settings_from_editor())
+	_exit_button = _small_button(bar, "Exit", _try_exit)
 
 	# Left: things to place
 	var left := PanelContainer.new()
@@ -4079,9 +4215,16 @@ func _build_ui() -> void:
 	var lcol := VBoxContainer.new()
 	left.add_child(lcol)
 	# Where you are in the list, always showing at the top (e.g. "Props > Furniture") however far down you scroll
-	_palette_where = Label.new()
+	_palette_where = Button.new()
+	_palette_where.flat = true
+	_palette_where.focus_mode = Control.FOCUS_NONE
+	_palette_where.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_palette_where.clip_text = true
 	_palette_where.add_theme_color_override("font_color", Color(1.0, 0.85, 0.45))
+	_palette_where.add_theme_color_override("font_hover_color", Color(1.0, 0.95, 0.7))
 	_palette_where.text = "Special structures"
+	_palette_where.tooltip_text = "Where you are in the list. Click it to shut the list you're in (however far down you've scrolled)."
+	_palette_where.pressed.connect(fold_current_section)
 	lcol.add_child(_palette_where)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -4113,13 +4256,17 @@ func _build_ui() -> void:
 	fold.tooltip_text = "Shut every list below"
 	lcol.move_child(fold, 3)
 	var special := _palette_section(pal, "Special structures", true)
+	var specials := []
 	for p in PIECES:
 		var kind: String = p[0]
 		if kind in ["ice", "water", "sidewalk"]:
 			continue   # (in Ground, with the floors and roads)
 		if kind in ["block", "cylinder"]:
 			continue   # (Ted, Nov 26: no use any more; old maps' ones still load and can be edited)
-		_palette_button(special, p[1], kind)
+		specials.append(p)
+	specials.sort_custom(func(a, b): return CreativeMenus.before(a[1], b[1]))   # (A to Z: RL 27)
+	for p in specials:
+		_palette_button(special, p[1], p[0])
 	# Props (demons can be these), then structures (solid scenery), each in the categories from palette_cats.gd
 	# (Ted's wife, Nov 27); something that fits several categories is listed in each.
 	var built_in := []   # [label, kind, [categories]] of the structures that aren't KayKit models
@@ -4184,7 +4331,7 @@ func _build_ui() -> void:
 			bcats = ["Powerables"]   # (Ted, Dec 10: levers, buttons, plates...: power_triggers.gd)
 		built_in.append([HollowBuildings.KINDS[bk], "building:" + bk, bcats])
 	built_in.append(["Ice (slippery)", "ice", ["Ground"]])
-	built_in.append(["Water (a still sheet)", "water", ["Ground"]])
+	built_in.append(["Water (still to a river)", "water", ["Ground"]])
 	# (the old "Sidewalk" piece is the "Sidewalk" ground block now: Nov 28)
 	for gk in GroundBlock.KINDS:
 		var gcats := ["Ground"]
@@ -4225,8 +4372,13 @@ func _build_ui() -> void:
 			if not by_cat.has(cat):
 				continue
 			var sec := _palette_section(pal, "%s (%d)" % [cat, by_cat[cat].size()], false)
-			for e in by_cat[cat]:
-				_palette_button(sec, e[0], e[1], cat)
+			# A to Z, and the variants of one thing under one row with a fly-out (Ted, RL 27: "hover over Blacksmith,
+			# and then the 3 options would pop up, just to the right"); a search lists each variant itself
+			for row: Dictionary in CreativeMenus.rows(by_cat[cat]):
+				if row.has("family"):
+					_palette_family(sec, row, cat)
+				else:
+					_palette_button(sec, row["label"], row["kind"], cat)
 
 	# Right: the selected piece
 	var right := PanelContainer.new()
@@ -4257,6 +4409,7 @@ func _build_ui() -> void:
 	_inspector.add_child(_lock_row)
 	_rows["locked"] = _lock_row
 	size_in_meters = bool(_pref("size_in_meters", true))
+	var xyz := VBoxContainer.new()   # (position, rotation and size under ONE padlock box when locked: RL 27 note 8)
 	for row in [["pos", "Position (m)", -500, 500], ["rot", "Rotation (°)", -360, 360], ["size", "Size (m)", 0.05, 400]]:
 		var box := VBoxContainer.new()
 		var head := HBoxContainer.new()
@@ -4286,16 +4439,17 @@ func _build_ui() -> void:
 			spin.value_changed.connect(func(_v): _on_spin(key))
 			line.add_child(spin)
 			_spins[key + str(a)] = spin
-		_inspector.add_child(box)
+		xyz.add_child(box)
 		_rows[row[0]] = box
 		if row[0] == "size":
 			_size_reset = _small_button(box, "Back to its original size", func(): reset_size())
+	_inspector.add_child(_lock_cover(xyz))
 	# A prop's size (Ted, Dec 1: "I thought we set things up so that we would have an actual setting in the
 	# right-menu... It's hard to return the prop to its original size without knowing what an original setting was")
 	var ps_box := VBoxContainer.new()
 	_label(ps_box, "Size (% of its original)")
 	var ps_line := HBoxContainer.new()
-	ps_box.add_child(ps_line)
+	ps_box.add_child(_lock_cover(ps_line))
 	_prop_size = SpinBox.new()
 	_prop_size.min_value = PropLib.SCALE_MIN * 100.0
 	_prop_size.max_value = PropLib.SCALE_MAX * 100.0
@@ -4335,7 +4489,6 @@ func _build_ui() -> void:
 	_color_pick.color_changed.connect(func(c): set_value(selected, "color", "#" + c.to_html(false)))
 	_tame_picker(_color_pick)
 	crow.add_child(_color_pick)
-	_fx_clear.append(_small_button(crow, "×", func(): clear_effect_color(selected, "color")))
 	_inspector.add_child(crow)
 	_rows["color"] = crow
 	var lrow := HBoxContainer.new()
@@ -4400,12 +4553,14 @@ func _build_ui() -> void:
 	var fx_box := VBoxContainer.new()
 	var fx_line := HBoxContainer.new()
 	_label(fx_line, "Effect")
-	_fx_kind = OptionButton.new()
-	_fx_kind.focus_mode = Control.FOCUS_NONE
+	# (in groups: magic, nature, fire and smoke, spooky, music, fireworks: RL 27)
+	_fx_kind = GroupedPick.new()
+	var fx_names := {}
 	for fk: String in MapFx.names():
-		_fx_kind.add_item(MapFx.label(fk))
-	_fx_kind.item_selected.connect(func(k):
-		_last_effect = MapFx.names()[k]
+		fx_names[fk] = MapFx.label(fk)
+	_fx_kind.set_groups(CreativeMenus.picker_groups(CreativeMenus.EFFECT_GROUPS, fx_names))
+	_fx_kind.picked.connect(func(id: String):
+		_last_effect = id
 		set_value(selected, "kind", _last_effect, "effect-kind"))
 	fx_line.add_child(_fx_kind)
 	fx_box.add_child(fx_line)
@@ -4434,22 +4589,26 @@ func _build_ui() -> void:
 	_fx_night.toggled.connect(func(on): set_value(selected, "night_only", on, "effect-night"))
 	fx_box.add_child(_fx_night)
 	# Up to three colours of your own: the Colour row is the first, these the second and third; or a ready-made set.
+	# Its three colours side by side, each with its × (Ted, RL 27 note 9: "can we have the color choices lined up next
+	# to each other? It's weird to have them split up the way they are"); the Colour row is hidden for effects.
 	var fx_line3 := HBoxContainer.new()
-	_label(fx_line3, "2nd")
+	fx_line3.add_theme_constant_override("separation", 2)
+	_label(fx_line3, "Colors ")
+	_fx_color1 = ColorPickerButton.new()
 	_fx_color2 = ColorPickerButton.new()
 	_fx_color3 = ColorPickerButton.new()
-	for pair: Array in [[_fx_color2, "color2"], [_fx_color3, "color3"]]:
+	for pair: Array in [[_fx_color1, "color"], [_fx_color2, "color2"], [_fx_color3, "color3"]]:
 		var cp: ColorPickerButton = pair[0]
 		var ck: String = pair[1]
-		cp.custom_minimum_size = Vector2(46, 26)
+		cp.custom_minimum_size = Vector2(40, 26)
 		cp.edit_alpha = false
-		cp.tooltip_text = "Any color, black and white too. × puts back the effect's own."
+		cp.tooltip_text = "%s color: any color, black and white too. × puts back the effect's own." % {"color": "1st", "color2": "2nd", "color3": "3rd"}[ck]
 		cp.color_changed.connect(func(c): set_value(selected, ck, "#" + c.to_html(false)))
 		_tame_picker(cp)
-		if ck == "color3":
-			_label(fx_line3, "3rd")
 		fx_line3.add_child(cp)
 		_fx_clear.append(_small_button(fx_line3, "×", func(): clear_effect_color(selected, ck)))
+		if ck != "color3":
+			fx_line3.add_child(VSeparator.new())
 	for xb: Button in _fx_clear:
 		xb.tooltip_text = "Back to the effect's own color"
 	fx_box.add_child(fx_line3)
@@ -4482,6 +4641,10 @@ func _build_ui() -> void:
 	_look_pick.tooltip_text = "Ctrl + mouse wheel cycles through them"
 	_look_pick.item_selected.connect(func(i): set_value(selected, "look", i, "look"))
 	look_row.add_child(_look_pick)
+	# A ground block's Kind in groups (Ted, RL 27: "when I'm doing something like borders, edging or world borders, the
+	# drop-down list shows like everything we have"): grass and dirt, paving, parking, edgings, tall hedges, borders...
+	_kind_pick = _ground_kind_pick()
+	look_row.add_child(_kind_pick)
 	_car_lights = CheckBox.new()
 	_car_lights.text = "Lights on"
 	_car_lights.focus_mode = Control.FOCUS_NONE
@@ -4652,6 +4815,52 @@ func _build_ui() -> void:
 	frow.add_child(_light_flicker)
 	_inspector.add_child(frow)
 	_rows["flicker"] = frow
+	# A street light steady or flickering, and how fast (RL 27 note 7: "make street light (flickering) town just
+	# an option for street light (town)... add a slider so I can control the rate at which it flickers"). Flickering is
+	# still the old "city/streetlight_flicker" model, so old maps load as they were; its speed is the key "flicker".
+	_street_flicker_row = HBoxContainer.new()
+	_street_flicker_check = CheckBox.new()
+	_street_flicker_check.text = "Flickering"
+	_street_flicker_check.focus_mode = Control.FOCUS_NONE
+	_street_flicker_check.tooltip_text = "A bad bulb: now and then it sags to a dull glow and swells back"
+	_street_flicker_check.toggled.connect(func(on): set_street_flicker(on))
+	_street_flicker_row.add_child(_street_flicker_check)
+	_label(_street_flicker_row, " Speed")
+	_street_flicker_speed = HSlider.new()
+	_street_flicker_speed.min_value = 1
+	_street_flicker_speed.max_value = Models.FLICKER_SPEEDS
+	_street_flicker_speed.step = 1
+	_street_flicker_speed.custom_minimum_size.x = 110
+	_street_flicker_speed.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_street_flicker_speed.focus_mode = Control.FOCUS_NONE
+	_street_flicker_speed.tooltip_text = "How often it flickers: 1 now and then, 10 as fast as it goes (never a strobe)"
+	_street_flicker_speed.value_changed.connect(func(v):
+		_street_flicker_words.text = " %d" % int(v)
+		if not _spin_sync:
+			set_value(selected, "flicker", int(v), "street-flicker-speed"))
+	_street_flicker_row.add_child(_street_flicker_speed)
+	_street_flicker_words = _label(_street_flicker_row, " 10")
+	_inspector.add_child(_street_flicker_row)
+	_rows["street_flicker"] = _street_flicker_row
+	# Water's flow, still to a roaring river (RL 27 note 6); it runs along its own x (turn it with R)
+	var flow_row := HBoxContainer.new()
+	_label(flow_row, "Flow")
+	_water_flow = HSlider.new()
+	_water_flow.min_value = 0
+	_water_flow.max_value = 10
+	_water_flow.step = 1
+	_water_flow.custom_minimum_size.x = 120
+	_water_flow.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_water_flow.focus_mode = Control.FOCUS_NONE
+	_water_flow.tooltip_text = "0: a still sheet. Higher: it flows along its own x (turn it with R to aim the current), up to a roaring river"
+	_water_flow.value_changed.connect(func(v):
+		_water_flow_words.text = flow_words(int(v))
+		if not _spin_sync:
+			set_value(selected, "flow", int(v), "water-flow"))
+	flow_row.add_child(_water_flow)
+	_water_flow_words = _label(flow_row, "")
+	_inspector.add_child(flow_row)
+	_rows["water_flow"] = flow_row
 	# (no "Prop" type dropdown any more: Sara, Dec 13 "Remove the prop drop down from the right creative menu")
 	# How an animated prop starts the round (lit, open, messy...; Ted, Nov 26)
 	var st_row := HBoxContainer.new()
@@ -4695,6 +4904,8 @@ func _build_ui() -> void:
 	_inspector.add_child(fx_row)
 	_rows["prop_flags"] = fx_row
 	# (the Locked row is at the top now, under the piece's name: Ted, Dec 15)
+	# (what a lock stops, in one block under one padlock box: RL 27 note 8; Copy, which a lock doesn't stop, below it)
+	var acts := VBoxContainer.new()
 	var brow := HBoxContainer.new()
 	_small_button(brow, "Move (G)", func(): begin("move"))
 	_small_button(brow, "Turn (R)", func(): begin("rotate"))
@@ -4702,22 +4913,32 @@ func _build_ui() -> void:
 	_extend_button = _small_button(brow, "Extend (V)", func(): begin("extend"))
 	# Repeated stone floor tiles -> one paving block the same size (Ted, Nov 28)
 	_paving_row = HBoxContainer.new()
-	_inspector.add_child(_paving_row)
+	acts.add_child(_paving_row)
 	var pv1 := _small_button(_paving_row, "Turn into paving", func(): to_paving(false))
 	pv1.name = "ToGround"
 	pv1.tooltip_text = "Swap this floor (however many tiles) for one ground block covering the same ground: it never stretches, you can paint its shape, and it is far lighter to draw"
 	var pv2 := _small_button(_paving_row, "...every floor like it", func(): to_paving(true))
 	pv2.tooltip_text = "The same, for every floor on the map made of this tile"
-	_inspector.add_child(brow)
+	acts.add_child(brow)
+	acts.move_child(brow, 0)
 	_rows["buttons"] = brow
 	var brow2 := HBoxContainer.new()
-	_small_button(brow2, "Copy (Ctrl-C)", func(): copy_selected()).tooltip_text = "A see-through copy follows the mouse: click where it goes (Esc: never mind)"
 	_small_button(brow2, "Delete", delete_selected)
 	var tw := _small_button(brow2, "Trim to walls", trim_to_walls)   # (floors only: shown by _sync_inspector)
 	tw.name = "TrimWalls"
 	tw.tooltip_text = "Cut this floor back to the outside of the walls standing on it, or to the map's edge where there is no wall (Ted, Dec 14). Only cuts; tiles in a row shrink evenly. Ctrl+Z undoes it"
-	_inspector.add_child(brow2)
+	var drop := _small_button(brow2, "Drop (gravity)", settle_selected)   # (props only: shown by _sync_inspector; RL 27 note 4)
+	drop.name = "Drop"
+	drop.tooltip_text = "Let the selected props fall straight down and settle on whatever is under them, the way they rest in a round. A prop stuck into something is lifted out onto it first. Ctrl+Z undoes it"
+	acts.add_child(brow2)
 	_rows["buttons2"] = brow2
+	var acts_box := _lock_cover(acts)
+	_inspector.add_child(acts_box)
+	_rows["acts"] = acts_box
+	var brow3 := HBoxContainer.new()
+	_small_button(brow3, "Copy (Ctrl-C)", func(): copy_selected()).tooltip_text = "A see-through copy follows the mouse: click where it goes (Esc: never mind)"
+	_inspector.add_child(brow3)
+	_rows["copy"] = brow3
 
 	# (rows only a selected piece has: hidden with nothing selected, like the rest. Ted, Dec 10: with nothing
 	# selected the panel still showed the last lantern's Style)
@@ -4756,8 +4977,33 @@ func _update_palette_where() -> void:
 		text = group if section_y < group_y else "%s  >  %s" % [group, section]
 	if text == "":
 		text = "Special structures"
+	# (RL 27 note 3: inside an open list this is its header too, arrow and all: click it to shut the list)
+	_where_section = []
+	if section_y >= group_y or group == "":
+		for sec in _palette_sections:
+			if sec[2] == section and (sec[0] as Control).position.y == section_y:
+				_where_section = sec
+	if not _where_section.is_empty() and (_where_section[0] as Control).position.y >= float(_palette_scroll.scroll_vertical) - 2.0:
+		_where_section = []   # (its own header is still in sight: no second one up here)
+	if not _where_section.is_empty() and (_where_section[1] as Control).visible:
+		text = "▼ " + text
 	if _palette_where.text != text:
 		_palette_where.text = text
+
+
+# Shut the list you're in (the header at the top of the palette) and scroll back to its header.
+func fold_current_section() -> void:
+	if _where_section.is_empty():
+		return
+	var hdr: Button = _where_section[0]
+	var box: Control = _where_section[1]
+	if not box.visible:
+		return
+	box.visible = false
+	hdr.text = "▶ " + hdr.text.substr(2)
+	close_flyout()
+	_palette_scroll.scroll_vertical = int(hdr.position.y)
+	(func(): _palette_scroll.scroll_vertical = int(hdr.position.y)).call_deferred()
 
 
 # A foldable list in the palette: click its header to open or close it.
@@ -4792,8 +5038,17 @@ func collapse_palette() -> void:
 		_filter_palette("")
 
 
-func _palette_button(sec: VBoxContainer, text: String, kind: String, cat := "") -> void:
-	var b := _small_button(sec, " " + text, func(): _arm(kind))
+func _palette_button(sec: VBoxContainer, text: String, kind: String, cat := "", role := "") -> void:
+	var b := _piece_button(sec, text, kind)
+	if role == "variant":
+		b.visible = false   # (shown only by a search; otherwise it's in its family's fly-out)
+	var switchable := kind.begins_with("prop:") and not PropLib.PropAnims.entry(kind.substr(5)).is_empty()
+	_palette_buttons.append([b, (text + " " + cat + " " + kind).to_lower(), sec, switchable, kind, role])
+
+
+# A button that arms a piece to place: its little picture, and a star for a prop that does something with E.
+func _piece_button(parent: Control, text: String, kind: String) -> Button:
+	var b := _small_button(parent, " " + text, func(): _arm(kind))
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	# A little picture of it (made ahead of time by tools/make_thumbs.gd)
 	var thumb := "res://assets/thumbs/%s.png" % kind.replace(":", "_").replace("/", "__")
@@ -4811,7 +5066,81 @@ func _palette_button(sec: VBoxContainer, text: String, kind: String, cat := "") 
 		b.add_theme_color_override("font_color", Color(1.0, 0.86, 0.42))
 		b.add_theme_color_override("font_hover_color", Color(1.0, 0.93, 0.62))
 		b.tooltip_text = "%s\n%s Does something in a round. E: %s" % [text, _switch_mark(), PropLib.PropAnims.verb(kind.substr(5))]
-	_palette_buttons.append([b, (text + " " + cat + " " + kind).to_lower(), sec, switchable, kind])
+	return b
+
+
+# One row for the variants of one thing (plain, Heavenly, Hellish...): hover it (or click) and they open to its right.
+func _palette_family(sec: VBoxContainer, row: Dictionary, cat: String) -> void:
+	var members: Array = row["members"]
+	var b := _piece_button(sec, str(row["label"]), str(members[0][1]))
+	b.text = " %s   ▸ %d" % [row["label"], members.size()]
+	b.tooltip_text = "%s: %s\nHover to choose" % [row["label"], ", ".join(members.map(func(m): return str(m[0])))]
+	for c in b.pressed.get_connections():
+		b.pressed.disconnect(c["callable"])
+	b.pressed.connect(func(): open_flyout(b, members))
+	b.mouse_entered.connect(func(): open_flyout(b, members))
+	_palette_families.append([b, sec, members])
+	for m in members:   # (the variants themselves, hidden: a search shows them one by one)
+		_palette_button(sec, str(m[0]), str(m[1]), cat, "variant")
+
+
+# The fly-out beside a family row: a button for each variant.
+var flyout_pinned := false     # (tools and tests: it stays open without a mouse over it)
+
+
+func open_flyout(from: Button, members: Array) -> void:
+	if _flyout == null:
+		_flyout = PanelContainer.new()
+		_flyout.name = "Flyout"
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.11, 0.12, 0.15, 0.97)
+		sb.border_color = Color(1.0, 0.82, 0.38, 0.6)
+		sb.set_border_width_all(1)
+		sb.set_corner_radius_all(6)
+		sb.set_content_margin_all(6)
+		_flyout.add_theme_stylebox_override("panel", sb)
+		_flyout.add_child(VBoxContainer.new())
+		ui.add_child(_flyout)
+	var col: VBoxContainer = _flyout.get_child(0)
+	if _flyout_from != from or not _flyout.visible:
+		for c in col.get_children():
+			col.remove_child(c)
+			c.queue_free()
+		for m in members:
+			var kind := str(m[1])
+			var vb := _piece_button(col, str(m[0]), kind)
+			vb.custom_minimum_size.x = 260
+			vb.pressed.connect(func(): close_flyout())
+	_flyout_from = from
+	_flyout.visible = true
+	ui.move_child(_flyout, -1)
+	_flyout.reset_size()
+	var r := from.get_global_rect()
+	var vh := get_viewport().get_visible_rect().size.y
+	_flyout.position = Vector2(r.end.x + 2.0, clampf(r.position.y, 4.0, maxf(4.0, vh - _flyout.get_combined_minimum_size().y - 4.0)))
+
+
+func close_flyout() -> void:
+	if _flyout != null:
+		_flyout.visible = false
+	_flyout_from = null
+
+
+# (in _process) the fly-out shuts when the mouse is on neither it nor its row, or the row scrolled away
+func _tend_flyout() -> void:
+	if _flyout == null or not _flyout.visible:
+		return
+	if not is_instance_valid(_flyout_from) or not _flyout_from.is_visible_in_tree():
+		close_flyout()
+		return
+	if DisplayServer.get_name() == "headless" or flyout_pinned:
+		return   # (no mouse: tests open and shut it themselves)
+	var m := get_viewport().get_mouse_position()
+	var a := _flyout_from.get_global_rect().grow(2.0)
+	var f := _flyout.get_global_rect().grow(6.0)
+	var bridge := Rect2(Vector2(a.end.x - 4.0, minf(a.position.y, f.position.y)), Vector2(f.position.x - a.end.x + 8.0, maxf(a.end.y, f.end.y) - minf(a.position.y, f.position.y)))
+	if not (a.has_point(m) or f.has_point(m) or bridge.has_point(m)):
+		close_flyout()
 
 
 # The mark on a prop that does something with E: a star where the font has one.
@@ -4871,7 +5200,15 @@ func _filter_palette(text: String) -> void:
 	var shown := {}
 	var listed := {}   # (a search shows each piece once, even one filed under two headings: Ted, Dec 3)
 	var filtering := not words.is_empty() or _only_switchable
+	for fam in _palette_families:   # (a family row at rest; a search lists its variants one by one instead)
+		(fam[0] as Button).visible = not filtering
+	if filtering:
+		close_flyout()
 	for e in _palette_buttons:
+		if not filtering:
+			e[0].visible = e[5] != "variant"
+			shown[e[2]] = true
+			continue
 		var ok := true
 		for w in words:
 			if not w in e[1]:
@@ -4894,6 +5231,173 @@ func _filter_palette(text: String) -> void:
 		sec[1].visible = shown.has(sec[1])
 
 
+# Water's flow in words (the slider's 0-10).
+static func flow_words(f: int) -> String:
+	if f <= 0:
+		return " Still"
+	return " " + ["Drifting", "Drifting", "Gentle", "Gentle", "Stream", "Stream", "River", "River", "Rapids", "Roaring"][clampi(f, 1, 10) - 1]
+
+
+# Every selected street light flickering or steady (one undo step).
+func set_street_flicker(on: bool) -> void:
+	if selected < 0 or not _may_edit():
+		return
+	var want := "city/streetlight_flicker" if on else "city/streetlight"
+	_begin_change("%d:street-flicker" % selected)
+	for i in [selected] + members:
+		var q := piece(i)
+		if q.get("type", "") == "model" and str(q.get("model", "")) in STREET_LIGHTS and q["model"] != want:
+			q["model"] = want
+			map["pieces"][i] = _cleaned_piece(q)
+			_refresh_piece(i)
+	_sync_inspector()
+	_after_change()
+
+
+# `content` under a padlock box shown while the selection is locked (EditorLocks.wrap).
+func _lock_cover(content: Control) -> Control:
+	var w: Array = EditorLocks.wrap(content)
+	_lock_covers.append(w[1])
+	return w[0]
+
+
+# ---- the right-hand pickers in groups (RL 27) ----
+
+func _ground_kind_pick():
+	var gp = GroupedPick.new()
+	var names := {}
+	for gk in GroundBlock.KINDS:
+		names[gk] = GroundBlock.KINDS[gk]
+	gp.set_groups(CreativeMenus.picker_groups(CreativeMenus.GROUND_GROUPS, names))
+	gp.tooltip_text = "Ctrl + mouse wheel cycles through them"
+	gp.picked.connect(func(id: String): set_value(selected, "look", GroundBlock.KINDS.keys().find(id), "look"))
+	return gp
+
+
+# Opens the selected piece's grouped Kind list (and one group's sub-list): the screenshot tool and tests.
+func open_kind_menu(group := "") -> void:
+	var gp = _kind_pick if _kind_pick.visible else _fx_kind
+	if group == "":
+		group = gp.group_of(gp.current)
+	gp.open_group(group)
+
+
+# ---- the top bar's drawers (RL 27) ----
+
+# A top-bar button that drops a drawer down under it; returns the drawer's column to fill with `_drawer_row`.
+func _drawer(bar: Control, title: String, tip: String) -> VBoxContainer:
+	var b := Button.new()
+	b.text = title + " ▾"
+	b.toggle_mode = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.tooltip_text = tip
+	bar.add_child(b)
+	var panel := PanelContainer.new()
+	panel.name = "Drawer" + title
+	panel.visible = false
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.11, 0.12, 0.15, 0.97)
+	sb.border_color = Color(1.0, 0.82, 0.38, 0.55)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(6)
+	sb.set_content_margin_all(10)
+	panel.add_theme_stylebox_override("panel", sb)
+	ui.add_child(panel)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 6)
+	panel.add_child(col)
+	var i := _drawers.size()
+	_drawers.append(panel)
+	_drawer_buttons.append(b)
+	b.toggled.connect(func(on): _show_drawer(i if on else -1))
+	return col
+
+
+func _drawer_row(col: VBoxContainer, title: String) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	if title != "":
+		var l := _label(row, title)
+		l.custom_minimum_size.x = 120
+	col.add_child(row)
+	return row
+
+
+# Open drawer i (-1: none). One at a time.
+func _show_drawer(i: int) -> void:
+	for k in _drawers.size():
+		var on := k == i
+		(_drawers[k] as Control).visible = on
+		(_drawer_buttons[k] as Button).set_pressed_no_signal(on)
+	if i >= 0:
+		ui.move_child(_drawers[i], -1)   # (over the side panels)
+		_place_drawers()
+
+
+func _close_drawers() -> void:
+	_show_drawer(-1)
+
+
+func drawer_open() -> bool:
+	for d in _drawers:
+		if (d as Control).visible:
+			return true
+	return false
+
+
+# Open a drawer by its title (tests, the screenshot tool).
+func open_drawer(title: String) -> void:
+	for k in _drawers.size():
+		if (_drawers[k] as Control).name == "Drawer" + title:
+			_show_drawer(k)
+
+
+func _place_drawers() -> void:
+	for k in _drawers.size():
+		var d: Control = _drawers[k]
+		if d.visible:
+			var b: Button = _drawer_buttons[k]
+			var at := b.get_global_rect().position + Vector2(0, b.size.y + 4.0)
+			var vw := get_viewport().get_visible_rect().size.x
+			d.position = Vector2(clampf(at.x, 4.0, maxf(4.0, vw - d.size.x - 4.0)), at.y)
+
+
+# The most used buttons outlined in gold (Ted: "appropriate outlining or highlighting for the most frequently used").
+func _outline(b: Button) -> void:
+	for st in ["normal", "hover", "pressed"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = {"normal": Color(0.24, 0.2, 0.1), "hover": Color(0.34, 0.28, 0.13), "pressed": Color(0.42, 0.34, 0.14)}[st]
+		sb.border_color = Color(1.0, 0.8, 0.3)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(5)
+		sb.content_margin_left = 12
+		sb.content_margin_right = 12
+		sb.content_margin_top = 3
+		sb.content_margin_bottom = 3
+		b.add_theme_stylebox_override(st, sb)
+	b.add_theme_color_override("font_color", Color(1.0, 0.9, 0.6))
+	b.add_theme_color_override("font_hover_color", Color(1.0, 0.95, 0.75))
+
+
+# Names over effects on or off (saved as an editor pref). The selected effects' names always show.
+func set_effect_names(on: bool) -> void:
+	effect_names = on
+	_set_pref("effect_names", on)
+	if _fx_names_check:
+		_fx_names_check.set_pressed_no_signal(on)
+	_sync_fx_tags()
+
+
+func _sync_fx_tags() -> void:
+	for i in nodes.size():
+		var n = nodes[i]
+		if not is_instance_valid(n) or i >= map["pieces"].size() or map["pieces"][i].get("type", "") != "effect":
+			continue
+		var tag := (n as Node).find_child("Tag", true, false) as Label3D
+		if tag != null:
+			tag.visible = effect_names or i == selected or i in members
+
+
 func _label(parent: Control, text: String) -> Label:
 	var l := Label.new()
 	l.text = text
@@ -4908,6 +5412,131 @@ func _small_button(parent: Control, text: String, action: Callable) -> Button:
 	b.pressed.connect(action)
 	parent.add_child(b)
 	return b
+
+
+# ---- Mid-air props and gravity (RL 27 note 4: "place a prop, even if it is mid-air. Then with that (or a group
+# of) prop(s) selected, turn gravity/physics on, just to allow them to settle properly").
+# PageUp / PageDown while placing lifts the see-through piece off what's under the mouse; "Drop (gravity)" lets
+# the selected props fall straight down onto whatever is below them. Each prop falls as its own collision shape
+# (the one a round uses), lowest first, so a stack lands one on another; one Ctrl+Z puts them all back.
+
+const SETTLE_GRAVITY := 16.0   # (knock.gd's, so it falls the way a knocked prop does)
+const SETTLE_DEPTH := 60.0     # (how far down it looks for something to land on)
+
+
+func lift_placing(dir: int, fine := false) -> void:
+	place_lift = maxf(0.0, place_lift + dir * (0.1 if fine else grid))
+	_say("Placing %.2f m up  (PageUp / PageDown; Drop (gravity) lets it fall later)" % place_lift if place_lift > 0.0 else "Placing on what's under the mouse", 4.0)
+
+
+# The selected props that may fall: the selection and its members, props only, none locked.
+func _settle_ids() -> Array:
+	var ids := []
+	for i in [selected] + members:
+		if i >= 0 and i < map["pieces"].size() and not ids.has(i) and piece(i).get("type") == "prop" and not is_locked(i):
+			ids.append(i)
+	return ids
+
+
+func _prop_body(i: int) -> StaticBody3D:
+	if i >= nodes.size() or not is_instance_valid(nodes[i]):
+		return null
+	for c in nodes[i].get_children():
+		if c is StaticBody3D:
+			return c
+	return null
+
+
+# Where prop i comes to rest if it falls straight down (its node's position), or null when nothing is under it.
+# `skip` are bodies it falls through (the other props still waiting to fall).
+func _rest_point(i: int, skip: Array):
+	var body := _prop_body(i)
+	if body == null:
+		return null
+	var cs: CollisionShape3D = null
+	for c in body.get_children():
+		if c is CollisionShape3D:
+			cs = c
+	if cs == null or cs.shape == null:
+		return null
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = cs.shape
+	q.collision_mask = 1
+	q.collide_with_areas = false
+	q.exclude = [body.get_rid()] + skip
+	q.margin = 0.002
+	var space := root.get_world_3d().direct_space_state
+	var start: Vector3 = nodes[i].position
+	q.transform = body.global_transform * cs.transform
+	if not space.intersect_shape(q, 1).is_empty():
+		# stuck into something: start from above it (its own height up) and land on top of it
+		var up := PropLib.height(PropLib.scaled(piece(i)["prop"], piece(i).get("scale", 1.0), int(piece(i).get("hp", 0)))) + 0.05
+		start += Vector3.UP * up
+		q.transform.origin += Vector3.UP * up
+		if not space.intersect_shape(q, 1).is_empty():
+			return null   # (buried deep: leave it be)
+	q.motion = Vector3.DOWN * SETTLE_DEPTH
+	var f := space.cast_motion(q)
+	if f.is_empty() or f[0] >= 1.0:
+		return null
+	# (a cast finds the spot only to within its length / 256: once more over the last half metre, to the millimetre)
+	var drop := SETTLE_DEPTH * f[0]
+	q.transform.origin += Vector3.DOWN * drop
+	q.motion = Vector3.DOWN * 0.5
+	var f2 := space.cast_motion(q)
+	if not f2.is_empty() and f2[0] < 1.0:
+		drop += 0.5 * f2[0]
+	return start + Vector3.DOWN * drop
+
+
+func settle_selected() -> void:
+	if not _may_edit():
+		return
+	var ids := _settle_ids()
+	if ids.is_empty():
+		_say("Select one or more props to drop (locked ones stay put)", 3.0)
+		return
+	ids.sort_custom(func(a, b): return MapData.vec(piece(a)["pos"]).y < MapData.vec(piece(b)["pos"]).y)
+	var waiting := []
+	for i in ids:
+		var b := _prop_body(i)
+		if b != null:
+			waiting.append(b.get_rid())
+	var from := {}
+	var to := {}
+	for i in ids:
+		var b := _prop_body(i)
+		if b != null:
+			waiting.erase(b.get_rid())
+		var at = _rest_point(i, waiting)
+		if at == null or (at - nodes[i].position).length() < 0.002:
+			continue
+		from[i] = nodes[i].position
+		to[i] = at
+		nodes[i].position = at   # (where it is now, so the ones above it land on it: told to the physics straight away)
+		var bi := _prop_body(i)
+		if bi != null:
+			PhysicsServer3D.body_set_state(bi.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, bi.global_transform)
+	if to.is_empty():
+		_say("Already resting: nothing to drop", 3.0)
+		return
+	_begin_change("settle")
+	for i in to:
+		var p := piece(i)
+		var v: Vector3 = to[i]
+		p["pos"] = [snappedf(v.x, 0.001), snappedf(v.y, 0.001), snappedf(v.z, 0.001)]
+		map["pieces"][i] = _cleaned_piece(p)
+	# (seen falling: from where it hung to where it rests, faster the further it drops)
+	for i in to:
+		var n: Node3D = nodes[i]
+		if DisplayServer.get_name() == "headless":
+			continue   # (tests: straight there)
+		var h: float = maxf(0.0, from[i].y - to[i].y)
+		n.position = from[i]
+		n.create_tween().tween_property(n, "position", to[i], clampf(sqrt(2.0 * h / SETTLE_GRAVITY), 0.05, 1.2)).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+	_sync_inspector()
+	_after_change()
+	_say("Dropped %d prop%s (Ctrl+Z puts %s back)" % [to.size(), "" if to.size() == 1 else "s", "it" if to.size() == 1 else "them"], 3.0)
 
 
 func _arm(kind: String) -> void:
@@ -4926,7 +5555,8 @@ func _arm(kind: String) -> void:
 	if kind.begins_with("ground:"):
 		label = GroundBlock.KINDS.get(kind.substr(7), label) + " block"
 	_clip.clear()
-	_say("Placing: %s" % label, 999.0)
+	place_lift = 0.0
+	_say("Placing: %s  (PageUp / PageDown: place it higher, even in the air)" % label, 999.0)
 
 
 func _refresh_open_list() -> void:
@@ -4998,11 +5628,14 @@ func _sync_inspector() -> void:
 	if _inspector == null:
 		return
 	PowerLinks.editor_sync(self)   # (powerables: "Powered: link 3..." and the lines between linked pieces)
+	_sync_fx_tags()
 	var has := selected >= 0
 	for k in _rows:
 		_rows[k].visible = has
 	if not has:
 		_insp_title.text = "Nothing selected.\nClick a piece to select it."
+		for c in _lock_covers:
+			c.show_lock(false)
 		_sync_style_box([])
 		return
 	var p := piece(selected)
@@ -5045,6 +5678,7 @@ func _sync_inspector() -> void:
 	_rows["size"].visible = _resizable(p)
 	_extend_button.visible = t == "model" or t in SLABS or _is_moat(p)
 	_rows["buttons2"].get_node("TrimWalls").visible = t == "ground" or (t == "model" and Models.is_flat(str(p.get("model", ""))))
+	_rows["buttons2"].get_node("Drop").visible = not _settle_ids().is_empty()
 	var into := _ground_for(str(p.get("model", ""))) if t == "model" else ""
 	_paving_row.visible = into != ""
 	if into != "":
@@ -5133,26 +5767,31 @@ func _sync_inspector() -> void:
 	_fill_looks(t)
 	# (no Appearance row where the look changes nothing: plants, hooks, the holy and hellish lights)
 	_rows["look"].visible = t in ["model", "window", "bouncy", "bouncy_once", "bouncy_super", "ground", "building"] and _look_pick.item_count > 0
+	_look_pick.visible = t != "ground"
+	_kind_pick.visible = t == "ground"
 	if t in ["model", "window", "bouncy", "bouncy_once", "bouncy_super", "ground", "building"] and _look_pick.item_count > 0:
 		_look_pick.select(clampi(int(p.get("look", 0)), 0, _look_pick.item_count - 1))
+		_kind_pick.select_id(str(GroundBlock.KINDS.keys()[clampi(int(p.get("look", 0)), 0, GroundBlock.KINDS.size() - 1)]))
 		_car_lights.visible = t == "model" and Models.is_car(p["model"])   # (windows and pads have no car lights)
 		_car_lights.set_pressed_no_signal(p.get("lights", false))
 	_sync_shape_row(p)
 	_rows["light"].visible = t == "light"
 	_rows["effect"].visible = t == "effect"
 	if t == "effect":
-		_fx_kind.select(maxi(MapFx.names().find(str(p.get("kind", "sparkles"))), 0))
+		_fx_kind.select_id(str(p.get("kind", "sparkles")))
 		_fx_scale.set_value_no_signal(float(p.get("scale", 1.0)))
 		_fx_amount.set_value_no_signal(float(p.get("amount", 1.0)))
 		# (a colour not chosen shows the effect's own; its × is lit only when there is one to take away)
 		var fx_k := str(p.get("kind", "sparkles"))
+		_fx_color1.color = Color(str(p["color"])) if p.has("color") else MapFx.own_color(fx_k, 0)
 		_fx_color2.color = Color(str(p["color2"])) if p.has("color2") else MapFx.own_color(fx_k, 1)
 		_fx_color3.color = Color(str(p["color3"])) if p.has("color3") else MapFx.own_color(fx_k, 2)
 		for n in 3:
 			(_fx_clear[n] as Button).disabled = not p.has(["color", "color2", "color3"][n])
 		_fx_night.visible = MapFx.has_night_only(fx_k)
 		_fx_night.set_pressed_no_signal(MapFx.night_only(p))
-	(_fx_clear[0] as Button).visible = t == "effect"
+	if t == "effect":
+		_rows["color"].visible = false   # (its colours are the effect's own row of three)
 	_rows["portal"].visible = t == "portal"
 	if t == "portal":
 		_portal_channel.set_value_no_signal(int(p.get("channel", 1)))
@@ -5161,6 +5800,22 @@ func _sync_inspector() -> void:
 		_portal_note.text = portal_note(selected)
 	_rows["spot"].visible = t == "light"
 	_rows["flicker"].visible = t == "light"
+	_rows["water_flow"].visible = t == "water"
+	if t == "water":
+		_spin_sync = true
+		_water_flow.value = int(p.get("flow", 0))
+		_spin_sync = false
+		_water_flow_words.text = flow_words(int(p.get("flow", 0)))
+	var street := t == "model" and str(p.get("model", "")) in STREET_LIGHTS
+	_rows["street_flicker"].visible = street
+	if street:
+		var flick := str(p["model"]) == "city/streetlight_flicker"
+		_street_flicker_check.set_pressed_no_signal(flick)
+		_spin_sync = true
+		_street_flicker_speed.value = float(p.get("flicker", Models.FLICKER_SPEEDS))
+		_spin_sync = false
+		_street_flicker_speed.editable = flick
+		_street_flicker_speed.modulate.a = 1.0 if flick else 0.4
 	if t == "light":
 		_light_tilt.set_value_no_signal(float(p.get("rot", [0.0, 0.0, 0.0])[0]))
 		_light_always.set_pressed_no_signal(p.get("always", false))
@@ -5199,6 +5854,9 @@ func _sync_inspector() -> void:
 		_no_possess_check.set_pressed_no_signal(typeof(p.get("no_possess")) == TYPE_BOOL and p["no_possess"])
 		_no_copy_check.set_pressed_no_signal(typeof(p.get("no_copy")) == TYPE_BOOL and p["no_copy"])
 	EditorLocks.show_row(_lock_row, _locked_check, _locked_count(), members.size() + 1)
+	var locked_now := _locked_sel(true)
+	for c in _lock_covers:
+		c.show_lock(locked_now)
 	if _rows["state"].visible:
 		_state_button.text = PropLib.PropAnims.state_name(p["prop"], int(p.get("state", 0))).capitalize() + " (click to change)"
 
@@ -5452,7 +6110,7 @@ func shortcuts() -> Array:
 	if placing != "":
 		if not _place_rotates.has(placing):
 			_place_rotates[placing] = _new_piece(placing, Vector3.ZERO)["type"] in ROTATES
-		var put := [["Click", "place it"], ["Shift-click", "place several"]]
+		var put := [["Click", "place it"], ["Shift-click", "place several"], ["Page Up / Down", "place it higher, even in the air (Alt: 10 cm)"]]
 		if _place_rotates[placing]:
 			put.append(["Shift-wheel", "turn it"])
 		return view + put + [["Esc", "cancel"]] + file
@@ -6463,7 +7121,14 @@ func _set_sculpt(mode: String) -> void:
 	_sculpt_mode = mode
 	if _sculpt_pick:
 		_sculpt_pick.select(["", "raise", "lower", "smooth", "flatten"].find(mode))
+	if _land_button:   # (the top bar says so while a brush is on: the Land drawer that has it is shut)
+		_land_button.text = "Land ▾" if mode == "" else "Land ▾  Sculpting: %s" % mode.capitalize()
+		if mode == "":
+			_land_button.remove_theme_color_override("font_color")
+		else:
+			_land_button.add_theme_color_override("font_color", Color(0.55, 1.0, 0.6))
 	if mode != "":
+		_close_drawers()   # (the next click is on the land)
 		if _paint_mode != "":
 			_set_paint("")
 		_end_drag(false)

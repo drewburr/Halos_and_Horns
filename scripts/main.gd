@@ -1579,7 +1579,7 @@ static func make_ice(p: Dictionary) -> StaticBody3D:
 
 # A sheet of water: the ice's shape, but rippling and not slippery (water_sheet.gd).
 static func make_water(p: Dictionary) -> StaticBody3D:
-	return WaterSheet.make(MapData.vec(p.get("size", [4, 0.06, 4])))
+	return WaterSheet.make(MapData.vec(p.get("size", [4, 0.06, 4])), int(p.get("flow", 0)))
 
 
 # A placed light: the light itself (no shadows: lots of them stay cheap), plus, in Creative only, a

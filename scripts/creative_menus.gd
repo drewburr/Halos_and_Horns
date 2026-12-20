@@ -1,0 +1,162 @@
+# Creative's menus, as data (Ted, RL 27, Dec 18: "The Creative menu could use a thorough overhaul"). editor.gd builds
+# the widgets; everything here is plain lists, so tests can check it without a window.
+#   - The palette (left): each category's entries sorted A to Z, and the variants of one thing (plain / Heavenly /
+#     Hellish Blacksmith, the three small fountains...) folded into one row that opens a fly-out to its right ("hover
+#     over Blacksmith, and then the 3 options would pop up"). A search still lists every variant on its own.
+#   - The right-hand pickers: a ground block's Kind (grass, paving, edgings, tall hedges, world borders...) and an
+#     effect's kind, in groups a person would look under ("the drop-down list shows like everything we have, and it's
+#     damn near impossible to find what you're looking for").
+# (No class_name: editor.gd and the tests preload it.)
+extends RefCounted
+
+const HolyHouses = preload("res://scripts/holy_houses.gd")
+
+# ---- the palette ----
+
+# A to Z the way a person reads it: case ignored, numbers in order (Town building A..H, Cabin log 1, 2, 3, 4, 6).
+static func before(a: String, b: String) -> bool:
+	return _key(a).naturalnocasecmp_to(_key(b)) < 0
+
+
+static func _key(s: String) -> String:
+	return s.strip_edges().trim_prefix("★").trim_prefix("*").strip_edges()
+
+
+# Hand-made families: kind -> the family's name. (The Heavenly / Hellish houses are worked out from holy_houses.gd.)
+const FAMILIES := {
+	"building:fountain_small_neutral": "Fountain, small", "building:fountain_small_holy": "Fountain, small",
+	"building:fountain_small_evil": "Fountain, small",
+	"building:fountain_medium_neutral": "Fountain, medium", "building:fountain_medium_holy": "Fountain, medium",
+	"building:fountain_medium_evil": "Fountain, medium",
+	"building:fountain_large_neutral": "Fountain, large", "building:fountain_large_holy": "Fountain, large",
+	"building:fountain_large_evil": "Fountain, large",
+	"model:city/car_bus": "School Bus", "model:city/car_bus_angel": "School Bus", "model:city/car_bus_demon": "School Bus",
+	"model:city/streetlight": "Street light", "building:holy_street_lamp": "Street light", "building:hell_street_lamp": "Street light",
+	"building:holy_sconce": "Wall sconce", "building:hell_sconce": "Wall sconce",
+	"building:holy_chandelier": "Chandelier", "building:hell_chandelier": "Chandelier",
+	"building:holy_path_light": "Path light", "building:hell_path_light": "Path light",
+	"ground:hedge_tall": "Tall hedge", "ground:hedge_tall_wild": "Tall hedge", "ground:hedge_tall_autumn": "Tall hedge",
+	"ground:hedge_tall_snow": "Tall hedge", "ground:hedge_tall_blossom": "Tall hedge", "ground:hedge_tall_thorn": "Tall hedge",
+	"building:cabin_log_1": "Cabin log", "building:cabin_log_2": "Cabin log", "building:cabin_log_3": "Cabin log",
+	"building:cabin_log_4": "Cabin log", "building:cabin_log_6": "Cabin log",
+}
+
+
+# The family a palette kind belongs to ("" = none): "Blacksmith" for the plain, Heavenly and Hellish blacksmiths.
+static func family(kind: String) -> String:
+	if FAMILIES.has(kind):
+		return FAMILIES[kind]
+	if kind.begins_with("building:"):
+		var k := kind.substr(9)
+		if HolyHouses.KINDS.has(k):
+			return str(HolyHouses.BASES[HolyHouses.base(k)]["label"])
+	for b in HolyHouses.BASES:
+		var base: Dictionary = HolyHouses.BASES[b]
+		if (base.has("m") and kind == "model:" + str(base["m"])) or (base.has("w") and kind == "building:" + str(base["w"])):
+			return str(base["label"])
+	return ""
+
+
+# Where a variant sits in its fly-out: the plain one first, then Heavenly, then Hellish.
+static func _variant_rank(kind: String, label: String) -> int:
+	var l := label.to_lower()
+	if l.begins_with("heavenly") or l.begins_with("angel") or kind.contains("_holy") or kind.contains(":holy_"):
+		return 1
+	if l.begins_with("hellish") or l.begins_with("demon") or kind.contains("_evil") or kind.contains(":hell_"):
+		return 2
+	return 0
+
+
+# One category's rows, A to Z. entries: [label, kind, ...]. A row is {"label", "kind"} for one piece, or
+# {"label": family, "family": true, "members": [[label, kind], ...]} for two or more variants found in this category
+# (a family with only one member here, like the Heavenly ones in "Heavenly garden", is a plain row).
+static func rows(entries: Array) -> Array:
+	var fams := {}
+	for e in entries:
+		var f := family(str(e[1]))
+		if f != "":
+			if not fams.has(f):
+				fams[f] = []
+			fams[f].append(e)
+	var out := []
+	var done := {}
+	for e in entries:
+		var f := family(str(e[1]))
+		if f != "" and fams[f].size() > 1:
+			if done.has(f):
+				continue
+			done[f] = true
+			var members: Array = fams[f].duplicate()
+			members.sort_custom(func(a, b):
+				var ra := _variant_rank(str(a[1]), str(a[0]))
+				var rb := _variant_rank(str(b[1]), str(b[0]))
+				return ra < rb if ra != rb else before(str(a[0]), str(b[0])))
+			out.append({"label": f, "family": true, "members": members})
+		else:
+			out.append({"label": str(e[0]), "kind": str(e[1])})
+	out.sort_custom(func(a, b): return before(a["label"], b["label"]))
+	return out
+
+
+# ---- the right-hand pickers ----
+
+# A ground block's Kind, in groups (Ted: "borders, edging or world borders"). Every GroundBlock kind is in exactly one;
+# a kind added later and not put in one here shows under "More" (tests check there are none).
+const GROUND_GROUPS := [
+	["Grass, dirt and sand", ["grass", "grass_messy", "grass_meadow", "dirt", "gravel", "sand", "earth", "earth_rocky",
+			"earth_weeds", "red_earth"]],
+	["Garden beds and paths", ["landscaping", "flowerbed", "stepping_stones"]],
+	["Paving and sidewalks", ["paving", "crazy", "cobbles", "pavers", "sidewalk", "concrete", "asphalt"]],
+	["Parking", ["parking", "parking_double", "parking_spot", "parking_accessible"]],
+	["Edgings (low)", ["edge_brick", "edge_stone", "edge_ceramic", "edge_hedge", "edge_fence", "edge_logs", "edge_rocks",
+			"edge_quartz", "edge_hellfire"]],
+	["Tall hedges", ["hedge_tall", "hedge_tall_wild", "hedge_tall_autumn", "hedge_tall_snow", "hedge_tall_blossom",
+			"hedge_tall_thorn"]],
+	["World borders", ["border_wall", "border_palisade", "border_trees", "border_houses", "border_cliff", "border_clouds",
+			"border_pearly", "border_obsidian", "border_bones"]],
+	["Graveyard", ["grave_mound", "grave_earth"]],
+	["Hell", ["hell_cinders", "hell_lava", "hell_brimstone", "hell_bed"]],
+]
+
+# An effect's kind, in groups. Same rule: every MapFx kind in one, anything new under "More".
+const EFFECT_GROUPS := [
+	["Magic and holy", ["sparkles", "swirl", "drawn_in", "holy_light", "hearts", "shooting_stars"]],
+	["Nature", ["fireflies", "dust", "leaves", "petals", "feathers", "bubbles"]],
+	["Fire and smoke", ["embers", "fire_small", "fire", "fire_big", "brimstone", "smoke", "steam", "exhaust"]],
+	["Spooky", ["souls", "ghosts", "haunting"]],
+	["Music", ["notes"]],
+	["Fireworks", ["fireworks", "fireworks_peony", "fireworks_rings", "fireworks_hearts", "fireworks_stars",
+			"fireworks_willows", "fireworks_crackle", "fireworks_palms", "fireworks_halos", "fireworks_finale", "fountain"]],
+]
+
+
+# groups: GROUND_GROUPS-style; names: id -> label. Returns [[group name, [[id, label], ...]], ...] with each group's
+# items A to Z, and "More" for ids in `names` that no group lists.
+static func picker_groups(groups: Array, names: Dictionary) -> Array:
+	var out := []
+	var seen := {}
+	for g in groups:
+		var items := []
+		for id in g[1]:
+			if names.has(id):
+				items.append([id, str(names[id])])
+				seen[id] = true
+		items.sort_custom(func(a, b): return before(a[1], b[1]))
+		if not items.is_empty():
+			out.append([g[0], items])
+	var more := []
+	for id in names:
+		if not seen.has(id):
+			more.append([id, str(names[id])])
+	if not more.is_empty():
+		out.append(["More", more])
+	return out
+
+
+# The group an id is in ("" if none).
+static func group_of(groups: Array, id: String) -> String:
+	for g in groups:
+		for it in g[1]:
+			if str(it[0]) == id:
+				return str(g[0])
+	return ""
