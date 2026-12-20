@@ -249,7 +249,7 @@ static func k_shutter(k, i: int, sd: float, ang: float, C: Dictionary, hv: bool)
 # A stone pot of white lilies.
 static func _lily_pot(k, c: Vector3, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	k.lathe(k.st("own_stone_holy"), [[0.0, 0.0, Color(0.93, 0.91, 0.87, 0.2)], [0.13, 0.0], [0.15, 0.03, null, true], [0.17, 0.3], [0.2, 0.33, null, true], [0.2, 0.36], [0.16, 0.36, null, true], [0.0, 0.33]], 20, c)
-	k.lathe(k.st("paint"), [[0.161, 0.0, C["soil"]], [0.0, 0.035]], 16, c + Vector3.UP * 0.33)
+	k.lathe(k.st("paint"), [[0.0, 0.0, C["soil"]], [0.161, 0.0], [0.0, 0.035]], 16, c + Vector3.UP * 0.33)   # (Dec 20: closed underneath)
 	for i in 3:
 		var a := TAU * i / 3.0 + rng.randf() * 0.5
 		LM.lily(k, c + Vector3(cos(a) * 0.07, 0.335, sin(a) * 0.07), rng.randf_range(0.35, 0.5), Vector3(cos(a), 0, sin(a)), C, rng)
@@ -445,8 +445,9 @@ static func _splinters(k, c: Vector3, d: Vector3, w: Vector3, wid: float, dep: f
 		var o := c + w * rng.randf_range(-0.35, 0.35) * wid + z * rng.randf_range(-0.3, 0.3) * dep - d * 0.01
 		var tip := o + d * rng.randf_range(0.05, 0.14) + w * rng.randf_range(-0.02, 0.02)
 		var s := rng.randf_range(0.008, 0.016)
-		k.tri(st, o + w * s, o - w * s, tip, col.lightened(0.15), z)
-		k.tri(st, o + w * s + z * s, o - w * s + z * s, tip, col.lightened(0.1), -z)
+		# (Dec 20: the faces at z 0 and z s turned outward: they were drawn facing into the sliver)
+		k.tri(st, o + w * s, o - w * s, tip, col.lightened(0.15), -z)
+		k.tri(st, o + w * s + z * s, o - w * s + z * s, tip, col.lightened(0.1), z)
 		k.tri(st, o + w * s, o + w * s + z * s, tip, col, w)
 		k.tri(st, o - w * s, o - w * s + z * s, tip, col, -w)
 
@@ -510,10 +511,15 @@ static func _cap_hole(k, i: int, C: Dictionary, rng: RandomNumberGenerator) -> v
 	for j in 10:
 		var a := TAU * j / 10.0
 		rim.append(c + (x * cos(a) * 0.38 + up * sin(a) * 0.28) * rng.randf_range(0.7, 1.0))
+	k.grp(st)
 	for j in 10:
 		var p: Vector3 = rim[j]
 		var r: Vector3 = rim[(j + 1) % 10]
 		k.tri(st, F(c), F(c.lerp(p, 0.55)), F(c.lerp(r, 0.55)), Color(0.02, 0.015, 0.015), nrm)
 		k.quad(st, F(c.lerp(p, 0.55)), F(p), F(r), F(c.lerp(r, 0.55)), Color(0.07, 0.05, 0.04), nrm)
+	# (Dec 20: its back, a shallow cone on the same rim (its point 4 mm under) facing the cap, its own smoothing group: closed)
+	k.grp(st)
+	for j in 10:
+		k.tri(st, F(c - nrm * 0.004), F(rim[j]), F(rim[(j + 1) % 10]), Color(0.02, 0.015, 0.015), -nrm)
 	for dd: float in [-0.08, 0.1]:
 		k.board(k.st("own_oak_hell"), F(c + up * dd + nrm * 0.024), Vector3(0.6, 0.04, 0.02), Color(0.2, 0.15, 0.11), Basis(x, nrm, x.cross(nrm)).rotated(nrm, rng.randf_range(-0.06, 0.06)), 0.004)

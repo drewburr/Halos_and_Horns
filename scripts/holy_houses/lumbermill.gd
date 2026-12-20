@@ -328,10 +328,11 @@ static func log_end(k, c: Vector3, n: Vector3, r: float, C: Dictionary, rng: Ran
 	if hv:
 		var heart: Color = C["heart"]
 		var sap: Color = C["sap"]
-		k.lathe(st, [[0.0, 0.0, heart.darkened(0.2)], [r * 0.3, 0.0, heart.darkened(0.06)], [r * 0.62, 0.0, heart.lightened(0.08)], [r * 0.8, 0.0, sap], [r, -0.004, sap.darkened(0.1)]], 16, at, Callable(), bas)
+		# (Dec 20: traced from the back: the rings face out of the log, no longer into it, and a flat back closes the disc)
+		k.lathe(st, [[0.0, -0.004, sap.darkened(0.1)], [r, -0.004, sap, true], [r * 0.8, 0.0, heart.lightened(0.08)], [r * 0.62, 0.0, heart.darkened(0.06)], [r * 0.3, 0.0, heart.darkened(0.2)], [0.0, 0.0]], 16, at, Callable(), bas)
 	else:
 		var ch: Color = C["char"]
-		k.lathe(st, [[0.0, 0.0, ch], [r * 0.6, 0.0, ch.lightened(0.04)], [r * 0.85, 0.0, C["ash"].darkened(0.25)], [r, -0.004, C["ash"]]], 16, at, Callable(), bas)
+		k.lathe(st, [[0.0, -0.004, C["ash"]], [r, -0.004, C["ash"].darkened(0.25), true], [r * 0.85, 0.0, ch.lightened(0.04)], [r * 0.6, 0.0, ch], [0.0, 0.0]], 16, at, Callable(), bas)
 		var u := bas.x
 		var v := bas.z
 		for i in 4:
@@ -341,7 +342,7 @@ static func log_end(k, c: Vector3, n: Vector3, r: float, C: Dictionary, rng: Ran
 			var p0 := at + n * 0.002 + d * r * 0.08
 			var p1 := at + n * 0.002 + d * r * rng.randf_range(0.55, 0.9)
 			k.tri(st, p0 + s * 0.004, p1, p0 - s * 0.004, Color(0.02, 0.015, 0.015), n)
-			k.tri(st, p0 - s * 0.004, p1, p0 + s * 0.004, Color(0.02, 0.015, 0.015), n)
+			k.tri(st, p0 - s * 0.004, p1, p0 + s * 0.004, Color(0.02, 0.015, 0.015), -n)   # (its back: a closed card)
 
 
 # A wicker basket of rosy cedar shavings by the saw.
@@ -519,11 +520,16 @@ static func _roof_hole(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	var nrm := Vector3(0, 1.7, 1.55).normalized()
 	var P := func(v: Vector2, h: float) -> Vector3: return _roof_pt(x0 + v.x, d0 + v.y, 1.0, h)
 	var c: Vector3 = P.call(Vector2.ZERO, 0.004)
+	k.grp(st)
 	for i in n:
 		var p: Vector2 = rim[i]
 		var q: Vector2 = rim[(i + 1) % n]
 		k.tri(st, c, P.call(p * 0.55, 0.004), P.call(q * 0.55, 0.004), Color(0.3, 0.07, 0.03), nrm)
 		k.quad(st, P.call(p * 0.55, 0.004), P.call(p, 0.004), P.call(q, 0.004), P.call(q * 0.55, 0.004), Color(0.02, 0.015, 0.015), nrm)
+	# (Dec 20: its back, a shallow cone on the same rim (its point 4 mm under) facing the slates, its own smoothing group: closed)
+	k.grp(st)
+	for i in n:
+		k.tri(st, P.call(Vector2.ZERO, 0.0), P.call(rim[i], 0.004), P.call(rim[(i + 1) % n], 0.004), Color(0.02, 0.015, 0.015), -nrm)
 	for dd: float in [-0.12, 0.11]:
 		k.board(k.st("own_oak_hell"), P.call(Vector2(rng.randf_range(-0.03, 0.03), dd), 0.018), Vector3(0.82, 0.045, 0.022), Color(0.3, 0.22, 0.16), _roof_basis(1.0, rng.randf_range(-0.05, 0.05)) * Basis(Vector3.RIGHT, -PI * 0.5), 0.004)
 	for i in 10:
@@ -543,11 +549,18 @@ static func _lean_to_hole(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	for i in 10:
 		var a := TAU * i / 10.0
 		pts.append(Vector2(cos(a) * 0.55, sin(a) * 0.38) * rng.randf_range(0.7, 1.0))
+	k.grp(st)
 	for i in 10:
 		var p: Vector2 = pts[i]
 		var q: Vector2 = pts[(i + 1) % 10]
 		k.tri(st, R.call(0.0, 0.0, 0.004), R.call(p.x * 0.6, p.y * 0.6, 0.004), R.call(q.x * 0.6, q.y * 0.6, 0.004), Color(0.05, 0.035, 0.03), n)
 		k.quad(st, R.call(p.x * 0.6, p.y * 0.6, 0.004), R.call(p.x, p.y, 0.004), R.call(q.x, q.y, 0.004), R.call(q.x * 0.6, q.y * 0.6, 0.004), Color(0.02, 0.015, 0.015), n)
+	# (Dec 20: its back, a shallow cone on the same rim (its point 4 mm under) facing the shingles, its own smoothing group: closed)
+	k.grp(st)
+	for i in 10:
+		var p: Vector2 = pts[i]
+		var q: Vector2 = pts[(i + 1) % 10]
+		k.tri(st, R.call(0.0, 0.0, 0.0), R.call(p.x, p.y, 0.004), R.call(q.x, q.y, 0.004), Color(0.02, 0.015, 0.015), -n)
 	for z: float in [-0.14, 0.16]:
 		k.board(k.st("own_oak_hell"), R.call(rng.randf_range(-0.03, 0.03), z, 0.016), Vector3(0.045, 0.022, 0.8), Color(0.28, 0.2, 0.15), Basis(slope, n, slope.cross(n)), 0.004)
 
@@ -590,6 +603,9 @@ static func mat(bucket: String) -> Material:
 			if bucket == "own_soot":
 				s.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 				s.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				# (Dec 20: drawn both sides, like the water: a plume is a single sheet off the wall, and its open rim
+				# let you look past it into the backs behind)
+				s.cull_mode = BaseMaterial3D.CULL_DISABLED
 			elif bucket == "own_water":
 				s.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 				s.roughness = 0.04
@@ -604,6 +620,9 @@ static func mat(bucket: String) -> Material:
 				s.metallic_specular = 0.9
 				s.clearcoat_enabled = true
 				s.clearcoat_roughness = 0.05
+				# (Dec 20: drawn both sides, like the water: the trough's surface, the pours are single sheets, seen
+				# from under through the trough's broken side and from behind the wheel)
+				s.cull_mode = BaseMaterial3D.CULL_DISABLED
 			else:
 				s.roughness = 0.95
 				s.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -745,17 +764,20 @@ static func lily(k, base: Vector3, h: float, face: Vector3, C: Dictionary, rng: 
 	var lobes := func(a: float) -> float: return absf(cos(a * 3.0))
 	var p: Color = C["petal"]
 	var prof := [[0.006, 0.0, p.darkened(0.08)], [0.011, 0.022], [0.02, 0.045, p], [0.036, 0.064, null, false, 0.35], [0.05, 0.072, null, false, 0.6]]
-	k.lathe(st, prof, 9, top, lobes, b)
+	# (Dec 20: one closed lathe, no longer an open outer and an open inner sheet with a gap at the lip: up the
+	# outside from a point at the foot, over the lip, down the inside (its own smoothing group) to a point inside)
 	var inner := []
-	for i in range(prof.size() - 1, -1, -1):
+	for i in range(prof.size() - 1, 0, -1):
 		var q: Array = prof[i].duplicate()
 		q[0] = float(q[0]) * 0.93
 		q[1] = float(q[1]) + 0.002
-		if q.size() > 2 and i == prof.size() - 1:
-			q[2] = p.darkened(0.04)
 		inner.append(q)
-	inner[0] = [inner[0][0], inner[0][1], p.darkened(0.04), false, 0.6]
-	k.lathe(st, inner, 9, top, lobes, b)
+	inner[0] = [inner[0][0], inner[0][1], p.darkened(0.04), true, 0.6]
+	var whole := [[0.0, 0.0, p.darkened(0.08)]]
+	whole.append_array(prof.slice(1))
+	whole.append_array(inner)
+	whole.append([0.0, 0.002])
+	k.lathe(st, whole, 9, top, lobes, b)
 	for i in 3:
 		var a := TAU * i / 3.0
 		var tip := top + b * Vector3(cos(a) * 0.014, 0.068, sin(a) * 0.014)
@@ -908,7 +930,12 @@ static func planter(k, T: Transform3D, len: float, C: Dictionary, hv: bool, rng:
 	if hv:
 		k.cbox(k.st("paint"), T * Vector3(0, 0.187, 0.181), Vector3(len + 0.02, 0.014, 0.012), 0.003, C["white"], T.basis)
 		var s: SurfaceTool = k.st("paint")
-		k.quad(s, T * Vector3(-len * 0.5 + 0.02, 0.15, 0.02), T * Vector3(len * 0.5 - 0.02, 0.15, 0.02), T * Vector3(len * 0.5 - 0.02, 0.15, 0.16), T * Vector3(-len * 0.5 + 0.02, 0.15, 0.16), C["soil"], up)
+		# (Dec 20: the soil a closed card: its underside on the same corners, its own smoothing group)
+		var soil := [T * Vector3(-len * 0.5 + 0.02, 0.15, 0.02), T * Vector3(len * 0.5 - 0.02, 0.15, 0.02), T * Vector3(len * 0.5 - 0.02, 0.15, 0.16), T * Vector3(-len * 0.5 + 0.02, 0.15, 0.16)]
+		k.grp(s)
+		k.quad(s, soil[0], soil[1], soil[2], soil[3], C["soil"], up)
+		k.grp(s)
+		k.quad(s, soil[0], soil[1], soil[2], soil[3], C["soil"], -up)
 		var n := int(len / 0.4) + 1
 		for i in n:
 			var x := lerpf(-len * 0.5 + 0.12, len * 0.5 - 0.12, (float(i) + 0.5) / n) + rng.randf_range(-0.03, 0.03)
@@ -930,7 +957,10 @@ static func planter(k, T: Transform3D, len: float, C: Dictionary, hv: bool, rng:
 			var h := rng.randf_range(0.18, 0.32)
 			var bend := rng.randf_range(0.4, 1.0)
 			var pts := [base, base + up * h * 0.5 + out * 0.02, base + up * h * (1.0 - bend * 0.4) + out * h * bend * 0.5, base + up * h * (0.8 - bend * 0.9) + out * h * bend * 0.8]
-			k.tube(s, pts, 0.004, C["dead"] if i % 2 == 0 else C["dead2"], 4)
+			# (Dec 20: swept square, its frame held square to the box's length (the stalk bends in the up/out plane):
+			# in the tilted box a four-sided k.tube's rings twisted at the sharp bend into inside-out faces)
+			var r := 0.004
+			k.sweep(s, [Vector2(r, 0), Vector2(0, r), Vector2(-r, 0), Vector2(0, -r)], pts, [T.basis.x.normalized(), T.basis.x.normalized(), T.basis.x.normalized(), T.basis.x.normalized()], C["dead"] if i % 2 == 0 else C["dead2"])
 			if i % 3 == 0:
 				k.blob(s, pts[-1], Vector3(0.018, 0.022, 0.018), Color(0.22, 0.06, 0.05), 4, 7, 0.3)
 			else:
