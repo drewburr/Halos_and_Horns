@@ -309,6 +309,30 @@ func set_scenery_rainbow(on: bool) -> void:
 	_apply_look(_cycle_look() if day_cycle > 0.0 else TIMES[time_of_day])
 
 
+# The "Hellscape" scenery (hellscape.gd) turns the sky a stormy dark red, whatever the map's time and weather: the
+# look's sky colours become HELL_LOOK's (darker as night comes on), heavy dark clouds, no grey overcast lid, no stars.
+var scenery_hell := false
+const HELL_LOOK := {"top": Color(0.1, 0.02, 0.018), "mid": Color(0.4, 0.07, 0.035), "horizon": Color(0.95, 0.3, 0.08),
+		"ground": Color(0.22, 0.05, 0.02), "cloud": Color(0.07, 0.025, 0.025), "fog": Color(0.55, 0.17, 0.08),
+		"sun": Color(1.0, 0.8, 0.68)}   # (the sun stays near white: demons and dark props keep their own colours)
+
+
+func set_scenery_hell(on: bool) -> void:
+	scenery_hell = on
+	_apply_look(_cycle_look() if day_cycle > 0.0 else TIMES[time_of_day])
+
+
+static func _hellish(t: Dictionary) -> Dictionary:
+	var o := t.duplicate()
+	var k := lerpf(1.0, 0.35, float(t["stars"]))
+	for key in ["top", "mid", "horizon", "ground", "cloud", "fog"]:
+		var c: Color = HELL_LOOK[key] * k
+		c.a = 1.0
+		o[key] = c
+	o["sun_color"] = (t["sun_color"] as Color) * HELL_LOOK["sun"]
+	return o
+
+
 func set_weather(name: String) -> void:
 	weather = name if WEATHER.has(name) else "sunny_cloudy"
 	Models.festive = weather == "snow"
@@ -368,6 +392,12 @@ func _process(_delta: float) -> void:
 
 func _apply_look(t: Dictionary) -> void:
 	var w: Dictionary = WEATHER[weather]
+	if scenery_hell:
+		t = _hellish(t)
+		w = w.duplicate()
+		w["clouds"] = maxf(w["clouds"], 0.85)
+		w["overcast"] = minf(w["overcast"], 0.15)
+		w["puffy"] = 0.0
 	sun.rotation = Vector3(deg_to_rad(t["sun_rot"]), deg_to_rad(30), 0)
 	sun.light_color = t["sun_color"]
 	sun.light_energy = t["sun_energy"] * w["sun"]
@@ -375,7 +405,7 @@ func _apply_look(t: Dictionary) -> void:
 	for k in ["top", "mid", "horizon", "ground", "cloud"]:
 		var c: Color = t[k]
 		sky_mat.set_shader_parameter(k + "_color", Vector3(c.r, c.g, c.b))
-	sky_mat.set_shader_parameter("stars", t["stars"] * (1.0 - w["overcast"]))
+	sky_mat.set_shader_parameter("stars", 0.0 if scenery_hell else t["stars"] * (1.0 - w["overcast"]))
 	sky_mat.set_shader_parameter("cloud_amount", w["clouds"])
 	sky_mat.set_shader_parameter("overcast", w["overcast"])
 	sky_mat.set_shader_parameter("puffy", w.get("puffy", 0.0))

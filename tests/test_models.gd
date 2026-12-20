@@ -1594,6 +1594,24 @@ func _run() -> void:
 			fi_ok += 1
 		isle.free()
 	check(fi_ok == 3, "the floating island: nothing to stand on, its edge past the walls all round, the farmland far below (%d of 3)" % fi_ok)
+	# the hellscape (Dec 20): looks only, the lava a few metres down, the platform's edge past the walls, bubbles but not on Low
+	var hs_G = load("res://scripts/graphics.gd")
+	var hs_q: int = hs_G.quality
+	var hs_ok := 0
+	for hs_case in [[0, 10.0], [1, 28.0], [2, 70.0]]:
+		hs_G.quality = hs_case[0]
+		var hs: Node3D = rv_B.make("hellscape", hs_case[1], "Hell test %d" % hs_case[0])
+		var hs_lava := hs.get_node_or_null("Lava") as Node3D
+		var hs_top := hs.get_node_or_null("PlatformTop") as MeshInstance3D
+		var hs_edge_ok := hs_top != null and hs_top.mesh.get_aabb().position.x <= -(float(hs_case[1]) + 1.5 + 0.8)
+		var hs_bub := hs.get_node_or_null("LavaBubbles") != null
+		if hs.find_children("*", "CollisionObject3D", true, false).is_empty() and hs_lava != null and hs_lava.position.y < -2.0 \
+				and hs_lava.position.y > -8.0 and hs_edge_ok and hs_bub == (hs_case[0] > 0) and hs.get_node_or_null("FarRock") != null \
+				and hs.get_node_or_null("Chains") != null and hs.get_node_or_null("BrazierFires") != null:
+			hs_ok += 1
+		hs.free()
+	hs_G.quality = hs_q
+	check(hs_ok == 3 and rv_B.KINDS[-1] == "hellscape", "the hellscape: nothing to stand on, lava a few metres down, its edge past the walls, bubbles above Low (%d of 3)" % hs_ok)
 	# trees: the new kinds, eight seasons, fallen leaves, a bare winter, a pine green to its tip
 	var n42_Trees = HollowBuildings.Trees
 	var n42_built := 0
