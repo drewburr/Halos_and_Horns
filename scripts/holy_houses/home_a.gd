@@ -244,13 +244,28 @@ static func _window_box(k, sx: float, zw: float, C: Dictionary, hv: bool, ang :=
 	if hv:
 		# a rail of white moulding round its top, the soil inside
 		_lb(k, k.st("paint"), T, Vector3(0, 1.087, 0.211), Vector3(0.82, 0.014, 0.012), C["white"])
-		var s: SurfaceTool = k.st("paint")
-		var a := F(T * Vector3(-0.38, 1.045, 0.03))
-		var b := F(T * Vector3(0.38, 1.045, 0.03))
-		var c := F(T * Vector3(0.38, 1.045, 0.19))
-		var d := F(T * Vector3(-0.38, 1.045, 0.19))
-		k.quad(s, a, b, c, d, C["soil"], Vector3.UP)
+		_fill(k, k.st("paint"), T, Vector3(-0.38, 1.035, 0.03), Vector3(0.38, 1.045, 0.19), C["soil"])
 	return T
+
+
+# A closed block from lo to hi in frame T's local space (soil filling a box: only its top is seen).
+# (Dec 20: the soil was a lone open quad: rays past its rim met the backs of the plants' cards)
+static func _fill(k, st: SurfaceTool, T: Transform3D, lo: Vector3, hi: Vector3, col: Color) -> void:
+	for i in 3:
+		var j := (i + 1) % 3
+		var l := (i + 2) % 3
+		for e: float in [0.0, 1.0]:
+			k.grp(st)
+			var pts := []
+			for ab: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]:
+				var v := lo
+				v[i] = hi[i] if e > 0.5 else lo[i]
+				v[j] = hi[j] if ab.x > 0.5 else lo[j]
+				v[l] = hi[l] if ab.y > 0.5 else lo[l]
+				pts.append(F(T * v))
+			var o := Vector3.ZERO
+			o[i] = 1.0 if e > 0.5 else -1.0
+			k.quad(st, pts[0], pts[1], pts[2], pts[3], col, T.basis * o)
 
 
 static func _box_brackets(k, T: Transform3D, ms: SurfaceTool, col: Color, which := [-1.0, 1.0]) -> void:
@@ -302,18 +317,11 @@ static func _trumpet(k, st: SurfaceTool, at: Vector3, dir: Vector3, C: Dictionar
 	var b := _axis(dir)
 	var lobes := func(a: float) -> float: return absf(cos(a * 3.0))
 	var p: Color = C["petal"]
-	var prof := [[0.006, 0.0, p.darkened(0.08)], [0.011, 0.022], [0.02, 0.045, p], [0.036, 0.064, null, false, 0.35], [0.05, 0.072, null, false, 0.6]]
-	k.lathe(st, prof, 12, F(at), lobes, b)
-	var inner := []
-	for i in range(prof.size() - 1, -1, -1):
-		var q: Array = prof[i].duplicate()
-		q[0] = float(q[0]) * 0.93
-		q[1] = float(q[1]) + 0.002
-		if q.size() > 2 and i == prof.size() - 1:
-			q[2] = p.darkened(0.04)
-		inner.append(q)
-	inner[0] = [inner[0][0], inner[0][1], p.darkened(0.04), false, 0.6]
-	k.lathe(st, inner, 12, F(at), lobes, b)
+	# (Dec 20: one closed lathe, up the outside from a point under the foot, over the rim and down the inside to a
+	# point in the throat: the two open sheets it was let rays past their rims onto the backs)
+	k.lathe(st, [[0.0, 0.0, p.darkened(0.08)], [0.006, 0.0], [0.011, 0.022], [0.02, 0.045, p], [0.036, 0.064, null, false, 0.35],
+			[0.05, 0.072, null, true, 0.6], [0.0465, 0.074, p.darkened(0.04), true, 0.6], [0.03348, 0.066, null, false, 0.35],
+			[0.0186, 0.047], [0.01023, 0.024], [0.0, 0.012]], 12, F(at), lobes, b)
 	for i in 3:
 		var a := TAU * i / 3.0
 		var tip := at + b * Vector3(cos(a) * 0.014, 0.068, sin(a) * 0.014)

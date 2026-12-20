@@ -141,6 +141,14 @@ static func build(k, hv: bool, look: int) -> void:
 		_heaven(k, C, rng)
 	else:
 		_hell(k, C, rng)
+	# (Dec 20: the base's dormer stops at z 0.44 with nothing at its back: above the main roof a triangle under its
+	# last pair of rafters was open, and from up behind the roof you looked through the dormer and out of its window.
+	# A plain back wall under the rafters; its foot runs down into the attic, out of sight)
+	var dp: SurfaceTool = k.st("paint")
+	for e: float in [1.0, -1.0]:   # (both faces on the same corners: a closed card)
+		k.grp(dp)
+		k.tri(dp, F(Vector3(-1.069, 6.081, 0.44)), F(Vector3(0.569, 6.081, 0.44)), F(Vector3(-0.25, 6.827, 0.44)),
+				Color(0.86, 0.83, 0.76) if hv else Color(0.2, 0.18, 0.17), Vector3.FORWARD * e)
 
 
 # ================================================================ frames and small parts
@@ -371,7 +379,12 @@ static func _basket(k, key: String, C: Dictionary, hv: bool, ang := 0.0, piv := 
 				var a0 := PI * i / 8.0
 				var a1 := PI * (i + 1) / 8.0
 				k.tri(lst, F(cc), F(T * Vector3(e * (L * 0.5 - 0.01), ay - r2 * sin(a0), zc + r2 * cos(a0))), F(T * Vector3(e * (L * 0.5 - 0.01), ay - r2 * sin(a1), zc + r2 * cos(a1))), C["moss"], T.basis.x * e)
-		k.quad(lst, F(T * Vector3(-L * 0.5, ay - 0.02, zc - R + 0.01)), F(T * Vector3(L * 0.5, ay - 0.02, zc - R + 0.01)), F(T * Vector3(L * 0.5, ay - 0.02, zc + R - 0.01)), F(T * Vector3(-L * 0.5, ay - 0.02, zc + R - 0.01)), C["soil"], T.basis.y)
+		# (Dec 20: the soil lies on the lining's rim, in two halves meeting the end fans' middles: a closed trough. It
+		# lay 2 cm down, a loose quad, and the lining's open rim let rays in onto its back)
+		var hx2 := L * 0.5 - 0.01
+		k.grp(lst)
+		for h: Array in [[zc - r2, zc], [zc, zc + r2]]:
+			k.quad(lst, F(T * Vector3(-hx2, ay, h[0])), F(T * Vector3(hx2, ay, h[0])), F(T * Vector3(hx2, ay, h[1])), F(T * Vector3(-hx2, ay, h[1])), C["soil"], T.basis.y)
 	return T
 
 
@@ -766,6 +779,11 @@ static func _gnomon(k, st: SurfaceTool, T: Transform3D, root: Vector2, bend: flo
 	k.tri(st, F(r + s), F(tip + s), F(low + s), col, s)
 	k.tri(st, F(r - s), F(tip - s), F(low - s), col, -s)
 	k.quad(st, F(tip + s), F(tip - s), F(low - s), F(low + s), col, (dir + dn).normalized())
+	# (Dec 20: its top edge and its back on the dial too: a closed plate, not two loose faces)
+	k.grp(st)
+	k.quad(st, F(r + s), F(r - s), F(tip - s), F(tip + s), col, (r + tip) * 0.5 - low)
+	k.grp(st)
+	k.quad(st, F(r + s), F(r - s), F(low - s), F(low + s), col, (r + low) * 0.5 - tip)
 
 
 # A tidy log store against the back wall left of the stack: two posts, a ledger on the wall, a pent roof of boards,
@@ -797,7 +815,8 @@ static func _log_store(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 		while x < -0.44:
 			var r := rng.randf_range(0.052, 0.062)
 			var z0 := -2.955 + rng.randf_range(-0.012, 0.012)
-			k.lathe(st, [[r, 0.0, C["log"].darkened(rng.randf_range(0.0, 0.15))], [r, 0.29, C["end"]], [0.0, 0.29]], 6,
+			# (Dec 20: capped at the front, the end you see: the cap was on the back against the wall, the front open)
+			k.lathe(st, [[0.0, 0.0, C["end"]], [r, 0.0, C["log"].darkened(rng.randf_range(0.0, 0.15))], [r, 0.29]], 6,
 					F(Vector3(x, y, z0)), Callable(), _axis(Vector3.BACK))
 			x += 0.128
 

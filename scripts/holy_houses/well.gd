@@ -188,7 +188,9 @@ static func _strip_rope(src: ArrayMesh) -> ArrayMesh:
 			var ok := true
 			for q in 3:
 				var v: Vector3 = vs[idx[t + q]]
-				if Vector2(v.y - AY * 1.006294, v.z).length() > 0.14:
+				# (Dec 20: the mesh's own space, the axle at AY: measured from AY * 1.006294, 1.1 cm high, the cut took
+				# each coil's lowest triangles and left it open underneath)
+				if Vector2(v.y - AY, v.z).length() > 0.14:
 					ok = false
 			if ok:
 				keep.append_array([idx[t], idx[t + 1], idx[t + 2]])
@@ -370,12 +372,40 @@ static func _chain(k) -> void:
 		var tg := (b - a).normalized()
 		var side := tg.cross(Vector3.UP).normalized() if absf(tg.y) < 0.95 else Vector3.RIGHT
 		side = side.rotated(tg, (PI * 0.5) * (n % 2))
-		var pts := []
-		for q in 8:
-			var ang := TAU * q / 8.0
-			pts.append(F(b + tg * cos(ang) * 0.032 + side * sin(ang) * 0.017))
-		k.tube(g, pts, 0.0065, GOLD, 4, false, true)
+		_link(k, g, b, tg, side, 0.032, 0.017, 0.0065, GOLD)
 		n += 1
+
+
+# One oval link (centre c, long half-axis la along tg, short lb along side, wire radius r: 64 triangles). Its square
+# wire is framed in the link's own plane at every point.
+# (Dec 20: k.tube(closed) carried its frame round the loop and met itself twisted at the join: one link's last
+# segment folded through itself, faces flipped)
+static func _link(k, st: SurfaceTool, c: Vector3, tg: Vector3, side: Vector3, la: float, lb: float, r: float, col: Color) -> void:
+	var nn := tg.cross(side).normalized()
+	var pts := []
+	var rings := []
+	for q in 8:
+		var ang := TAU * q / 8.0
+		pts.append(c + tg * cos(ang) * la + side * sin(ang) * lb)
+	for q in 8:
+		var t: Vector3 = ((pts[(q + 1) % 8] as Vector3) - (pts[(q + 7) % 8] as Vector3)).normalized()
+		var inp := nn.cross(t).normalized()
+		var ring := []
+		for j in 4:
+			var a := TAU * j / 4.0
+			ring.append((pts[q] as Vector3) + (inp * cos(a) + nn * sin(a)) * r)
+		rings.append(ring)
+	k.grp(st)
+	for q in 8:
+		var q1 := (q + 1) % 8
+		var mid := ((pts[q] as Vector3) + (pts[q1] as Vector3)) * 0.5
+		for j in 4:
+			var j1 := (j + 1) % 4
+			var a: Vector3 = rings[q][j]
+			var b: Vector3 = rings[q1][j]
+			var cc: Vector3 = rings[q1][j1]
+			var d: Vector3 = rings[q][j1]
+			k.quad(st, F(a), F(b), F(cc), F(d), col, (a + cc) * 0.5 - mid)
 
 
 # The brass dipper: a hook in the right-hand post's front face, two links, a small cup with a handle.
@@ -407,7 +437,8 @@ static func _sleeves(k) -> void:
 # The bed round the foot: a ring of dark soil with white lilies and daisies, clear of the posts' pads.
 static func _bed(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	var st: SurfaceTool = k.st("paint")
-	k.lathe(st, [[RO - 0.01, 0.045, C["soil"]], [RO + 0.12, 0.035], [RO + 0.25, 0.012], [RO + 0.3, -0.01]], 40, F(Vector3.ZERO))
+	# (Dec 20: traced from the outside in, so it faces up: traced the other way it faced the ground)
+	k.lathe(st, [[RO + 0.3, -0.01, C["soil"]], [RO + 0.25, 0.012], [RO + 0.12, 0.035], [RO - 0.01, 0.045]], 40, F(Vector3.ZERO))
 	var n := 0
 	var a := 0.0
 	while a < TAU:
@@ -436,8 +467,11 @@ static func _lily(k, base: Vector3, h: float, face: Vector3, C: Dictionary, rng:
 	var b := _axis((face + Vector3.UP * 0.2).normalized())
 	var lobes := func(an: float) -> float: return absf(cos(an * 3.0))
 	var p: Color = C["petal"]
-	k.lathe(st, [[0.006, 0.0, p.darkened(0.1)], [0.012, 0.025], [0.022, 0.05, p], [0.04, 0.07, null, false, 0.35], [0.056, 0.08, null, false, 0.6]], 12, F(top), lobes, b)
-	k.lathe(st, [[0.052, 0.082, p.darkened(0.05), false, 0.6], [0.036, 0.072, null, false, 0.35], [0.02, 0.052], [0.01, 0.027], [0.005, 0.005]], 12, F(top), lobes, b)
+	# (Dec 20: one closed lathe, up the outside from a point under the foot, over the rim and down the inside to a
+	# point in the throat: the two open sheets it was let rays past their rims onto the backs)
+	k.lathe(st, [[0.0, 0.0, p.darkened(0.1)], [0.006, 0.0], [0.012, 0.025], [0.022, 0.05, p], [0.04, 0.07, null, false, 0.35],
+			[0.056, 0.08, null, true, 0.6], [0.052, 0.082, p.darkened(0.05), true, 0.6], [0.036, 0.072, null, false, 0.35],
+			[0.02, 0.052], [0.01, 0.027], [0.0, 0.012]], 12, F(top), lobes, b)
 	for i in 3:
 		var an := TAU * i / 3.0
 		var tip := top + b * Vector3(cos(an) * 0.014, 0.075, sin(an) * 0.014)
