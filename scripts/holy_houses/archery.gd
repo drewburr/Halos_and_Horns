@@ -184,9 +184,9 @@ static func _vane(k, f: Callable) -> void:
 	k.bar(g, f.call(c - Vector3.RIGHT * 0.42), f.call(c + Vector3.RIGHT * 0.3), 0.012, GOLD, 6)
 	k.torus(g, f.call(c), Vector3.UP, 0.024, 0.008, GOLD, 8, 3)
 	k.lathe(g, [[0.0, 0.0, GOLD], [0.075, 0.0], [0.0, 0.18]], 4, f.call(c + Vector3.RIGHT * 0.3), Callable(), CK.kit_axis(Vector3.RIGHT))
-	CK.kit_slab(k, f, [c - Vector3.RIGHT * 0.42 + Vector3.UP * 0.02, c - Vector3.RIGHT * 0.3 + Vector3.UP * 0.02, c - Vector3.RIGHT * 0.36 + Vector3.UP * 0.15, c - Vector3.RIGHT * 0.5 + Vector3.UP * 0.15], Vector3.BACK, -0.004, 0.004, GOLD, g)
-	CK.kit_slab(k, f, [c - Vector3.RIGHT * 0.42 - Vector3.UP * 0.02, c - Vector3.RIGHT * 0.5 - Vector3.UP * 0.15, c - Vector3.RIGHT * 0.36 - Vector3.UP * 0.15, c - Vector3.RIGHT * 0.3 - Vector3.UP * 0.02], Vector3.BACK, -0.004, 0.004, GOLD, g)
-	CK.kit_star(k, f, a + Vector3.UP * 11.66, Vector3.RIGHT, Vector3.BACK, 0.09, GOLD, g)
+	CK.kit_slab(k, f, [c - Vector3.RIGHT * 0.42 + Vector3.UP * 0.02, c - Vector3.RIGHT * 0.3 + Vector3.UP * 0.02, c - Vector3.RIGHT * 0.36 + Vector3.UP * 0.15, c - Vector3.RIGHT * 0.5 + Vector3.UP * 0.15], Vector3.BACK, -0.004, 0.004, GOLD, g, true)
+	CK.kit_slab(k, f, [c - Vector3.RIGHT * 0.42 - Vector3.UP * 0.02, c - Vector3.RIGHT * 0.5 - Vector3.UP * 0.15, c - Vector3.RIGHT * 0.36 - Vector3.UP * 0.15, c - Vector3.RIGHT * 0.3 - Vector3.UP * 0.02], Vector3.BACK, -0.004, 0.004, GOLD, g, true)
+	CK.kit_star(k, f, a + Vector3.UP * 11.66, Vector3.RIGHT, Vector3.BACK, 0.09, GOLD, g, true)   # (fins and star free in the air: closed, Dec 20)
 
 
 # A white leather quiver with gilt bands hung on the rack's right post, five white-fletched arrows in it.
