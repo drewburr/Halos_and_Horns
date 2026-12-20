@@ -6,11 +6,14 @@
 # +X her left.
 #
 # The face: the Tree-topper's colouring (fair skin with a peachy flush, copper-auburn hair, blue eyes) with a goofy,
-# happy look: her eyes a little crossed (each iris turned in toward her nose, the right a touch more), a wide open
-# toothy grin (big upper front teeth, one of them a little short, the mouth dark rose within, the tongue low), a light
-# dusting of freckles. The hair: long copper waves from a side parting, over her head ONE smooth shell and below it the
-# shared draping sheet (drape_hair.gd), and one stray curl springing up out of her crown and looping over (_curl_mesh).
-# Her crown or halo hangs crooked on her (treetopper_derpy.gd crown_tilt(), applied by characters.gd).
+# happy look (Dec 20, the RL note, after an approved preview: much derpier): her eyes crossed hard (her right iris in
+# and down, her left in and up), a wide open grin of crooked, uneven teeth (one long front tooth, its neighbour short,
+# each of the rest its own length and lean), the mouth dark rose within, the tongue low, and a string of drool from her
+# lower lip that stretches down past her chin and pulls back (_drool_mesh, moved in DROOL_SHADER); a light dusting of
+# freckles. The hair: long copper waves from a side parting, over her head ONE smooth shell and below it the shared
+# draping sheet (drape_hair.gd), both drawn with meandering, crossing strands; over them all the mess (_mess_mesh):
+# tangled locks, flyaways and strands across her face; and one stray curl springing up out of her crown and looping
+# over (_curl_mesh). Her crown or halo hangs crooked on her (treetopper_derpy.gd crown_tilt(), applied by characters.gd).
 #
 #   add(sk, role, palette)  face, neck and hair on the skeleton (palette overrides PALETTE keys)
 #   hull()                  head and hair points above y 1.97 in head-bone space (crowns fit to it)
@@ -90,6 +93,10 @@ static func add(sk: Skeleton3D, role: String, palette := {}) -> void:
 	K.put(sk, "DerpyHead_Hair", _hair_mesh(), one)
 	K.put(sk, "DerpyHead_Fall", _fall_mesh(), two)
 	K.put(sk, "DerpyHead_Curl", _curl_mesh(), two)
+	# (Dec 20, the RL note: messy hair, and drool that stretches and pulls back)
+	K.put(sk, "DerpyHead_Mess", _mess_mesh(), two)
+	var dr := K.put(sk, "DerpyHead_Drool", _drool_mesh(), _drool_mat())
+	dr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 static func hull() -> PackedVector3Array:
@@ -429,15 +436,489 @@ static func _curl_mesh() -> ArrayMesh:
 		var a := PI * 0.5 + TAU * float(i) / 14.0 * 0.95
 		var r := 0.022 * (1.0 - 0.25 * float(i) / 14.0)
 		pts.append(lc + Vector3(cos(a) * r - 0.0 * i, sin(a) * r, 0.002 * sin(float(i) * 0.5)))
-	var path := K.spline(pts, 60)
+	# (Dec 20: 40 x 6, was 60 x 8: the triangles went to the mess)
+	var path := K.spline(pts, 40)
 	var m := path.size()
-	b.sweep(path, Vector3(0, 0, 1), 8, func(i: int, j: int) -> Vector2:
+	b.sweep(path, Vector3(0, 0, 1), 6, func(i: int, j: int) -> Vector2:
 		var t := float(i) / (m - 1)
 		var r := 0.0052 * (1.0 - 0.85 * pow(t, 1.4))
-		var an := TAU * j / 8.0
+		var an := TAU * j / 6.0
 		return Vector2(cos(an) * r, sin(an) * r * 0.8), true)
 	_cache["curl"] = _renormal(b.commit())
 	return _cache["curl"]
+
+
+# ---------------- the mess (Dec 20, the RL note: "messy hair", after her picture) ----------------
+# One mesh over the smooth hair, so it reads as a tangle from the crown to the ends:
+#   - locks lying loosely over her head every one its own way, from the parting out over her ears, some lifting off
+#     at the end;
+#   - locks on down the long lengths, wandering across the long sheet, some running on past its ends (a broken edge);
+#   - fine flyaways round her outline and off the lengths;
+#   - a few strands fallen across her forehead and one eye.
+# The locks are flat ribbons (a little arched over the head), their strands drawn by the shader (COLOR.a MESS_A: UV.x
+# across, UV.y along); the flyaways thin 3-sided tubes. Model space, part P_FALL. Skinned as the long sheet is
+# (drape_hair.gd weights: the head above 2.06, the chest and spine below it), so the locks ride the sheet when she runs
+# or crouches; the strands over her face on the head alone. About 7,500 triangles (the preview's round tubes: 70,000).
+const MESS_SEED := 77
+const MESS_A := 0.8
+
+
+# The long sheet's outside face as a grid: [points rows, normals rows] (drape_hair.gd builds it first in its mesh).
+static func _sheet_grid() -> Array:
+	if _cache.has("sheet_grid"):
+		return _cache["sheet_grid"]
+	var o := DH.DEFAULTS.duplicate()
+	o.merge(DRAPE_OPTS, true)
+	var nr: int = o["rows"]
+	var nc: int = int(o["cols"]) + 1
+	var arr := _fall_mesh().surface_get_arrays(0)
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	var pts := []
+	var nrm := []
+	for i in nr:
+		var pr := []
+		var nr2 := []
+		for j in nc:
+			pr.append(v[i * nc + j])
+			nr2.append(n[i * nc + j])
+		pts.append(pr)
+		nrm.append(nr2)
+	_cache["sheet_grid"] = [pts, nrm]
+	return _cache["sheet_grid"]
+
+
+static func _rkey(p: Vector3) -> Vector2i:
+	return Vector2i(roundi(p.y * 200.0), int(roundf(fposmod(atan2(p.x, p.z - HEAD_C.z), TAU) / TAU * 90.0)) % 90)
+
+
+# The long sheet's distance out from the head's upright axis by height and angle (5 mm x 4 degree bins, y 1.75 up).
+static func _sheet_r() -> Dictionary:
+	if _cache.has("sheet_r"):
+		return _cache["sheet_r"]
+	var pts: Array = _sheet_grid()[0]
+	var bins := {}
+	for i in pts.size() - 1:
+		for j in (pts[0] as Array).size():
+			var a: Vector3 = pts[i][j]
+			var c: Vector3 = pts[i + 1][j]
+			if a.y < 1.75:
+				continue
+			for k in 6:
+				var p := a.lerp(c, k / 6.0)
+				var key := _rkey(p)
+				bins[key] = maxf(float(bins.get(key, 0.0)), Vector2(p.x, p.z - HEAD_C.z).length())
+	_cache["sheet_r"] = bins
+	return bins
+
+
+# The way out from the hair at p: from the head's middle over the head, level and out from her below it.
+static func _out_of(p: Vector3) -> Vector3:
+	var flat := Vector3(p.x, 0.0, p.z - lerpf(HEAD_C.z, 0.0, smoothstep(FALL_Y, 1.8, p.y)))
+	return (p - HEAD_C).normalized().lerp(flat.normalized(), smoothstep(2.08, 1.98, p.y)).normalized()
+
+
+# p moved out (if it has to be) to `need` outside the hair: the hair over her head and the long sheet.
+static func _keep_out(p: Vector3, need: float) -> Vector3:
+	var q := PIVOT + (p - PIVOT) / GROW - DC
+	if q.length() > 1e-5:
+		var s := _over(q, need / GROW) - DC
+		if q.length() < s.length():
+			p = grow(DC + s)
+	var bins := _sheet_r()
+	var k := _rkey(p)
+	var r := 0.0
+	for dy in [-1, 0, 1]:
+		for da in [-1, 0, 1]:
+			r = maxf(r, float(bins.get(Vector2i(k.x + dy, (k.y + da + 90) % 90), 0.0)))
+	if r > 0.0:
+		var h := Vector2(p.x, p.z - HEAD_C.z)
+		if h.length() < r + need:
+			h = h.normalized() * (r + need)
+			p = Vector3(h.x, p.y, h.y + HEAD_C.z)
+	return p
+
+
+# One lock as a ribbon along `path`, lying on whatever `outs` points away from; `across` 3 for a little arch.
+static func _ribbon(b, path: Array, outs: Array, w0: float, seed: float, across := 3) -> void:
+	var n := path.size()
+	var rows := []
+	var uvs := []
+	for i in n:
+		var t := float(i) / (n - 1)
+		var p: Vector3 = path[i]
+		var tg: Vector3 = ((path[mini(i + 1, n - 1)] as Vector3) - (path[maxi(i - 1, 0)] as Vector3)).normalized()
+		var o: Vector3 = outs[i]
+		o = (o - tg * o.dot(tg)).normalized()
+		var sd := tg.cross(o).normalized()
+		# (full a little way from the root, tapering to a fine end)
+		var w := w0 * (0.6 + 0.4 * smoothstep(0.0, 0.15, t)) * (1.0 - 0.88 * pow(t, 1.6))
+		if across == 3:
+			rows.append([p - sd * w * 0.5, p + o * w * 0.28, p + sd * w * 0.5])
+			uvs.append([Vector2(0.0, t), Vector2(0.5, t), Vector2(1.0, t)])
+		else:
+			rows.append([p - sd * w * 0.5, p + sd * w * 0.5])
+			uvs.append([Vector2(0.0, t), Vector2(1.0, t)])
+	b.group()
+	b.paint(Color(seed, 0, 0, MESS_A), P_FALL)
+	b.grid(rows, func(q: Vector3) -> Vector3:
+		var best := 0
+		var bd := 1e9
+		for i in n:
+			var d := q.distance_squared_to(path[i])
+			if d < bd:
+				bd = d
+				best = i
+		return outs[best], false, uvs)
+
+
+# A fine flyaway: a thin 3-sided tube through pts, tapering.
+static func _flyaway(b, pts: Array, r0: float, seed: float) -> void:
+	var path := K.spline(pts, 5)
+	var n := path.size()
+	b.group()
+	b.paint(Color(seed, 0, 0, MESS_A), P_FALL)
+	b.sweep(path, Vector3(0.3, 0.5, 0.81), 3, func(i: int, j: int) -> Vector2:
+		var r := r0 * (1.0 - 0.8 * float(i) / (n - 1))
+		var an := TAU * j / 3.0
+		return Vector2(cos(an) * r, sin(an) * r), false)
+
+
+static func _mess_mesh() -> ArrayMesh:
+	if _cache.has("mess"):
+		return _cache["mess"]
+	var b := K.Bag.new()
+	b.use(DH.weights)
+	var rnd := RandomNumberGenerator.new()
+	rnd.seed = MESS_SEED
+	# 1. the tangled locks over her head: from about the parting out and down past her ears, each its own way, some
+	# lifting off the hair at the end
+	for sd: float in [-1.0, 1.0]:
+		for i in 26:
+			var f := rnd.randf()
+			var a := Vector3(0.15 + sd * 0.12, 1.0, lerpf(0.65, -0.8, f)).normalized()
+			var c := Vector3(sd, rnd.randf_range(-0.45, -0.05), lerpf(0.3, -0.75, f) + rnd.randf_range(-0.15, 0.15)).normalized()
+			var ph := rnd.randf() * TAU
+			var am := rnd.randf_range(0.015, 0.05)
+			var lift := rnd.randf_range(0.004, 0.012)
+			var pts := []
+			for k in 9:
+				var t := k / 8.0
+				var d := _slerp(a, c, t)
+				d = (d + Vector3(0.0, 0.0, am * sin(ph + t * 5.0))).normalized()
+				var p := _keep_out(grow(_over(d, 0.0)), 0.0)
+				pts.append(p + _out_of(p) * (0.002 + lift * pow(sin(PI * minf(t * 1.25, 1.0)), 0.7) + 0.4 * lift * smoothstep(0.7, 1.0, t) + 0.0025 * sin(ph * 2.0 + t * 11.0) * t))
+			# (on past it, falling, the end flicked out: kept off the long hair under it)
+			var last: Vector3 = pts[-1]
+			var out := Vector3(sd, 0, rnd.randf_range(-0.5, 0.35)).normalized()
+			var l := rnd.randf_range(0.03, 0.17)
+			var flick := rnd.randf_range(0.005, 0.05)
+			for k in range(1, 5):
+				var t := k / 4.0
+				var q := last + out * (0.045 * l / 0.17 * t + flick * t * t) + Vector3(0.0, -l * t, 0.009 * sin(ph + t * 7.0) * t)
+				pts.append(_keep_out(q, lift))
+			var path := K.spline(pts, 12)
+			var outs := []
+			for k in path.size():
+				path[k] = _keep_out(path[k], 0.0012)
+				outs.append(_out_of(path[k]))
+			_ribbon(b, path, outs, rnd.randf_range(0.009, 0.016), rnd.randf())
+	# 2. fine flyaways round her outline over the head (not over her face)
+	for i in 96:
+		var an := rnd.randf_range(-PI, PI)
+		var e := rnd.randf_range(0.05, 1.45)
+		var d := Vector3(sin(an) * cos(e), sin(e), cos(an) * cos(e))
+		if d.z > 0.45 and d.y < 0.8:
+			continue
+		var root := _keep_out(grow(_over(d, 0.0)), 0.0)
+		var o := _out_of(root)
+		root -= o * 0.0015
+		var side := (Vector3(o.x, -0.35, o.z) + Vector3(rnd.randf_range(-0.6, 0.6), rnd.randf_range(-0.5, 0.5), rnd.randf_range(-0.6, 0.6))).normalized()
+		var l := rnd.randf_range(0.025, 0.08)
+		l *= lerpf(1.0, 0.5, smoothstep(0.7, 0.95, d.y))   # (shorter straight up off the crown: no antennae)
+		_flyaway(b, [root, root + (o * 0.45 + side * 0.4) * l, root + (o * 0.62 + side * 0.9) * l, root + (o * 0.5 + side * 1.4) * l],
+				rnd.randf_range(0.0006, 0.0012), rnd.randf())
+	# 3. locks on down the long lengths: each along the sheet, wandering across it (some crossing), a hair off it; most run
+	# to the ends and some on past them, so the ends are ragged
+	var g := _sheet_grid()
+	var sp: Array = g[0]
+	var sn: Array = g[1]
+	var nr := sp.size()
+	var nc := (sp[0] as Array).size()
+	for k in 34:
+		var j0 := rnd.randf_range(1.0, nc - 2.0)
+		var drift := rnd.randf_range(-0.06, 0.06)
+		var amp := rnd.randf_range(0.0, 0.4)
+		var ph := rnd.randf() * TAU
+		var i0 := rnd.randi_range(1, 14)
+		var i1 := nr - 1 if rnd.randf() < 0.65 else rnd.randi_range(mini(i0 + 8, nr - 1), nr - 1)
+		var lift0 := rnd.randf_range(0.0015, 0.003)
+		var pts := []
+		var outs := []
+		for i in range(i0, i1 + 1):
+			var jf := clampf(j0 + drift * (i - i0) + amp * sin(ph + i * 0.5), 0.0, nc - 1.001)
+			var ja := int(jf)
+			var fr := jf - ja
+			var p := (sp[i][ja] as Vector3).lerp(sp[i][ja + 1], fr)
+			var o := (sn[i][ja] as Vector3).lerp(sn[i][ja + 1], fr).normalized()
+			pts.append(p + o * (lift0 + 0.0008 * (1.0 + sin(ph * 3.0 + i * 0.9))))
+			outs.append(o)
+		if pts.size() < 3:
+			continue
+		if i1 == nr - 1 and rnd.randf() < 0.8 and (pts[-1] as Vector3).y < 1.7:
+			var dl: Vector3 = ((pts[-1] as Vector3) - (pts[-2] as Vector3)).normalized()
+			var ext := rnd.randf_range(0.03, 0.08)
+			var sw := dl.cross(outs[-1] as Vector3).normalized() * rnd.randf_range(-0.012, 0.012)
+			pts.append((pts[-1] as Vector3) + dl * ext * 0.5 + sw * 0.4)
+			pts.append((pts[-2] as Vector3) + dl * ext + sw)
+			outs.append(outs[-1])
+			outs.append(outs[-1])
+		var path := K.spline(pts, pts.size() - 1)
+		var o2 := K.spline(outs, outs.size() - 1)
+		for q in o2.size():
+			o2[q] = (o2[q] as Vector3).normalized()
+		_ribbon(b, path, o2, rnd.randf_range(0.01, 0.018), rnd.randf(), 2)
+	# ...and short locks hanging on past the sheet's lower edge all along it, each its own length: a ragged end (none
+	# where the hair parts over her shoulders: there its edge lies on them)
+	for k in 26:
+		var jf := rnd.randf_range(0.5, nc - 1.5)
+		var ja := int(jf)
+		var fr := jf - ja
+		if (sp[nr - 1][ja] as Vector3).y > 1.7:
+			continue
+		var pts := []
+		var outs := []
+		for i in range(nr - 4, nr):
+			var o := (sn[i][ja] as Vector3).lerp(sn[i][ja + 1], fr).normalized()
+			pts.append((sp[i][ja] as Vector3).lerp(sp[i][ja + 1], fr) + o * 0.0015)
+			outs.append(o)
+		var dl: Vector3 = ((pts[-1] as Vector3) - (pts[-2] as Vector3)).normalized()
+		var ext := rnd.randf_range(0.025, 0.075)
+		var sw := dl.cross(outs[-1] as Vector3).normalized() * rnd.randf_range(-0.015, 0.015)
+		pts.append((pts[-1] as Vector3) + dl * ext * 0.5 + sw * 0.3)
+		pts.append((pts[-2] as Vector3) + dl * ext + sw)
+		outs.append(outs[-1])
+		outs.append(outs[-1])
+		_ribbon(b, K.spline(pts, 6), K.spline(outs, 6).map(func(o: Vector3) -> Vector3: return o.normalized()),
+				rnd.randf_range(0.012, 0.022), rnd.randf(), 2)
+	# 4. flyaways off the lengths, most at the edges of the hair
+	for k in 28:
+		var i := rnd.randi_range(4, nr - 2)
+		var j := rnd.randi_range(0, nc - 1)
+		if rnd.randf() < 0.55:
+			j = rnd.randi_range(0, 5) if rnd.randf() < 0.5 else rnd.randi_range(nc - 6, nc - 1)
+		var o: Vector3 = sn[i][j]
+		var root: Vector3 = (sp[i][j] as Vector3) - o * 0.001
+		var side := (o * 0.5 + Vector3(rnd.randf_range(-0.5, 0.5), rnd.randf_range(-0.8, -0.1), rnd.randf_range(-0.5, 0.5))).normalized()
+		var l := rnd.randf_range(0.02, 0.06)
+		_flyaway(b, [root, root + (o * 0.5 + side * 0.4) * l, root + (o * 0.55 + side * 0.95) * l, root + (o * 0.35 + side * 1.4) * l],
+				rnd.randf_range(0.0005, 0.001), rnd.randf())
+	# 5. strands fallen across her forehead and one eye (on the head alone: they lie on her face)
+	b.use(K.HEAD)
+	for s in [[0.10, 0.16, -0.03, 0.8], [0.06, 0.30, 0.03, 0.62], [0.12, 0.42, 0.04, 1.05], [0.02, -0.24, -0.03, 0.55],
+			[-0.05, -0.50, -0.04, 1.0], [0.0, -0.36, 0.03, 0.7], [0.14, 0.52, 0.02, 1.0]]:
+		var pts := []
+		for k in 10:
+			var t := k / 9.0
+			var y := lerpf(0.97, 0.97 - 1.05 * float(s[3]), t)
+			var x := lerpf(float(s[0]), float(s[1]), pow(t, 0.8)) + float(s[2]) * sin(t * 6.0)
+			var d := Vector3(x, y, sqrt(maxf(0.05, 1.0 - minf(y * y, 0.94)))).normalized()
+			pts.append(grow(_over(d, 0.004 + 0.003 * sin(t * 5.0))))
+		var path := K.spline(pts, 11)
+		var outs := []
+		for p: Vector3 in path:
+			outs.append((p - HEAD_C).normalized())
+		_ribbon(b, path, outs, 0.0034, 0.4)
+	_cache["mess"] = _renormal(b.commit())
+	return _cache["mess"]
+
+
+# ---------------- the drool (Dec 20, the RL note) ----------------
+# A string of drool from her lower lip, in by the corner of her grin, stretching down past her chin and pulling back up
+# with a round drop on its end, over and over. ONE mesh built once; the vertex shader (DROOL_SHADER) moves it: every
+# vertex knows how far along the string it is (UV.y) and where round it (UV.x), and goes where the string is at that
+# moment (no particles, nothing rebuilt per frame). The string is rigid on her head bone; the shader turns its own
+# offsets by the bone's turn, read off the skinned NORMAL and TANGENT (built straight up and straight forward on every
+# vertex). Clear and wet: see-through in the middle, glossy at its edges, no colour of its own; it casts no shadow.
+const DROOL_X := 0.0165             # (design space from DC: on her left, in from the corner of her mouth)
+const DROOL_Y := MOUTH_Y - 0.0138   # (on the lower lip, just below its inner edge)
+const DROOL_MIN := 0.010            # its length pulled back (m, from the lip)
+const DROOL_MAX := 0.075            # ...and stretched
+const DROOL_N := 32                 # samples of its path for the shader
+const DROOL_RINGS := 30
+const DROOL_SIDES := 8
+
+
+# Its middle line, model space, from 2 mm inside the lip (s -0.002) to DROOL_MAX: over the lip and chin, then
+# straight down.
+static func _drool_path() -> Array:
+	if _cache.has("drool_path"):
+		return _cache["drool_path"]
+	var out := []
+	var zmax := 0.0
+	for k in DROOL_N:
+		var s := lerpf(-0.002, DROOL_MAX, float(k) / (DROOL_N - 1))
+		var y := DROOL_Y - s
+		var z := zmax
+		if y > CHIN_Y + 0.004:
+			var want := Vector2(DROOL_X, y)
+			z = 0.12
+			for n in 12:
+				var q := _head_fast(Vector3(want.x, want.y, z).normalized())
+				z *= Vector2(q.x, q.y).length() / want.length()
+			if s >= 0.0:
+				zmax = maxf(zmax, z + 0.0016)
+				z = zmax
+			else:
+				z -= 0.0012
+		out.append(grow(DC + Vector3(DROOL_X, y, z)))
+	_cache["drool_path"] = out
+	return out
+
+
+static func _drool_mesh() -> ArrayMesh:
+	if _cache.has("drool"):
+		return _cache["drool"]
+	var path := _drool_path()
+	var b := K.Bag.new()
+	b.use(K.HEAD)
+	b.paint(Color(1, 1, 1, 1), 0.0)
+	var rings := []
+	for i in DROOL_RINGS:
+		# (rings closer toward the end, where the drop is)
+		var t := pow(float(i) / (DROOL_RINGS - 1), 0.7)
+		var f := t * (DROOL_N - 1)
+		var k := mini(int(f), DROOL_N - 2)
+		var c: Vector3 = (path[k] as Vector3).lerp(path[k + 1], f - k)
+		var ring := []
+		for j in DROOL_SIDES:
+			var an := TAU * j / DROOL_SIDES
+			ring.append(c + Vector3(cos(an), 0.0, sin(an)) * 0.003)
+		rings.append(ring)
+	b.tube(rings, false, [], true)
+	var m := b.commit()
+	# (the shader's frame: NORMAL straight up, TANGENT straight forward, on every vertex)
+	var arr := m.surface_get_arrays(0)
+	var nv := (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+	var nrm := PackedVector3Array()
+	nrm.resize(nv)
+	nrm.fill(Vector3.UP)
+	var tan := PackedFloat32Array()
+	tan.resize(nv * 4)
+	var uv: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV]
+	for i in nv:
+		tan[i * 4 + 2] = 1.0
+		tan[i * 4 + 3] = 1.0
+		# (UV.y: the ring's t, as built above)
+		uv[i].y = pow(uv[i].y, 0.7)
+	arr[Mesh.ARRAY_NORMAL] = nrm
+	arr[Mesh.ARRAY_TANGENT] = tan
+	arr[Mesh.ARRAY_TEX_UV] = uv
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	_cache["drool"] = out
+	return out
+
+
+static func _drool_mat() -> ShaderMaterial:
+	var path := _drool_path()
+	var xs := []
+	var ys := []
+	var zs := []
+	for p: Vector3 in path:
+		xs.append("%.5f" % p.x)
+		ys.append("%.5f" % p.y)
+		zs.append("%.5f" % p.z)
+	var code := DROOL_SHADER.replace("$N", str(DROOL_N)).replace("$CX", ", ".join(xs)).replace("$CY", ", ".join(ys)) \
+			.replace("$CZ", ", ".join(zs)).replace("$DMIN", "%.4f" % DROOL_MIN).replace("$DMAX", "%.4f" % DROOL_MAX)
+	return K.material("treetopper_derpy_drool", code)
+
+
+const DROOL_SHADER := """
+shader_type spatial;
+render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
+
+const int N = $N;
+const float CX[$N] = float[$N]($CX);
+const float CY[$N] = float[$N]($CY);
+const float CZ[$N] = float[$N]($CZ);
+const float DMIN = $DMIN;
+const float DMAX = $DMAX;
+const float S0 = -0.002;
+const float PERIOD = 5.2;
+
+// how long it is now: a slow stretch down, a moment hanging, a quick slurp back up, a rest
+float drool_len(float tm) {
+	float ph = fract(tm / PERIOD);
+	float st = pow(clamp(ph / 0.66, 0.0, 1.0), 1.5);
+	float l = mix(DMIN, DMAX, st);
+	// (a little stretch and give at full length)
+	l += 0.003 * sin(clamp((ph - 0.66) / 0.1, 0.0, 1.0) * 6.2832) * step(0.66, ph);
+	return mix(l, DMIN, smoothstep(0.76, 0.86, ph));
+}
+
+vec3 path_at(float s) {
+	float f = clamp((s - S0) / (DMAX - S0), 0.0, 1.0) * float(N - 1);
+	int i = min(int(f), N - 2);
+	float k = f - float(i);
+	vec3 a = vec3(CX[i], CY[i], CZ[i]);
+	vec3 b = vec3(CX[i + 1], CY[i + 1], CZ[i + 1]);
+	return mix(a, b, k);
+}
+
+// its radius at t (0 in the lip .. 1 the end) when it is L long: a thread thinning as it stretches, fuller at the lip,
+// a round drop on the end (shrinking to a bead on her lip when it is pulled back)
+float radius(float t, float L) {
+	float th = mix(0.0012, 0.0006, smoothstep(DMIN, DMAX, L));
+	float r = th + 0.0010 * (1.0 - smoothstep(0.0, 0.3, t));
+	float span = L - S0;
+	float dl = min(0.0085 / span, 0.9);
+	float u = clamp((t - (1.0 - dl)) / dl, 0.0, 1.0);
+	float drop = mix(0.0026, 0.0021, smoothstep(DMIN, DMAX, L)) * sqrt(max(sin(3.1416 * pow(u, 1.15)), 0.0));
+	return mix(r, drop, smoothstep(0.0, 0.35, u));
+}
+
+varying float along;
+
+void vertex() {
+	vec3 up_s = normalize(NORMAL);
+	vec3 fw_s = normalize(TANGENT - up_s * dot(TANGENT, up_s));
+	mat3 R = mat3(cross(up_s, fw_s), up_s, fw_s);
+	float L = drool_len(TIME);
+	float t = UV.y;
+	float span = L - S0;
+	vec3 c = path_at(S0 + span * t);
+	// (the end swings a little)
+	c.x += 0.0012 * sin(TIME * 2.1) * t * t * smoothstep(DMIN, DMAX, L);
+	float r = radius(t, L);
+	float e = 0.004;
+	float dr = (radius(min(t + e, 1.0), L) - radius(max(t - e, 0.0), L)) / ((min(t + e, 1.0) - max(t - e, 0.0)) * span);
+	float an = UV.x * 6.2832;
+	vec3 n = vec3(cos(an), 0.0, sin(an));
+	VERTEX += R * (c + n * r - CUSTOM0.xyz);
+	NORMAL = normalize(R * (n + vec3(0.0, 1.0, 0.0) * dr));
+	TANGENT = R * vec3(0.0, -1.0, 0.0);
+	BINORMAL = cross(NORMAL, TANGENT);
+	along = t;
+}
+
+void fragment() {
+	vec3 nv = normalize(NORMAL);
+	vec3 vv = normalize(VIEW);
+	float ndv = clamp(dot(nv, vv), 0.0, 1.0);
+	float fres = pow(1.0 - ndv, 2.5);
+	// clear: hardly any colour of its own, the face seen through its middle, its edges darker like glass; a small sharp
+	// glint from above (a wet shine, not a white bead)
+	// (the glint from up and to one side of the viewer, so a long wet line runs down the string from any side)
+	vec3 lv = normalize(vec3(-0.45, 0.55, 0.7));
+	float gl = pow(max(dot(reflect(-vv, nv), lv), 0.0), 40.0);
+	ALBEDO = mix(vec3(0.5, 0.55, 0.6), vec3(1.0), gl);
+	ALPHA = clamp(0.12 + 0.62 * fres + 0.9 * gl, 0.0, 0.92);
+	ROUGHNESS = 0.03;
+	SPECULAR = 1.0;
+	METALLIC = 0.0;
+}
+"""
 
 
 # The parting's line, f 0 (at the front hairline) .. 1 (back over the crown), as a direction from DC.
@@ -533,7 +1014,7 @@ static func _back_at(y: float, a: float, out: float) -> Vector3:
 # shell", and hair "going in toward the angels' necks"): ONE sheet from up by the crown, draping straight down over
 # the shoulders, shared with the Prismatic Seraph (drape_hair.gd). DRAPE false puts back the locks below.
 const DRAPE := true
-const DRAPE_OPTS := {"wave": 0.018}
+const DRAPE_OPTS := {"wave": 0.018, "cols": 48}   # (Dec 20: 48 columns, was 60: the triangles went to the mess)
 
 
 static func _fall_mesh() -> ArrayMesh:
@@ -909,8 +1390,9 @@ vec4 eye(vec2 q, float side, out float wet, inout vec3 emit) {
 		vec3 white = vec3(0.9, 0.87, 0.83) * (1.0 - 0.22 * smoothstep(0.3, 1.0, abs(t)));
 		white = mix(white, vec3(0.88, 0.6, 0.58), (1.0 - smoothstep(0.0, 0.0035, abs(q.x + W * 0.93) + abs(q.y - tilt(-1.0)) * 0.6)) * 0.8);
 		// (a little cross-eyed: each iris turned in toward her nose, her right eye a touch more)
-		vec2 ic = vec2(side > 0.0 ? -0.0048 : -0.0078, 0.0003);
-		vec2 iq = (q - ic) / vec2(0.0143, 0.0145);
+		// (Dec 20, the RL note: crossed hard, her right eye in and down, her left in and up; the irises a touch smaller)
+		vec2 ic = side > 0.0 ? vec2(-0.0105, 0.0050) : vec2(-0.0112, -0.0052);
+		vec2 iq = (q - ic) / vec2(0.0112, 0.0114);
 		float r = length(iq);
 		float ang = at2(iq.y, iq.x);
 		// soft green-hazel: deeper under the lid, a gold ring round the pupil fading out through fine streaks to a dark
@@ -1073,7 +1555,7 @@ vec3 face(vec3 base, vec3 p, inout float rough, inout float spec, inout vec3 emi
 	float am = abs(mx);
 	float mk = max(1.0 - mx * mx, 0.0);
 	float yt = MOUTH_Y + 0.0022 + 0.0062 * mx * mx;
-	float yb = MOUTH_Y - 0.0125 * pw(mk, 0.55) + 0.0062 * mx * mx;
+	float yb = MOUTH_Y - 0.0185 * pw(mk, 0.55) + 0.0062 * mx * mx;
 	float yu = yt + 0.0026 * pw(mk, 0.45) + bow(f.x) * 0.6;
 	float yl = yb - 0.0052 * pw(mk, 0.6);
 	float in_m = soft_in(am - 1.0, 0.02);
@@ -1098,9 +1580,17 @@ vec3 face(vec3 base, vec3 p, inout float rough, inout float spec, inout vec3 emi
 		float b1 = k < 0.5 ? tw0 : (k < 1.5 ? tw0 + 0.0052 : (k < 2.5 ? tw0 + 0.0094 : (k < 3.5 ? tw0 + 0.0128 : MOUTH_W)));
 		float tw = clamp((ax - b0) / max(b1 - b0, 1e-4), 0.0, 1.0);
 		float xg = min(abs(ax - b0), abs(ax - b1));
-		float tlen = (k < 0.5 ? 0.0068 : 0.0056 - 0.0005 * k) - (k < 0.5 && f.x > 0.0 ? 0.0014 : 0.0);
-		float edge_y = yt - tlen * (1.0 - 0.25 * pw(tw - 0.5, 2.0) * 4.0 * 0.3);
-		float tooth = inside(edge_y - f.y) * (1.0 - smoothstep(0.85, 1.0, am));
+		// (Dec 20, the RL note: crooked, uneven teeth, one long front tooth (her left), the other short; each of the rest
+		// its own length and slant, and each leans its own way: its sides tilt with how far down it is, so gaps open)
+		float sd = f.x > 0.0 ? 1.0 : -1.0;
+		float rk = h3(vec3(k * 3.1 + 1.0, sd * 2.0 + 5.0, 4.4));
+		float tlen = k < 0.5 ? (sd > 0.0 ? 0.0132 : 0.0066) : mix(0.0046, 0.0082, rk);
+		float slant = k < 0.5 ? (sd > 0.0 ? 0.0007 : -0.0013) : (h3(vec3(k * 5.7, sd + 3.0, 9.1)) - 0.5) * 0.0030;
+		float lean = k < 0.5 ? (sd > 0.0 ? 0.05 : -0.10) : (h3(vec3(k * 7.3, sd + 8.0, 2.2)) - 0.5) * 0.34;
+		float tx = (tw - 0.5) + lean * (yt - f.y) / 0.0068;
+		float gapk = k < 0.5 ? 0.485 : 0.455;
+		float edge_y = yt - tlen * (1.0 - 0.10 * pw(abs(tx) * 2.0, 3.0)) - slant * tx * 2.0;
+		float tooth = inside(edge_y - f.y) * (1.0 - smoothstep(gapk, gapk + 0.05, abs(tx))) * (1.0 - smoothstep(0.85, 1.0, am));
 		vec3 tc = teeth_col * (0.92 + 0.08 * sin(tw * 3.1416));
 		tc *= 1.0 - 0.35 * band(xg, 0.00022) * (1.0 - smoothstep(0.4, 0.8, am));
 		tc *= 1.0 - 0.45 * smoothstep(0.45, 1.0, am);
@@ -1181,6 +1671,7 @@ void fragment() {
 		bool cap = vcol.a < 0.5;
 		bool shingle = vcol.a > 0.5 && vcol.a < 0.7;
 		bool fall = part > 1.5;
+		bool mess = fall && vcol.a > 0.77 && vcol.a < 0.85;
 		vec3 vv = unit(-VERTEX, vec3(0.0, 0.0, 1.0));
 		vec3 lv = unit((VIEW_MATRIX * vec4(0.3, 0.9, 0.35, 0.0)).xyz, vec3(0.0, 1.0, 0.0));
 		vec3 hc;
@@ -1197,8 +1688,9 @@ void fragment() {
 			float lon = at2(dot(nq, bo), dot(nq, ao));
 			float latp = asin(clamp(dot(nq, PART_N), -1.0, 1.0));
 			float wb = smoothstep(-0.15, -0.55, nq.z) * smoothstep(0.2, -0.2, dot(nq, PART_B) - 0.85);
-			float s1 = lon / 6.2832 * 300.0;
-			float s2 = (at2(nq.x, nq.z) / 6.2832 + 0.5) * 220.0;
+			// (Dec 20: messy: the strands meander and cross instead of lying in neat lines)
+			float s1 = lon / 6.2832 * 300.0 + 7.0 * (n3(nq * 16.0) - 0.5) + 2.5 * (n3(nq * 55.0 + 3.0) - 0.5);
+			float s2 = (at2(nq.x, nq.z) / 6.2832 + 0.5) * 220.0 + 6.0 * (n3(nq * 14.0 + 7.0) - 0.5);
 			float g1 = h3(vec3(floor(s1), 2.0, 5.0)) * (0.8 + 0.2 * sin(fract(s1) * 3.1416));
 			float g2 = h3(vec3(floor(s2), 7.0, 1.0)) * (0.8 + 0.2 * sin(fract(s2) * 3.1416));
 			g1 = mix(g1, 0.5, smoothstep(0.3, 0.9, fwidth(s1)));
@@ -1225,7 +1717,12 @@ void fragment() {
 				// the long hair's one sheet (drape_hair.gd): UV.x across it in metres (fine strands), UV2.x the wave's
 				// crest (the troughs a shade deeper), its inner face a little darker
 				expo = mix(0.7, 1.0, UV2.x) * (FRONT_FACING ? 1.0 : 0.86);
-				s = UV.x * 230.0;
+				// (Dec 20: messy all the way down: the strands meander, drift across one another and part in clumps)
+				s = UV.x * 230.0 + 9.0 * (n3(vec3(UV.x * 14.0, along * 6.0, 2.0)) - 0.5) + 3.5 * (n3(vec3(UV.x * 45.0, along * 18.0, 6.0)) - 0.5);
+			} else if (mess) {
+				// the mess's locks and flyaways (_mess_mesh): UV.x across a lock, a few strands each, darker at its edges
+				expo = 0.75 + 0.25 * sin(clamp(UV.x, 0.0, 1.0) * 3.1416);
+				s = UV.x * 6.0 + seed * 13.0;
 			} else if (shingle) {
 				expo = UV2.x;
 				s = UV.x * 26.0;
@@ -1240,17 +1737,25 @@ void fragment() {
 			float fw = fwidth(s);
 			float si = floor(sw);
 			float sf = fract(sw);
-			float sa = h3(vec3(si, seed * 23.0, 1.0));
-			float sb = h3(vec3(si + 1.0, seed * 23.0, 1.0));
+			// (the mess's strands break into short wisps along their length, each its own shade)
+			float brk = mess ? floor(along * 5.0 + h3(vec3(si, 9.0, seed * 5.0)) * 4.0) : 0.0;
+			float sa = h3(vec3(si, seed * 23.0 + brk, 1.0));
+			float sb = h3(vec3(si + 1.0, seed * 23.0 + brk, 1.0));
 			float sv = mix(sa, sb, smoothstep(0.75, 1.0, sf)) * (0.82 + 0.18 * sin(sf * 3.1416));
 			float f1 = mix(sv, 0.5, smoothstep(0.3, 0.9, fw));
 			float sw2 = s * 2.0 - wob * 0.4;
 			float f2 = h3(vec3(floor(sw2), seed * 7.0, 4.0));
 			f2 = mix(f2, 0.5, smoothstep(0.15, 0.45, fw));
 			float strand = 0.65 * f1 + 0.35 * f2;
-			float tone = 0.9 + 0.16 * h3(vec3(seed * 17.0, 3.0, 1.0));
+			float tone = mess ? 0.8 + 0.34 * h3(vec3(seed * 17.0, 3.0, 1.0)) : 0.9 + 0.16 * h3(vec3(seed * 17.0, 3.0, 1.0));
 			hc = mix(hair_dark_col, hair_col, 0.55 + 0.45 * expo) * tone;
-			hc *= 0.88 + 0.2 * strand;
+			hc *= mess ? 0.8 + 0.34 * strand : 0.88 + 0.2 * strand;
+			if (fall && vcol.a > 0.85) {
+				// (the long sheet: dark partings between clumps, wandering down it)
+				float cx = UV.x * 52.0 + 1.6 * (n3(vec3(along * 3.0, UV.x * 5.0, 1.0)) - 0.5) + 0.6 * sin(along * 9.0 + UV.x * 20.0);
+				float on = step(0.42, n3(vec3(floor(cx) * 1.7, along * 3.5, 3.0)));
+				hc *= 1.0 - 0.22 * band(fract(cx) - 0.5, 0.05) * on * (1.0 - smoothstep(0.15, 0.4, fwidth(cx)));
+			}
 			if (!fall) { hc *= 0.86 + 0.14 * smoothstep(0.0, 0.22, along); }
 			hc *= mix(0.72, 1.0, expo);
 			// (where the long hair grows out of the hair over her head, its strands fade in from that hair's own tone: no seam)
