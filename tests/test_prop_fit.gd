@@ -186,6 +186,43 @@ func _run() -> void:
 		s.queue_free()
 	await frames(2)
 
+	# ---- Off a roof and into nowhere (Dec 20, Ted: as a hatchet his sister "fell through the little roof piece" on
+	# Battleground: the archery range's hall roof stopped square at its eight-sided tower, leaving a wedge either side
+	# under the jetty). Driven up its roof toward the tower as she was, a hatchet stays on the roof. ----
+	var range_at := ORG + Vector3(-30, 0, 30)
+	var archery: StaticBody3D = load("res://scripts/models.gd").make_structure("medieval/building_archeryrange_blue")
+	main.world_root.add_child(archery)
+	archery.global_position = range_at
+	archery.rotation.y = deg_to_rad(-77.0)   # (as Battleground has it)
+	await frames(3)
+	for drop: Array in [[Vector3(-1.40, 4.31, -0.70), 0.4]]:   # (the spot and way it fell in before)
+		player.unpossess()
+		player.test_input = {}
+		await frames(2)
+		player.global_position = range_at + (drop[0] as Vector3) + Vector3.UP * 1.2
+		player.velocity = Vector3.ZERO
+		player.rotation.y = 0.0
+		await frames(1)
+		player.force_possess("weapon_hatchet")
+		await frames(40)
+		var start_y: float = player.global_position.y
+		var dir := Vector3(cos(float(drop[1])), 0, sin(float(drop[1])))
+		var lowest := INF
+		for i in 120:
+			player.pivot.rotation.y = wrapf(atan2(-dir.x, -dir.z) - player.rotation.y, -PI, PI)
+			player.test_input = {"dir": Vector2(0, -1)}
+			await frames(1)
+			lowest = minf(lowest, player.global_position.y)
+		player.test_input = {}
+		await frames(30)
+		var q := PhysicsRayQueryParameters3D.create(player.global_position + Vector3.UP * 0.05, player.global_position + Vector3.UP * 20.0)
+		q.exclude = [player.get_rid()]
+		var over: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(q)
+		var trapped: bool = not over.is_empty() and over["collider"] == archery and player.global_position.y < start_y - 0.5
+		check(not trapped, "a hatchet driven up the archery range's roof toward its tower stays out on it (y %.2f, started %.2f, lowest %.2f)" % [player.global_position.y, start_y, lowest])
+	archery.queue_free()
+	await frames(2)
+
 	# ---- Other screens lie its box the way it's drawn ----
 	var tip := Basis(Vector3.RIGHT, PI * 0.5)
 	var rp: Node3D = load("res://scripts/remote_player.gd").new()
