@@ -559,7 +559,7 @@ static func flower(k, base: Vector3, tip: Vector3, kind: String, rng: RandomNumb
 	match kind:
 		"lily":
 			k.tube(p, [base, base.lerp(tip, 0.5) + Vector3.UP * 0.02, tip], 0.004, stem, 4)
-			k.lathe(p, [[0.0, 0.0, Color(0.92, 0.86, 0.55)], [0.006, 0.0], [0.011, 0.045, WHITE], [0.034, 0.09], [0.03, 0.096]], 6, tip, Callable(), yb(dir + Vector3.UP * 0.4))
+			k.lathe(p, [[0.0, 0.0, Color(0.92, 0.86, 0.55)], [0.006, 0.0], [0.011, 0.045, WHITE], [0.034, 0.09], [0.03, 0.096, null, true], [0.0, 0.058]], 6, tip, Callable(), yb(dir + Vector3.UP * 0.4))
 			k.blob(p, base.lerp(tip, 0.35) + (tip - base).cross(Vector3.UP).normalized() * 0.02, Vector3(0.015, 0.06, 0.015), LEAF, 2, 4)
 		"rose", "peony":
 			var col := WHITE if kind == "rose" else Color(0.98, 0.84, 0.86)

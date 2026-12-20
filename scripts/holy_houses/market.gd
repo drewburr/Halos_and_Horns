@@ -244,11 +244,14 @@ static func _leaf(k, st: SurfaceTool, root: Vector3, dir: Vector3, nrm: Vector3,
 	var a := F(root + dir * len * 0.4 + w * wid * 0.5)
 	var b := F(root + dir * len * 0.4 - w * wid * 0.5)
 	var R := F(root)
-	var o := nrm * 0.0012
+	# (Dec 20: the back sheet on the front's own corners, each in its own smoothing group: a closed card,
+	# no open rim to see past; an offset back let rays slip past its edge onto the front's back)
+	k.grp(st)
 	k.tri(st, R, a, tip, col, nrm)
 	k.tri(st, R, tip, b, col, nrm)
-	k.tri(st, R - o, a - o, tip - o, col.darkened(0.15), -nrm)
-	k.tri(st, R - o, tip - o, b - o, col.darkened(0.15), -nrm)
+	k.grp(st)
+	k.tri(st, R, a, tip, col.darkened(0.15), -nrm)
+	k.tri(st, R, tip, b, col.darkened(0.15), -nrm)
 
 
 # A flat slab from a 2D outline (may be concave) at o in the plane u, v, th thick (Kit, into st).

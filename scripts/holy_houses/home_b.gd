@@ -200,11 +200,14 @@ static func _leaf(k, st: SurfaceTool, root: Vector3, dir: Vector3, nrm: Vector3,
 	var tip := root + dir * len
 	var a := root + dir * len * 0.38 + w * wid * 0.5 - nrm * wid * 0.12
 	var b := root + dir * len * 0.38 - w * wid * 0.5 - nrm * wid * 0.12
-	var o := nrm * 0.0012
+	# (Dec 20: the back sheet on the front's own corners, each in its own smoothing group: a closed card,
+	# no open rim to see past; an offset back let rays slip past its edge onto the front's back)
+	k.grp(st)
 	k.tri(st, F(root), F(a), F(tip), col, nrm)
 	k.tri(st, F(root), F(tip), F(b), col, nrm)
-	k.tri(st, F(root - o), F(a - o), F(tip - o), col.darkened(0.15), -nrm)
-	k.tri(st, F(root - o), F(tip - o), F(b - o), col.darkened(0.15), -nrm)
+	k.grp(st)
+	k.tri(st, F(root), F(a), F(tip), col.darkened(0.15), -nrm)
+	k.tri(st, F(root), F(tip), F(b), col.darkened(0.15), -nrm)
 
 
 # A flat slab: the polygon pts (local x, y) of frame T, from z 0 to z th (fanned from its middle: star-shaped only).
@@ -972,6 +975,9 @@ static func _rag(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	var path := [Vector3(0, 4.125, -0.15), Vector3(0, 4.09, -0.05), Vector3(0, 4.078, 0.008), Vector3(0, 4.03, 0.026), Vector3(0, 3.9, 0.03), Vector3(0, 3.72, 0.036), Vector3(0, 3.56, 0.045)]
 	var N := 6
 	var hw := 0.17
+	k.grp(st)   # (one smoothing group for the whole front, the next for the back)
+	var g0: int = k.group
+	k.group += 1
 	for i in path.size() - 1:
 		var a: Vector3 = path[i]
 		var b: Vector3 = path[i + 1]
@@ -990,8 +996,10 @@ static func _rag(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 			if nrm.dot(T.basis.z) < 0.0:
 				nrm = -nrm
 			var col: Color = C["rag"].darkened(0.08 * ((i + j) % 3))
+			st.set_smooth_group(g0)
 			k.quad(st, F(A), F(B), F(Bb), F(Ab), col, nrm)
-			k.quad(st, F(A - nrm * 0.0015), F(B - nrm * 0.0015), F(Bb - nrm * 0.0015), F(Ab - nrm * 0.0015), col.darkened(0.2), -nrm)
+			st.set_smooth_group(g0 + 1)   # (Dec 20: the back on the front's own corners, its own smoothing group: closed)
+			k.quad(st, F(A), F(B), F(Bb), F(Ab), col.darkened(0.2), -nrm)
 
 
 # Dead stalks hanging out of the rusted basket.

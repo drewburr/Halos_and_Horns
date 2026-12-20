@@ -233,11 +233,14 @@ static func _leaf(k, st: SurfaceTool, root: Vector3, dir: Vector3, nrm: Vector3,
 	var tip := root + dir * len
 	var a := root + dir * len * 0.38 + w * wid * 0.5 - nrm * wid * 0.12
 	var b := root + dir * len * 0.38 - w * wid * 0.5 - nrm * wid * 0.12
-	var o := nrm * 0.0012
+	# (Dec 20: the back sheet on the front's own corners, each in its own smoothing group: a closed card,
+	# no open rim to see past; an offset back let rays slip past its edge onto the front's back)
+	k.grp(st)
 	k.tri(st, F(root), F(a), F(tip), col, nrm)
 	k.tri(st, F(root), F(tip), F(b), col, nrm)
-	k.tri(st, F(root - o), F(a - o), F(tip - o), col.darkened(0.15), -nrm)
-	k.tri(st, F(root - o), F(tip - o), F(b - o), col.darkened(0.15), -nrm)
+	k.grp(st)
+	k.tri(st, F(root), F(a), F(tip), col.darkened(0.15), -nrm)
+	k.tri(st, F(root), F(tip), F(b), col.darkened(0.15), -nrm)
 
 
 # A level disc (a liquid's surface) of n sides, its middle at c.

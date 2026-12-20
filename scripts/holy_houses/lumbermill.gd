@@ -712,11 +712,14 @@ static func leaf(k, st: SurfaceTool, root: Vector3, dir: Vector3, nrm: Vector3, 
 	var tip := root + dir * len
 	var a := root + dir * len * 0.38 + w * wid * 0.5 - nrm * wid * 0.12
 	var b := root + dir * len * 0.38 - w * wid * 0.5 - nrm * wid * 0.12
-	var o := nrm * 0.0012
+	# (Dec 20: the back sheet on the front's own corners, each in its own smoothing group: a closed card,
+	# no open rim to see past; an offset back let rays slip past its edge onto the front's back)
+	k.grp(st)
 	k.tri(st, root, a, tip, col, nrm)
 	k.tri(st, root, tip, b, col, nrm)
-	k.tri(st, root - o, a - o, tip - o, col.darkened(0.15), -nrm)
-	k.tri(st, root - o, tip - o, b - o, col.darkened(0.15), -nrm)
+	k.grp(st)
+	k.tri(st, root, a, tip, col.darkened(0.15), -nrm)
+	k.tri(st, root, tip, b, col.darkened(0.15), -nrm)
 
 
 # A small white rose: a rumpled ball of petals with a cream heart.

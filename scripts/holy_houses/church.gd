@@ -214,11 +214,14 @@ static func _leaf(k, st: SurfaceTool, root: Vector3, dir: Vector3, nrm: Vector3,
 	var a := F(root + dir * len * 0.38 + w * wid * 0.5 - nrm * wid * 0.12)
 	var b := F(root + dir * len * 0.38 - w * wid * 0.5 - nrm * wid * 0.12)
 	var R := F(root)
-	var o := nrm * 0.0012
+	# (Dec 20: the back sheet on the front's own corners, each in its own smoothing group: a closed card,
+	# no open rim to see past; an offset back let rays slip past its edge onto the front's back)
+	k.grp(st)
 	k.tri(st, R, a, tip, col, nrm)
 	k.tri(st, R, tip, b, col, nrm)
-	k.tri(st, R - o, a - o, tip - o, col.darkened(0.15), -nrm)
-	k.tri(st, R - o, tip - o, b - o, col.darkened(0.15), -nrm)
+	k.grp(st)
+	k.tri(st, R, a, tip, col.darkened(0.15), -nrm)
+	k.tri(st, R, tip, b, col.darkened(0.15), -nrm)
 
 
 # A perching bird (a dove, or a raven), feet at `feet`, facing `face` (level), scale sc.
@@ -398,6 +401,9 @@ static func _broad_leaf(k, st: SurfaceTool, root: Vector3, dir: Vector3, len: fl
 	var nrm := dir.cross(w).normalized()
 	if nrm.y < 0.0:
 		nrm = -nrm
+	k.grp(st)   # (one smoothing group for the whole front, the next for the back)
+	var g0: int = k.group
+	k.group += 1
 	var ring := []
 	for i in 7:
 		var t := float(i) / 6.0
@@ -412,12 +418,15 @@ static func _broad_leaf(k, st: SurfaceTool, root: Vector3, dir: Vector3, len: fl
 		var ha: float = a[1]
 		var hb: float = b[1]
 		var cup := nrm * 0.015
-		var o := nrm * 0.0015
+		# (Dec 20: the back sheet on the front's own corners, each in its own smoothing group: a closed card,
+		# no open rim to see past; an offset back let rays slip past its edge onto the front's back)
 		for sg: float in [-1.0, 1.0]:
 			var qa := pa + w * ha * sg + cup * (ha / maxf(wid * 0.5, 0.001))
 			var qb := pb + w * hb * sg + cup * (hb / maxf(wid * 0.5, 0.001))
+			st.set_smooth_group(g0)
 			k.quad(st, F(pa), F(pb), F(qb), F(qa), col, nrm)
-			k.quad(st, F(pa - o), F(pb - o), F(qb - o), F(qa - o), col.darkened(0.15), -nrm)
+			st.set_smooth_group(g0 + 1)
+			k.quad(st, F(pa), F(pb), F(qb), F(qa), col.darkened(0.15), -nrm)
 
 
 # A small gilt finial (an orb on a short spike) on a bay's ridge end.

@@ -250,11 +250,14 @@ static func _leaf(k, st: SurfaceTool, root: Vector3, dir: Vector3, nrm: Vector3,
 	var Tp := F(root + dir * len)
 	var A := F(root + dir * len * 0.38 + w * wid * 0.5 - nrm * wid * 0.12)
 	var B := F(root + dir * len * 0.38 - w * wid * 0.5 - nrm * wid * 0.12)
-	var o := nrm * 0.0012
+	# (Dec 20: the back sheet on the front's own corners, each in its own smoothing group: a closed card,
+	# no open rim to see past; an offset back let rays slip past its edge onto the front's back)
+	k.grp(st)
 	k.tri(st, R, A, Tp, col, nrm)
 	k.tri(st, R, Tp, B, col, nrm)
-	k.tri(st, R - o, A - o, Tp - o, col.darkened(0.15), -nrm)
-	k.tri(st, R - o, Tp - o, B - o, col.darkened(0.15), -nrm)
+	k.grp(st)
+	k.tri(st, R, A, Tp, col.darkened(0.15), -nrm)
+	k.tri(st, R, Tp, B, col.darkened(0.15), -nrm)
 
 
 # A white lily: a stem, three blades, a six-lobed trumpet facing `face`, stamens.

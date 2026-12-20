@@ -1092,11 +1092,14 @@ static func kit_leaf(k, f: Callable, root: Vector3, dir: Vector3, nrm: Vector3, 
 	var a: Vector3 = f.call(root + dir * ln * 0.4 + w * wid * 0.5 - nrm * wid * 0.1)
 	var b: Vector3 = f.call(root + dir * ln * 0.4 - w * wid * 0.5 - nrm * wid * 0.1)
 	var r: Vector3 = f.call(root)
-	var o := nrm * 0.0012
+	# (Dec 20: the back sheet on the front's own corners, each in its own smoothing group: a closed card,
+	# no open rim to see past; an offset back let rays slip past its edge onto the front's back)
+	k.grp(p)
 	k.tri(p, r, a, tip, col, nrm)
 	k.tri(p, r, tip, b, col, nrm)
-	k.tri(p, r - o, a - o, tip - o, col.darkened(0.15), -nrm)
-	k.tri(p, r - o, tip - o, b - o, col.darkened(0.15), -nrm)
+	k.grp(p)
+	k.tri(p, r, a, tip, col.darkened(0.15), -nrm)
+	k.tri(p, r, tip, b, col.darkened(0.15), -nrm)
 
 
 static func kit_bloom(k, f: Callable, c: Vector3, out: Vector3, r: float) -> void:
@@ -1117,7 +1120,8 @@ static func kit_lily(k, f: Callable, base: Vector3, h: float, face: Vector3, rng
 		kit_leaf(k, f, base + Vector3.UP * 0.01, dir, dir.cross(Vector3(-d.z, 0, d.x)), h * rng.randf_range(0.5, 0.7), 0.03, LEAF)
 	var dir := (face + Vector3.UP * 0.25).normalized()
 	var lobes := func(a: float) -> float: return absf(cos(a * 3.0))
-	k.lathe(p, [[0.006, 0.0, PETAL.darkened(0.08)], [0.016, 0.035], [0.034, 0.064, PETAL, false, 0.3], [0.055, 0.078, null, false, 0.6], [0.03, 0.06, PETAL.darkened(0.06), false, 0.4]], 7, f.call(top), lobes, kit_axis(dir))
+	# (Dec 20: from a point at the stem and back down into a throat: the trumpet's mouth was an open ring you saw the backs through)
+	k.lathe(p, [[0.0, 0.0, PETAL.darkened(0.08)], [0.016, 0.035], [0.034, 0.064, PETAL, false, 0.3], [0.055, 0.078, null, false, 0.6], [0.03, 0.06, PETAL.darkened(0.06), false, 0.4], [0.0, 0.044]], 7, f.call(top), lobes, kit_axis(dir))
 
 
 # A row of lilies in a mound of soil at the foot of a wall (c on the ground, u along, n out).
@@ -1170,11 +1174,12 @@ static func kit_window_box(k, f: Callable, sill: Vector3, n: Vector3, w: float, 
 	if not hv:
 		bas = bas.rotated(n, 0.22)
 	var col := SKY if hv else Color(0.24, 0.19, 0.15)
-	kit_box(k, p, f.call(c + n * 0.08), Vector3(w, 0.18, 0.02), col, bas)
-	kit_box(k, p, f.call(c - n * 0.08), Vector3(w, 0.18, 0.02), col.darkened(0.1), bas)
+	# (Dec 20: the walls stand on a floor as big as the box, so their open feet sit on it; they were open underneath)
+	kit_box(k, p, f.call(c - bas.y * 0.08), Vector3(w, 0.02, 0.18), col, bas, true)
+	kit_box(k, p, f.call(c + n * 0.08 + bas.y * 0.01), Vector3(w, 0.16, 0.02), col, bas)
+	kit_box(k, p, f.call(c - n * 0.08 + bas.y * 0.01), Vector3(w, 0.16, 0.02), col.darkened(0.1), bas)
 	for sd: float in [-1.0, 1.0]:
-		kit_box(k, p, f.call(c + bas * Vector3(sd * (w * 0.5 - 0.01), 0, 0)), Vector3(0.02, 0.18, 0.14), col, bas)
-	kit_box(k, p, f.call(c - bas.y * 0.08), Vector3(w - 0.04, 0.02, 0.14), col.darkened(0.15), bas, true)
+		kit_box(k, p, f.call(c + bas * Vector3(sd * (w * 0.5 - 0.01), 0.01, 0)), Vector3(0.02, 0.16, 0.14), col, bas)
 	var ms: SurfaceTool = k.st("gilt" if hv else "iron")
 	for sd: float in [-1.0, 1.0]:
 		if not hv and sd > 0.0:
@@ -1396,7 +1401,8 @@ static func kit_shutter(k, f: Callable, hinge: Vector3, u: Vector3, n: Vector3, 
 		k.board(p, f.call(at.call(bw * 0.5 + i * (bw + 0.004), hh * 0.5, 0.012)), Vector3(bw, hh, 0.02), col.darkened(0.04 * (i % 2)), bas, 0.004)
 	for yy: float in [0.15, h - 0.15]:
 		k.board(p, f.call(at.call(w * 0.5, yy, 0.03)), Vector3(w - 0.04, 0.07, 0.016), col.darkened(0.08), bas, 0.004)
-		kit_box(k, ms, f.call(at.call(w * 0.32, yy, 0.0405)), Vector3(w * 0.6, 0.03, 0.005), mc, bas)
+		# (the strap's open face, kit_box's bottom, laid against the rail: it was its lower edge, open to below)
+		kit_box(k, ms, f.call(at.call(w * 0.32, yy, 0.0405)), Vector3(w * 0.6, 0.005, 0.03), mc, Basis(bas.x, bas.z, -bas.y))
 		k.bar(ms, f.call(at.call(-0.006, yy - 0.035, 0.016)), f.call(at.call(-0.006, yy + 0.035, 0.016)), 0.009, mc, 6)
 
 

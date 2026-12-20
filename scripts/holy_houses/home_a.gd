@@ -165,11 +165,14 @@ static func _leaf(k, st: SurfaceTool, root: Vector3, dir: Vector3, nrm: Vector3,
 	var Tp := F(tip)
 	var A := F(a)
 	var B := F(b)
-	var o := nrm * 0.0012
+	# (Dec 20: the back sheet on the front's own corners, each in its own smoothing group: a closed card,
+	# no open rim to see past; an offset back let rays slip past its edge onto the front's back)
+	k.grp(st)
 	k.tri(st, R, A, Tp, col, nrm)
 	k.tri(st, R, Tp, B, col, nrm)
-	k.tri(st, R - o, A - o, Tp - o, col.darkened(0.15), -nrm)
-	k.tri(st, R - o, Tp - o, B - o, col.darkened(0.15), -nrm)
+	k.grp(st)
+	k.tri(st, R, A, Tp, col.darkened(0.15), -nrm)
+	k.tri(st, R, Tp, B, col.darkened(0.15), -nrm)
 
 
 # A Basis whose y is `ax` (for a lathe turned round ax).
