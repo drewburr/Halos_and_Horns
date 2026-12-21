@@ -779,9 +779,9 @@ static func _lily(k, base: Vector3, dir: Vector3, len: float, rng: RandomNumberG
 
 
 static func _lily_pail(k, at: Vector3, rng: RandomNumberGenerator) -> void:
-	_lathe(k, k.st("iron"), [[0.0, 0.0, Color(0.72, 0.74, 0.76)], [0.11, 0.0], [0.13, 0.26], [0.14, 0.27], [0.125, 0.27], [0.11, 0.02], [0.0, 0.02]], 12, at)
-	k.torus(k.st("iron"), F(at + Vector3.UP * 0.1), Vector3.UP, 0.118, 0.006, Color(0.62, 0.64, 0.66), 12, 3)
-	_lathe(k, k.st("paint"), [[0.0, 0.0, Color(0.3, 0.22, 0.14)], [0.118, 0.0], [0.0, 0.01]], 12, at + Vector3.UP * 0.22)
+	_lathe(k, k.st("zinc"), [[0.0, 0.0, Color(0.72, 0.74, 0.76)], [0.11, 0.0], [0.13, 0.26], [0.14, 0.27], [0.125, 0.27], [0.11, 0.02], [0.0, 0.02]], 16, at)
+	k.torus(k.st("zinc"), F(at + Vector3.UP * 0.1), Vector3.UP, 0.118, 0.006, Color(0.62, 0.64, 0.66), 12, 3)
+	_lathe(k, k.st("soil"), [[0.0, 0.0, Color(0.3, 0.22, 0.14)], [0.118, 0.0], [0.0, 0.01]], 16, at + Vector3.UP * 0.22)
 	for i in 3:
 		var a := TAU * i / 3.0 + rng.randf() * 0.5
 		_lily(k, at + Vector3(cos(a) * 0.05, 0.23, sin(a) * 0.05), Vector3(cos(a) * 0.3, 1.0, sin(a) * 0.3).normalized(), rng.randf_range(0.42, 0.62), rng)
@@ -794,7 +794,7 @@ static func _window_box(k, x: float, rng: RandomNumberGenerator) -> void:
 	var pc := Color(0.55, 0.72, 0.9)
 	var st: SurfaceTool = k.st("paint")
 	_box(k, st, Vector3(x, y, z), Vector3(0.86, 0.16, 0.18), pc)
-	_box(k, st, Vector3(x, y + 0.072, z), Vector3(0.82, 0.006, 0.14), Color(0.3, 0.21, 0.14))
+	_box(k, k.st("soil"), Vector3(x, y + 0.072, z), Vector3(0.82, 0.006, 0.14), Color(0.3, 0.21, 0.14))
 	for sx: float in [-1.0, 1.0]:
 		_box(k, k.st("gilt"), Vector3(x + sx * 0.3, y - 0.09, ZB - 0.035 - 0.06), Vector3(0.02, 0.04, 0.12), GOLD)
 	for i in 7:

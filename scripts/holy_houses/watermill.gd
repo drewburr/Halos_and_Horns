@@ -343,8 +343,8 @@ static func _sheaf(k, c: Vector3, C: Dictionary, rng: RandomNumberGenerator) -> 
 
 # A small pot of white flowers on a step.
 static func _pot(k, c: Vector3, C: Dictionary, rng: RandomNumberGenerator) -> void:
-	k.lathe(k.st("own_stone_holy"), [[0.0, 0.0, Color(0.92, 0.9, 0.86, 0.2)], [0.08, 0.0], [0.1, 0.17, null, true], [0.12, 0.2, null, true], [0.12, 0.22], [0.1, 0.22, null, true], [0.0, 0.2]], 14, c)
-	k.lathe(k.st("paint"), [[0.0, 0.0, C["soil"]], [0.101, 0.0], [0.0, 0.03]], 12, c + Vector3.UP * 0.2)   # (Dec 20: closed underneath)
+	k.lathe(k.st("own_stone_holy"), [[0.0, 0.0, Color(0.92, 0.9, 0.86, 0.2)], [0.08, 0.0], [0.1, 0.17, null, true], [0.12, 0.2, null, true], [0.12, 0.22], [0.1, 0.22, null, true], [0.097, 0.195], [0.0, 0.195]], 14, c)
+	k.lathe(k.st("soil"), [[0.0, 0.0, C["soil"]], [0.101, 0.0], [0.0, 0.03]], 12, c + Vector3.UP * 0.2)   # (Dec 20: closed underneath)
 	for i in 5:
 		var a := TAU * i / 5.0 + rng.randf()
 		var d := Vector3(cos(a), 0, sin(a))

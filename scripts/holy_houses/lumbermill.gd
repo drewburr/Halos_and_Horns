@@ -274,9 +274,9 @@ static func _sign(k, C: Dictionary, hv: bool, rng: RandomNumberGenerator) -> voi
 static func _cedar_tub(k, c: Vector3, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	var st: SurfaceTool = k.st("own_stone_holy")
 	var stone := Color(0.93, 0.91, 0.87, 0.2)
-	k.lathe(st, [[0.0, 0.0, stone], [0.27, 0.0], [0.3, 0.05, null, true], [0.29, 0.38], [0.33, 0.42, null, true], [0.33, 0.46], [0.27, 0.46, null, true], [0.0, 0.43]], 24, c)
+	k.lathe(st, [[0.0, 0.0, stone], [0.27, 0.0], [0.3, 0.05, null, true], [0.29, 0.38], [0.33, 0.42, null, true], [0.33, 0.46], [0.27, 0.46, null, true], [0.262, 0.425], [0.0, 0.425]], 24, c)
 	var pnt: SurfaceTool = k.st("paint")
-	k.lathe(pnt, [[0.0, 0.0, C["soil"]], [0.265, 0.0], [0.0, 0.006]], 20, c + Vector3.UP * 0.43)
+	k.lathe(k.st("soil"), [[0.0, 0.0, C["soil"]], [0.265, 0.0], [0.0, 0.012]], 20, c + Vector3.UP * 0.43)
 	var bark := Color(0.4, 0.26, 0.2)
 	k.lathe(pnt, [[0.075, 0.0, bark], [0.058, 0.5], [0.034, 1.1], [0.0, 1.42]], 10, c + Vector3.UP * 0.42)
 	# (a cedar of Lebanon: a few broad, flat, cloud-like shelves of foliage off a leaning trunk, wider below)
@@ -787,7 +787,7 @@ static func lily(k, base: Vector3, h: float, face: Vector3, C: Dictionary, rng: 
 
 # A bed of lilies along a wall's foot: c its middle, half its half size (x, z), face the way they turn.
 static func lily_bed(k, c: Vector3, half: Vector3, face: Vector3, n: int, C: Dictionary, rng: RandomNumberGenerator) -> void:
-	k.blob(k.st("paint"), c, Vector3(half.x + 0.06, 0.03, half.z + 0.06), C["soil"], 4, 12, 0.1)
+	k.blob(k.st("soil"), c, Vector3(half.x + 0.06, 0.03, half.z + 0.06), C["soil"], 4, 12, 0.1)
 	for i in n:
 		var t := (float(i) + 0.5) / n
 		var p := c + Vector3(lerpf(-half.x, half.x, t), 0.02, lerpf(-half.z, half.z, t)) + Vector3(rng.randf_range(-0.03, 0.03), 0, rng.randf_range(-0.03, 0.03))
@@ -932,10 +932,11 @@ static func planter(k, T: Transform3D, len: float, C: Dictionary, hv: bool, rng:
 		var s: SurfaceTool = k.st("paint")
 		# (Dec 20: the soil a closed card: its underside on the same corners, its own smoothing group)
 		var soil := [T * Vector3(-len * 0.5 + 0.02, 0.15, 0.02), T * Vector3(len * 0.5 - 0.02, 0.15, 0.02), T * Vector3(len * 0.5 - 0.02, 0.15, 0.16), T * Vector3(-len * 0.5 + 0.02, 0.15, 0.16)]
-		k.grp(s)
-		k.quad(s, soil[0], soil[1], soil[2], soil[3], C["soil"], up)
-		k.grp(s)
-		k.quad(s, soil[0], soil[1], soil[2], soil[3], C["soil"], -up)
+		var es: SurfaceTool = k.st("soil")
+		k.grp(es)
+		k.quad(es, soil[0], soil[1], soil[2], soil[3], C["soil"], up)
+		k.grp(es)
+		k.quad(es, soil[0], soil[1], soil[2], soil[3], C["soil"], -up)
 		var n := int(len / 0.4) + 1
 		for i in n:
 			var x := lerpf(-len * 0.5 + 0.12, len * 0.5 - 0.12, (float(i) + 0.5) / n) + rng.randf_range(-0.03, 0.03)

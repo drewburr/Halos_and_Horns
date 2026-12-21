@@ -30,6 +30,7 @@ const BK = preload("res://scripts/holy_houses/bird_kit.gd")
 const LK = preload("res://scripts/holy_houses/lantern_kit.gd")
 const CW = preload("res://scripts/cobweb.gd")
 const HH = preload("res://scripts/holy_houses.gd")
+const Potting = preload("res://scripts/potting.gd")
 # hell: the town walls are long quads cut round the windows; cut them where they sag too (holy_houses.gd _sliced)
 const SLUMP_SLICED := true
 const TBP := "res://scripts/town_buildings.gd"
@@ -53,7 +54,7 @@ const BONE := Color(0.84, 0.79, 0.68)
 const LEAF := Color(0.24, 0.42, 0.2)
 const WHITE := Color(0.97, 0.96, 0.93)
 const DEAD := Color(0.24, 0.19, 0.15)
-const SOIL := Color(0.16, 0.11, 0.08)
+const SOIL := Color(0.21, 0.15, 0.105)
 const ZINC := Color(0.66, 0.68, 0.68)
 const CHAR := Color(0.06, 0.05, 0.045)
 
@@ -196,8 +197,8 @@ static func _basket(k, hook: Vector3, hv: bool, rng: RandomNumberGenerator, fall
 	var ms: SurfaceTool = k.st("gilt" if hv else "iron")
 	if fallen > 0.5:
 		var g := Vector3(hook.x - signf(hook.x) * 0.1, 0.0, hook.z + 0.15)
-		k.lathe(p, [[0.0, 0.0, Color(0.14, 0.11, 0.08)], [0.12, 0.04], [0.17, 0.13], [0.165, 0.14], [0.0, 0.11, SOIL]], 10, g + Vector3(0, 0.02, 0), Callable(), yb(Vector3(0.9, 0.35, 0.2)))
-		k.blob(p, g + Vector3(0.22, 0.01, 0.05), Vector3(0.2, 0.025, 0.14), SOIL, 4, 10, 0.4)
+		Potting.kit_pot(k, "paint", [[0.0, 0.0, Color(0.14, 0.11, 0.08)], [0.12, 0.04], [0.17, 0.13], [0.165, 0.14], [0.0, 0.11, SOIL]], 12, g + Vector3(0, 0.02, 0), yb(Vector3(0.9, 0.35, 0.2)))
+		k.blob(k.st("soil"), g + Vector3(0.22, 0.01, 0.05), Vector3(0.2, 0.025, 0.14), SOIL, 4, 10, 0.4)
 		for j in 6:
 			var s0 := g + Vector3(0.1 + rng.randf_range(0.0, 0.2), 0.02, rng.randf_range(-0.12, 0.12))
 			var e := s0 + Vector3(rng.randf_range(0.1, 0.3), 0.0, rng.randf_range(-0.15, 0.15))
@@ -221,7 +222,7 @@ static func _basket(k, hook: Vector3, hv: bool, rng: RandomNumberGenerator, fall
 			k.tube(ms, [hook, r], 0.004, mtl, 4)
 		else:
 			chain(k, pts)
-	k.lathe(p, [[0.0, -0.15, Color(0.3, 0.36, 0.22) if hv else Color(0.12, 0.1, 0.08)], [0.08, -0.13], [0.14, -0.07], [0.16, 0.0], [0.15, 0.005], [0.0, -0.02, SOIL]], 12, rim, Callable(), tilt)
+	Potting.kit_pot(k, "paint", [[0.0, -0.15, Color(0.3, 0.36, 0.22) if hv else Color(0.12, 0.1, 0.08)], [0.08, -0.13], [0.14, -0.07], [0.16, 0.0], [0.15, 0.005], [0.0, -0.02, SOIL]], 14, rim, tilt)
 	k.torus(ms, rim, tilt * Vector3.UP, 0.16, 0.006, mtl, 16, 4)
 	var top := rim + tilt * Vector3.UP * 0.0
 	if hv:
@@ -250,7 +251,7 @@ static func _can(k, at: Vector3, bas: Basis, col: Color) -> void:
 static func _lily_pot(k, at: Vector3, hv: bool, rng: RandomNumberGenerator) -> void:
 	var p: SurfaceTool = k.st("paint")
 	var col := Color(0.93, 0.92, 0.88) if hv else Color(0.3, 0.17, 0.12)
-	k.lathe(p, [[0.0, 0.0, col], [0.11, 0.0], [0.15, 0.3, null, true], [0.165, 0.3], [0.165, 0.33], [0.14, 0.33], [0.0, 0.3, SOIL]], 14, at)
+	Potting.kit_pot(k, "clay", [[0.0, 0.0, Color(col.r, col.g, col.b, 0.0 if hv else 0.6)], [0.11, 0.0], [0.15, 0.3, null, true], [0.165, 0.3], [0.165, 0.33], [0.14, 0.33, null, true], [0.135, 0.3, SOIL], [0.0, 0.312]], 18, at)
 	bunch(k, at + Vector3.UP * 0.31, 0.08, 6, ["lily"] if hv else ["dead"], rng)
 
 
@@ -285,7 +286,7 @@ static func _roof_garden(k, rng: RandomNumberGenerator) -> void:
 	# bay trees in white planters, front right
 	for c: Vector3 in [Vector3(1.0, DECK, 1.55), Vector3(1.75, DECK, 1.55), Vector3(-1.9, DECK, 1.55)]:
 		k.cbox(p, c + Vector3.UP * 0.18, Vector3(0.4, 0.36, 0.4), 0.02, Color(0.94, 0.93, 0.9))
-		k.cbox(p, c + Vector3.UP * 0.365, Vector3(0.34, 0.02, 0.34), 0.004, SOIL)
+		k.cbox(k.st("soil"), c + Vector3.UP * 0.365, Vector3(0.34, 0.02, 0.34), 0.004, SOIL)
 		k.bar(p, c + Vector3.UP * 0.37, c + Vector3.UP * 0.8, 0.018, Color(0.36, 0.26, 0.18), 6)
 		k.blob(p, c + Vector3.UP * 0.98, Vector3(0.26, 0.26, 0.26), jit(Color(0.22, 0.4, 0.2), rng, 0.08), 7, 12, 0.12)
 
@@ -509,10 +510,10 @@ static func box_fill(k, f: Dictionary, u: float, wide: float, top: float, d0: fl
 	var o: Vector3 = f["n"]
 	var dm := d0 + dep * 0.5
 	if not hv:
-		k.cbox(p, P(f, u, top + 0.004, dm), Vector3(wide - 0.04, 0.012, dep - 0.04), 0.003, Color(0.09, 0.07, 0.06), B(f))
+		k.cbox(k.st("soil"), P(f, u, top + 0.004, dm), Vector3(wide - 0.04, 0.012, dep - 0.04), 0.003, Color(0.15, 0.115, 0.09), B(f))
 		bunch_line(k, f, u, wide - 0.1, top, dm, 9, ["dead"], rng)
 		return
-	k.cbox(p, P(f, u, top + 0.004, dm), Vector3(wide - 0.04, 0.012, dep - 0.04), 0.003, SOIL, B(f))
+	k.cbox(k.st("soil"), P(f, u, top + 0.004, dm), Vector3(wide - 0.04, 0.012, dep - 0.04), 0.003, SOIL, B(f))
 	for i in 4:
 		var du := -wide * 0.36 + i * wide * 0.24
 		k.blob(p, P(f, u + du, top + 0.03, dm), flat(f, Vector3(wide * 0.15, 0.055, dep * 0.4)), jit(LEAF, rng, 0.15), 4, 8, 0.25)
@@ -603,7 +604,7 @@ static func flower(k, base: Vector3, tip: Vector3, kind: String, rng: RandomNumb
 
 # A zinc bucket standing at `at` (its foot), soil at its top.
 static func bucket(k, at: Vector3, r: float, h: float, col: Color) -> void:
-	k.lathe(k.st("paint"), [[0.0, 0.0, col], [r * 0.82, 0.0], [r, h, null, true], [r - 0.006, h], [r - 0.012, h - 0.03, SOIL], [0.0, h - 0.03]], 12, at)
+	Potting.kit_pot(k, "zinc", [[0.0, 0.0, col], [r * 0.82, 0.0], [r, h, null, true], [r - 0.006, h], [r - 0.012, h - 0.03, SOIL], [0.0, h - 0.025]], 16, at)
 
 
 # White roses (heaven) or dead brambles (hell) climbing a face from the foot at u0, spreading `half` either side, up
@@ -745,7 +746,7 @@ static func hanging_box(k, f: Dictionary, u: float, y0: float, wide: float, rng:
 		var b := c + bas * Vector3(-wide * 0.4 + i * wide * 0.2, 0.06, 0.0)
 		var tip := b + bas * Vector3(0.02, rng.randf_range(0.15, 0.25), 0.03)
 		flower(k, b, tip, "dead", rng)
-	k.blob(k.st("paint"), P(f, u - 0.1, y0 + 0.016, 0.14), flat(f, Vector3(0.3, 0.012, 0.05)), SOIL, 3, 8, 0.3)
+	k.blob(k.st("soil"), P(f, u - 0.1, y0 + 0.016, 0.14), flat(f, Vector3(0.3, 0.012, 0.05)), SOIL, 3, 8, 0.3)
 
 
 const HOLY_DOOR := [Color(0.97, 0.97, 0.95), Color(0.98, 0.96, 0.91)]

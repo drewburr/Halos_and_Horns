@@ -244,7 +244,7 @@ static func _window_box(k, sx: float, zw: float, C: Dictionary, hv: bool, ang :=
 	if hv:
 		# a rail of white moulding round its top, the soil inside
 		_lb(k, k.st("paint"), T, Vector3(0, 1.087, 0.211), Vector3(0.82, 0.014, 0.012), C["white"])
-		_fill(k, k.st("paint"), T, Vector3(-0.38, 1.035, 0.03), Vector3(0.38, 1.045, 0.19), C["soil"])
+		_fill(k, k.st("soil"), T, Vector3(-0.38, 1.035, 0.03), Vector3(0.38, 1.045, 0.19), C["soil"])
 	return T
 
 
@@ -592,7 +592,7 @@ static func _rose(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 
 # A bed of white lilies at the foot of a wall: a low mound of soil, lilies facing `face`.
 static func _lily_bed(k, C: Dictionary, rng: RandomNumberGenerator, c: Vector3, half: Vector3, face: Vector3, n: int) -> void:
-	k.blob(k.st("paint"), F(c + Vector3.DOWN * 0.015), Vector3(half.x + 0.04, 0.05, half.z + 0.04), C["soil"], 5, 16, 0.1)
+	k.blob(k.st("soil"), F(c + Vector3.DOWN * 0.015), Vector3(half.x + 0.04, 0.05, half.z + 0.04), C["soil"], 5, 16, 0.1)
 	for i in n:
 		var t := (float(i) + 0.5) / n
 		var p := c + Vector3((t - 0.5) * 2.0 * half.x, 0.02, rng.randf_range(-half.z, half.z) * 0.6)

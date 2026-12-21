@@ -369,7 +369,7 @@ static func _urn(k, at: Vector3, look: int, rng: RandomNumberGenerator) -> void:
 	k.lathe(st, [[0.0, 0.1, sc], [0.07, 0.1], [0.06, 0.16], [0.12, 0.24], [0.17, 0.36], [0.17, 0.42], [0.19, 0.44], [0.19, 0.47], [0.15, 0.47], [0.0, 0.44]], 16, F(at))
 	k.lathe(k.st("gilt"), [[0.172, 0.385, GOLD], [0.176, 0.39], [0.176, 0.405], [0.172, 0.41]], 16, F(at))
 	var s: SurfaceTool = k.st("paint")
-	k.lathe(s, [[0.15, 0.452, SOIL], [0.0, 0.452]], 12, F(at))
+	k.lathe(k.st("soil"), [[0.15, 0.452, SOIL], [0.0, 0.46]], 12, F(at))
 	var stem := Color(0.42, 0.36, 0.26)
 	var tops := []
 	for i in 3:
@@ -446,8 +446,8 @@ static func _lily_bed(k, look: int, rng: RandomNumberGenerator, c: Vector3, half
 	var s: SurfaceTool = k.st("paint")
 	# (Dec 20: an underside on the same corners, its own smoothing group: a closed card, no open rim under the kerb)
 	for o: Vector3 in [Vector3.UP, Vector3.DOWN]:
-		k.grp(s)
-		k.quad(s, F(c + Vector3(-half.x, 0.012, -half.y)), F(c + Vector3(half.x, 0.012, -half.y)), F(c + Vector3(half.x, 0.012, half.y)), F(c + Vector3(-half.x, 0.012, half.y)), SOIL, o)
+		k.grp(k.st("soil"))
+		k.quad(k.st("soil"), F(c + Vector3(-half.x, 0.012, -half.y)), F(c + Vector3(half.x, 0.012, -half.y)), F(c + Vector3(half.x, 0.012, half.y)), F(c + Vector3(-half.x, 0.012, half.y)), SOIL, o)
 	for sz: float in [-1.0, 1.0]:
 		_box(k, st, c + Vector3(0, 0.035, sz * (half.y + 0.025)), Vector3(half.x * 2.0 + 0.1, 0.07, 0.05), sc, Basis(), 0.008)
 	for sx: float in [-1.0, 1.0]:
@@ -892,7 +892,7 @@ static func _headstone(k, look: int, foot: Vector3, yaw: float, tilt: float, kin
 			var T := Transform3D(Y * Basis(Vector3.RIGHT, tilt), foot - Vector3.UP * 0.06)
 			_plate(k, st, T, outline.call(0.0, h), th, col)
 			# a little earth heaved up at its foot
-			k.blob(k.st("paint"), F(foot + Y * Vector3(0, 0.0, -signf(tilt) * 0.06)), Vector3(0.26, 0.05, 0.12), SOIL.darkened(0.2), 3, 8, 0.3)
+			k.blob(k.st("soil"), F(foot + Y * Vector3(0, 0.0, -signf(tilt) * 0.06)), Vector3(0.26, 0.05, 0.12), SOIL.darkened(0.2), 3, 8, 0.3)
 		1:
 			# on its back, in two pieces a little apart
 			var T := Transform3D(Y * Basis(Vector3.RIGHT, -PI * 0.5), foot + Vector3.UP * (th * 0.5 + 0.004))

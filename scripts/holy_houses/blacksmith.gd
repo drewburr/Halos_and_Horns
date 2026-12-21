@@ -297,7 +297,7 @@ static func _lily(k, base: Vector3, h: float, face: Vector3, C: Dictionary, rng:
 
 # A bed of white lilies: a low mound of soil (c, half extents), n lilies facing `face`.
 static func _lily_bed(k, C: Dictionary, rng: RandomNumberGenerator, c: Vector3, half: Vector3, face: Vector3, n: int) -> void:
-	_blob(k, k.st("paint"), c + Vector3.DOWN * 0.015, Vector3(half.x + 0.04, 0.05, half.z + 0.04), C["soil"], 5, 16, 0.1)
+	_blob(k, k.st("soil"), c + Vector3.DOWN * 0.015, Vector3(half.x + 0.04, 0.05, half.z + 0.04), C["soil"], 5, 16, 0.1)
 	for i in n:
 		var t := (float(i) + 0.5) / n
 		var p := c + Vector3((t - 0.5) * 2.0 * half.x, 0.02, (t - 0.5) * 2.0 * half.z) + Vector3(rng.randf_range(-0.03, 0.03), 0, rng.randf_range(-0.03, 0.03))
@@ -409,7 +409,7 @@ static func _window_box(k, T: Transform3D, C: Dictionary, rng: RandomNumberGener
 		_lb(k, st, T, Vector3(e * 0.39, 0.91, 0.1125), Vector3(0.02, 0.18, 0.155), col)
 	_lb(k, st, T, Vector3(0, 0.83, 0.1125), Vector3(0.76, 0.02, 0.155), col.darkened(0.1))
 	_lb(k, st, T, Vector3(0, 1.007, 0.211), Vector3(0.82, 0.014, 0.012), C["white"])
-	_fill(k, st, T, Vector3(-0.38, 0.955, 0.035), Vector3(0.38, 0.965, 0.19), C["soil"])
+	_fill(k, k.st("soil"), T, Vector3(-0.38, 0.955, 0.035), Vector3(0.38, 0.965, 0.19), C["soil"])
 	var g: SurfaceTool = k.st("gilt")
 	for x: float in [-0.28, 0.28]:
 		k.bar(g, F(T * Vector3(x, 0.64, -0.055)), F(T * Vector3(x, 0.815, 0.18)), 0.008, GOLD, 6)
@@ -787,7 +787,7 @@ static func _fallen_box(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	for e: float in [-1.0, 1.0]:
 		_lb(k, st, T, Vector3(-0.09, 0.096, e * 0.39), Vector3(0.16, 0.15, 0.02), col, false)
 	var ps: SurfaceTool = k.st("paint")
-	_blob(k, ps, T * Vector3(0.06, 0.02, 0.05), Vector3(0.16, 0.05, 0.36), Color(0.16, 0.11, 0.08), 4, 12, 0.2)
+	_blob(k, k.st("soil"), T * Vector3(0.06, 0.02, 0.05), Vector3(0.16, 0.05, 0.36), Color(0.19, 0.135, 0.1), 4, 12, 0.2)
 	for i in 6:
 		var base := T * Vector3(0.0, 0.05 + rng.randf_range(0.0, 0.08), -0.3 + 0.12 * i)
 		var dir := (T.basis.x + Vector3.UP * rng.randf_range(-0.1, 0.5) + T.basis.z * rng.randf_range(-0.4, 0.4)).normalized()

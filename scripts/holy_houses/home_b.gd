@@ -27,6 +27,7 @@ const BK = preload("res://scripts/holy_houses/bird_kit.gd")
 const LK = preload("res://scripts/holy_houses/lantern_kit.gd")
 const CW = preload("res://scripts/cobweb.gd")
 const HH = preload("res://scripts/holy_houses.gd")
+const Potting = preload("res://scripts/potting.gd")
 
 const GOLD := Color(0.96, 0.8, 0.42)
 
@@ -382,6 +383,7 @@ static func _basket(k, key: String, C: Dictionary, hv: bool, ang := 0.0, piv := 
 		# (Dec 20: the soil lies on the lining's rim, in two halves meeting the end fans' middles: a closed trough. It
 		# lay 2 cm down, a loose quad, and the lining's open rim let rays in onto its back)
 		var hx2 := L * 0.5 - 0.01
+		lst = k.st("soil")
 		k.grp(lst)
 		for h: Array in [[zc - r2, zc], [zc, zc + r2]]:
 			k.quad(lst, F(T * Vector3(-hx2, ay, h[0])), F(T * Vector3(hx2, ay, h[0])), F(T * Vector3(hx2, ay, h[1])), F(T * Vector3(-hx2, ay, h[1])), C["soil"], T.basis.y)
@@ -605,7 +607,7 @@ static func _rail_y(z: float) -> float:
 static func _geranium(k, foot: Vector3, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	var st: SurfaceTool = k.st("paint")
 	var cl: Color = C["clay"]
-	k.lathe(st, [[0.0, 0.0, cl.darkened(0.15)], [0.075, 0.0], [0.09, 0.14, cl], [0.105, 0.145, null, true], [0.105, 0.175], [0.092, 0.175, null, true], [0.088, 0.16, C["soil"]], [0.0, 0.16]], 14, F(foot + Vector3(0, 0.003, 0)))
+	Potting.kit_pot(k, "clay", [[0.0, 0.0, cl.darkened(0.15)], [0.075, 0.0], [0.09, 0.14, cl], [0.105, 0.145, null, true], [0.105, 0.175], [0.092, 0.175, null, true], [0.088, 0.16, C["soil"]], [0.0, 0.164]], 18, F(foot + Vector3(0, 0.003, 0)))
 	var top := foot + Vector3(0, 0.16, 0)
 	for i in 6:
 		var a := TAU * i / 6.0 + rng.randf_range(-0.2, 0.2)
@@ -1170,12 +1172,15 @@ static func _rail_hell(k, C: Dictionary) -> void:
 	k.lathe(ir, [[0.0, 0.0, col], [0.045, 0.0], [0.045, 0.006], [0.025, 0.016], [0.0, 0.016]], 12, F(Vector3(RAIL_X, 2.05, 1.514)), Callable(), _axis(Vector3.BACK))
 
 
+const SPILT := Color(0.19, 0.135, 0.1)   # (the hell pots' dry soil)
+
+
 static func _pots_hell(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	var st: SurfaceTool = k.st("paint")
 	var cl: Color = C["clay"]
 	# the bottom one whole, dead stalks in it
 	var f := Vector3(0.32, 0.303, 3.07)
-	k.lathe(st, [[0.0, 0.0, cl.darkened(0.15)], [0.075, 0.0], [0.09, 0.14, cl], [0.105, 0.145, null, true], [0.105, 0.175], [0.092, 0.175, null, true], [0.088, 0.16, Color(0.15, 0.11, 0.08)], [0.0, 0.16]], 12, F(f))
+	Potting.kit_pot(k, "clay", [[0.0, 0.0, cl.darkened(0.15)], [0.075, 0.0], [0.09, 0.14, cl], [0.105, 0.145, null, true], [0.105, 0.175], [0.092, 0.175, null, true], [0.088, 0.16, SPILT], [0.0, 0.164]], 16, F(f))
 	for i in 5:
 		var a := TAU * i / 5.0
 		var d := Vector3(cos(a) * 0.6, 1.0, sin(a) * 0.6).normalized()
@@ -1183,17 +1188,17 @@ static func _pots_hell(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 		_tube(k, st, [r, r + d * 0.12, r + d * 0.16 + Vector3(cos(a), -0.6, sin(a)) * 0.08], 0.003, C["dead"], 3)
 	# the middle one smashed: its foot, shards and soil
 	var g := Vector3(0.3, 0.603, 2.62)
-	k.lathe(st, [[0.0, 0.0, cl.darkened(0.15)], [0.075, 0.0], [0.082, 0.06, cl], [0.0, 0.03, Color(0.15, 0.11, 0.08)]], 12, F(g))
+	k.lathe(k.st("clay"), [[0.0, 0.0, cl.darkened(0.15)], [0.075, 0.0], [0.082, 0.06, cl], [0.0, 0.03]], 16, F(g))
 	for i in 6:
 		var a := rng.randf() * TAU
 		var p := g + Vector3(cos(a) * rng.randf_range(0.1, 0.2), 0.006 + 0.003 * i, sin(a) * rng.randf_range(0.06, 0.15))
-		_box(k, st, p, Vector3(rng.randf_range(0.04, 0.07), 0.008, rng.randf_range(0.03, 0.05)), cl.darkened(rng.randf_range(0.0, 0.2)), Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.2, 0.2)), 0.002)
-	k.blob(st, F(g + Vector3(0.12, 0.0, 0.04)), Vector3(0.09, 0.022, 0.06), Color(0.15, 0.11, 0.08), 4, 8, 0.3)
+		_box(k, k.st("clay"), p, Vector3(rng.randf_range(0.04, 0.07), 0.008, rng.randf_range(0.03, 0.05)), cl.darkened(rng.randf_range(0.0, 0.2)), Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.2, 0.2)), 0.002)
+	k.blob(k.st("soil"), F(g + Vector3(0.12, 0.0, 0.04)), Vector3(0.09, 0.022, 0.06), SPILT, 4, 8, 0.3)
 	# the top one knocked over on its side
 	var h := Vector3(0.36, 0.9 + 0.105, 2.2)
 	var b := _axis(Vector3(-0.3, -0.1, 1.0))
-	k.lathe(st, [[0.0, -0.09, cl.darkened(0.15)], [0.075, -0.09], [0.09, 0.05, cl], [0.105, 0.055, null, true], [0.105, 0.085], [0.092, 0.085, null, true], [0.088, 0.07, Color(0.15, 0.11, 0.08)], [0.0, 0.07]], 12, F(h), Callable(), b)
-	k.blob(st, F(h + b * Vector3(0, 0.12, 0) + Vector3(0, -0.07, 0)), Vector3(0.08, 0.02, 0.06), Color(0.15, 0.11, 0.08), 4, 8, 0.3)
+	Potting.kit_pot(k, "clay", [[0.0, -0.09, cl.darkened(0.15)], [0.075, -0.09], [0.09, 0.05, cl], [0.105, 0.055, null, true], [0.105, 0.085], [0.092, 0.085, null, true], [0.088, 0.07, SPILT], [0.0, 0.07]], 16, F(h), b)
+	k.blob(k.st("soil"), F(h + b * Vector3(0, 0.12, 0) + Vector3(0, -0.07, 0)), Vector3(0.08, 0.02, 0.06), SPILT, 4, 8, 0.3)
 
 
 # Gnawed bones: long bones with knobbed ends (n of them).

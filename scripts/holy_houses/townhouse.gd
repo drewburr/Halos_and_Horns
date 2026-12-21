@@ -28,6 +28,7 @@ extends RefCounted
 const LK = preload("res://scripts/holy_houses/lantern_kit.gd")
 const CW = preload("res://scripts/cobweb.gd")
 const HH = preload("res://scripts/holy_houses.gd")
+const Potting = preload("res://scripts/potting.gd")
 const RM = preload("res://scripts/refined_models.gd")
 
 const XW := 4.0
@@ -192,7 +193,7 @@ static func _hell_door(k, look: int, rng: RandomNumberGenerator) -> void:
 	_urn(k, Vector3(0.88, 0.1, 4.08), Basis(), Color(0.28, 0.25, 0.23), true)
 	_lilies(k, Vector3(0.88, 0.39, 4.08), rng, false)
 	_urn(k, Vector3(3.0, 0.1 + 0.135, 4.08), Basis(Vector3.BACK, PI * 0.5 + 0.12) * Basis(Vector3.UP, 0.4), Color(0.28, 0.25, 0.23), true)
-	k.blob(k.st("paint"), Vector3(2.68, 0.105, 4.1), Vector3(0.18, 0.02, 0.12), Color(0.12, 0.09, 0.07), 5, 12, 0.3)
+	k.blob(k.st("soil"), Vector3(2.68, 0.105, 4.1), Vector3(0.18, 0.02, 0.12), Color(0.18, 0.13, 0.1), 5, 12, 0.3)
 	# the broken chain off the left newel, down onto the step
 	var c0 := Vector3(0.55, 0.9, 3.96)
 	var pts := []
@@ -415,8 +416,8 @@ static func _lantern(k, at: Vector3, bas: Basis, hv: bool, lit: bool) -> void:
 static func _urn(k, at: Vector3, bas: Basis, col: Color, cracked: bool) -> void:
 	var st: SurfaceTool = k.st("paint")
 	var prof := [[0.0, 0.0, col], [0.09, 0.0], [0.09, 0.035], [0.05, 0.06, col.darkened(0.05), true], [0.045, 0.1],
-		[0.1, 0.16, col, true], [0.13, 0.24], [0.14, 0.28, col.lightened(0.05), true], [0.13, 0.3], [0.0, 0.3, Color(0.13, 0.1, 0.08)]]
-	k.lathe(st, prof, 20, at, Callable(), bas)
+		[0.1, 0.16, col, true], [0.13, 0.24], [0.14, 0.28, col.lightened(0.05), true], [0.13, 0.3], [0.12, 0.3, Color(0.18, 0.13, 0.1)], [0.0, 0.3]]
+	Potting.kit_pot(k, "clay", prof, 20, at, bas)
 	if cracked:
 		# a chip out of the rim, a dark crack down the bowl (a groove of dark paint 6 mm proud)
 		var xf := Transform3D(bas, at)
@@ -426,7 +427,7 @@ static func _urn(k, at: Vector3, bas: Basis, col: Color, cracked: bool) -> void:
 
 static func _lilies(k, soil: Vector3, rng: RandomNumberGenerator, hv: bool) -> void:
 	var p: SurfaceTool = k.st("paint")
-	k.blob(p, soil, Vector3(0.12, 0.02, 0.12), Color(0.16, 0.11, 0.08), 5, 14)
+	k.blob(k.st("soil"), soil, Vector3(0.12, 0.02, 0.12), Color(0.2, 0.145, 0.105), 5, 14)
 	var n := 5 if hv else 6
 	for i in n:
 		var a := TAU * i / n + rng.randf_range(-0.3, 0.3)

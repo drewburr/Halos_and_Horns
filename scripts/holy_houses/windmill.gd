@@ -249,8 +249,8 @@ static func k_shutter(k, i: int, sd: float, ang: float, C: Dictionary, hv: bool)
 
 # A stone pot of white lilies.
 static func _lily_pot(k, c: Vector3, C: Dictionary, rng: RandomNumberGenerator) -> void:
-	k.lathe(k.st("own_stone_holy"), [[0.0, 0.0, Color(0.93, 0.91, 0.87, 0.2)], [0.13, 0.0], [0.15, 0.03, null, true], [0.17, 0.3], [0.2, 0.33, null, true], [0.2, 0.36], [0.16, 0.36, null, true], [0.0, 0.33]], 20, c)
-	k.lathe(k.st("paint"), [[0.0, 0.0, C["soil"]], [0.161, 0.0], [0.0, 0.035]], 16, c + Vector3.UP * 0.33)   # (Dec 20: closed underneath)
+	k.lathe(k.st("own_stone_holy"), [[0.0, 0.0, Color(0.93, 0.91, 0.87, 0.2)], [0.13, 0.0], [0.15, 0.03, null, true], [0.17, 0.3], [0.2, 0.33, null, true], [0.2, 0.36], [0.16, 0.36, null, true], [0.155, 0.325], [0.0, 0.325]], 20, c)
+	k.lathe(k.st("soil"), [[0.0, 0.0, C["soil"]], [0.161, 0.0], [0.0, 0.035]], 16, c + Vector3.UP * 0.33)   # (Dec 20: closed underneath)
 	for i in 3:
 		var a := TAU * i / 3.0 + rng.randf() * 0.5
 		LM.lily(k, c + Vector3(cos(a) * 0.07, 0.335, sin(a) * 0.07), rng.randf_range(0.35, 0.5), Vector3(cos(a), 0, sin(a)), C, rng)

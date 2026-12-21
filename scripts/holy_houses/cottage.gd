@@ -378,7 +378,7 @@ static func _cane(k, pts: Array, o: Vector3, r: float, hv: bool, rng: RandomNumb
 static func _box_flowers(k, rng: RandomNumberGenerator) -> void:
 	var p: SurfaceTool = k.st("paint")
 	var top := 0.88
-	k.blob(p, Vector3(1.6, top + 0.004, 3.2), Vector3(0.72, 0.02, 0.11), Color(0.17, 0.12, 0.08), 4, 12)
+	k.blob(k.st("soil"), Vector3(1.6, top + 0.004, 3.2), Vector3(0.72, 0.02, 0.11), Color(0.21, 0.15, 0.105), 4, 12)
 	for i in 5:
 		k.blob(p, Vector3(0.98 + i * 0.31, top + 0.035, 3.25), Vector3(0.15, 0.05, 0.06), _jit(LEAF, rng, 0.15), 4, 9, 0.25)
 	for i in 6:

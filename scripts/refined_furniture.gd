@@ -8,6 +8,8 @@
 extends RefCounted
 
 const CP = preload("res://scripts/classic_props.gd")
+const P = preload("res://scripts/kitchen_parts.gd")
+const Potting = preload("res://scripts/potting.gd")
 const RM = preload("res://scripts/refined_models.gd")
 
 const BUILDERS := {
@@ -82,7 +84,7 @@ static func _mat(m: String) -> Material:
 		"rug": return CP._vmat("cloth", 0.98)
 		"paint": return RM._paint(Color.WHITE, 0.4, 0.0)
 		"metal": return RM._paint(Color.WHITE, 0.35, 0.75)
-		"pot": return CP._vmat("plaster", 0.85)
+		"clay", "soil": return Potting.material(m)
 		"plant": return CP._vmat("plant", 0.55)
 		"paper": return CP._vmat("", 0.9)
 	return CP._vmat("", 0.8)
@@ -409,64 +411,168 @@ static func _cabinet(root: Node3D, id: String) -> void:
 
 # ---------------------------------------------------------------- cacti in terracotta pots
 
+# (Dec 20, Ted: "the pots and dirt are weaker resolution": thrown pots with a foot, a rolled rim and a lime bloom, crumbly
+# soil heaped round the stems (potting.gd); and the plants rounded to match, their spines standing in tufts on the ribs
+# (they stood in the air round the thinner stems). Same sizes, same plants.)
 static func _cactus(root: Node3D, id: String) -> void:
 	_make(root, id, func(k: Dictionary) -> void:
 		var medium := "medium" in id
 		var b := id.ends_with("_B")
-		var pot := _s(k, "pot")
+		var pot := _s(k, "clay")
 		var pl := _s(k, "plant")
 		var R := 0.3 if medium else 0.17
 		var h := 0.3 if medium else 0.2
-		CP._lathe(pot, [[0.0, 0.0], [R * 0.72, 0.0], [R * 0.75, 0.012], [R * 0.88, h * 0.78], [R * 0.9, h * 0.78], [R, h * 0.8],
-				[R * 1.01, h], [R * 0.93, h], [R * 0.9, h * 0.93], [0.0, h * 0.93]], 28,
-				func(i, a): return Color(0.28, 0.19, 0.12) if i >= 8 else TERRA.darkened(0.06 * absf(sin(a * 3.0)) + (0.08 if i >= 5 else 0.0)))
-		var green := Color(0.3, 0.6, 0.28)
-		var rib := func(_i, a): return green.lerp(Color(0.5, 0.75, 0.4), maxf(0.0, cos(a * 8.0)) * 0.6)
-		var ribs := func(_i, a): return 1.0 + 0.09 * maxf(0.0, cos(a * 8.0))
-		# a column cactus: a rounded ribbed stem
-		var column := func(at: Vector3, r: float, ch: float) -> void:
-			CP._lathe(pl, [[0.0, 0.0], [r, 0.0], [r, ch - r * 0.8], [r * 0.85, ch - r * 0.35], [r * 0.5, ch - r * 0.08], [0.0, ch]], 16, rib, at, ribs)
-		var arm := func(at: Vector3, side: float, r: float, out: float, up: float) -> void:
-			var p0 := at
-			var p1 := at + Vector3(side * out, 0.0, 0.0)
-			CP._tube(pl, [p0, p0.lerp(p1, 0.6), p1 + Vector3(0, r * 0.4, 0)], [r, r, r], green, 10)
-			column.call(p1 + Vector3(0, r * 0.2, 0), r, up)
-		var top := h * 0.93
-		if medium and not b:
-			column.call(Vector3(0, top, 0), 0.085, 0.31)
-			arm.call(Vector3(0, top + 0.15, 0), 1.0, 0.05, 0.11, 0.1)
-			column.call(Vector3(-0.15, top, 0.06), 0.06, 0.19)
-			column.call(Vector3(0.12, top, -0.12), 0.055, 0.14)
-		elif medium:
-			CP._lathe(pl, [[0.0, 0.0], [0.15, 0.0], [0.2, 0.08], [0.2, 0.15], [0.15, 0.25], [0.0, 0.29]], 18, rib, Vector3(0, top, 0), ribs)
-			CP._lathe(pl, [[0.0, 0.0], [0.07, 0.0], [0.09, 0.05], [0.07, 0.1], [0.0, 0.12]], 14, rib, Vector3(0.19, top, 0.1), ribs)
-		elif not b:
-			column.call(Vector3(0, top, 0), 0.06, 0.2)
-			arm.call(Vector3(0, top + 0.1, 0), -1.0, 0.035, 0.08, 0.07)
-		else:
-			CP._lathe(pl, [[0.0, 0.0], [0.09, 0.0], [0.12, 0.06], [0.11, 0.13], [0.06, 0.18], [0.0, 0.19]], 16, rib, Vector3(0, top, 0), ribs)
-		# spines: tiny pale prickles on the ribs; flowers on the B ones
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash(id)
-		var spine := Color(0.95, 0.93, 0.8)
-		var reach := 0.2 if medium else 0.11
-		for i in (60 if medium else 30):
-			var a := TAU * floorf(rng.randf() * 8.0) / 8.0
-			var y := top + rng.randf_range(0.03, 0.17 if medium else 0.12)
-			var r := reach * 0.5 * rng.randf_range(0.8, 1.05)
-			var p := Vector3(cos(a) * r, y, sin(a) * r)
-			CP._tube(pl, [p, p + Vector3(cos(a), 0.3, sin(a)) * 0.018], [0.003, 0.0008], spine, 3)
-		if b:
+		var tc := Potting.TERRA
+		var clay := func(c: Color, a: float) -> Color: return Color(c.r, c.g, c.b, a)
+		var body: Color = clay.call(tc, 0.7)
+		var rim: Color = clay.call(tc.lightened(0.05), 1.0)
+		var inside: Color = clay.call(tc.darkened(0.22), 0.5)
+		P.lathe(pot, [[0.0, 0.0, clay.call(tc.darkened(0.25), 0.0)], [R * 0.68, 0.0], [R * 0.72, h * 0.012, body], [R * 0.735, h * 0.05],
+				[R * 0.725, h * 0.075], [R * 0.745, h * 0.13], [R * 0.8, h * 0.4], [R * 0.862, h * 0.7], [R * 0.872, h * 0.755],
+				[R * 0.9, h * 0.768, rim], [R * 0.972, h * 0.783], [R * 0.997, h * 0.81], [R * 1.008, h * 0.86], [R * 1.01, h * 0.93], [R * 1.002, h * 0.975],
+				[R * 0.98, h * 0.996], [R * 0.95, h], [R * 0.918, h * 0.985], [R * 0.905, h * 0.955, inside], [R * 0.9, h * 0.84], [0.0, h * 0.84]], Vector3.ZERO, 40 if medium else 32)
+		var top := h * 0.93
+		# the plants: [path of the stem, radius along it, ribs, the ribs' depth]
+		var stems := []
+		if medium and not b:
+			stems = [_column(Vector3(0, top, 0), 0.085, 0.31), _arm(Vector3(0, top + 0.15, 0), 1.0, 0.05, 0.11, 0.1),
+					_column(Vector3(-0.15, top, 0.06), 0.06, 0.19), _column(Vector3(0.12, top, -0.12), 0.055, 0.14)]
+		elif medium:
+			stems = [_round(Vector3(0, top, 0), 0.2, 0.29, 14), _round(Vector3(0.19, top, 0.1), 0.09, 0.12, 10)]
+		elif not b:
+			stems = [_column(Vector3(0, top, 0), 0.06, 0.2), _arm(Vector3(0, top + 0.1, 0), -1.0, 0.035, 0.08, 0.07)]
+		else:
+			stems = [_round(Vector3(0, top, 0), 0.12, 0.19, 12)]
+		var feet := []
+		for s: Array in stems:
+			var foot: Vector3 = s[0][0]
+			if foot.y <= top + 0.001:
+				feet.append([Vector2(foot.x, foot.z), s[1][1]])
+			_stem(pl, s, rng, 1.0 if medium else 0.72)
+		Potting.soil(_s(k, "soil"), Vector3(0, h * 0.9, 0), R * 0.904, h * 0.045, Potting.SOIL, 3 if medium else 5, 40 if medium else 32, feet)
+		if b:   # flowers on the crown: two rings of petals round a yellow heart
 			var pink := Color(0.95, 0.4, 0.6)
 			var fy := top + (0.29 if medium else 0.19)
 			for f in 3 if medium else 1:
-				var fa := TAU * f / 3.0
-				var fp := Vector3(cos(fa) * 0.05, fy - 0.01, sin(fa) * 0.05) if medium else Vector3(0, fy - 0.005, 0)
-				for p in 6:
-					var pa := TAU * p / 6.0
-					var tip := fp + Vector3(cos(pa) * 0.04, 0.025, sin(pa) * 0.04)
-					CP._tube(pl, [fp, tip], [0.012, 0.004], pink, 4)
-				CP._lathe(pl, [[0.0, 0.0], [0.012, 0.0], [0.008, 0.015], [0.0, 0.016]], 6, func(_i, _a): return Color(1.0, 0.85, 0.3), fp))
+				var fa := TAU * f / 3.0 + 0.3
+				var fp := Vector3(cos(fa) * 0.05, fy - 0.012, sin(fa) * 0.05) if medium else Vector3(0, fy - 0.006, 0)
+				for ring in 2:
+					for p in 8:
+						var pa := TAU * (p + 0.5 * ring) / 8.0
+						var d := Vector3(cos(pa), 0, sin(pa))
+						var out := [0.021, 0.014][ring] as float
+						P.into(pl, Transform3D(Basis(d.cross(Vector3.UP), [0.55, 1.0][ring]) * Basis(Vector3.UP, -pa), fp + d * out + Vector3(0, [0.011, 0.016][ring], 0)), func(t: SurfaceTool) -> void:
+							P.blob(t, Vector3(0, -0.0025, 0), Vector3(0.021, 0.0028, 0.0078), pink.lightened(0.12 * ring), 0.0, 0.0, Color(-1, 0, 0), 4))
+				P.blob(pl, fp + Vector3(0, 0.008, 0), Vector3(0.0095, 0.009, 0.0095), Color(1.0, 0.85, 0.3), 0.2, 1.0, Color(-1, 0, 0), 5))
+
+
+# Stems for _stem: a column, a side arm (out, round the elbow, up), a globe, each domed over.
+static func _column(at: Vector3, r: float, ch: float) -> Array:
+	var pts := []
+	var rad := []
+	for i in 9:
+		pts.append(at + Vector3(0, (ch - r) * i / 8.0, 0))
+		rad.append(r * (0.93 + 0.07 * sin(PI * minf(1.0, i / 6.0))))
+	return _domed(pts, rad, 8)
+
+
+static func _arm(at: Vector3, side: float, r: float, out: float, up: float) -> Array:
+	var pts := [at]
+	var bend := minf(out * 0.68, r * 1.18)
+	pts.append(at + Vector3(side * (out - bend) * 0.6, 0, 0))
+	for i in 5:
+		var a := PI * 0.5 * i / 4.0
+		pts.append(at + Vector3(side * (out - bend + sin(a) * bend), (1.0 - cos(a)) * bend, 0))
+	var y0: float = (pts[-1] as Vector3).y
+	var y1 := maxf(at.y + r * 0.2 + up - r, y0 + r * 0.4)
+	for i in 2:
+		pts.append(Vector3(at.x + side * out, lerpf(y0, y1, (i + 1) / 2.0), at.z))
+	var rad := []
+	for i in pts.size():
+		rad.append(r * lerpf(0.9, 1.0, minf(1.0, i / 6.0)))
+	return _domed(pts, rad, 8)
+
+
+static func _round(at: Vector3, r: float, ch: float, ribs: int) -> Array:
+	var pts := []
+	var rad := []
+	for i in 16:
+		var t := lerpf(0.24, 0.985, i / 15.0) * PI   # (its foot in the soil)
+		pts.append(at + Vector3(0, ch * (0.5 - 0.5 * cos(t)) - ch * (0.5 - 0.5 * cos(0.24 * PI)) * (1.0 - i / 15.0), 0))
+		rad.append(r * pow(sin(t), 0.85))
+	return [pts, rad, ribs, 0.075]
+
+
+static func _domed(pts: Array, rad: Array, ribs: int) -> Array:
+	var last: Vector3 = pts[-1]
+	var r: float = rad[-1]
+	for i in range(1, 7):
+		var a := PI * 0.5 * i / 6.4
+		pts.append(last + Vector3(0, sin(a) * r, 0))
+		rad.append(r * cos(a))
+	return [pts, rad, ribs, 0.085]
+
+
+# A ribbed stem along its path, darker in the grooves, fresher toward the tip; tufts of spines along every rib.
+static func _stem(st: SurfaceTool, s: Array, rng: RandomNumberGenerator, k: float) -> void:
+	var pts: Array = s[0]
+	var rad: Array = s[1]
+	var ribs: int = s[2]
+	var deep: float = s[3]
+	var sides := ribs * 5
+	var n := pts.size()
+	var green := Color(0.27, 0.55, 0.25)
+	var y0: float = (pts[0] as Vector3).y
+	var y1: float = (pts[-1] as Vector3).y
+	var rings := []
+	var cols := []
+	var nrm := Vector3.BACK
+	for i in n:
+		var t := ((pts[mini(i + 1, n - 1)] as Vector3) - (pts[maxi(i - 1, 0)] as Vector3)).normalized()
+		var bin := t.cross(nrm).normalized()   # (every path lies in a plane facing z)
+		var ring := []
+		var cring := []
+		for j in sides:
+			var a := TAU * j / sides
+			var c := cos(a * ribs) * 0.5 + 0.5
+			ring.append((pts[i] as Vector3) + (nrm * cos(a) + bin * sin(a)) * float(rad[i]) * (1.0 - deep * 2.0 * (1.0 - pow(c, 0.7))) * (1.0 + deep * 0.6))
+			var g := green.lerp(Color(0.5, 0.74, 0.38), c * c * 0.75).darkened(0.24 * (1.0 - c))
+			g = g.lerp(Color(0.52, 0.76, 0.36), 0.35 * smoothstep(0.7, 1.0, ((pts[i] as Vector3).y - y0) / (y1 - y0)))
+			cring.append(g.lerp(Color(0.44, 0.42, 0.28), 0.5 * smoothstep(0.12, 0.0, ((pts[i] as Vector3).y - y0) / (y1 - y0))))
+		rings.append(ring)
+		cols.append(cring)
+	P.grp(st)
+	var KP: GDScript = load("res://scripts/keepsake_props.gd")
+	for i in n - 1:
+		for j in sides:
+			var j1 := (j + 1) % sides
+			var out: Vector3 = ((rings[i][j] as Vector3) - (pts[i] as Vector3)) + ((rings[i + 1][j1] as Vector3) - (pts[i + 1] as Vector3))
+			KP._tv(st, rings[i][j], rings[i][j1], rings[i + 1][j1], cols[i][j], cols[i][j1], cols[i + 1][j1], out)
+			KP._tv(st, rings[i][j], rings[i + 1][j1], rings[i + 1][j], cols[i][j], cols[i + 1][j1], cols[i + 1][j], out)
+	for j in sides:
+		KP._tv(st, rings[-1][j], rings[-1][(j + 1) % sides], pts[-1], cols[-1][j], cols[-1][(j + 1) % sides], cols[-1][j], Vector3.UP)
+	# the tufts: a pale woolly spot on the rib's crest, three spines out of it
+	P.grp(st)
+	var gone := 0.0
+	for i in range(1, n - 1):
+		gone += (pts[i] as Vector3).distance_to(pts[i - 1])
+		if gone < 0.03 * k or (pts[i] as Vector3).y < y0 + 0.03 * k:
+			continue
+		gone = 0.0
+		for rb in ribs:
+			var at: Vector3 = rings[i][rb * 5]
+			var out := (at - (pts[i] as Vector3)).normalized()
+			if float(rad[i]) < 0.02:
+				continue
+			var u := out.cross(Vector3.UP if absf(out.y) < 0.9 else Vector3.RIGHT).normalized()
+			var v := out.cross(u)
+			for q in 3:
+				var a := TAU * q / 3.0 + rng.randf()
+				var d := (out + (u * cos(a) + v * sin(a)) * rng.randf_range(0.45, 0.8)).normalized()
+				KP._spike(st, at - out * 0.001, d, rng.randf_range(0.013, 0.021) * k, 0.0011, Color(0.95, 0.92, 0.78).darkened(rng.randf_range(0.0, 0.15)))
+	P.grp0(st)
 
 
 # ---------------------------------------------------------------- lamps

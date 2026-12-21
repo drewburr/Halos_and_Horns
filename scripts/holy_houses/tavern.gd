@@ -589,7 +589,7 @@ static func _window_box(k, T: Transform3D, C: Dictionary, rng: RandomNumberGener
 		_lb(k, st, T, Vector3(e * 0.39, y, 0.111), Vector3(0.02, 0.17, 0.158), col)
 	_lb(k, st, T, Vector3(0, y - 0.075, 0.111), Vector3(0.76, 0.02, 0.158), col.darkened(0.1))
 	_lb(k, st, T, Vector3(0, y + 0.092, 0.211), Vector3(0.82, 0.014, 0.012), C["white"])
-	k.quad(st, F(T * Vector3(-0.38, y + 0.06, 0.032)), F(T * Vector3(0.38, y + 0.06, 0.032)), F(T * Vector3(0.38, y + 0.06, 0.19)), F(T * Vector3(-0.38, y + 0.06, 0.19)), C["soil"], Vector3.UP)
+	k.quad(k.st("soil"), F(T * Vector3(-0.38, y + 0.06, 0.032)), F(T * Vector3(0.38, y + 0.06, 0.032)), F(T * Vector3(0.38, y + 0.06, 0.19)), F(T * Vector3(-0.38, y + 0.06, 0.19)), C["soil"], Vector3.UP)
 	var g: SurfaceTool = k.st("gilt")
 	for x: float in [-0.28, 0.28]:
 		k.bar(g, F(T * Vector3(x, y - 0.25, -0.055)), F(T * Vector3(x, y - 0.09, 0.18)), 0.008, GOLD, 6)
@@ -731,7 +731,7 @@ static func _vine(k, C: Dictionary, rng: RandomNumberGenerator, hv: bool) -> voi
 	var tub := Vector3(-2.3, FY, -2.72)
 	var tcol: Color = Color(0.82, 0.8, 0.76) if hv else Color(0.3, 0.26, 0.22)
 	_lathe(k, k.st("own_stone_holy" if hv else "own_stone_hell"), [[0.0, 0.004, Color(tcol.r, tcol.g, tcol.b, 0.2)], [0.15, 0.004], [0.18, 0.3], [0.165, 0.3, null, true], [0.15, 0.26], [0.0, 0.26]], 16, tub)
-	_lathe(k, st, [[0.155, 0.0, C["soil"] if hv else Color(0.12, 0.09, 0.07)], [0.0, 0.0]], 16, tub + Vector3(0, 0.268, 0))   # (traced inward: faces up)
+	_lathe(k, k.st("soil"), [[0.155, 0.0, C["soil"] if hv else Color(0.16, 0.12, 0.09)], [0.0, 0.0]], 16, tub + Vector3(0, 0.268, 0))   # (traced inward: faces up)
 	var z := ZB - 0.07
 	var trunk := _cane(rng, [tub + Vector3(0, 0.27, 0.05), Vector3(-2.28, 1.9, z), Vector3(-2.35, 2.5, z), Vector3(-2.25, 3.0, z), Vector3(-2.1, 3.3, z)], 0.03)
 	var bark: Color = Color(0.4, 0.3, 0.2) if hv else Color(0.18, 0.13, 0.1)
