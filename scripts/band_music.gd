@@ -22,6 +22,8 @@
 #                t tambourine hit, j jingle.  k+c: both at once.
 extends RefCounted
 
+const Voices = preload("res://scripts/band_voices.gd")   # (the bagpipes, the lute and the harpsichord)
+
 const RATE := 22050
 const VERSION := 3                    # bump after changing any song or instrument
 const CACHE_DIR := "user://band_cache"
@@ -33,11 +35,12 @@ const TOLERANCE := 0.04               # s an instrument may be off the clock bef
 const TABLE := 1024
 
 const INSTRUMENTS := ["bass", "guitar", "violin", "trumpet", "tuba", "accordion", "organ", "xylophone", "snare",
-		"bassdrum", "tambourine", "synth"]
+		"bassdrum", "tambourine", "synth", "bagpipes", "lute", "harpsichord"]
 const PERCUSSION := ["snare", "bassdrum", "tambourine"]
 # How loud each stem's loudest moment is (first guesses: nobody has heard these yet).
 const PEAK := {"bass": 0.7, "guitar": 0.66, "violin": 0.5, "trumpet": 0.45, "tuba": 0.55, "accordion": 0.7,
-		"organ": 0.42, "xylophone": 0.62, "snare": 0.7, "bassdrum": 0.85, "tambourine": 0.62, "synth": 0.5}
+		"organ": 0.42, "xylophone": 0.62, "snare": 0.7, "bassdrum": 0.85, "tambourine": 0.62, "synth": 0.5,
+		"bagpipes": 0.36, "lute": 0.78, "harpsichord": 0.68}
 
 const NOTE := {"c": 0, "d": 2, "e": 4, "f": 5, "g": 7, "a": 9, "b": 11}
 const QUALITY := {"": [0, 4, 7], "m": [0, 3, 7], "7": [0, 4, 7, 10], "m7": [0, 3, 7, 10], "dim": [0, 3, 6, 9],
@@ -116,7 +119,7 @@ static func put(inst: String, song: int, wav: AudioStreamWAV) -> void:
 	_lock.unlock()
 
 
-# One thread works through the queue (a whole band is 44 stems: never more than one at a time).
+# One thread works through the queue (a whole band is 60 stems: never more than one at a time).
 static func _work() -> void:
 	while true:
 		_lock.lock()
@@ -407,7 +410,11 @@ static func render_buffer(inst: String, song: int) -> PackedFloat32Array:
 	var tables := {"rng": rng}
 	if inst == "synth" and not _synth(song, out, tables):
 		return PackedFloat32Array()
-	for e: Array in (events(song, inst) if inst != "synth" else []):
+	elif inst in Voices.INSTS:
+		var home: int = NOTE.get((SONGS[song]["parts"][inst] as Dictionary).get("home", "c"), 0)
+		if not Voices.play(inst, events(song, inst), _drone_segs(song, home) if inst == "bagpipes" else [], home, out, rng, func() -> bool: return _stop):
+			return PackedFloat32Array()
+	for e: Array in (events(song, inst) if inst != "synth" and not inst in Voices.INSTS else []):
 		if _stop:
 			return PackedFloat32Array()
 		var start := int(round(float(e[0]) * RATE))
@@ -440,12 +447,35 @@ static func render_buffer(inst: String, song: int) -> PackedFloat32Array:
 	return out
 
 
+# What the bagpipes' drones hold through a song: [[start s, length s, pitch class], ...]. The key's home note while
+# the bar's chord has it, else its fifth, else the chord's own root: a drone that is always in the harmony.
+static func _drone_segs(song: int, home: int) -> Array:
+	var s: Dictionary = SONGS[song]
+	var bar := 60.0 / float(s["bpm"]) * int(s["beats"])
+	var chords: Array = s["chords"]
+	var segs := []
+	for b in int(s["bars"]):
+		var names := (chords[b % chords.size()] as String).split("/")
+		for j in names.size():
+			var ch := _chord(names[j])
+			var tones := (ch[1] as Array).map(func(iv): return (int(ch[0]) + int(iv)) % 12)
+			var pc: int = home if home in tones else (home + 7) % 12 if (home + 7) % 12 in tones else int(ch[0])
+			var seg := bar / names.size()
+			if not segs.is_empty() and segs[segs.size() - 1][2] == pc:
+				segs[segs.size() - 1][1] += seg
+			else:
+				segs.append([b * bar + j * seg, seg, pc])
+	return segs
+
+
 # The instrument's own body, which every note it plays is heard through: resonances [Hz, how sharp, dB]. A note's
 # vibrato rides up and down these, so its colour shimmers as a real fiddle's does. (Ted, Dec 1: "The violin sounds
 # more like a clarinet", "The trumpet sounds way too much just like synth, no brass sound at all".)
 const BODY := {
 	"violin": [[275.0, 8.0, 7.0], [460.0, 7.0, 9.0], [540.0, 9.0, 6.0], [760.0, 5.0, -7.0], [1100.0, 5.0, 5.0], [1600.0, 4.0, -6.0], [2500.0, 2.2, 7.0], [4600.0, 1.4, -4.0]],
 	"trumpet": [[500.0, 1.4, -3.0], [1250.0, 2.0, 7.0], [2300.0, 2.5, 6.0], [4600.0, 1.5, 3.0]],
+	"lute": [[210.0, 3.0, 4.0], [430.0, 3.0, 3.0], [3000.0, 0.8, -5.0]],
+	"harpsichord": [[260.0, 2.5, 3.0], [1900.0, 1.0, 2.0]],
 }
 
 
@@ -1064,6 +1094,17 @@ static func _songs() -> Array:
 			"bassdrum": {"bars": ["k . h' k' h' .", "k . h' . h' k'"], "over": {0: "k+c . h' . h' .", 8: "k+c . h' . h' .", 16: "k+c . h' . h' ."}},
 			"tambourine": {"bars": ["j j t j t j", "j . t j t j"]},
 			"synth": {"clo": 57, "plo": 50, "bars": ["a! c d c b c", "a! d c^ d c b"]},
+			"bagpipes": {"home": "d", "bars": [
+				"d5 - - e5 f5 -", "a5 - - - f5 -", "g5 - - f5 d5 -", "e5 - - d5 c#5 -",
+				"f5 - d5 - a4 -", "bb4 - d5 - f5 -", "d5 - - - g5 f5", "e5 - - - - .",
+				"d5 - - e5 f5 -", "f5 - a5 - d5 -", "bb4 - d5 - g5 -", "a5 - f5 - - -",
+				"f5 - - e5 d5 -", "bb4 - - a4 g4 -", "a4 - c#5 - e5 -", "d5 - - - - .",
+				"a5 - - g5 f5 -", "e5 - - - g5 -", "f5 - a5 - f5 -", "g5 - - f5 e5 -",
+				"f5 - - - d5 -", "g5 - bb4 - d5 -", "c#5 - e5 - g5 e5", "d5 - - - - ."]},
+			"lute": {"lo": 45, "clo": 62, "bars": ["1+a b c d c b", "1+c a b c d b", "1+a c d c b a", "1+d c b 5 b c"],
+				"over": {7: "1+a b c d a^ d", 15: "1+a c d b^ d c", 23: "1+x a c d - ."}},
+			"harpsichord": {"lo": 38, "clo": 69, "bars": ["1+d! c 5+b c 5+a b", "1+a! b 5+c b 5+d c", "1+d! c b a 5+b c", "1+a b c d c! b"],
+				"over": {7: "1+x a b c d c", 15: "1+x d c b a .", 23: "1+x d c b a! ."}},
 		}})
 
 	# 2. "Pitchfork Parade": G minor, a brass-band march that brightens to B flat. The trumpet leads here.
@@ -1093,6 +1134,17 @@ static func _songs() -> Array:
 			"bassdrum": {"res": 2, "bars": ["k . h k k . h k"], "over": {0: "k+c . h . k . h .", 8: "k+c . h . k . h ."}},
 			"tambourine": {"bars": ["t j j j t j t j t j j j t j t j"]},
 			"synth": {"res": 4, "clo": 55, "plo": 50, "bars": ["a! . c a^ . c a . b! . d . c . b .", "a! . c a^ . c a . d! . c^ . a^ . c ."]},
+			"bagpipes": {"home": "g", "res": 4, "bars": [
+				"g4 - - a4 bb4 - - g4 d5 - - - bb4 - d5 -", "g5 - - f5 d5 - - bb4 d5 - - - - - . .",
+				"c5 - - d5 eb5 - - c5 g5 - - - eb5 - c5 -", "a4 - - d5 f#5 - - a5 d5 - - - - - . .",
+				"g4 - - a4 bb4 - - g4 d5 - - - g5 - d5 -", "eb5 - - f5 g5 - - eb5 bb4 - - - eb5 - g5 -",
+				"c5 - - eb5 g5 - - eb5 f#5 - - d5 a4 - - d5", "g5 - - - d5 - - - g4 - - - . . . .",
+				"bb4 - - c5 d5 - - f5 bb5 - - - f5 - d5 -", "c5 - - f5 a5 - - f5 eb5 - - - c5 - a4 -",
+				"d5 - - eb5 f5 - - d5 bb4 - - - d5 - f5 -", "f#5 - - a5 d5 - - c5 a4 - - - - - . .",
+				"bb4 - - g4 d5 - - bb4 g5 - - - d5 - bb4 -", "g5 - - eb5 c5 - - eb5 g5 - - - eb5 - c5 -",
+				"a5 - - f#5 d5 - - f#5 a5 - - - f#5 - d5 -", "g5 - - d5 bb4 - - g4 a4 - - d5 f#5 - . ."]},
+			"lute": {"res": 4, "lo": 43, "clo": 62, "bars": ["1+a . b . c . d c b . c . 5+a . b .", "1+c . d . b . c b a . b . 5+c . b a"]},
+			"harpsichord": {"res": 4, "lo": 38, "clo": 67, "bars": ["1+x . d c b . c . 5+d! . c b c . d .", "1+x . a b c . b . 5+a . b c d c b a"]},
 		}})
 
 	# 3. "Slink": a twelve-bar minor blues in A, swung, on tiptoe. Trumpet calls, fiddle answers, the bass walks.
@@ -1123,6 +1175,15 @@ static func _songs() -> Array:
 			"bassdrum": {"bars": ["k' . . h . k' k' . . h . k'"], "over": {0: "k+c . . h . . k' . . h . ."}},
 			"tambourine": {"bars": ["j . j t . j j . j t . j"]},
 			"synth": {"clo": 57, "plo": 52, "bars": ["a! . c d . c b! . d a^ . d", "d^! . c b . a c! . b a . ."]},
+			"bagpipes": {"home": "a", "bars": [
+				"a4 - - - - c5 e5 - - - - d5", "d5 - - - - f5 a5 - - - - -",
+				"g5 - - e5 - - c5 - d5 e5 - -", "a4 - - - - - - - . . . .",
+				"d5 - - - - f5 a5 - - - - g5", "f5 - - d5 - - c5 - a4 d5 - -",
+				"e5 - g5 a5 - - g5 - e5 c5 - -", "a4 - - - - - - - . . . .",
+				"c5 - - f5 - - a5 - - eb5 - -", "b4 - - e5 - - g#5 - - d5 - -",
+				"e5 - - - - d5 c5 - - a4 - -", "b4 - - - - - g#4 - - . . ."]},
+			"lute": {"lo": 45, "clo": 60, "bars": ["1+a . c d . b 5+c . b a . c", "1+d . b c . a 1+b . c d c b"]},
+			"harpsichord": {"lo": 38, "clo": 67, "bars": ["1+a . d c . b 5+d! . c b . a", "1+d . c d . a^ 5+c . b a! . b"]},
 		}})
 
 	# 4. "Pandemonium Polka": C major and far too fast, with a turn through A minor. The fiddle saws away.
@@ -1156,5 +1217,14 @@ static func _songs() -> Array:
 			"bassdrum": {"bars": ["k . h k k . h ."], "over": {0: "k+c . h . k . h .", 8: "k+c . h . k . h .", 16: "k+c . h . k . h ."}},
 			"tambourine": {"bars": ["j j t j j j t j"]},
 			"synth": {"clo": 60, "plo": 52, "bars": ["a_! a b_ b c_! c b_ b", "a_! a c b a_! a c b"]},
+			"bagpipes": {"home": "c", "bars": [
+				"c5 - e5 - g5 - e5 -", "c5 e5 g5 - e5 - . .", "b4 - d5 - g5 - f5 -", "d5 f5 g5 - d5 - . .",
+				"b4 - d5 g5 f5 - d5 -", "g5 - f5 - d5 - b4 -", "c5 - e5 g5 c5 - e5 -", "g5 - e5 - d5 - g4 -",
+				"a4 - c5 - e5 - c5 -", "a5 - e5 - c5 - . .", "b4 - e5 - g#5 - e5 -", "d5 - b4 - g#4 - . .",
+				"c5 - e5 - a5 - e5 -", "f5 - d5 - a4 - d5 -", "e5 - d5 - b4 - g#4 -", "g4 - b4 - d5 - f5 -",
+				"g5 - e5 c5 g5 - e5 -", "c5 e5 g5 - e5 - . .", "f5 - d5 b4 g5 - d5 -", "b4 d5 g5 - d5 - . .",
+				"a5 - f5 - c5 - f5 -", "g5 - e5 - c5 - e5 -", "d5 - f5 - g5 f5 d5 b4", "c5 - - - - - . ."]},
+			"lute": {"lo": 43, "clo": 60, "bars": _rep("1+a c b c 5+d c b c", 8) + _rep("1+a b c d 5+c b a b", 8) + _rep("1+a c b c 5+d c b c", 7) + ["1+x a b c 1+d - . ."]},
+			"harpsichord": {"lo": 36, "clo": 67, "bars": ["1+a d c d 5+b d c d", "1+a d c d 5+b d c d", "1+d c b a 5+b c d c", "1+d c b a 5+x . x ."]},
 		}})
 	return songs

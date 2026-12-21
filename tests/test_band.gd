@@ -39,6 +39,27 @@ func frames(n: int) -> void:
 		await physics_frame
 
 
+# Wait until `ready` says so, `most` seconds at the longest (a busy PC: never judge by a fixed number of frames).
+# True if it did.
+func wait_for(ready: Callable, most := 12.0) -> bool:
+	var until := Time.get_ticks_msec() + int(most * 1000.0)
+	while Time.get_ticks_msec() < until:
+		if ready.call():
+			return true
+		await physics_frame
+	return ready.call()
+
+
+# Whether these are all sounding, on one song, within `near` seconds of each other.
+func together(them: Array, near: float) -> bool:
+	for b in them:
+		if b == null or not b.on or not b._asp.playing or b.song != them[0].song:
+			return false
+		if absf(BandMusic.drift(b._asp.get_playback_position(), them[0]._asp.get_playback_position())) >= near:
+			return false
+	return true
+
+
 func _box(n: Node3D) -> AABB:
 	var box := AABB()
 	var first := true
@@ -178,7 +199,7 @@ func _run() -> void:
 			var ev := BandMusic.events(s, inst)
 			if not BandMusic.has_part(s, inst) or ev.size() < 8:
 				missing.append(inst)
-			var spelled: bool = inst in ["tuba", "guitar", "accordion", "organ", "xylophone"]   # (written from the chords)
+			var spelled: bool = inst in ["tuba", "guitar", "accordion", "organ", "xylophone", "lute", "harpsichord"]   # (written from the chords)
 			for e: Array in ev:
 				var steps := float(e[0]) / step
 				if absf(steps - roundf(steps)) > 0.001 or float(e[0]) < 0.0 or float(e[0]) >= BandMusic.SONG_LENGTH:
@@ -273,7 +294,10 @@ func _run() -> void:
 	PropAnims.press(tuba, "band_tuba", 1)
 	await frames(31)
 	PropAnims.press(squeeze, "band_accordion", 1)
-	await frames(240)
+	await frames(60)
+	await wait_for(func(): return together([_band_of(snare), _band_of(tuba), _band_of(squeeze)], BandMusic.TOLERANCE))
+	await frames(30)   # (and they stay so)
+	await wait_for(func(): return together([_band_of(snare), _band_of(tuba), _band_of(squeeze)], BandMusic.TOLERANCE))
 	var bs = _band_of(snare)
 	var bt = _band_of(tuba)
 	var ba = _band_of(squeeze)
@@ -311,7 +335,7 @@ func _run() -> void:
 		var bf = _band_of(fiddle)
 		check(bf.on and not bf._asp.playing and bf.song == -1, "an instrument whose music is still being made is on, and silent")
 		BandMusic.put("violin", bs.song, held)
-		await frames(200)
+		await wait_for(func(): return together([bs, bf], BandMusic.TOLERANCE))
 		check(bf._asp.playing and absf(BandMusic.drift(bf._asp.get_playback_position(), bs._asp.get_playback_position())) < BandMusic.TOLERANCE, "...and comes in on the beat when it is ready")
 		# Off again.
 		PropAnims.press(snare, "band_snare", 2)
@@ -322,21 +346,87 @@ func _run() -> void:
 				rested = false
 		check(not bs.on and not bs._asp.playing and not bs._notes.visible and rested, "E again stops it: no sound, no notes, sticks down")
 		check(bt._asp.playing and ba._asp.playing, "...and the others play on")
-		PropAnims.press(snare, "band_snare", 3)
-		await frames(200)
-		check(bs.on and bs._asp.playing and absf(BandMusic.drift(bs._asp.get_playback_position(), bt._asp.get_playback_position())) < BandMusic.TOLERANCE and bs.get_script().leader(bs.song) == bt,
-				"...and it comes back in where the band is, not where it left off (the tuba leads now)")
+		# (When the band moves on to its next song, or the tuba has to jump back on to the clock, everyone starts again
+		# and who leads is anyone's: if that happened during the check it says nothing, and it is done again.)
+		var n := 3
+		var back_in := false
+		for attempt in 4:
+			var song0: int = bt.song
+			var jumps: int = bt.reseeks
+			PropAnims.press(snare, "band_snare", n)
+			await wait_for(func(): return together([bt, bs], BandMusic.TOLERANCE))
+			back_in = together([bt, bs], BandMusic.TOLERANCE) and bs.get_script().leader(bs.song) == bt
+			if back_in or (bt.song == song0 and bt.reseeks == jumps):
+				break
+			PropAnims.press(snare, "band_snare", n + 1)   # (off, and in once more)
+			n += 2
+			await wait_for(func(): return bt._asp.playing and bt.song == BandMusic.song_at(BandMusic.now()))
+			await frames(5)
+		check(back_in, "...and it comes back in where the band is, not where it left off (the tuba leads now)")
 		fiddle.free()
 	# One placed on a map already playing.
 	var placed_type := PropLib.with_state("band_tuba", 1)
 	var placed: Node3D = PropLib.make_visual(placed_type)
 	root.add_child(placed)
 	placed.position = Vector3(48, 0, 40)
-	await frames(30)
+	await wait_for(func(): return _band_of(placed) != null and _band_of(placed)._asp != null and _band_of(placed)._asp.playing)
 	var bp = _band_of(placed)
 	check(placed_type == "band_tuba#1" and bp != null and bp.on and bp._asp.playing, "an instrument placed in Creative as \"playing\" plays when the round starts")
 	for v: Node3D in [snare, tuba, squeeze, placed]:
 		v.free()
+
+	# ---- the older instruments (Dec 20: band_early.gd, band_voices.gd) ----
+	var early := {}
+	for nm: String in ["band_bagpipes", "band_lute", "band_harpsichord"]:
+		var v: Node3D = PropLib.make_visual(nm)
+		root.add_child(v)
+		PropAnims.press(v, nm, 1)
+		var b = _band_of(v)
+		b.set_process(false)   # (moved by hand here: the same bars whatever the clock says)
+		early[nm] = v
+		var moved := {}
+		var astray := []
+		for step in 400:
+			b._clock = step * 0.0171
+			b._move(0, step * 0.0171)
+			for part: String in b._parts:
+				var tf: Transform3D = b._parts[part].transform
+				if not tf.is_equal_approx(b._rest[part]):
+					moved[part] = true
+				if tf.origin.distance_to(b._rest[part].origin) > 0.05 or not tf.is_finite() or absf(tf.basis.determinant()) < 0.7:
+					astray.append(part)
+		check(moved.size() == b._parts.size() and astray.is_empty(), "%s: every part of it moves as it plays, none of it far %s %s" % [Band.SPECS[nm][0], moved.keys(), astray.slice(0, 3)])
+		var again: Node3D = PropLib.make_visual(nm)
+		var other: Node3D = PropLib.make_visual(nm)
+		check(_box(again).is_equal_approx(_box(other)) and _tris(again) == _tris(v), "...and two of them are the same model")
+		again.free()
+		other.free()
+		PropAnims.press(v, nm, 2)
+		var home := true
+		for part: String in b._parts:
+			home = home and b._parts[part].transform.is_equal_approx(b._rest[part])
+		check(not b.on and home, "...and it goes back to rest")
+	for nm: String in early:
+		early[nm].free()
+	# The bagpipes' drones: always a note of the bar's chord, the whole loop covered, never a gap.
+	for s in songs:
+		var segs := BandMusic._drone_segs(s, BandMusic.NOTE[BandMusic.SONGS[s]["parts"]["bagpipes"]["home"]])
+		var at := 0.0
+		var sour := []
+		for sg: Array in segs:
+			if absf(float(sg[0]) - at) > 0.001:
+				sour.append("gap at %.2f" % at)
+			at = float(sg[0]) + float(sg[1])
+			var song: Dictionary = BandMusic.SONGS[s]
+			var bar_sec := float(song["beats"]) * 60.0 / float(song["bpm"])
+			var t := float(sg[0]) + 0.01
+			while t < at:
+				var halves: PackedStringArray = (song["chords"][int(t / bar_sec)] as String).split("/")
+				var ch: Array = BandMusic._chord(halves[mini(int(fposmod(t, bar_sec) / bar_sec * halves.size()), halves.size() - 1)])
+				if not posmod(int(sg[2]) - int(ch[0]), 12) in ch[1]:
+					sour.append("%d at %.2f" % [sg[2], t])
+				t += 0.25
+		check(sour.is_empty() and absf(at - BandMusic.SONG_LENGTH) < 0.001, "\"%s\": the drones hold a note of every bar's chord, right round the loop %s" % [BandMusic.SONGS[s]["name"], sour.slice(0, 3)])
 
 	# ---- a demon as an instrument, in a practice round ----
 	main.role = "demon"
@@ -350,8 +440,9 @@ func _run() -> void:
 	await frames(20)
 	check(player.possessed_type == "band_bassdrum" and in_round(), "a demon can be a bass drum")
 	check(player.try_animate(), "E strikes up")
-	await frames(45)
+	await frames(45)   # (E has a moment's rest between presses)
 	var mine = player.visual_root.find_child("Band", true, false)
+	await wait_for(func(): return mine != null and mine._asp != null and mine._asp.playing)
 	check(mine != null and mine.on and mine._asp.playing and mine.inst == "bassdrum", "...its own drum plays its part")
 	check(player.try_animate(), "E again")
 	await frames(5)

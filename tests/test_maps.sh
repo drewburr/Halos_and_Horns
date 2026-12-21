@@ -1,12 +1,13 @@
 #!/bin/bash
 # A host on a custom map: the joiner must get the map and play a round on it.
 GODOT=${GODOT:-godot}
+PORT=${PORT:-7777}   # (another port, so several of these can run on one PC at once)
 cd "$(dirname "$0")/.."
 OUT=$(mktemp -d)
-"$GODOT" --headless -- --host --name=Abe --autobot --autostart=2 --hide=5 --hunt=25 --quit-after-round \
+"$GODOT" --headless -- --host --port=$PORT --name=Abe --autobot --autostart=2 --hide=5 --hunt=25 --quit-after-round \
 	--map=res://tests/test_map.json --roles=Abe:angel,Ava:demon > "$OUT/host.log" 2>&1 &
 sleep 3
-timeout 90 "$GODOT" --headless -- --join=127.0.0.1 --name=Ava --autobot --quit-after-round > "$OUT/Ava.log" 2>&1
+timeout 90 "$GODOT" --headless -- --join=127.0.0.1 --port=$PORT --name=Ava --autobot --quit-after-round > "$OUT/Ava.log" 2>&1
 wait
 fails=0
 check() { if eval "$2"; then echo "PASS  $1"; else echo "FAIL  $1"; fails=$((fails+1)); fi; }
