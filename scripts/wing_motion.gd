@@ -45,6 +45,8 @@ const PARENT := [-1, 0, 0, 2, 2, 4]
 enum { B_ARM, B_ARM_T, B_FORE, B_FORE_T, B_HAND, B_HAND_T }
 enum { P_SWEEP, P_LIFT, P_PITCH, P_ELBOW, P_WRIST, P_TWIST, P_TRAIL }
 const NP := 7
+# A demon standing still (sweep, lift, pitch, elbow, wrist): _ground_pose
+static var CLOSED := [1.1, -0.2, 0.05, 1.6, 2.0]   # (Dec 20: picked from four tried on the dragon, Krampus, Frost Demon, Gloat Imp)
 
 static var _skinned_cache := {}
 
@@ -757,15 +759,27 @@ func _pose_of(sweep: float, lift: float, pitch: float, elbow: float, wrist: floa
 	return PackedFloat32Array([sweep, lift, pitch, elbow, wrist, twist, trail])
 
 
+# Wings that stay shut standing still: a demon's own body (a possessed prop has no wings to drive).
+func _closed() -> bool:
+	return rig != null and str(rig.get("role")) == "demon"
+
+
 # Standing about (folded, breathing, a settle or a stretch now and then), on the move (folded in tight), crouching
 # (tucked low). Also fills the one-sided extras.
 func _ground_pose(delta: float, speed: float) -> PackedFloat32Array:
 	var bat := _style == "membrane"
 	var breath := sin(_t * TAU / 4.2)
 	var idle := _pose_of(0.55, 0.02 + 0.035 * breath, 0.0, 0.08 + 0.04 * breath, 0.12 + 0.03 * breath, 0.0, 0.03 * breath)
+	if _closed():
+		# (Ted, Dec 19: "all of them should stay closed wings when stationary": a demon standing about keeps its wings
+		# folded and tucked, breathing; they open when it moves, jumps or flies, as before)
+		var c := CLOSED
+		idle = _pose_of(c[0], c[1] + 0.02 * breath, c[2], c[3] + 0.03 * breath, c[4] + 0.03 * breath, 0.0, 0.02 * breath)
 	var run := _pose_of(0.82, -0.06, 0.05, 0.42 if not bat else 0.5, 0.55 if not bat else 0.7, 0.0,
 			0.06 + 0.05 * sin(_t * TAU * 5.5) * smoothstep(2.0, 9.0, speed))
 	var tuck := _pose_of(0.9, -0.22, 0.02, 0.55 if not bat else 0.62, 0.7 if not bat else 0.85, 0.0, 0.02)
+	if _closed():
+		tuck = _pose_of(CLOSED[0], CLOSED[1] - 0.1, CLOSED[2], CLOSED[3], CLOSED[4], 0.0, 0.02)   # (crouched: as shut, lower)
 	idle = _mix(idle, run, _move_w)
 	idle = _mix(idle, tuck, _tuck_w)
 	# a settle or a stretch, standing still
@@ -774,7 +788,7 @@ func _ground_pose(delta: float, speed: float) -> PackedFloat32Array:
 	_event_in -= delta
 	if _event == "" and _event_in <= 0.0:
 		if still > 0.8 and _air_w < 0.05 and _fly_w < 0.05 and _tuck_w < 0.05 and _burst_t < 0.0:
-			var stretch := _rng.randf() < 0.35
+			var stretch := _rng.randf() < 0.35 and not _closed()   # (a demon's stay shut: only the small settle)
 			_event = "stretch" if stretch else "settle"
 			_event_t = 0.0
 			_event_len = _rng.randf_range(2.4, 3.2) if stretch else _rng.randf_range(1.1, 1.6)
