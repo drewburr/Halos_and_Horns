@@ -4899,7 +4899,7 @@ func _build_ui() -> void:
 	var fx_row := HBoxContainer.new()
 	_fixed_check = CheckBox.new()
 	_fixed_check.text = "Fixed in place"
-	_fixed_check.tooltip_text = "Nothing shoves, knocks over, blasts or sucks it away, and it never falls (and a demon copying it can't be shoved either). To only keep a hung prop up when a round starts, lock it (K)"
+	_fixed_check.tooltip_text = "Nothing shoves, knocks over, blasts or sucks it away, and it never falls (and a demon copying it can't be shoved either). Tick this to use a prop as a piece of the building"
 	_fixed_check.toggled.connect(func(on): set_value(selected, "fixed", on))
 	fx_row.add_child(_fixed_check)
 	_no_possess_check = CheckBox.new()

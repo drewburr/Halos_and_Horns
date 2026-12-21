@@ -185,7 +185,7 @@
     30,
     0
    ],
-   "locked": true
+   "fixed": true
   },
   {
    "type": "prop",
@@ -200,6 +200,21 @@
     20,
     0
    ]
+  },
+  {
+   "type": "prop",
+   "prop": "crate",
+   "pos": [
+    6,
+    3,
+    6
+   ],
+   "rot": [
+    0,
+    30,
+    0
+   ],
+   "locked": true
   }
  ]
 }

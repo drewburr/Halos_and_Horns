@@ -1225,7 +1225,7 @@ func load_map(map: Dictionary, path := "", sliced := false) -> void:
 				ONE_USE_LOOKS.append(int(p.get("look", 0)))
 			"bouncy_super": SUPER_BOUNCIES.append(pos)
 			"prop": PLACED_PROPS.append([PropLib.with_fixed(PropLib.with_color(PropLib.with_state(PropLib.scaled(p["prop"], p.get("scale", 1.0), int(p.get("hp", 0))), int(p.get("state", 0))), str(p.get("color", ""))),
-					bool(p.get("fixed", false))), pos, MapData.rot_rad(p), bool(p.get("no_possess", false)), false, bool(p.get("no_copy", false)), p.get("locked", false) == true])
+					bool(p.get("fixed", false))), pos, MapData.rot_rad(p), bool(p.get("no_possess", false)), false, bool(p.get("no_copy", false))])
 			"building":
 				# (Sara, Nov 28: a palm's coconuts "can fall off the tree when impacted". They are real loose props
 				# hung under its crown: the same on every screen, since they come from the map like any placed prop)
@@ -5825,9 +5825,9 @@ func _floor_under(prop: StaticBody3D, from: Vector3, falling: Array[RID] = []) -
 # Not touched: fixed props, things made to hang (PropLib.hangs), a palm's coconuts, and the random scatter.
 # `near`: only props within 3 m of there (something they may have been standing on has just gone).
 # A stack hung in the air comes down all at once (lowest looked at first; what's already falling holds nothing up).
-# Locked props (Creative's K) stay where they were built (Ted, Dec 20: "unless the Locked checkbox is marked, it should
-# experience gravity as soon as the map loads"): one left hanging does so till something knocks it; one that stood
-# on something still falls when that goes.
+# Creative's K ("Lock in place") only guards against moving a piece by accident while building: a locked prop falls like
+# any other (Ted, Dec 20: "physics applies to it as soon as the round starts. This is perfect"). "Fixed in place" is
+# what keeps one where it is, whatever happens to it.
 const SETTLE_GAP := 0.06
 var HOOK_SPOTS: Array = []     # where the map's hooks hold things (world space; filled as the map loads)
 
@@ -5860,11 +5860,6 @@ func _settle_props(near := Vector3.INF) -> void:
 		var mid: Vector3 = prop.global_position + b.y * PropLib.height(type_name) * 0.5
 		var from := Vector3(mid.x, bottom + 0.4, mid.z)
 		var hung := bottom - _floor_under(prop, from, falling) > SETTLE_GAP
-		if PLACED_PROPS[i].size() > 6 and PLACED_PROPS[i][6] and not prop.has_meta("moved_to"):
-			if near == Vector3.INF and (hung or not PropLib.at_rest(type_name, b)):
-				prop.set_meta("built_hung", true)
-			if near == Vector3.INF or prop.has_meta("built_hung"):
-				continue
 		if hung:
 			# nothing under its middle: is part of it on something? Then it goes off that edge.
 			var away := Vector3.ZERO

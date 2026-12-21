@@ -141,7 +141,11 @@ func _height() -> float:
 # A shove: `impulse` is a velocity change for a prop of mass 1 (heavier props move less).
 func hit(impulse: Vector3) -> void:
 	if PropLib.is_fixed(type_name):
-		return   # fixed in place (Creative)
+		# Fixed in place (Creative): it never moves. (Dec 20, Ted: "once I bump into it, suddenly it becomes live... and
+		# gravity pulls it down": the shove was refused, but this node's own _physics_process, which Godot starts by
+		# itself, ran on and dropped it.)
+		set_physics_process(false)
+		return
 	set_physics_process(true)
 	var dv := impulse * GameRules.f("knock") / PropLib.shove_mass(type_name)
 	vel += dv

@@ -201,7 +201,7 @@ static func make_row(toggle: Callable) -> Array:
 	cb.name = "Locked"
 	cb.text = "Lock in place  (K)"
 	cb.focus_mode = Control.FOCUS_NONE
-	cb.tooltip_text = "Locked pieces can't be moved, turned, resized or deleted until unlocked (K, or click here). A faint padlock floats over every locked piece and locked group in Creative. A locked prop hung in the air also stays up there when a round starts (an unlocked one falls)."
+	cb.tooltip_text = "Locked pieces can't be moved, turned, resized or deleted until unlocked (K, or click here). A faint padlock floats over every locked piece and locked group in Creative. In a round a locked prop still falls and gets knocked about like any other: tick Fixed in place to keep one where it is."
 	cb.add_theme_font_size_override("font_size", 19)
 	for st in ["checked", "checked_disabled"]:
 		cb.add_theme_icon_override(st, icon(30, true))
