@@ -1166,14 +1166,17 @@ func group_selected() -> void:
 		_say("Select two or more pieces first (Ctrl + click adds pieces).", 3.0)
 		return
 	_begin_change()
-	var gid := "g" + _rand_tag()
-	for k in [selected] + members:
-		var q := piece(k)
-		q["group"] = gid
-		map["pieces"][k] = _cleaned_piece(q)
+	_put_in_group([selected] + members, "g" + _rand_tag())
 	_after_change()
 	_sync_inspector()
 	_say("Grouped %d pieces: clicking any of them selects them all. (Alt + click picks just one; Ctrl + Shift + G ungroups.)" % (members.size() + 1), 5.0)
+
+
+func _put_in_group(which: Array, gid: String) -> void:
+	for k in which:
+		var q := piece(k)
+		q["group"] = gid
+		map["pieces"][k] = _cleaned_piece(q)
 
 
 func ungroup_selected() -> void:
@@ -1450,7 +1453,7 @@ func begin(kind: String) -> void:
 	_drag_piece = piece(selected).duplicate(true)
 	_member_start.clear()
 	_member_before.clear()
-	for m in members:
+	for m in ([] if kind == "stretch" else members):   # (a pull changes only the piece it has hold of, not its group)
 		var q := piece(m)
 		_member_start[m] = [MapData.vec(q["pos"]), Basis.from_euler(MapData.rot_rad(q))]
 		_member_before[m] = q.duplicate(true)
@@ -1848,11 +1851,16 @@ func _end_drag(keep: bool) -> void:
 	_corner_id = ""
 	var bend := _bend_id
 	_bend_id = ""
-	var more: Array = run.added().duplicate() if run.on else []   # (the pieces a run pulled round corners added)
+	var pulled: bool = run.on
+	var more: Array = run.added().duplicate() if pulled else []   # (the pieces a run pulled round corners added)
 	run.stop()
 	if not more.is_empty():
 		corner = more[-1]
 	if keep:
+		if not more.is_empty() and selected >= 0:
+			# (all the pieces of one pull are a group: Ted, Dec 21; carrying on from one that has a group joins it)
+			_put_in_group([selected] + more.map(_index_of_id).filter(func(k: int) -> bool: return k >= 0),
+					str(piece(selected).get("group", "g" + _rand_tag())))
 		var changed := before != JSON.stringify(map)
 		if online:   # (others' edits change the map too: only our own piece counts)
 			changed = (selected >= 0 and piece(selected) != _drag_piece) or corner != ""
@@ -1875,6 +1883,10 @@ func _end_drag(keep: bool) -> void:
 			var ck: int = map["pieces"].find(piece_by_id(corner))
 			if ck >= 0:
 				select(ck)
+				if not more.is_empty():
+					members = _group_mates(ck)   # (Alt, held to pull freely, isn't Alt + click)
+					if _locked_sel(true):
+						members.clear()   # (locked pieces in the group: only the new end, so it can be pulled on)
 	elif online:
 		if selected >= 0 and not _drag_piece.is_empty():
 			map["pieces"][selected] = _drag_piece.duplicate(true)
@@ -1895,9 +1907,12 @@ func _end_drag(keep: bool) -> void:
 				_drop_piece(bk)
 		_say("Canceled.", 1.5)
 	else:
+		var mates := members.duplicate()
 		map = JSON.parse_string(before)
 		map = MapData.clean(map)
 		_rebuild_all()
+		if pulled:
+			members = mates   # (its group is still selected with it)
 		_say("Canceled.", 1.5)
 	_sync_inspector()
 	_after_change()

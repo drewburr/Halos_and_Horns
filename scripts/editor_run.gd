@@ -9,7 +9,8 @@
 # (Backspace takes the last leg back.) C changes the style; going between a line and an arc keeps what is drawn so far. Space keeps it and starts another leg
 # in the same style. The wheel sets the radius. Nothing is measured from the last frame: the mouse and the legs give the
 # same pieces every time, so changing your mind leaves nothing behind.
-# The pieces are ordinary ones (run_bend.gd's "bend" and "cut"), so everything else in Creative works on them.
+# The pieces are ordinary ones (run_bend.gd's "bend" and "cut"), so everything else in Creative works on them. Let go,
+# all the pieces of one pull are a group (editor.gd _end_drag; Ted, Dec 21); Ungroup splits them.
 extends RefCounted
 
 const RunBend = preload("res://scripts/run_bend.gd")
