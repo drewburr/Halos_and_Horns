@@ -309,7 +309,10 @@ func _apply_form() -> void:
 	_ghost_on = false   # a new look: (still invisible?) the next frame makes it ghostly again
 	visual_root.rotation.y = 0.0
 	if possessed_type != "":
-		visual_root.add_child(PropLib.make_visual(possessed_type))
+		var look := PropLib.make_visual(possessed_type)
+		visual_root.add_child(look)
+		_prop_built = look.transform
+		_prop_pose_now = Transform3D.IDENTITY
 		shape_node.shape = PropLib.make_shape(possessed_type)
 		_form_height = PropLib.height(possessed_type)
 	else:
@@ -920,10 +923,17 @@ func controls_ok() -> bool:
 	return not test_input.is_empty() or (input_enabled and not frozen and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)
 
 
+# How the prop's look was built (one made smaller or bigger in Creative is a scaled node: "barrel@0.5"), and how it
+# leans now, on top of that. (Ted, Dec 20: a shrunk barrel "pops back to full size again, but only on the player's
+# screen": the lean used to be written over the look's own size. Other screens always added it on top.)
+var _prop_built := Transform3D.IDENTITY
+var _prop_pose_now := Transform3D.IDENTITY
+
+
 func prop_pose() -> Transform3D:
 	if possessed_type == "" or visual_root.get_child_count() == 0:
 		return Transform3D.IDENTITY
-	return (visual_root.get_child(visual_root.get_child_count() - 1) as Node3D).transform
+	return _prop_pose_now
 
 
 func is_tipped() -> bool:
@@ -983,7 +993,8 @@ func _update_prop_pose(delta: float, steady: bool) -> void:
 		lift = -low if low < INF else 0.0
 	_pose_lift = lerpf(_pose_lift, lift, minf(1.0, delta * 20.0))
 	var turned := Basis(Vector3.UP, _fit_turn) * _tumble   # (_fit_turn: the look catching up with a turn to fit a gap)
-	v.transform = Transform3D(turned, centre - turned * centre + Vector3.UP * _pose_lift)
+	_prop_pose_now = Transform3D(turned, centre - turned * centre + Vector3.UP * _pose_lift)
+	v.transform = _prop_pose_now * _prop_built
 
 
 # The nearest way a prop leaning like `b` can lie at rest. A ball rests any way up. A barrel (round, but not a
@@ -997,7 +1008,7 @@ func _hull(v: Node3D) -> PackedVector3Array:
 	if _hulls.has(possessed_type):
 		return _hulls[possessed_type]
 	var pts := PackedVector3Array()
-	var inv := v.global_transform.affine_inverse()
+	var inv := _prop_built * v.global_transform.affine_inverse()   # (at the size it is, not the size it was modelled)
 	for c in v.find_children("*", "MeshInstance3D", true, false):
 		var mi: MeshInstance3D = c
 		if mi.mesh == null or not mi.visible:
