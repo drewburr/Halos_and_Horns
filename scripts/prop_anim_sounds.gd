@@ -69,6 +69,7 @@ static func get_sound(sound_name: String) -> AudioStreamWAV:
 			"snow_splat": buf = _snow_splat(rng)
 			"foam_spray": buf = _foam_spray(rng, 0.0)   # (Dec 16: the fire extinguisher)
 			"foam_more": buf = _foam_spray(rng, 0.3)   # (a press while it sprays: carries straight on)
+			"o_hm": buf = _hm(rng)   # (Dec 21: the demon in the outhouse)
 			_: buf = _tool(rng, sound_name) if sound_name.begins_with("t_") else PackedFloat32Array([0.0])   # (Dec 20: the tools)
 		have = _wav(buf, 0.8, sound_name in ["buzz", "mixer"])
 		_lock.lock()
@@ -95,7 +96,7 @@ static func _make_all() -> void:
 		get_sound(s)
 	for s in ["t_whish", "t_thud", "t_snap", "t_chop", "t_saw", "t_brush", "t_slosh", "t_drill", "t_crank", "t_shave", "t_puff", "t_clang", "t_grind", "t_rattle", "t_tape", "t_ratchet", "t_tap"]:   # (the tools: Dec 20)
 		get_sound(s)
-	for s in ["disco_on", "carol", "cackle", "snow_splat", "foam_spray", "foam_more"]:   # (Dec 13; foam: Dec 16)
+	for s in ["disco_on", "carol", "cackle", "snow_splat", "foam_spray", "foam_more", "o_hm"]:   # (Dec 13; foam: Dec 16)
 		get_sound(s)
 
 
@@ -1026,3 +1027,22 @@ static func _foam_spray(rng: RandomNumberGenerator, from: float) -> PackedFloat3
 	if from <= 0.0:
 		return b
 	return b.slice(int(from * RATE))
+
+
+# The demon in the outhouse, caught: a small gravelly "hm?" through closed lips, rising at the end like a question.
+static func _hm(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var b := _new(0.62)
+	var ph := 0.0
+	var lp := 0.0
+	for i in b.size():
+		var t := float(i) / RATE
+		var f0 := 128.0 + 30.0 * smoothstep(0.22, 0.5, t) + 3.0 * sin(TAU * 5.5 * t)
+		ph += TAU * f0 / RATE
+		var hum := 0.0
+		for h in range(1, 11):
+			hum += sin(ph * h) * exp(-0.5 * h) * (1.4 if h == 2 else 1.0)
+		hum += 0.35 * sin(ph * 0.5)   # (a growl under it: he is a demon)
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.08
+		var env := smoothstep(0.0, 0.05, t) * (1.0 - smoothstep(0.42, 0.6, t))
+		b[i] = (hum * 0.32 + lp * 0.25) * env
+	return b

@@ -572,6 +572,7 @@ const LABELS := {
 	"furniture/chair_B": "Chair B (blue cushion)", "restaurant/chair_B": "Chair B (plain wood)",
 	"furniture/chair_stool": "Stool (blue cushion)", "restaurant/chair_stool": "Stool (orange, diner)",
 	"restaurant/crate": "Crate (open, empty)",
+	"furniture/book_single": "Single book",   # (a prop again: Ted, Dec 21)
 }
 
 

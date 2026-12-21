@@ -109,7 +109,7 @@ func _run() -> void:
 
 	# ---- too small to be a disguise (Ted, Dec 20): the coin, the key and everything their size is scenery now ----
 	var sm_in_scatter := PropLib.SMALL.filter(func(t): return t in PropLib.scatter_names() or PropLib.in_palette(t))
-	check(PropLib.SMALL.size() == 13 and sm_in_scatter.is_empty(), "nothing the size of a coin is scattered, given to a bot or offered as a prop %s" % [sm_in_scatter])
+	check(PropLib.SMALL.size() == 12 and sm_in_scatter.is_empty(), "nothing the size of a coin is scattered, given to a bot or offered as a prop %s" % [sm_in_scatter])
 	var sm_bad := []
 	for t: String in PropLib.SMALL:
 		var pc := MapData.clean({"pieces": [{"type": "prop", "prop": t, "pos": [3, 1, 2], "rot": [0, 30, 0], "scale": 2.0}]})["pieces"][0] as Dictionary
@@ -124,6 +124,15 @@ func _run() -> void:
 		node.free()
 		was.free()
 	check(sm_bad.is_empty(), "an old map's coin, key, apple... loads as solid scenery, in its place, looking the same size %s" % [sm_bad])
+	# ---- the single book is a prop again (Ted, Dec 21: "The Structure Book single should be a Prop") ----
+	var bk_old := MapData.clean({"pieces": [{"type": "model", "model": "furniture/book_single", "pos": [3, 1, 2], "rot": [0, 30, 0], "size": [1, 1, 1]}]})["pieces"][0] as Dictionary
+	var bk_node: Node3D = Models.make_structure("furniture/book_single")
+	var bk_was := PropLib.make_visual("furniture/book_single")
+	var bk_ok: bool = bk_old["type"] == "model" and _bounds(bk_node, Transform3D.IDENTITY).size.distance_to(_bounds(bk_was, Transform3D.IDENTITY).size) < 0.01
+	check(not PropLib.is_small("furniture/book_single") and PropLib.in_palette("furniture/book_single") and "Decorations" in load("res://scripts/palette_cats.gd").cats("furniture/book_single") and Models.label("furniture/book_single") == "Single book", "the single book is a prop in Creative's list (Decorations) and a disguise")
+	check(bk_ok, "...and an old map's single book placed as a structure still loads as one, the same size")
+	bk_node.free()
+	bk_was.free()
 	main._spawn_prop("coconut", Vector3(-24, 0.5, 16), Vector3.ZERO)
 	var sm_nut: Node = main.props[main.props.size() - 1]
 	load("res://scripts/power_links.gd").round_start(main)

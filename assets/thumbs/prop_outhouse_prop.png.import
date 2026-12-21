@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dbqlwj4okvsq"
-path="res://.godot/imported/model_furniture__book_single.png-4f349f117d9a0bf7da0138545b6769d7.ctex"
+uid="uid://dlbqqqljugbxr"
+path="res://.godot/imported/prop_outhouse_prop.png-c03bfe531a33324d1105c2b711a7e0eb.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/thumbs/model_furniture__book_single.png"
-dest_files=["res://.godot/imported/model_furniture__book_single.png-4f349f117d9a0bf7da0138545b6769d7.ctex"]
+source_file="res://assets/thumbs/prop_outhouse_prop.png"
+dest_files=["res://.godot/imported/prop_outhouse_prop.png-c03bfe531a33324d1105c2b711a7e0eb.ctex"]
 
 [params]
 

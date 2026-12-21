@@ -323,31 +323,130 @@ static func _tnt(root: Node3D) -> void:
 	_fuse_line(root, pts)
 
 
+# (Ted, Dec 21: "3 shitty X's on it. Can those be made to be nicer": they were a flat label hung in front of it. It is a
+# coopered keg now, the same size and as dark: bowed staves, hoops in pairs at the ends, and three X's brushed on the bare
+# belly in old cream paint, a broad stroke and a fine one with a flick at each end, lying on the staves' own curve.)
+const KEG_TURN := 0.11   # (the staves turned a little: KEG_MARK knows it)
+
+
+static func _keg_r(v: float) -> float:   # (its outside, foot 0 to top 1)
+	return 0.312 + 0.041 * (1.0 - pow(absf(v * 2.0 - 1.0), 2.2))
+
+
 static func _keg(root: Node3D) -> void:
-	var wood := _mat(Color(0.28, 0.2, 0.14), "wood")
-	var iron := _mat(Color(0.2, 0.2, 0.22), "metal")
-	_add(root, _cyl(0.33, 0.33, 0.8, 20), wood, Vector3(0.0, 0.4, 0.0))
-	_add(root, _cyl(0.36, 0.33, 0.25, 20), wood, Vector3(0.0, 0.52, 0.0))   # the belly
-	_add(root, _cyl(0.33, 0.36, 0.25, 20), wood, Vector3(0.0, 0.28, 0.0))
-	for y in [0.06, 0.4, 0.74]:
-		_add(root, _cyl(0.355 if y == 0.4 else 0.34, 0.355 if y == 0.4 else 0.34, 0.05, 20), iron, Vector3(0.0, y, 0.0))
-	_add(root, _cyl(0.32, 0.32, 0.01, 20), _mat(Color(0.18, 0.13, 0.09), "wood"), Vector3(0.0, 0.805, 0.0))
-	# black powder spilling from the bung
-	_add(root, _ball(0.09, 10), _mat(Color(0.08, 0.08, 0.08), "ground"), Vector3(0.08, 0.79, 0.05)).scale = Vector3(1.0, 0.3, 1.0)
-	var lbl := Label3D.new()
-	lbl.text = "XXX"
-	lbl.font_size = 80
-	lbl.pixel_size = 0.0022
-	lbl.modulate = Color(0.95, 0.9, 0.75)
-	lbl.double_sided = false
-	lbl.shaded = true
-	lbl.position = Vector3(0.0, 0.52, 0.365)
-	root.add_child(lbl)
+	var FK: GDScript = load("res://scripts/fine_kit.gd")
+	FK.build(root, "powder_keg", func(k: Dictionary) -> void:
+		var MS: GDScript = load("res://scripts/medieval_shapes.gd")
+		var wood := Color(0.265, 0.18, 0.125)
+		var here := Transform3D()
+		MS._staves(k, Transform3D(Basis(Vector3.UP, KEG_TURN), Vector3.ZERO), _keg_r, 0.8, 16, 0.024, wood, 0.0, "x_wood", "", 8)   # (no joint on an axis)
+		for y: Array in [[0.022, 0.072], [0.122, 0.166], [0.634, 0.678], [0.728, 0.778]]:
+			MS._hoop(k, here, _keg_r, 0.8, y[0], y[1], "", 2.2, 0.006)
+		MS._head(k, Transform3D(Basis(Vector3.UP, 0.4), Vector3(0, 0.757, 0)), 0.299, wood.darkened(0.12), "x_beam")
+		MS._head(k, Transform3D(Basis(Vector3.RIGHT, PI), Vector3.ZERO), 0.29, wood.darkened(0.2), "x_beam", "", -0.004)   # (and the foot)
+		# black powder heaped round the bung, some of it down the boards
+		FK.into(FK.s(k, "x_pitch"), Transform3D(Basis(), Vector3(0.08, 0.768, 0.05)), func(t: SurfaceTool) -> void:
+			FK.turn(t, [[0.105, 0.0, Color(0.07, 0.07, 0.075, 0.1)], [0.07, 0.014], [0.03, 0.033], [0.0, 0.036]], 18, 0.3, func(v: float, a: float) -> float: return 1.0 + (0.2 * sin(a * 3.0 + 1.0) + 0.1 * sin(a * 7.0)) * (1.0 - v))))
+	if not _cache.has("keg_mark"):
+		_cache["keg_mark"] = _keg_mark()
+	var mark := MeshInstance3D.new()
+	mark.name = "Mark"
+	mark.mesh = _cache["keg_mark"][0]
+	mark.material_override = _cache["keg_mark"][1]
+	mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mark.set_meta("no_grime", true)
+	root.add_child(mark)
 	var pts := []
 	for k in 9:
 		var u := k / 8.0
-		pts.append(Vector3(0.08 + 0.08 * u, 0.81 + 0.14 * u - 0.05 * u * u, 0.05 + 0.04 * sin(u * 5.0)))
+		pts.append(Vector3(0.08 + 0.08 * u, 0.795 + 0.155 * u - 0.05 * u * u, 0.05 + 0.04 * sin(u * 5.0)))
 	_fuse_line(root, pts)
+
+
+# The three X's: paint a hair proud of the belly. UV is metres round the front and up from the belly's middle.
+const KEG_MARK := """
+shader_type spatial;
+render_mode blend_mix, depth_draw_never, cull_back;
+varying vec3 lp;
+void vertex() { lp = VERTEX; }
+float h(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+float n2(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+// How far inside a stroke (in letter heights, minus = outside): its middle runs from x0 at the head to -x0 at the foot,
+// `wide` across, opening into a flick at both ends.
+float stroke(vec2 p, float x0, float wide, float flick, float sag) {
+	float v = clamp(p.y * 2.0, -1.0, 1.0);
+	float mid = x0 * v + sag * (1.0 - v * v);
+	float t = max(abs(v) - 0.62, 0.0) / 0.38;
+	float half_w = wide * (1.0 - 0.16 * (1.0 - abs(v))) + flick * t * t * t;
+	float over = 0.5 + 0.02 * sign(v) * (p.x - mid) / max(half_w, 0.01);   // (heads and feet cut a little aslant)
+	return min((half_w - abs(p.x - mid)) * 0.84, over - abs(p.y));
+}
+void fragment() {
+	const float TALL = 0.225;
+	const float STEP = 0.183;
+	float id = clamp(floor(UV.x / STEP + 1.5) - 1.0, -1.0, 1.0);
+	vec2 p = vec2(UV.x - id * STEP, UV.y - 0.004 * id * id) / TALL;
+	float lean = 0.035 * sin(id * 2.3 + 0.4);
+	p = vec2(p.x + p.y * lean, p.y - p.x * lean);
+	p.x += (n2(vec2(UV.x * 55.0, UV.y * 55.0)) - 0.5) * 0.016;   // (a hand did it)
+	p.y += (n2(vec2(UV.x * 48.0 + 9.0, UV.y * 48.0)) - 0.5) * 0.014;
+	float broad = stroke(p, -0.235, 0.112, 0.042, 0.012);
+	float fine = stroke(p, 0.25, 0.046, 0.066, -0.014);
+	float d = max(broad, fine);
+	float w = max(fwidth(d), 0.0001);
+	float ink = smoothstep(-w * 0.7, w * 0.7, d);
+	// brushed: the hairs' streaks run down each stroke; the paint is thin where the brush ran dry (the feet), rubbed off the
+	// staves' edges and off the wood's proud grain
+	bool on_broad = broad > fine;
+	float along = on_broad ? p.y * 0.88 - p.x * 0.47 : p.y * 0.87 + p.x * 0.49;
+	float across = on_broad ? p.x + p.y * 0.54 : p.x - p.y * 0.57;
+	float hairs = n2(vec2(across * 95.0 + id * 17.0, along * 5.0));
+	float grain = n2(vec2(UV.x * 420.0, UV.y * 13.0 + id));
+	float patchy = n2(vec2(UV.x * 26.0 + 3.0, UV.y * 17.0 + id * 5.0));
+	float dry = smoothstep(0.05, 0.55, -along) * 0.25;
+	float worn = hairs * 0.42 + grain * 0.4 + patchy * 0.42 + dry;
+	float near = clamp(1.0 - fwidth(UV.x) * 260.0, 0.0, 1.0);
+	float a0 = (atan(lp.z, lp.x) + 0.11) * 16.0 / 6.2831853;
+	float seam = abs(fract(a0 + 0.5) - 0.5) * 0.139;   // (metres from the nearest joint between two staves)
+	float keep = 1.0 - smoothstep(0.8, 0.98, worn) * 0.9 * near;
+	keep *= 0.35 + 0.65 * smoothstep(0.0015, 0.0045, seam + (grain - 0.5) * 0.002);
+	vec3 paint = mix(vec3(0.80, 0.70, 0.49), vec3(0.93, 0.87, 0.70), 0.35 + 0.65 * hairs);
+	paint *= 0.88 + 0.18 * patchy;
+	// a lip of darker, soaked-in paint round each stroke
+	float lip = smoothstep(-0.05, -0.002, d) * (1.0 - ink);
+	ALBEDO = mix(vec3(0.016, 0.009, 0.006), paint, ink);
+	ALPHA = max(ink * keep, lip * 0.75);
+	ROUGHNESS = 0.72;
+	SPECULAR = 0.3;
+}
+"""
+
+
+static func _keg_mark() -> Array:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var cols := 32   # (sixteen staves, two flats of the patch to each: it lies along them)
+	var rows := 8
+	var half := 0.29
+	var at := func(i: int, j: int) -> Vector3:
+		var y := 0.4 + 0.13 * (2.0 * i / rows - 1.0)
+		var a := PI * 0.5 + (half / 0.353) * (1.0 - 2.0 * j / cols)
+		return Vector3(cos(a), 0, sin(a)) * (_keg_r(y / 0.8) + 0.0022) + Vector3(0, y, 0)
+	for i in rows:
+		for j in cols:
+			for c: Array in [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]:
+				var p: Vector3 = at.call(i + c[0], j + c[1])
+				st.set_uv(Vector2(half * (2.0 * (j + c[1]) / cols - 1.0), p.y - 0.4))
+				st.set_normal(Vector3(p.x, 0, p.z).normalized())
+				st.add_vertex(p)
+	var sh := Shader.new()
+	sh.code = KEG_MARK
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	return [st.commit(), m]
 
 
 # ---------- rocking chair ----------

@@ -23,6 +23,7 @@ const PrinterProp = preload("res://scripts/printer_prop.gd")   # ("HP" the print
 const SundryProps = preload("res://scripts/sundry_props.gd")   # (Dec 13: the raccoon plushie, the pile of rubbish bags, the bakery aprons)
 const ToolProps = preload("res://scripts/tool_props.gd")   # (Dec 20: tools, contemporary and medieval)
 const MedievalProps = preload("res://scripts/medieval_props.gd")   # (Dec 21: cauldron, handcart, stall, lectern...)
+const Outhouse = preload("res://scripts/outhouse.gd")   # (Dec 21: the outhouse a demon peeks out of)
 const FireExtinguisher = preload("res://scripts/fire_extinguisher.gd")   # (Dec 16: foam on E)
 const Bookshelves = preload("res://scripts/bookshelves.gd")   # (Dec 20: five styles, low and tall)
 
@@ -65,6 +66,7 @@ static func _build_types() -> Dictionary:
 	out.merge(SundryProps.types())   # (Dec 13: sundry_props.gd)
 	out.merge(ToolProps.types())   # (Dec 20: tool_props.gd)
 	out.merge(MedievalProps.types())   # (Dec 21: medieval_props.gd)
+	out.merge(Outhouse.types())
 	out.merge(FireExtinguisher.types())   # (Dec 16: the fire extinguisher)
 	out.merge(Bookshelves.types())   # (Dec 20)
 	for id in Models.ids("prop") + SMALL.filter(func(t): return "/" in t):
@@ -151,12 +153,12 @@ const RETIRED := {
 # coin, or the single key. That's just too fucking small to hit reliably, so those can be structures, not props").
 # Measured by tools/prop_targets.gd: what an angel has to hit, a prop's collision box seen from all round, averaged. The
 # coin shows 0.079 m2; everything up to one and a half times that (0.118) went, and the key, which is long but thin as a
-# finger; but not the hatchet and the tambourine (Ted, Dec 21: both stay props). Nobody can be one: no random, starting, bot's or copied disguise. Creative lists them under Structures (the
+# finger; but not the hatchet and the tambourine (Ted, Dec 21: both stay props), nor the single book (Ted, Dec 21: "should be a Prop"). Nobody can be one: no random, starting, bot's or copied disguise. Creative lists them under Structures (the
 # catalog's "kind" for the models, small_things.gd for the rest), and a map that placed one as a prop loads it as that,
 # in its place and at its size (MapData.clean). They stay in TYPES ("small") for how they look and what a palm drops: its
 # coconuts are still loose (guard_small: they can't be possessed or copied).
 const SMALL := ["dungeon/coin", "dungeon/key", "dungeon/plate_small", "dungeon/candle_thin", "dungeon/candle_thin_lit", "halloween/candle_thin",
-		"halloween/bone_A", "restaurant/food_ingredient_tomato_slice", "furniture/book_single",
+		"halloween/bone_A", "restaurant/food_ingredient_tomato_slice",
 		"apple", "coconut", "sandbox_sifter", "sandbox_shovel"]
 
 
@@ -725,6 +727,10 @@ static func _make_plain(type_name: String) -> Node3D:
 		var tv := ToolProps.make(type_name)
 		PropAnims.dress(tv, type_name)
 		return tv
+	if type_name == Outhouse.PROP:   # (Dec 21)
+		var ov := Outhouse.make_prop()
+		PropAnims.dress(ov, type_name)
+		return ov
 	if MedievalProps.has(type_name):   # (Dec 21)
 		var mdv := MedievalProps.make(type_name)
 		PropAnims.dress(mdv, type_name)

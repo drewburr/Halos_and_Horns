@@ -42,6 +42,7 @@ const KINDS := {
 	"gallows": "Gallows (empty, climbable)",   # (Dec 13: gallows_stocks.gd, not walk-in; no noose, no lever)
 	"stocks": "Stocks for two (pillory)",
 	"pillory_cage": "Gibbet cage on a post (empty)",
+	"outhouse": "Outhouse (walk-in)",   # (Dec 21: outhouse.gd, the door stands open; the prop of it is "outhouse_prop")
 	"bone_bridge": "Bone bridge (hellish, arched)",   # (Dec 13: bone_bridge.gd, not walk-in; the lava does no harm)
 	"lava_moat": "Lava moat (straight, resizable)",
 	"lava_moat_corner": "Lava moat corner",
@@ -314,6 +315,7 @@ const Darkhouse = preload("res://scripts/darkhouse.gd")   # (Dec 15)
 const HaloCafe = preload("res://scripts/halo_cafe.gd")
 const ButcherShop = preload("res://scripts/butcher_shop.gd")
 const GallowsStocks = preload("res://scripts/gallows_stocks.gd")
+const Outhouse = preload("res://scripts/outhouse.gd")   # (Dec 21)
 const BoneBridge = preload("res://scripts/bone_bridge.gd")
 const TreeOfLife = preload("res://scripts/tree_of_life.gd")
 const HolyHouses = preload("res://scripts/holy_houses.gd")   # (Dec 17: heavenly / hellish versions of the village and town buildings)
@@ -1195,6 +1197,8 @@ static func size(kind: String) -> Vector3:
 		return HellGate.size(kind)
 	if kind in GallowsStocks.KINDS:
 		return GallowsStocks.size(kind)
+	if Outhouse.has(kind):
+		return Outhouse.size(kind)
 	if kind in BoneBridge.KINDS:
 		return BoneBridge.size(kind)
 	if kind in TreeOfLife.KINDS:
@@ -1248,6 +1252,8 @@ static func make(kind: String, look: int = 0, sign = null) -> Node3D:
 		return RoofSolids.onto(HellGate.make(kind, look), kind, look)
 	if kind in GallowsStocks.KINDS:
 		return GallowsStocks.make(kind, look)
+	if Outhouse.has(kind):
+		return Outhouse.make(kind, look)
 	if kind in BoneBridge.KINDS:
 		return BoneBridge.make(kind, look)
 	if kind in TreeOfLife.KINDS:
@@ -1396,7 +1402,7 @@ static func open_windows(kind: String, look := 0) -> Array:
 static func coplanar_faces(kind: String, look := 0) -> Array:
 	if kind in TREES or kind in SIGNS or kind in CURBS or kind in WATERFALLS or kind in PLAYGROUND or kind in RIDES \
 			or kind in PARTY or kind in LOGS or kind in SANDPILES or kind in WaysideShrine.KINDS or kind in CLOUD_HOUSES or kind in PearlyCheckpoint.KINDS or kind in HellGate.KINDS \
-			or kind in GallowsStocks.KINDS or kind in BoneBridge.KINDS or kind in TreeOfLife.KINDS or kind in HolyHouses.KINDS:
+			or kind in GallowsStocks.KINDS or kind in BoneBridge.KINDS or kind in TreeOfLife.KINDS or kind in HolyHouses.KINDS or Outhouse.has(kind):
 		return []   # (no boxes in a tree; a sign's layers are millimetres apart on purpose, not coplanar)
 	var b := Bld.new()
 	b.record = true

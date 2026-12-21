@@ -94,14 +94,14 @@ const MODELS := ["halloween/crypt", "halloween/fence_pillar_broken",
 		"restaurant/shelf_papertowel", "restaurant/shelf_papertowel_decorated", "restaurant/stove_multi_decorated",
 		"restaurant/towelrail",
 		"disco_ball_stand", "hook_bracket", "hook_ceiling", "hook_coat", "hook_rail", "hook_wall", "power_pull_medieval",
-		"power_wheel_medieval", "power_wheel_modern"]
+		"power_wheel_medieval", "power_wheel_modern", "outhouse"]   # (outhouse: Dec 21)
 # Props that use those helpers too (PropLib.make_visual; "prop:<type>", as --kinds= takes them).
 const PROPS := [
 		# (Dec 21: the medieval props, medieval_props.gd)
 		"prop:med_cauldron", "prop:med_dummy", "prop:med_handcart", "prop:med_stall", "prop:med_lectern", "prop:med_cage",
 		"prop:med_bucket", "prop:med_sack", "prop:med_apples", "prop:med_casks", "prop:med_rope", "prop:med_jar",
 		"prop:med_workbench", "prop:med_candles", "prop:med_banner", "prop:med_tankard", "prop:med_scarecrow", "prop:med_churn",
-		"prop:med_wheel", "prop:med_throne",
+		"prop:med_wheel", "prop:med_throne", "prop:outhouse_prop", "prop:powder_keg",   # (the outhouse and the keg: Dec 21)
 		# (Dec 20: the tools, tool_props.gd)
 		"prop:tool_axe_felling", "prop:tool_axe_medieval", "prop:tool_axe_maul", "prop:tool_axe_block", "prop:tool_hammer_claw",
 		"prop:tool_hammer_sledge", "prop:tool_hammer_smith", "prop:tool_hammer_mallet", "prop:tool_pickaxe", "prop:tool_pickaxe_medieval",

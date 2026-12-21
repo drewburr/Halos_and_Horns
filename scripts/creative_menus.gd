@@ -131,6 +131,7 @@ const GROUND_GROUPS := [
 	["World borders", ["border_wall", "border_palisade", "border_trees", "border_houses", "border_cottages", "border_cliff", "border_clouds",
 			"border_pearly", "border_obsidian", "border_bones"]],
 	["Foam and clouds", ["foam_falls", "foam_suds", "cloud_white", "cloud_sunset", "cloud_storm"]],
+	["Books", ["edge_books"]],   # (Dec 21: book_row.gd)
 	["Graveyard", ["grave_mound", "grave_earth"]],
 	["Hell", ["hell_cinders", "hell_lava", "hell_brimstone", "hell_bed"]],
 ]
