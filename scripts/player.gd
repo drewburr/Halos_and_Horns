@@ -802,6 +802,7 @@ func _physics_step(delta: float) -> void:
 	var before_slide := velocity
 	var floored := is_on_floor()
 	var pos_before := global_position
+	_face_home(delta, (test_input.get("run", false) if not test_input.is_empty() else Input.is_action_pressed("run")) and controls_ok(), input_dir)
 	_sync_shape()
 	var brush := _push_through(delta)
 	var pushed := velocity
@@ -1049,6 +1050,57 @@ func _update_prop_pose(delta: float, steady: bool) -> void:
 	var turned := Basis(Vector3.UP, _fit_turn) * _tumble   # (_fit_turn: the look catching up with a turn to fit a gap)
 	_prop_pose_now = Transform3D(turned, centre - turned * centre + Vector3.UP * _pose_lift)
 	v.transform = _prop_pose_now * _prop_built
+
+
+# ---- Its front to you (Ted, Dec 20) ----
+# "If I am a demon hidden as a gravestone, which has writing on one side, if I am knocked over and I press <shift>, it
+# should both "right" me and then x/z-orient me... if I'm holding shift and moving forward with "w", with the writing
+# towards my POV, if I then try to strafe with "a" or "d", while using the mouse to look in a different direction, the
+# writing should be oriented with respect to which direction I am moving."
+# Every prop has a front (PropLib.front). While Shift is held (which also rights you: _update_prop_pose):
+#   moving           it swings round smoothly to face straight back from the way you are really going
+#   standing still   as Shift goes down it swings round to face your own camera, and then stays put: the mouse, with
+#                    Shift, turns you and your view together as it always has, so you can still point it any way you like
+# Without Shift nothing here happens. Things that look the same all round are only righted. It is the prop's facing that
+# turns, box and all, so everyone sees it (net_game c_state) as they see any other turn; it never swings into a wall.
+const HOME_TURN := 9.0        # how briskly it swings round (a share of what's left a second...)
+const HOME_FASTEST := 7.0     # ...but never faster than this, radians a second (first guesses)
+const HOME_MOVING := 0.7      # m/s: slower than this is standing still
+var _home_left := 0.0         # standing: how far it still has to swing round to the camera
+var _home_held := false
+
+
+func _face_home(delta: float, held: bool, input_dir: Vector2) -> void:
+	var fresh := held and not _home_held
+	_home_held = held
+	if not held or possessed_type == "" or _prop_visual() == null:
+		_home_left = 0.0
+		return
+	var front = PropLib.front(possessed_type)
+	if front == null or _fit_on or _stuck > 0.0:   # (squeezing through a gap has its own way to turn: _fit_to_gaps)
+		_home_left = 0.0
+		return
+	var going := Vector2(velocity.x, velocity.z)
+	var left := 0.0
+	if input_dir != Vector2.ZERO and going.length() > HOME_MOVING:
+		_home_left = 0.0
+		left = wrapf(atan2(-going.x, -going.y) - float(front) - shown_yaw(), -PI, PI)
+	else:
+		if fresh:
+			_home_left = wrapf(rotation.y + pivot.rotation.y - float(front) - shown_yaw(), -PI, PI)
+		left = _home_left
+	if absf(left) < 0.002:
+		_home_left = 0.0
+		return
+	var turn := clampf(left * minf(1.0, delta * HOME_TURN), -HOME_FASTEST * delta, HOME_FASTEST * delta)
+	if absf(left) < 0.02:
+		turn = left
+	var b := Basis(Vector3.UP, shown_yaw() + turn) * _fit
+	if not _pose_clear(b, global_position) and _pose_clear(Basis(Vector3.UP, shown_yaw()) * _fit, global_position):   # (no room to turn that way here: it stays as it is)
+		return
+	visual_root.rotation.y = wrapf(visual_root.rotation.y + turn, -PI, PI)
+	if _home_left != 0.0:
+		_home_left -= turn
 
 
 # The nearest way a prop leaning like `b` can lie at rest. A ball rests any way up. A barrel (round, but not a
