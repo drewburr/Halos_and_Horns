@@ -55,6 +55,9 @@ const DASH_WINDOW := 4.0          # seconds that allowance lasts: the burst, the
 const HATRED_REGEN := 4.0         # must match player.gd (mirrored to catch fly hacks)
 const HATRED_FLY_DRAIN := 22.0
 const HATRED_MAX_MIRROR := 100.0
+const SPRINT_MAX_MIRROR := 100.0  # running stamina while flying, mirrored (player.gd SPRINT_*; fly_sprint_ok)
+const SPRINT_DRAIN := 22.0
+const SPRINT_REGEN := 18.0
 const FLOAT_LIMIT := 3.0          # seconds off the ground without flying before it's a cheat
 
 var main                         # the game scene (set by main.gd)
@@ -567,6 +570,8 @@ func start_round() -> void:
 func _reset_round_mirrors(rec: Dictionary) -> void:
 	rec["hp"] = 1.0
 	rec["hatred"] = HATRED_MAX_MIRROR   # demons start each round with full Hatred
+	rec["fly_sprint"] = SPRINT_MAX_MIRROR
+	rec.erase("fs_at")
 	rec["air_time"] = 0.0
 	rec["skill_ready"] = {}
 	rec["melee_ready"] = 0.0
@@ -1592,6 +1597,45 @@ func s_unstuck() -> void:
 	main.unstuck_note()
 
 
+# Running and flying at once burns running stamina fast (rule fly_sprint, Dec 20), and the host keeps count of that too.
+# It isn't told who is running, so it goes by how fast they fly: over each FS_WINDOW s flown from end to end, faster
+# than FS_FAST x their flying speed counts as running. Anything else that carries people along (a dash, a bounce, a
+# shove, a carousel, the host moving them) doesn't count, and there is FS_SLACK to spare for lag. False: that's
+# more than anyone's stamina.
+const FS_WINDOW := 1.0
+const FS_FAST := 1.25   # (running is player.gd RUN_MULTIPLIER, 1.6)
+const FS_SLACK := 80.0
+
+
+func fly_sprint_ok(rec: Dictionary, pos: Vector3, flying: bool, t: float) -> bool:
+	var walk := PropLib.speed(rec.get("form", "")) * GameRules.f("demon_speed") * TeamLean.allow_speed()
+	var carried: bool = t < rec["grace_until"] or t < rec["moved_until"] or t < rec["dash_until"] or t < rec.get("bounce_until", 0.0) \
+			or Rides.carry_speed(get_tree(), pos) > 0.0
+	if not rec.has("fs_at"):
+		rec["fs_at"] = t
+		rec["fs_pos"] = pos
+		rec["fs_walk"] = walk
+		rec["fs_flown"] = flying and not carried
+		return true
+	rec["fs_flown"] = rec["fs_flown"] and flying and not carried
+	rec["fs_walk"] = maxf(rec["fs_walk"], walk)
+	var dt: float = t - rec["fs_at"]
+	if dt < FS_WINDOW:
+		return true
+	var went: Vector3 = pos - rec["fs_pos"]
+	var left: float = rec.get("fly_sprint", SPRINT_MAX_MIRROR)
+	if rec["fs_flown"] and Vector2(went.x, went.z).length() / dt > float(rec["fs_walk"]) * FS_FAST:
+		left -= SPRINT_DRAIN * GameRules.f("fly_sprint") * dt
+	else:
+		left = minf(left + SPRINT_REGEN * GameRules.f("demon_sprint") * TeamLean.allow("demon", "stamina") * dt, SPRINT_MAX_MIRROR)
+	rec["fly_sprint"] = left
+	rec.erase("fs_at")
+	if left >= -FS_SLACK:
+		return true
+	rec["fly_sprint"] = 0.0
+	return false
+
+
 # Fly hacks. The host keeps its own copy of each demon's Hatred: flying longer
 # than their Hatred allows gets them dropped to the ground. And anyone hanging in
 # the air for a while without flying (or a dash / pull the host approved) too.
@@ -1603,6 +1647,10 @@ func _check_flight(id: int, rec: Dictionary, pos: Vector3, flying: bool, dt: flo
 		if flying and rec["hatred"] < -15.0:
 			rec["hatred"] = 0.0
 			_note_cheat(id, "flying without enough Hatred")
+			_drop_to_ground(id, rec, pos)
+			return
+		if not fly_sprint_ok(rec, pos, flying, t):
+			_note_cheat(id, "running and flying without the stamina for it")
 			_drop_to_ground(id, rec, pos)
 			return
 	if main.near_pad(pos):

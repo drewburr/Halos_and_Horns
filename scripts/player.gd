@@ -728,6 +728,11 @@ func _physics_step(delta: float) -> void:
 		if not on_floor and input_dir == Vector2.ZERO:
 			rate = 0.0                     # no keys held in the air: keep your momentum
 			target = current
+			if flying and current.length() > speed:
+				# (...but flying isn't free running: with Shift let go you ease back to flying speed, Dec 20. A run-up
+				# used to carry you at running speed for the whole flight, and cost no running stamina at all)
+				target = current.limit_length(speed)
+				rate = tuning["air_accel"]
 		elif not on_floor:
 			rate = Skills.LEAP_AIR_ACCEL if _leaping else (Skills.LEAPER_AIR_ACCEL if _is_leaper() else tuning["air_accel"])
 		elif target.length() < current.length():
@@ -2073,7 +2078,7 @@ func _update_sprint(delta: float, wants_to_run: bool) -> void:
 		_sprint_exhausted = false
 	running = wants_to_run and not _sprint_exhausted and sprint_stamina > 0.0
 	if running:
-		sprint_stamina = maxf(sprint_stamina - SPRINT_DRAIN * delta, 0.0)
+		sprint_stamina = maxf(sprint_stamina - SPRINT_DRAIN * (GameRules.f("fly_sprint") if flying else 1.0) * delta, 0.0)
 		_sprint_regen_wait = SPRINT_REGEN_DELAY
 		if sprint_stamina <= 0.0:
 			_sprint_exhausted = true

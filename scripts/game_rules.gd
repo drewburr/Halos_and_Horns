@@ -47,6 +47,9 @@ const RULES := {
 	"demon_sprint": ["demons", "Movement", "Running stamina refill", 0.25, 4.0, 0.25, 1.0, "x", "How fast a demon's running stamina comes back."],
 	"hatred_regen": ["demons", "Hatred", "Hatred refill", 0.25, 4.0, 0.25, 1.0, "x", "How fast Hatred comes back (it pays for flying and skills)."],
 	"fly_drain": ["demons", "Flying", "Hatred used flying", 0.25, 3.0, 0.25, 1.0, "x", "How fast flying burns Hatred (x0.5: twice as long in the air)."],
+	# (Ted, Dec 20: "Sprint mixed with Hatred for flying is probably a bit OP... it should burn through the Sprint much
+	# faster if you're flying too". x3 is a first guess: 1.5 s of it from full, 4.5 s on the ground)
+	"fly_sprint": ["demons", "Flying", "Running stamina used flying", 1.0, 6.0, 0.5, 3.0, "x", "How much faster running stamina goes when a demon runs and flies at once (x1: no faster than on the ground)."],
 	"fly_lift": ["demons", "Flying", "Lift-off strength", 0.5, 2.0, 0.1, 1.0, "x", "How hard flying pushes up against gravity (higher: quicker lift-off, gravity matters less)."],
 	"fly_rise": ["demons", "Flying", "Top climbing speed", 0.5, 2.0, 0.1, 1.0, "x", "How fast a demon can climb while flying."],
 	"demon_pitch": ["demons", "Voice", "Voice pitch", 0.6, 1.6, 0.05, 1.0, "x", "Demons' taunts, higher or deeper (x0.7: a big deep voice)."],
