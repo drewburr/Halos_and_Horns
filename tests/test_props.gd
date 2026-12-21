@@ -415,7 +415,7 @@ func _run() -> void:
 	main.fx("teleport", [Vector3(2, 0, 2), Vector3(4, 0, 4)])
 	await frames(10)
 	check(true, "stomp dust and teleport smoke play without errors")
-	check(main.music != null and main.music.get("_want") == "lobby" or main.music.get("_want") == "hiding" or main.music.get("_want") == "hunt",
+	check(main.music != null and main.music.get("_want") == "lobby" or main.music.get("_want") == "hiding" or main.music.get("_want") == main.round_theme,
 		"the music follows the game (now: %s)" % main.music.get("_want"))
 
 	# ---- The chapel's bell (Ted, Nov 26): bump it and it swings, rings, and settles ----
