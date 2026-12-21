@@ -133,6 +133,58 @@ static func _book(k: Dictionary, xf: Transform3D, t: float, h: float, d: float, 
 		_shell(g, xf, a, bulge, zs, y0, y0 + 0.005, 0.0016, Color(0.95, 0.76, 0.34))
 
 
+# Where the i-th of a spine's points stands round it. (A coarse spine's middle point is a hair off centre: with an edge
+# exactly down the middle, test_faces' rays along it slipped between the two facets.)
+static func _turn(i: int, arc: int) -> float:
+	var ang := PI - PI * i / arc
+	return ang if arc == ARC else ang + 0.06 * sin(ang)
+
+
+# A book for a crowded shelf (bookshelves.gd, Dec 20): the same book for a quarter of the triangles. Its spine has `arc`
+# facets, and it carries what its look asks for:
+#   "label" a Color: a title label; "rules" how many gilt rules (0, 1 a pair at the label's edges, 2 at head and tail);
+#   "cords" how many raised bands across the spine (in its own leather); "metal" the rules' colour
+static func shelved(k: Dictionary, xf: Transform3D, t: float, h: float, d: float, col: Color, look := {}, arc := 4) -> void:
+	var a := t * 0.5
+	var bulge := minf(t * float(look.get("round", 0.3)), 0.018)
+	var zs := d * 0.5 - bulge
+	var cl: SurfaceTool = k["Cloth"]
+	var ring := PackedVector2Array([Vector2(-a, -d * 0.5)])
+	for i in arc + 1:
+		var ang := _turn(i, arc)
+		ring.append(Vector2(a * cos(ang), zs + bulge * sin(ang)))
+	ring.append(Vector2(a, -d * 0.5))
+	var b := minf(BOARD, t * 0.16)
+	ring.append(Vector2(a - b, -d * 0.5))
+	ring.append(Vector2(a - b, zs))
+	ring.append(Vector2(b - a, zs))
+	ring.append(Vector2(b - a, -d * 0.5))
+	var lo := h * float(look.get("at", 0.6))
+	var hi := lo + h * float(look.get("tall", 0.15))
+	if look.has("label"):
+		_wall(cl, xf, ring, a, bulge, 0.0, lo, col, col, arc)
+		_wall(cl, xf, ring, a, bulge, lo, hi, col, look["label"], arc)
+		_wall(cl, xf, ring, a, bulge, hi, h, col, col, arc)
+	else:
+		_wall(cl, xf, ring, a, bulge, 0.0, h, col, col, arc)
+	_cap(cl, xf, ring, 0.0, col.darkened(0.1), -1.0)
+	_cap(cl, xf, ring, h, col.darkened(0.1), 1.0)
+	var pa := a - b - 0.0006
+	_block(k["Pages"], xf, PackedVector2Array([Vector2(-pa, -d * 0.5 + SQUARE), Vector2(pa, -d * 0.5 + SQUARE), Vector2(pa, zs - 0.0006), Vector2(-pa, zs - 0.0006)]), SQUARE, h - SQUARE, pa)
+	var ys := []
+	var rules: int = look.get("rules", 0)
+	if rules == 1:
+		ys = [lo - 0.007, hi + 0.003]
+	elif rules >= 2:
+		ys = [h * 0.07, h * 0.93 - 0.004]
+	for y: float in ys:
+		_shell(k["Gilt"], xf, a, bulge, zs, y, y + 0.004, 0.0014, look.get("metal", Color(0.95, 0.76, 0.34)), arc, 0.0006)
+	var cords: int = look.get("cords", 0)
+	for i in cords:
+		var y := h * (0.14 + 0.72 * i / maxf(cords - 1, 1.0))
+		_shell(cl, xf, a, bulge, zs, y, y + 0.007, 0.0035, col.lightened(0.05), arc, 0.0006)
+
+
 # Which way is out from the edge p -> q of a closed outline.
 static func _out(ring: PackedVector2Array, p: Vector2, q: Vector2) -> Vector3:
 	var e := (q - p).normalized()
@@ -149,17 +201,17 @@ static func _ell(a: float, bulge: float, ang: float) -> Vector3:
 
 # The case's sides: every edge of the closed outline pushed up from y0 to y1. The outline's points 1 .. ARC + 1
 # are the spine's curve: those edges are smooth-shaded and take `spine_col`.
-static func _wall(st: SurfaceTool, xf: Transform3D, ring: PackedVector2Array, a: float, bulge: float, y0: float, y1: float, col: Color, spine_col: Color) -> void:
+static func _wall(st: SurfaceTool, xf: Transform3D, ring: PackedVector2Array, a: float, bulge: float, y0: float, y1: float, col: Color, spine_col: Color, arc := ARC) -> void:
 	var c := ring.size()
 	for i in c:
 		var p := ring[i]
 		var q := ring[(i + 1) % c]
-		var on_spine := i >= 1 and i <= ARC
+		var on_spine := i >= 1 and i <= arc
 		var np := _out(ring, p, q)
 		var nq := np
 		if on_spine:
-			np = _ell(a, bulge, PI - PI * (i - 1) / ARC)
-			nq = _ell(a, bulge, PI - PI * i / ARC)
+			np = _ell(a, bulge, _turn(i - 1, arc))
+			nq = _ell(a, bulge, _turn(i, arc))
 		_quad(st, xf, Vector3(p.x, y0, p.y), Vector3(q.x, y0, q.y), Vector3(q.x, y1, q.y), Vector3(p.x, y1, p.y), np, nq,
 				spine_col if on_spine else col)
 
@@ -224,20 +276,20 @@ static func _block(st: SurfaceTool, xf: Transform3D, ring: PackedVector2Array, y
 
 # A gilt rule: a thin shell on the spine's curve from y0 to y1, `e` thick in the middle and a quarter of that
 # where the spine meets the boards. Outside, top, bottom and both ends: every face drawn.
-static func _shell(st: SurfaceTool, xf: Transform3D, a: float, bulge: float, zs: float, y0: float, y1: float, e: float, col: Color) -> void:
+static func _shell(st: SurfaceTool, xf: Transform3D, a: float, bulge: float, zs: float, y0: float, y1: float, e: float, col: Color, arc := ARC, sink := 0.0) -> void:
 	var o := PackedVector2Array()
 	var inn := PackedVector2Array()
 	var ns := []
-	for i in ARC + 1:
-		var ang := PI - PI * i / ARC
+	for i in arc + 1:
+		var ang := _turn(i, arc)
 		var p := Vector2(a * cos(ang), zs + bulge * sin(ang))
 		var n := _ell(a, bulge, ang)
 		var f := e * (0.25 + 0.75 * sqrt(maxf(sin(ang), 0.0)))
-		inn.append(p)
+		inn.append(p - Vector2(n.x, n.z) * sink)   # (sink: its open back that far inside the spine)
 		o.append(p + Vector2(n.x, n.z) * f)
 		ns.append(n)
 	var edge := col.darkened(0.12)
-	for i in ARC:
+	for i in arc:
 		var p := o[i]
 		var q := o[i + 1]
 		_quad(st, xf, Vector3(p.x, y0, p.y), Vector3(q.x, y0, q.y), Vector3(q.x, y1, q.y), Vector3(p.x, y1, p.y), ns[i], ns[i + 1], col)
@@ -247,7 +299,7 @@ static func _shell(st: SurfaceTool, xf: Transform3D, a: float, bulge: float, zs:
 			var qi := inn[i + 1]
 			_tri(st, xf, Vector3(pi_.x, y, pi_.y), Vector3(qi.x, y, qi.y), Vector3(q.x, y, q.y), up, edge)
 			_tri(st, xf, Vector3(pi_.x, y, pi_.y), Vector3(q.x, y, q.y), Vector3(p.x, y, p.y), up, edge)
-	for j: int in [0, ARC]:   # the two ends, facing along the board
+	for j: int in [0, arc]:   # the two ends, facing along the board
 		var side := Vector3(0, 0, -1)   # (at the ends the shell stands out sideways: its end faces the fore-edge)
 		var p := inn[j]
 		var q := o[j]

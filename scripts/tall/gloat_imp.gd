@@ -3,9 +3,10 @@
 # lean, wavy short blonde hair, a chin strap and goatee): no real face is modelled, no real team, brand or logo. On the
 # shared men's figure (tall_figure_m.gd, M), so his head, upper and lower mix with every other man's; drawn at 60% like
 # every demon:
-#   - his head (sysop_head.gd, "kind", since Dec 20): the Sysop Seraph's own face, eyes, hair, brows and beard (the
-#     angel's dirty blond, sysop_seraph.gd HAIR) on an imp's warm red skin; a gaming headset over his hair (a padded
-#     band, closed cups with a slow rainbow ring round each, a boom mic swung down to the corner of his mouth);
+#   - his head (sysop_head.gd, "smug"): the Sysop Seraph's own face, eyes, hair, brows and beard (the angel's dirty
+#     blond, sysop_seraph.gd HAIR) on an imp's warm red skin, with gloat_face.gd's wide lopsided grin, hooded eyes,
+#     one brow cocked, and short sturdy pointed ears standing out over the headset's cups (Dec 20); a gaming headset over his hair (a padded
+#     band, closed cups with a slow rainbow ring round each, a boom mic swung down to the corner of his grin);
 #   - an esports jersey: near black, "GG" over "EZ" in big letters on the front with a rainbow running through them
 #     (Dec 20, the RL note: it replaced a sash and a small pitchfork crest), magenta collar and cuffs, a flame patch on
 #     each sleeve, and the same "GG" over "EZ" across his back (SHADER draws the letters as strokes: `lettering`);
@@ -45,9 +46,9 @@ const PALETTE := {
 }
 
 # (Dec 20, the RL note: the Sysop Seraph's face, eyes, hair and beard colours on his red skin.) His head is sysop_head.gd's
-# "kind" variant, the angel's own (its even smile, round ears and fuller hair: the shorter "smug" crop, SMUG_HAIR, and
-# the pointed ears are no longer worn by anyone), painted with the angel's HAIR colours (sysop_seraph.gd) and the
-# head's own blue eyes; only the skin and what sits on it (tan, blush, lids, lips) are the imp's (sysop_head.gd IMP).
+# "smug" variant: the angel's own face and hair with the imp's grin, eyes and pointed ears (gloat_face.gd), painted with the angel's HAIR
+# colours (sysop_seraph.gd) and the head's own blue eyes; only the skin and what sits on it (tan, blush, lids, lips) are
+# the imp's (sysop_head.gd IMP).
 # He has no skin colour card of his own (Ted, Dec 19: "doesn't need to have his own skin color"): his PALETTE skin is
 # folded into "hellred" by Characters.SKIN_TWINS.
 
@@ -96,7 +97,7 @@ static func add(sk: Skeleton3D, slot: String, role: String, skin_hex: String) ->
 			pal["skin"] = skin
 			for k in ["tan", "blush", "lids", "lips", "lips_low"]:
 				pal[k] = H.IMP[k]
-			H.add(sk, role, pal, "kind")
+			H.add(sk, role, pal, "smug")
 			K.put(sk, "Gloat_Headset", _headset_mesh(), material(skin))
 		"upper":
 			K.put(sk, "Gloat_Body", _body_mesh(), material(skin))
@@ -107,7 +108,7 @@ static func add(sk: Skeleton3D, slot: String, role: String, skin_hex: String) ->
 
 
 static func hull() -> PackedVector3Array:
-	return H.hull("kind")
+	return H.hull("smug")
 
 
 static func crown(hull_pts: PackedVector3Array) -> Node3D:
@@ -123,7 +124,7 @@ const BAND_Z := -0.026
 static func _headset_mesh() -> ArrayMesh:
 	if _cache.has("headset"):
 		return _cache["headset"]
-	H.hull("kind")
+	H.hull("smug")
 	var b := K.Bag.new()
 	b.use(K.HEAD)
 	var dc := H.HEAD_C
@@ -148,7 +149,7 @@ static func _headset_mesh() -> ArrayMesh:
 	# the band: over the hair from one yoke to the other, padded underneath. (Dec 20: since he wears the angel's fuller
 	# hair, it clears the swept-back locks too, not only the shell under them: the hair mesh's own points within ~5
 	# degrees of each spot, then eased along the band so it arcs smoothly over the top)
-	var hv: PackedVector3Array = (H._cache["hair" + "kind"] as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var hv: PackedVector3Array = (H._cache["hair" + "smug"] as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	var rs := []
 	var dirs := []
 	for k in 25:
@@ -183,7 +184,7 @@ static func _headset_mesh() -> ArrayMesh:
 		return Vector2(cos(a) * w, sin(a) * 0.0042))
 	# the boom mic: from the left cup forward and down to the corner of his mouth, a foam ball on its end
 	var c0 := dc + Vector3(CUP.x + 0.02, CUP.y - 0.012, CUP.z + 0.03)
-	var tip_dir := Vector3(0.3, -0.42, 0.86).normalized()
+	var tip_dir := Vector3(0.42, -0.5, 0.76).normalized()   # (Dec 20: a little lower and out, clear of the grin)
 	var tip := H.surface(tip_dir) + tip_dir * 0.022 + Vector3(0.006, 0.0, 0.0)
 	var boom := K.spline([c0, c0 + Vector3(0.002, -0.012, 0.04), dc + Vector3(0.1, -0.08, 0.1), tip], 16)
 	b.group()

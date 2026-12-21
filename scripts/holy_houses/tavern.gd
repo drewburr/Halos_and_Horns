@@ -22,6 +22,7 @@ extends RefCounted
 
 const BK = preload("res://scripts/holy_houses/bird_kit.gd")
 const LK = preload("res://scripts/holy_houses/lantern_kit.gd")
+const CW = preload("res://scripts/cobweb.gd")
 const HH = preload("res://scripts/holy_houses.gd")
 
 const GOLD := Color(0.96, 0.8, 0.42)
@@ -113,7 +114,6 @@ static func _colors(hv: bool, look: int) -> Dictionary:
 		"dead2": Color(0.3, 0.2, 0.12),
 		"bone": Color(0.76, 0.69, 0.55),
 		"bird": Color(0.06, 0.06, 0.075),
-		"web": Color(0.8, 0.79, 0.76),
 		"stone": [Color(0.33, 0.28, 0.27, 0.2), Color(0.52, 0.2, 0.15, 0.2)][look],
 		"fungus": Color(0.72, 0.62, 0.42),
 		"fungus2": Color(0.42, 0.3, 0.18),
@@ -317,20 +317,6 @@ static func _chain(k, st: SurfaceTool, path: Array, big: float, r: float, col: C
 		var side := d.cross(Vector3.UP if absf(d.y) < 0.9 else Vector3.RIGHT).normalized()
 		var ax := side if i % 2 == 0 else d.cross(side).normalized()
 		k.torus(st, F((a + b) * 0.5), ax, big, r, col.darkened(0.08 * (i % 2)), 8, 3)
-
-
-static func _cobweb(k, corner: Vector3, da: Vector3, db: Vector3, L: float, col: Color) -> void:
-	var st: SurfaceTool = k.st("paint")
-	for i in 5:
-		var d := da.slerp(db, float(i) / 4.0)
-		_bar(k, st, corner, corner + d * L * (1.0 if i > 0 and i < 4 else 0.8), 0.0017, col, 3)
-	for ring in 3:
-		var rr := L * (0.3 + 0.24 * ring)
-		var pts := []
-		for i in 9:
-			var t := lerpf(0.06, 0.94, float(i) / 8.0)
-			pts.append(corner + da.slerp(db, t) * rr * (1.0 - 0.12 * sin(t * PI)))
-		_tube(k, st, pts, 0.0014, col, 3)
 
 
 # A shutter folded back flat on a wall (frame T: x 0 at the hinge, z out of the timber faces); broken: boards short.
@@ -603,7 +589,7 @@ static func _window_box(k, T: Transform3D, C: Dictionary, rng: RandomNumberGener
 		_lb(k, st, T, Vector3(e * 0.39, y, 0.111), Vector3(0.02, 0.17, 0.158), col)
 	_lb(k, st, T, Vector3(0, y - 0.075, 0.111), Vector3(0.76, 0.02, 0.158), col.darkened(0.1))
 	_lb(k, st, T, Vector3(0, y + 0.092, 0.211), Vector3(0.82, 0.014, 0.012), C["white"])
-	k.quad(st, F(T * Vector3(-0.38, y + 0.06, 0.032)), F(T * Vector3(0.38, y + 0.06, 0.032)), F(T * Vector3(0.38, y + 0.06, 0.19)), F(T * Vector3(-0.38, y + 0.06, 0.19)), C["soil"], Vector3.UP)
+	k.quad(k.st("soil"), F(T * Vector3(-0.38, y + 0.06, 0.032)), F(T * Vector3(0.38, y + 0.06, 0.032)), F(T * Vector3(0.38, y + 0.06, 0.19)), F(T * Vector3(-0.38, y + 0.06, 0.19)), C["soil"], Vector3.UP)
 	var g: SurfaceTool = k.st("gilt")
 	for x: float in [-0.28, 0.28]:
 		k.bar(g, F(T * Vector3(x, y - 0.25, -0.055)), F(T * Vector3(x, y - 0.09, 0.18)), 0.008, GOLD, 6)
@@ -745,7 +731,7 @@ static func _vine(k, C: Dictionary, rng: RandomNumberGenerator, hv: bool) -> voi
 	var tub := Vector3(-2.3, FY, -2.72)
 	var tcol: Color = Color(0.82, 0.8, 0.76) if hv else Color(0.3, 0.26, 0.22)
 	_lathe(k, k.st("own_stone_holy" if hv else "own_stone_hell"), [[0.0, 0.004, Color(tcol.r, tcol.g, tcol.b, 0.2)], [0.15, 0.004], [0.18, 0.3], [0.165, 0.3, null, true], [0.15, 0.26], [0.0, 0.26]], 16, tub)
-	_lathe(k, st, [[0.155, 0.0, C["soil"] if hv else Color(0.12, 0.09, 0.07)], [0.0, 0.0]], 16, tub + Vector3(0, 0.268, 0))   # (traced inward: faces up)
+	_lathe(k, k.st("soil"), [[0.155, 0.0, C["soil"] if hv else Color(0.16, 0.12, 0.09)], [0.0, 0.0]], 16, tub + Vector3(0, 0.268, 0))   # (traced inward: faces up)
 	var z := ZB - 0.07
 	var trunk := _cane(rng, [tub + Vector3(0, 0.27, 0.05), Vector3(-2.28, 1.9, z), Vector3(-2.35, 2.5, z), Vector3(-2.25, 3.0, z), Vector3(-2.1, 3.3, z)], 0.03)
 	var bark: Color = Color(0.4, 0.3, 0.2) if hv else Color(0.18, 0.13, 0.1)
@@ -796,7 +782,7 @@ static func _hell(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	# off one hinge; the back window boarded
 	_boarded(k, _frame(Vector3(-2.15, 0.0, ZT), Vector3.RIGHT, Vector3.BACK), 0.35, 2.0, 2.75, C, rng)
 	for s: float in [-1.0, 1.0]:
-		_cobweb(k, Vector3(0.65 + s * 0.345, 2.745, ZT - 0.03), Vector3(-s, 0, 0), Vector3.DOWN, 0.17, C["web"])
+		CW.web(k, F(Vector3(0.65 + s * 0.345, 2.745, ZT - 0.03)), Vector3(-s, 0, 0), Vector3.DOWN, 0.22, 0.24, Vector3.BACK)
 	_boarded(k, _frame(Vector3(XL, 0.0, -1.05), Vector3(0, 0, 1), Vector3(-1, 0, 0)), 0.35, 2.0, 2.75, C, rng)
 	_shutter(k, _frame(Vector3(XL, 0.0, 0.9 + 0.358), Vector3(0, 0, 1), Vector3(-1, 0, 0), -0.45, Vector2(0.0, 2.6)), 2.0, 2.75, C, false, true)
 	_boarded(k, _frame(Vector3(-0.45, 0.0, ZB), Vector3.LEFT, Vector3.FORWARD), 0.4, 2.0, 2.75, C, rng)
@@ -810,7 +796,7 @@ static func _hell(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	_bird(k, Vector3(TC.x, _crown(-0.4) + 0.004, -0.4), Vector3(-0.7, 0, 0.7), 1.35, rv[0], rv[1], rv[2], rv[3], true)
 	_kicked_over(k, C, rng)
 	_bramble(k, C, rng)
-	_cobweb(k, Vector3(3.3, 4.2, 2.32), Vector3.DOWN, Vector3.FORWARD, 0.25, C["web"])
+	CW.web(k, F(Vector3(3.3, 4.24, 2.32)), Vector3.DOWN, Vector3.FORWARD, 0.34, 0.34)
 	_vine(k, C, rng, false)
 	_rubble(k, Vector3(0.6, 0.0, -3.3), 0.25, C, rng, 8)
 	_pool(k, Vector3(-1.12, 0.004, -3.65), 0.6, 0.5, C["wet"], rng)

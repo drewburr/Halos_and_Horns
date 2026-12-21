@@ -149,8 +149,21 @@ func _physics_process(delta: float) -> void:
 			for row in main.scoreboard_rows:
 				roster.append("%s(%s,%dms,%s)" % [row[0], row[1], row[2], "+".join(row[3])])
 			log_line("roster: %s | my ping %d" % [" ".join(roster), main.net.my_ping()])
+	if options.has("report-props") and not _used.has("report-props") and _role_time > float(options["report-props"]):
+		_used["report-props"] = true   # (tests/test_stack_net.sh: where the map's own props lie on this screen by now)
+		for i in mini(main.PLACED_PROPS.size(), main.props.size()):
+			var pr: Node3D = main.props[i]
+			print("prop-rest %d %.2f %.2f %.2f up %.2f from %.2f" % [i, pr.global_position.x, pr.global_position.y, pr.global_position.z,
+					pr.global_basis.y.normalized().y, main.PLACED_PROPS[i][1].y])
 	if options.has("drop-probe") and main.role == "demon":
 		_drop_probe(delta, p)
+		return
+	if options.has("walk-into") and _role_time > 4.0 and _role_time < 9.0:
+		# (tests/test_stack_net.sh: run at the map's prop number N, from here on our own legs, for five seconds)
+		var into: Node3D = main.props[int(options["walk-into"])]
+		var way: Vector3 = into.global_position - p.global_position
+		p.rotation.y = atan2(-way.x, -way.z)
+		p.test_input = {"dir": Vector2(0, -1), "run": true}
 		return
 	if options.has("still"):   # --still: do nothing at all (no moving, no taunting)
 		p.test_input = {}

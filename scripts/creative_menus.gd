@@ -33,12 +33,19 @@ const FAMILIES := {
 	"model:city/car_bus": "School Bus", "model:city/car_bus_angel": "School Bus", "model:city/car_bus_demon": "School Bus",
 	"model:city/streetlight": "Street light", "building:holy_street_lamp": "Street light", "building:hell_street_lamp": "Street light",
 	"building:holy_sconce": "Wall sconce", "building:hell_sconce": "Wall sconce",
+	"building:sconce_modern_updown": "Wall sconce", "building:sconce_modern_globes": "Wall sconce", "building:sconce_modern_shade": "Wall sconce",
+	"building:sconce_medieval_torch": "Wall sconce", "building:sconce_medieval_candles": "Wall sconce", "building:sconce_medieval_mirror": "Wall sconce",
 	"building:holy_chandelier": "Chandelier", "building:hell_chandelier": "Chandelier",
 	"building:holy_path_light": "Path light", "building:hell_path_light": "Path light",
 	"ground:hedge_tall": "Tall hedge", "ground:hedge_tall_wild": "Tall hedge", "ground:hedge_tall_autumn": "Tall hedge",
 	"ground:hedge_tall_snow": "Tall hedge", "ground:hedge_tall_blossom": "Tall hedge", "ground:hedge_tall_thorn": "Tall hedge",
 	"building:cabin_log_1": "Cabin log", "building:cabin_log_2": "Cabin log", "building:cabin_log_3": "Cabin log",
 	"building:cabin_log_4": "Cabin log", "building:cabin_log_6": "Cabin log",
+	"prop:bookshelf_low_plain": "Bookshelf, low", "prop:bookcase_tall_plain": "Bookcase, tall",
+	"prop:bookshelf_low_modern": "Bookshelf, low", "prop:bookcase_tall_modern": "Bookcase, tall",
+	"prop:bookshelf_low_medieval": "Bookshelf, low", "prop:bookcase_tall_medieval": "Bookcase, tall",
+	"prop:bookshelf_low_holy": "Bookshelf, low", "prop:bookcase_tall_holy": "Bookcase, tall",
+	"prop:bookshelf_low_hell": "Bookshelf, low", "prop:bookcase_tall_hell": "Bookcase, tall",
 }
 
 
@@ -120,10 +127,10 @@ const GROUND_GROUPS := [
 
 # An effect's kind, in groups. Same rule: every MapFx kind in one, anything new under "More".
 const EFFECT_GROUPS := [
-	["Magic and holy", ["sparkles", "swirl", "drawn_in", "holy_light", "hearts", "shooting_stars"]],
+	["Magic and holy", ["sparkles", "swirl", "drawn_in", "holy_light", "hearts", "shooting_stars", "little_wings", "little_halo"]],
 	["Nature", ["fireflies", "dust", "leaves", "petals", "feathers", "bubbles"]],
 	["Fire and smoke", ["embers", "fire_small", "fire", "fire_big", "brimstone", "smoke", "steam", "exhaust"]],
-	["Spooky", ["souls", "ghosts", "haunting"]],
+	["Spooky", ["souls", "ghosts", "haunting", "demon_eyes"]],
 	["Music", ["notes"]],
 	["Fireworks", ["fireworks", "fireworks_peony", "fireworks_rings", "fireworks_hearts", "fireworks_stars",
 			"fireworks_willows", "fireworks_crackle", "fireworks_palms", "fireworks_halos", "fireworks_finale", "fountain"]],

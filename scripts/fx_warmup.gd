@@ -92,6 +92,8 @@ static func _materials() -> Array:
 	var map_fx = load("res://scripts/map_fx.gd")
 	mats.append(map_fx.material("fireworks"))
 	mats.append(map_fx.material("smoke"))
+	# (eyes in the hell garden's bushes and hedges, little wings and halos in heaven's: peepers.gd)
+	mats.append(load("res://scripts/peepers.gd").material())
 	# (the Plague Doctor's censer smoke: drawn by every copy of that skin from the first frame it moves)
 	mats.append(load("res://scripts/tall/plague_doctor_censer.gd").smoke_material())
 	# (Jess's fire, snorted out of her nose every few seconds: jess_head.gd)
@@ -141,8 +143,13 @@ static func _materials() -> Array:
 	mats.append_array(load("res://scripts/holy_lights.gd").materials())   # (heavenly and hellish lights: Dec 13)
 	mats.append_array(load("res://scripts/wayside_shrine.gd").materials())   # (the wayside shrine, Dec 13)
 	mats.append_array(load("res://scripts/cloud_houses.gd").materials())   # (the cloud houses, Dec 13)
+	mats.append(load("res://scripts/cobweb.gd").material())   # (cobwebs on the Hellish buildings, Dec 20)
+	for n in ["clay", "soil", "zinc"]:   # (flower pots and their soil, Dec 20)
+		mats.append(load("res://scripts/potting.gd").material(n))
 	mats.append_array(load("res://scripts/brimstone_forge.gd").materials())   # (the brimstone forge, Dec 13)
 	mats.append_array(load("res://scripts/pearly_checkpoint.gd").materials())   # (the Pearly Gates checkpoint, Dec 13)
+	mats.append_array(load("res://scripts/hell_gate.gd").materials())   # (the Gate to Hell, Dec 20)
+	mats.append_array(load("res://scripts/bookshelves.gd").materials())   # (Dec 20)
 	mats.append(load("res://scripts/tall/eq_halo.gd").material())   # (DJ Sqrltail_'s equalizer halo, Dec 13)
 	mats.append_array(load("res://scripts/crooked_crypt.gd").materials())   # (the crooked crypt, Dec 13)
 	for n in ["lawn", "soil", "leaf", "snow"]:   # (the monastery cloister, Dec 13)
@@ -190,6 +197,7 @@ const WARM_SCRIPTS := [
 	"res://scripts/angel_school_extras.gd",
 	"res://scripts/angel_school_fliers.gd",
 	"res://scripts/bone_bridge.gd",
+	"res://scripts/bookshelves.gd",
 	"res://scripts/brimstone_forge.gd",
 	"res://scripts/classroom.gd",
 	"res://scripts/cloister.gd",
@@ -205,6 +213,7 @@ const WARM_SCRIPTS := [
 	"res://scripts/gallows_stocks.gd",
 	"res://scripts/graveyard_small.gd",
 	"res://scripts/halo_cafe.gd",
+	"res://scripts/hell_gate.gd",
 	"res://scripts/holy_lights.gd",
 	"res://scripts/house_townhouse.gd",
 	"res://scripts/laundromat.gd",
@@ -215,6 +224,7 @@ const WARM_SCRIPTS := [
 	"res://scripts/music_store.gd",
 	"res://scripts/neutralize_fx.gd",
 	"res://scripts/pawn_shop.gd",
+	"res://scripts/peepers.gd",
 	"res://scripts/pearly_checkpoint.gd",
 	"res://scripts/potion_props.gd",
 	"res://scripts/refined_village_a.gd",

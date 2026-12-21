@@ -31,6 +31,9 @@ const PropLib = preload("res://scripts/prop_library.gd")
 
 const KINDS := ["chapel", "den", "classroom", "bakery", "music", "demon_store", "demon_school", "ruin",
 		"cottage", "townhouse", "shop", "barn", "tavern", "computer_shop", "pawn_shop", "forge", "laundromat", "crooked_crypt", "cloister", "lighthouse", "darkhouse", "halo_cafe", "butcher_shop",
+		"hell_gate", "pearly_gates",   # (Dec 20: the two gates, solid but walked through)
+		"sconce_modern_updown", "sconce_modern_globes", "sconce_modern_shade", "sconce_medieval_torch", "sconce_medieval_candles",
+		"sconce_medieval_mirror",
 		# (Dec 20: the 36 solid Heavenly / Hellish buildings, holy_houses.gd; never scanned before, ~2,000 spots on Dec 18.
 		# Two looks each: looks 2 and 3 are clamped to look 1, so they come out the same and are skipped.)
 		"holy_home_a", "hell_home_a", "holy_home_b", "hell_home_b", "holy_blacksmith", "hell_blacksmith",
@@ -99,6 +102,9 @@ const PROPS := [
 		"prop:dungeon/trunk_medium_A", "prop:dungeon/trunk_medium_B", "prop:dungeon/trunk_medium_C",
 		"prop:dungeon/trunk_small_A", "prop:dungeon/trunk_small_B", "prop:dungeon/trunk_small_C", "prop:flour_sack",
 		"prop:honey_pot", "prop:medieval/flag_blue", "prop:medieval/target", "prop:medieval/weaponrack",
+		"prop:bookshelf_low_plain", "prop:bookcase_tall_plain", "prop:bookshelf_low_modern", "prop:bookcase_tall_modern",
+		"prop:bookshelf_low_medieval", "prop:bookcase_tall_medieval", "prop:bookshelf_low_holy", "prop:bookcase_tall_holy",
+		"prop:bookshelf_low_hell", "prop:bookcase_tall_hell",   # (Dec 20: bookshelves.gd)
 		"prop:pokey_cactus", "prop:potion_eye_jar", "prop:potion_jar_squat", "prop:potion_jar_tall",
 		"prop:potion_test_tubes", "prop:potion_vial_large", "prop:restaurant/chair_A", "prop:restaurant/chair_B",
 		"prop:restaurant/crate_carrots", "prop:restaurant/crate_ham", "prop:restaurant/crate_onions",

@@ -12,6 +12,7 @@ extends RefCounted
 
 const Flora = preload("res://scripts/flora.gd")
 const FloraBones = preload("res://scripts/flora_bones.gd")
+const Peepers = preload("res://scripts/peepers.gd")
 
 # What grows in the ground: scenery (plants.gd), never a disguise (Ted, Dec 2). [label, radius, height] as before.
 const GROWING := {
@@ -36,6 +37,12 @@ const GROWING := {
 const TYPES := {
 	"evil_pot_watchers": {"shape": "cylinder", "radius": 0.26, "height": 0.72, "label": "Potted watchers (demon)", "hp": 55, "speed": 6.8, "mass": 0.8, "cat": "Village & nature"},
 	"evil_pot_gnasher": {"shape": "cylinder", "radius": 0.3, "height": 0.86, "label": "Potted gnasher (demon)", "hp": 65, "speed": 6.4, "mass": 1.0, "cat": "Village & nature"},
+}
+# (Ted, Dec 20: "demon-eyes blinking in hellish bushes") a bush -> how many pairs of eyes, its radius and height, how wide
+# a pair is, how far out they sit. Only what grows in the ground: the potted ones are disguises and never get any.
+const PEEPERS := {
+	"evil_bush_small": [2, 0.42, 0.56, 0.17, 0.62], "evil_bush_med": [3, 0.64, 0.98, 0.22, 0.72],
+	"evil_bush_large": [4, 0.92, 1.45, 0.27, 0.74],
 }
 const TREES := {"evil_tree_small": "Claw sapling", "evil_tree_med": "Weeping cinder tree", "evil_tree_large": "Hellwood"}
 const SIZES := {"evil_tree_small": Vector3(1.6, 3.0, 1.6), "evil_tree_med": Vector3(6.2, 4.1, 6.4), "evil_tree_large": Vector3(8.0, 8.4, 5.4)}
@@ -76,6 +83,9 @@ static func make(type_name: String, root: Node3D) -> bool:
 	mi.mesh = Flora.cached(type_name, func(b: Flora.Bag) -> void: me.call("_" + type_name.trim_prefix("evil_"), b, _rng(type_name)))
 	mi.material_override = material(0)
 	root.add_child(mi)
+	if PEEPERS.has(type_name):
+		var p: Array = PEEPERS[type_name]
+		Peepers.add(root, type_name, Peepers.round_bush(p[0], p[1], p[2], p[3], [Peepers.EYES], p[4]))
 	return true
 
 
@@ -668,17 +678,28 @@ static func _puffballs(b: Flora.Bag, rng: RandomNumberGenerator) -> void:
 
 # A cracked clay urn of hell's own earth: char with embers in its cracks, a lip, a foot, soil and ash in it.
 static func _pot(b: Flora.Bag, r: float, h: float) -> void:
+	# (Dec 20, Ted: weak pots and dirt. The soil was one smooth dark lid level with the lip. Now the urn has walls and a
+	# rolled lip, and a heap of soil and ash lies down inside it, clods and cinders on it.)
+	var FG: GDScript = load("res://scripts/flora_garden.gd")
 	b.glow = 0.55
 	b.sway = 0.0
-	var pts := []
-	var rad := []
-	var prof := [[0.0, 0.62], [0.06, 0.66], [0.1, 0.6], [0.35, 0.86], [0.7, 1.0], [0.88, 0.92], [0.94, 1.0], [1.0, 1.02]]
-	for p: Array in prof:
-		pts.append(Vector3(0, h * float(p[0]), 0))
-		rad.append(r * float(p[1]))
-	b.tube(pts, rad, Color(0.16, 0.1, 0.09), 18, 11, Color(-1, 0, 0), true, false)
+	var char_col := Color(0.16, 0.1, 0.09)
+	var prof := []
+	for p: Array in [[0.0, 0.0], [0.0, 0.62], [0.03, 0.655], [0.06, 0.66], [0.1, 0.61], [0.2, 0.71], [0.35, 0.86], [0.52, 0.96], [0.7, 1.0], [0.8, 0.975], [0.88, 0.925], [0.905, 0.93],
+			[0.925, 0.985], [0.955, 1.015], [0.985, 1.015], [1.0, 0.985], [1.0, 0.94], [0.98, 0.905], [0.9, 0.89], [0.82, 0.9]]:
+		prof.append(Vector2(r * float(p[1]), h * float(p[0])))
+	FG.lathe(b, Vector3.ZERO, prof, char_col, 11, 30)
 	b.glow = 0.0
-	b.ball(Vector3(0, h * 0.97, 0), Vector3(r * 0.95, r * 0.08, r * 0.95), Color(0.1, 0.08, 0.07), 16, 3, 6, Color(0.3, 0.27, 0.25), Basis(), 0.5, 1.0, 0.05)
+	var soil := Color(0.2, 0.15, 0.13)
+	FG.disc(b, Vector3(0, h * 0.9, 0), r * 0.9, h * 0.07, soil, 32, 30)
+	for i in 14:   # clods, ash and cinders (set by a turn, not drawn: the plants' own draws stay as they were)
+		var a := i * 2.4 + 0.3
+		var d := r * 0.82 * sqrt((i + 0.6) / 14.0)
+		var s := r * (0.035 + 0.03 * float((i * 7) % 5) / 4.0)
+		var y := h * 0.9 + h * 0.07 * (1.0 - pow(d / (r * 0.9), 2.0))
+		var c: Color = [soil.lightened(0.05), Color(0.42, 0.39, 0.37), soil.darkened(0.3)][i % 3]
+		b.ball(Vector3(cos(a) * d, y + s * 0.2, sin(a) * d), Vector3(s * 1.2, s * 0.7, s), c, 32, 4, 6)
+
 
 
 static func _pot_watchers(b: Flora.Bag, rng: RandomNumberGenerator) -> void:

@@ -145,6 +145,8 @@ static func names(kind: String) -> Array:
 		return HB.HolyHouses.looks(kind)
 	if kind in HB.PearlyCheckpoint.KINDS:
 		return HB.PearlyCheckpoint.looks(kind)
+	if kind in HB.HellGate.KINDS:
+		return HB.HellGate.looks(kind)
 	if kind in HB.GallowsStocks.KINDS:
 		return HB.GallowsStocks.looks(kind)
 	if kind in HB.BoneBridge.KINDS:

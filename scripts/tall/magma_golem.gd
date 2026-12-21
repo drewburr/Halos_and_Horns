@@ -93,6 +93,7 @@ static func crown(hull_pts: PackedVector3Array) -> Node3D:
 static func wings(_skin := "") -> Node3D:
 	var n := Node3D.new()
 	n.name = "Wings"
+	n.set_meta("fold", {"back": 0.1})   # (shut, wing_fold.gd: clear of his back's boulders)
 	var mats := _wing_materials()
 	for side: float in [-1.0, 1.0]:
 		var wing := Node3D.new()

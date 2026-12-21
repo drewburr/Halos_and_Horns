@@ -21,7 +21,7 @@ const Pieces = preload("res://scripts/wardrobe_pieces.gd")
 const Builder = preload("res://scripts/body_builder.gd")
 # Pictures drawn here of pieces that aren't baked (the owner-only set, a skin not baked yet) are drawn again when this
 # goes up. Baked pieces don't need it: their hashes name the pictures (wardrobe_pieces.gd).
-const VERSION := 25   # (25, Dec 15 night: the owner-only set's heads were redone; its pictures on that machine were still the old faces)
+const VERSION := 26   # (26, Dec 20: demons' wings open; 25, Dec 15 night: the owner-only set's heads were redone; its pictures on that machine were still the old faces)
 const SIZE := Vector2i(168, 210)
 const SS := 2                     # drawn at twice the size and shrunk (thin horns and halo rims stay smooth)
 const FILL := {"crown": 0.8, "head": 0.86, "upper": 0.78, "lower": 0.9, "all": 0.92}
@@ -266,6 +266,7 @@ func shoot(model: Node3D, show: String, head := "") -> Image:
 			c.free()
 	if model.get_parent() == null:
 		_stage.add_child(model)
+	model.set("wings_open", true)   # (Ted, Dec 20: a demon's wings are out and open in every picture; in the game they shut)
 	model.rotation.y = YAW.get(show, 0.35)
 	var dir := Vector3(0, LIFT.get(show, 0.12), -1).normalized()
 	var focus := Vector3(0, 1.45 if show in ["crown", "head"] else 1.0, 0)

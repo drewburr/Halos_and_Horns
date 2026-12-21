@@ -1,0 +1,249 @@
+{
+ "format": 1,
+ "name": "Hung Stack",
+ "author": "tests",
+ "size": 16,
+ "ceiling": 12,
+ "random_props": 0,
+ "ground_color": "#4a6b8a",
+ "wall_color": "#333344",
+ "pieces": [
+  {
+   "type": "angel_spawn",
+   "pos": [
+    0,
+    0.1,
+    -13
+   ]
+  },
+  {
+   "type": "demon_spawn",
+   "pos": [
+    0,
+    0.1,
+    2
+   ]
+  },
+  {
+   "type": "rocket_launcher",
+   "pos": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "prop",
+   "prop": "crate",
+   "pos": [
+    -1.35,
+    2.5,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "prop",
+   "prop": "crate",
+   "pos": [
+    -0.45000000000000007,
+    2.5,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "prop",
+   "prop": "crate",
+   "pos": [
+    0.44999999999999996,
+    2.5,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "prop",
+   "prop": "crate",
+   "pos": [
+    1.35,
+    2.5,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "prop",
+   "prop": "crate",
+   "pos": [
+    -0.9000000000000001,
+    3.4,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "prop",
+   "prop": "crate",
+   "pos": [
+    -1.1102230246251565e-16,
+    3.4,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "prop",
+   "prop": "crate",
+   "pos": [
+    0.8999999999999999,
+    3.4,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "prop",
+   "prop": "crate",
+   "pos": [
+    -0.45000000000000007,
+    4.3,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "prop",
+   "prop": "crate",
+   "pos": [
+    0.44999999999999996,
+    4.3,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "prop",
+   "prop": "barrel",
+   "pos": [
+    0,
+    5.2,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "prop",
+   "prop": "crate",
+   "pos": [
+    6,
+    3,
+    0
+   ],
+   "rot": [
+    0,
+    30,
+    0
+   ],
+   "fixed": true
+  },
+  {
+   "type": "prop",
+   "prop": "barrel",
+   "pos": [
+    -6,
+    4,
+    0
+   ],
+   "rot": [
+    0,
+    20,
+    0
+   ]
+  },
+  {
+   "type": "prop",
+   "prop": "crate",
+   "pos": [
+    6,
+    3,
+    6
+   ],
+   "rot": [
+    0,
+    30,
+    0
+   ],
+   "locked": true
+  },
+  {
+   "type": "prop",
+   "prop": "crate",
+   "pos": [
+    -1,
+    0.6,
+    6
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ],
+   "fixed": true
+  },
+  {
+   "type": "prop",
+   "prop": "crate",
+   "pos": [
+    -1,
+    1.5,
+    6
+   ],
+   "rot": [
+    0,
+    0,
+    0
+   ]
+  }
+ ]
+}

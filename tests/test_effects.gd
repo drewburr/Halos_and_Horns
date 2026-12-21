@@ -124,7 +124,67 @@ func _run() -> void:
 	check(marked.get_node_or_null("Marker") != null and (marked.get_node("Tag") as Label3D).text == "Music notes", "Creative's copy has a star and its name")
 	marked.free()
 
+	# ---- a flying demon's flames start on what is drawn (flame_roots.gd; Ted, Dec 20) ----
+	var Roots = load("res://scripts/flame_roots.gd")
+	var PL = load("res://scripts/prop_library.gd")
+	var rooted := {}
+	for want: String in ["dungeon/table_medium", "medieval/flag_blue", "barrel"]:
+		var pv: Node3D = PL.make_visual(want)
+		get_root().add_child(pv)
+		var rt = Roots.new()
+		rt.follow(pv, want)
+		rt.update(0.016, 6)
+		rooted[want] = [rt.ok, rt.many, rt.hollow, rt.centre, rt.wide, rt.spots.duplicate(), rt.trim]
+		pv.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 2, 0))
+		for i in 120:
+			rt.update(0.016, 6)
+		var lowest := INF
+		for q in Roots._known[want]:
+			lowest = minf(lowest, (pv.transform * q).y)
+		rooted[want].append(rt.ok and absf(rt.centre.y - lowest) < 0.06)
+		pv.free()
+	var tb: Array = rooted["dungeon/table_medium"]
+	var fl: Array = rooted["medieval/flag_blue"]
+	check(tb[0] and tb[1] == 4 and tb[2] and (tb[5] as PackedVector3Array)[0].y < 0.05 and tb[6] > 0.7, "flying as a table: a flame at each of its four feet, none in the empty middle (%s)" % [tb.slice(0, 3)])
+	check(fl[0] and not fl[2] and fl[4] < 0.3 and absf((fl[3] as Vector3).z) > 0.5, "as a flag: from the foot of its pole, off to the side, not under its cloth (%s)" % [fl[3]])
+	check(rooted["barrel"][6] < 0.75 and fl[6] > 0.8, "a solid disguise, which used to hide half its fire, burns with less of it now, a bare pole with nearly all (%.2f, %.2f)" % [rooted["barrel"][6], fl[6]])
+	check(rooted.values().all(func(r): return r[-1]), "tipped over, from whatever is lowest then")
+
+	# ---- eyes in the hellish bushes, wings and halos in the holy ones (peepers.gd; Ted, Dec 20) ----
+	var Plants = load("res://scripts/plants.gd")
+	var Peep = load("res://scripts/peepers.gd")
+	var was_q: int = Graphics.quality
+	Graphics.quality = 1
+	var peeping := []
+	for pk: String in Plants.kinds():
+		var plant: Node3D = Plants.make(pk)
+		if plant.get_node_or_null("Peepers") != null:
+			peeping.append(pk)
+		plant.free()
+	check(peeping == ["evil_bush_small", "evil_bush_med", "evil_bush_large", "divine_gilded_bush", "divine_cloud_blossom"], "the hell garden's bushes and heaven's have something looking out of them now and then %s" % [peeping])
+	check(peeping.all(func(k): return not PL.TYPES.has(k)), "...and none of those can be a disguise")
+	var told := []
+	for kind: String in PL.TYPES:
+		if kind.begins_with("evil_") or kind.begins_with("flower_") or "cactus" in kind:
+			var pv: Node3D = PL.make_visual(kind)
+			if not pv.find_children("Peepers*", "", true, false).is_empty():
+				told.append(kind)
+			pv.free()
+	check(told.is_empty(), "no potted plant, which a demon can be, ever has any %s" % [told])
+	for hk: String in ["hedge_tall_thorn", "hedge_tall_blossom"]:
+		var hedge: Node3D = load("res://scripts/ground_block.gd").make(hk, Vector3(6, 2.4, 0.9))
+		var has: bool = hedge.get_children().any(func(q): return q is MeshInstance3D and (q as MeshInstance3D).material_override == Peep.material())
+		check(has, "%s has them too" % hk)
+		hedge.free()
+	Graphics.quality = 0
+	var bare: Node3D = Plants.make("evil_bush_large")
+	check(bare.get_node_or_null("Peepers") == null and Peep.hedge_part(6.0, 2.4, 0.9, true, 0, Basis()).is_empty(), "none on Low graphics")
+	bare.free()
+	Graphics.quality = was_q
+	check(not "instance uniform" in Peep.SHADER and MapFx.names().slice(-3) == ["demon_eyes", "little_wings", "little_halo"], "the three placeable ones come last in the list, so what older maps hold is as it was")
+
 	# ---- props fall, flop and roll off as the round starts ----
+	var crate_h: float = PropLib.height("crate")
 	var pieces := [
 		prop("crate", [5, 3, 25]),                                        # 0 in mid-air
 		prop("crate", [8, 3, 25], {"fixed": true}),                       # 1 in mid-air, fixed
@@ -139,6 +199,19 @@ func _run() -> void:
 		prop("lamp", [29, 0, 25], {"rot": [80, 0, 0]}),                   # 9 a tall thing laid nearly flat
 		prop("books", [11, 2.0, 20]),                                     # 10 in mid-air, hung on a hook
 		{"type": "building", "kind": "hook_wall", "pos": [11, 2.0 + PropLib.height("books") - 0.035, 19.93]},
+		# (Dec 20: hung stacks, Locked and Fixed props) 11-15 a stack of five crates hung in mid-air, not in order; 16 a
+		# Locked crate in mid-air; 17 a crate with 18, a Fixed apple, on it; 19 a Locked barrel leaning
+		prop("crate", [5, 2.0 + 4 * crate_h, 12]), prop("crate", [5, 2.0 + crate_h, 12]), prop("crate", [5, 2.0, 12]),
+		prop("crate", [5, 2.0 + 3 * crate_h, 12]), prop("crate", [5, 2.0 + 2 * crate_h, 12]),
+		prop("crate", [9, 3, 12], {"locked": true}),
+		prop("crate", [23, 0, 12]), prop("apple", [23, crate_h, 12], {"fixed": true}),
+		prop("barrel", [14, 0, 12], {"rot": [0, 0, 35], "locked": true}),
+		# (Dec 20, "a pseudo-structure") 20 a Fixed crate in mid-air with 21 and 22 stacked on it; 23 a Fixed crate hung at chest
+		# height; 24 a Fixed crate with 25 hung well above it; 26 a Fixed barrel leaning
+		prop("crate", [-8, 1.0, 12], {"fixed": true}), prop("crate", [-8, 1.0 + crate_h, 12]), prop("crate", [-8, 1.0 + 2 * crate_h, 12]),
+		prop("crate", [-12, 0.6, 12], {"fixed": true}),
+		prop("crate", [-16, 1.0, 12], {"fixed": true}), prop("crate", [-16, 5.0, 12]),
+		prop("barrel", [-20, 0.5, 12], {"rot": [0, 0, 35], "fixed": true}),
 		{"type": "effect", "pos": [0, 0, 30], "kind": "fireworks"},
 		{"type": "effect", "pos": [4, 0, 30], "kind": "exhaust", "rot": [0, 45, 0], "scale": 2.0},
 	]
@@ -149,10 +222,56 @@ func _run() -> void:
 	var shown: Array = get_nodes_in_group("map_effect").filter(func(n): return main.world_root.is_ancestor_of(n))
 	check(shown.size() == 2 and shown.all(func(n): return n.get_node_or_null("Marker") == null), "a map's effects are in the round, without Creative's markers (%d)" % shown.size())
 	check(main.props.size() >= 10 and is_equal_approx(main.props[0].global_position.y, 3.0), "as the round starts a prop is where the map put it")
-	await frames(240)
 	var p: Array = main.props
+	var stack_ids := [13, 12, 15, 14, 11]   # (bottom to top)
+	await frames(46)   # (the first look is a quarter of a second in)
+	check(stack_ids.all(func(i): return p[i].global_position.y < (main.PLACED_PROPS[i][1] as Vector3).y - 0.1), "a stack hung in the air starts down all together as the round loads %s" % [stack_ids.map(func(i): return "%.2f" % p[i].global_position.y)])
+	await frames(194)
 	check(p[0].global_position.y < 0.05, "a prop placed in mid-air falls to the ground (%.2f)" % p[0].global_position.y)
 	check(is_equal_approx(p[1].global_position.y, 3.0), "...unless it is fixed in place")
+	check(range(5).all(func(k): return absf(p[stack_ids[k]].global_position.y - k * crate_h) < 0.03 and Vector2(p[stack_ids[k]].global_position.x - 5.0, p[stack_ids[k]].global_position.z - 12.0).length() < 0.05),
+			"...and lands still stacked, in the same order %s" % [stack_ids.map(func(i): return "%.2f" % p[i].global_position.y)])
+	check(p[16].global_position.y < 0.05, "a Locked prop (K: can't be moved by accident in Creative) falls like any other (%.2f)" % p[16].global_position.y)
+	check(PropLib.at_rest("barrel", p[19].global_transform.basis), "...and a Locked leaning one goes over (up %.2f)" % p[19].global_transform.basis.y.y)
+	# ---- fixed in place: nothing moves it (Ted: bumped, it "becomes live... and gravity pulls it down") ----
+	for push: Vector3 in [Vector3(3.0, 0.0, 0.0), Vector3(0.0, 6.0, 9.0), Vector3.ZERO]:
+		main.bump(p[1], push, main.player)
+		main.knock_prop(1, push * 3.0)
+		await frames(70)
+	check(p[1].global_position.is_equal_approx(main.PLACED_PROPS[1][1]) and p[1].is_in_group("prop"), "a prop fixed in mid-air stays there however it is bumped (%s)" % p[1].global_position)
+	var same := func(i: int) -> bool:   # (still exactly as the map has it)
+		return p[i].global_position.is_equal_approx(main.PLACED_PROPS[i][1]) and p[i].global_transform.basis.is_equal_approx(Basis.from_euler(main.PLACED_PROPS[i][2]))
+	check(same.call(20) and absf(p[21].global_position.y - 1.0 - crate_h) < 0.02 and absf(p[22].global_position.y - 1.0 - 2 * crate_h) < 0.02,
+			"a stack rests on a fixed prop in mid-air (%.2f, %.2f)" % [p[21].global_position.y, p[22].global_position.y])
+	check(same.call(24) and absf(p[25].global_position.y - 1.0 - crate_h) < 0.02, "a prop that falls on a fixed one lands on it, and doesn't shift it (%.2f)" % p[25].global_position.y)
+	check(same.call(26), "a fixed prop keeps its lean (up %.2f)" % p[26].global_transform.basis.y.y)
+	var legs = main.player
+	legs.frozen = false
+	legs.velocity = Vector3.ZERO
+	legs.global_position = Vector3(-12, 0.1, 15)
+	legs.rotation = Vector3.ZERO   # (facing -z, at it)
+	var bumps := [0]
+	var count := func(thing, _push): bumps[0] += 1 if thing == p[23] else 0
+	legs.bumped.connect(count)
+	await frames(5)
+	legs.test_input = {"dir": Vector2(0, -1), "run": true}
+	await frames(90)
+	legs.test_input = {}
+	legs.bumped.disconnect(count)
+	check(bumps[0] > 0 and same.call(23), "running into a fixed prop doesn't budge it (%d bumps)" % bumps[0])
+	check(legs.global_position.z > 12.3, "...and it stops us like a wall (z %.2f)" % legs.global_position.z)
+	legs.global_position = Vector3(-12, 0.6 + crate_h + 1.5, 12)
+	legs.velocity = Vector3.ZERO
+	await frames(70)
+	var stood: float = legs.global_position.y
+	legs.queue_jump()
+	await frames(80)
+	check(absf(stood - 0.6 - crate_h) < 0.1 and same.call(23), "landing and jumping on a fixed prop in mid-air: it holds us up (%.2f) and stays" % stood)
+	main._blast_props(p[23].global_position + Vector3(0.5, 0, 0), 4.0, 9.0)
+	main._vortex_fx([p[23].global_position + Vector3(1.0, 0, 0), false])
+	await frames(70)
+	check(same.call(23), "...nor can a blast or a vacuum orb shift it (%s)" % p[23].global_position)
+	check(main.prop_state()[1].all(func(m): return not m[0] in [1, 18, 20, 23, 24, 26]), "someone joining late is told of no fixed prop having moved")
 	check(PropLib.at_rest("barrel", p[2].global_transform.basis) and absf(p[2].global_position.y - float(p[2].get_meta("ground_offset", 0.0))) < 0.05,
 			"a barrel placed leaning ends up standing or lying, on the ground (up %.2f)" % p[2].global_transform.basis.y.y)
 	check(PropLib.hangs("dungeon/keyring_hanging") and not PropLib.hangs("crate"), "anything made to hang would stay hanging (no such prop yet: they are all scenery)")
@@ -199,6 +318,26 @@ func _run() -> void:
 	check(main._possessions.get(1, -1) == 6, "...and allows the one next to it")
 	await frames(140)
 	check(p[7].global_position.y < 0.2, "what stood on a prop that got possessed falls (%.2f)" % p[7].global_position.y)
+
+	player.global_position = Vector3(23, 0.1, 9)
+	await frames(2)
+	main._authority_possess(player, 1, 17)
+	main._settle_props(p[16].global_position)
+	await frames(140)
+	check(is_equal_approx(p[18].global_position.y, crate_h), "a fixed prop stays even when what it stood on is possessed (%.2f)" % p[18].global_position.y)
+
+	player.global_position = Vector3(-8, 0.1, 9)
+	await frames(2)
+	main._authority_possess(player, 1, 20)
+	await frames(3)
+	check(player.possessed_type == "crate!", "a demon may take a fixed prop over, and still passes for a fixed one: bumping it gives nothing away (%s)" % player.possessed_type)
+	var took: Vector3 = player.global_position
+	player.test_input = {"dir": Vector2(0, -1), "run": true}
+	await frames(60)
+	player.test_input = {}
+	check(player.global_position.distance_to(took) > 1.0, "...walking off with it as usual (%.1f m)" % player.global_position.distance_to(took))
+	await frames(140)
+	check(p[21].global_position.y < 0.05 and absf(p[22].global_position.y - crate_h) < 0.05, "...and what stood on it comes down, still stacked (%.2f, %.2f)" % [p[21].global_position.y, p[22].global_position.y])
 
 	# ---- the coin piles are scenery; two heaps of treasure ----
 	check(not PropLib.TYPES.has("dungeon/coin_stack_large") and Models.entry("dungeon/coin_stack_small")["kind"] == "structure" and PropLib.TYPES.has("dungeon/coin"),

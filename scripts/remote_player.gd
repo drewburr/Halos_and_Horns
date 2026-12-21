@@ -115,6 +115,7 @@ func set_flying(on: bool) -> void:
 		_flames = Effects.fly_flames()
 		add_child(_flames)
 		_flames.position.y = 0.1
+		Effects.flame_body(_flames, func() -> Array: return [_visual, form])
 		Effects.tint_flames(_flames, Characters.trail_color("demon", outfit))
 	if _flames:
 		_flames.emitting = on

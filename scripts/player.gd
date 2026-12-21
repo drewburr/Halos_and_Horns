@@ -217,6 +217,7 @@ func _ready() -> void:
 	_flames = Effects.fly_flames()   # flying: flames from under you (you see them in third person)
 	_smooth.add_child(_flames)
 	_flames.position.y = 0.1
+	Effects.flame_body(_flames, func() -> Array: return [visual_root if possessed_type == "" else _prop_visual(), possessed_type])
 	pivot = Node3D.new()
 	_smooth.add_child(pivot)
 	spring = SpringArm3D.new()

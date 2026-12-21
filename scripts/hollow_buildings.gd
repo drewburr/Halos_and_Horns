@@ -219,6 +219,14 @@ const KINDS := {
 	"holy_town_a": "Heavenly Town building A", "hell_town_a": "Hellish Town building A",
 	"holy_town_c": "Heavenly Town building C", "hell_town_c": "Hellish Town building C",
 	"holy_town_e": "Heavenly Town building E", "hell_town_e": "Hellish Town building E",
+	"hell_gate": "Gate to Hell (hellish)",   # (Ted, Dec 20: hell_gate.gd, the Pearly Gates' counterpart; four looks, not walk-in)
+	# (Ted, Dec 20: contemporary and medieval wall sconces, wall_sconces.gd; labels as in holy_lights.gd's KINDS)
+	"sconce_modern_updown": "Contemporary wall sconce (up-and-down light)",
+	"sconce_modern_globes": "Contemporary wall sconce (two glass globes)",
+	"sconce_modern_shade": "Contemporary wall sconce (swing arm, linen shade)",
+	"sconce_medieval_torch": "Medieval wall sconce (torch in an iron cage)",
+	"sconce_medieval_candles": "Medieval wall sconce (three candles, wrought iron)",
+	"sconce_medieval_mirror": "Medieval wall sconce (candle and tin reflector)",
 }
 const GATES := ["gate", "gate_open", "arch_gate", "arch_gate_open"]
 const TREES := ["oak", "birch", "maple", "park_round", "park_oval", "arborvitae", "palm", "evil_tree_small", "evil_tree_med", "evil_tree_large", "swing_oak", "swing_oak_rope"]
@@ -228,7 +236,8 @@ const RoadSigns = preload("res://scripts/road_signs.gd")
 const Curbs = preload("res://scripts/curbs.gd")
 const CURBS := ["curb", "curb_corner", "curb_post", "curb_inner"]
 const HOLY_LIGHTS := ["holy_street_lamp", "hell_street_lamp", "holy_sconce", "hell_sconce", "holy_chandelier", "hell_chandelier",
-	"holy_candelabra", "hell_brazier", "holy_path_light", "hell_path_light"]
+	"holy_candelabra", "hell_brazier", "holy_path_light", "hell_path_light",
+	"sconce_modern_updown", "sconce_modern_globes", "sconce_modern_shade", "sconce_medieval_torch", "sconce_medieval_candles", "sconce_medieval_mirror"]
 const Hooks = preload("res://scripts/hooks.gd")
 const Plants = preload("res://scripts/plants.gd")
 # What grows in the ground (Ted, Dec 2: never a disguise): plants.gd
@@ -292,6 +301,7 @@ const Laundromat = preload("res://scripts/laundromat.gd")
 const CrookedCrypt = preload("res://scripts/crooked_crypt.gd")
 const Cloister = preload("res://scripts/cloister.gd")
 const PearlyCheckpoint = preload("res://scripts/pearly_checkpoint.gd")
+const HellGate = preload("res://scripts/hell_gate.gd")   # (Dec 20)
 const Lighthouse = preload("res://scripts/lighthouse.gd")
 const Darkhouse = preload("res://scripts/darkhouse.gd")   # (Dec 15)
 const HaloCafe = preload("res://scripts/halo_cafe.gd")
@@ -1172,6 +1182,8 @@ static func size(kind: String) -> Vector3:
 		return HolyHouses.size(kind)
 	if kind in PearlyCheckpoint.KINDS:
 		return PearlyCheckpoint.size(kind)
+	if kind in HellGate.KINDS:
+		return HellGate.size(kind)
 	if kind in GallowsStocks.KINDS:
 		return GallowsStocks.size(kind)
 	if kind in BoneBridge.KINDS:
@@ -1221,6 +1233,8 @@ static func make(kind: String, look: int = 0, sign = null) -> Node3D:
 		return HolyHouses.make(kind, look)
 	if kind in PearlyCheckpoint.KINDS:
 		return PearlyCheckpoint.make(kind, look)
+	if kind in HellGate.KINDS:
+		return HellGate.make(kind, look)
 	if kind in GallowsStocks.KINDS:
 		return GallowsStocks.make(kind, look)
 	if kind in BoneBridge.KINDS:
@@ -1287,6 +1301,8 @@ static func make(kind: String, look: int = 0, sign = null) -> Node3D:
 		RuinHouse.dress(root, clampi(look, 0, 3))
 	if kind == "cottage" and Graphics.quality > 0:   # (what grows in its window box)
 		load("res://scripts/flora.gd").window_box(root, Vector3(1.6, 0.86, 3.0 + 0.19), 1.36, look)
+	if kind == "cottage":   # (and the soil it grows in: it grew out of the box's painted lid, Dec 20)
+		load("res://scripts/potting.gd").box(root, Vector3(1.6, 0.88, 3.0 + 0.19), 1.43, 0.19)
 	if kind == "music":
 		MusicStore.dress(root, look)
 	if kind == "bakery":
@@ -1303,6 +1319,8 @@ static func make(kind: String, look: int = 0, sign = null) -> Node3D:
 		HouseCottage.dress(root, look)
 	if kind == "townhouse":
 		HouseTownhouse.dress(root, look)
+		for u: float in [-2.4, 2.4]:   # (its window boxes were solid blocks, Dec 20)
+			load("res://scripts/potting.gd").box(root, Vector3(u, HouseTownhouse.F2 + 0.71, HouseTownhouse.D * 0.5 + 0.22), 1.33, 0.17)
 	if kind == "barn":
 		HouseBarn.dress(root, look)
 	if kind == "tavern":
@@ -1361,7 +1379,7 @@ static func open_windows(kind: String, look := 0) -> Array:
 
 static func coplanar_faces(kind: String, look := 0) -> Array:
 	if kind in TREES or kind in SIGNS or kind in CURBS or kind in WATERFALLS or kind in PLAYGROUND or kind in RIDES \
-			or kind in PARTY or kind in LOGS or kind in SANDPILES or kind in WaysideShrine.KINDS or kind in CLOUD_HOUSES or kind in PearlyCheckpoint.KINDS \
+			or kind in PARTY or kind in LOGS or kind in SANDPILES or kind in WaysideShrine.KINDS or kind in CLOUD_HOUSES or kind in PearlyCheckpoint.KINDS or kind in HellGate.KINDS \
 			or kind in GallowsStocks.KINDS or kind in BoneBridge.KINDS or kind in TreeOfLife.KINDS or kind in HolyHouses.KINDS:
 		return []   # (no boxes in a tree; a sign's layers are millimetres apart on purpose, not coplanar)
 	var b := Bld.new()

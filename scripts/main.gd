@@ -5945,9 +5945,11 @@ func bump(thing: Node, push: Vector3, by: Node) -> void:
 
 
 # The floor under a point, for a prop: the map and other props count, people don't (knock.gd's own rule).
-func _floor_under(prop: StaticBody3D, from: Vector3) -> float:
+# `falling`: props on their way down themselves, which hold nothing up.
+func _floor_under(prop: StaticBody3D, from: Vector3, falling: Array[RID] = []) -> float:
 	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 30.0, 1)
 	var skip: Array[RID] = [prop.get_rid()]
+	skip.append_array(falling)
 	for attempt in 6:
 		q.exclude = skip
 		var hit := prop.get_world_3d().direct_space_state.intersect_ray(q)
@@ -5966,6 +5968,10 @@ func _floor_under(prop: StaticBody3D, from: Vector3) -> float:
 # trundle off. knock.gd does the moving, from the same "knock" everyone gets, so every screen agrees.
 # Not touched: fixed props, things made to hang (PropLib.hangs), a palm's coconuts, and the random scatter.
 # `near`: only props within 3 m of there (something they may have been standing on has just gone).
+# A stack hung in the air comes down all at once (lowest looked at first; what's already falling holds nothing up).
+# Creative's K ("Lock in place") only guards against moving a piece by accident while building: a locked prop falls like
+# any other (Ted, Dec 20: "physics applies to it as soon as the round starts. This is perfect"). "Fixed in place" is
+# what keeps one where it is, whatever happens to it.
 const SETTLE_GAP := 0.06
 var HOOK_SPOTS: Array = []     # where the map's hooks hold things (world space; filled as the map loads)
 
@@ -5973,9 +5979,12 @@ var HOOK_SPOTS: Array = []     # where the map's hooks hold things (world space;
 func _settle_props(near := Vector3.INF) -> void:
 	if not is_authority() or state not in [State.HIDING, State.HUNTING]:
 		return
-	for i in mini(PLACED_PROPS.size(), props.size()):
+	var falling: Array[RID] = []
+	var order := range(mini(PLACED_PROPS.size(), props.size())).filter(func(i): return is_instance_valid(props[i]) and props[i].is_inside_tree())
+	order.sort_custom(func(a, b): return props[a].global_position.y < props[b].global_position.y)
+	for i: int in order:
 		var prop = props[i]
-		if not is_instance_valid(prop) or not prop.is_in_group("prop") or not prop.is_inside_tree():
+		if not prop.is_in_group("prop"):
 			continue
 		if PLACED_PROPS[i].size() > 4 and PLACED_PROPS[i][4]:
 			continue
@@ -5994,14 +6003,17 @@ func _settle_props(near := Vector3.INF) -> void:
 		var bottom: float = prop.global_position.y - float(prop.get_meta("ground_offset", PropLib.origin_height(type_name, b)))
 		var mid: Vector3 = prop.global_position + b.y * PropLib.height(type_name) * 0.5
 		var from := Vector3(mid.x, bottom + 0.4, mid.z)
-		if bottom - _floor_under(prop, from) > SETTLE_GAP:
+		var hung := bottom - _floor_under(prop, from, falling) > SETTLE_GAP
+		if hung:
 			# nothing under its middle: is part of it on something? Then it goes off that edge.
 			var away := Vector3.ZERO
 			var reach := PropLib.half_width(type_name) * 0.75
 			for j in 8:
 				var dir := Vector3(cos(TAU * j / 8.0), 0.0, sin(TAU * j / 8.0))
-				if bottom - _floor_under(prop, from + dir * reach) <= SETTLE_GAP:
+				if bottom - _floor_under(prop, from + dir * reach, falling) <= SETTLE_GAP:
 					away -= dir
+			if away.length() <= 0.3:
+				falling.append(prop.get_rid())
 			knock_prop(i, away.normalized() * 2.0 * PropLib.shove_mass(type_name) if away.length() > 0.3 else Vector3.ZERO)
 		elif not PropLib.at_rest(type_name, b):
 			knock_prop(i, Vector3.ZERO)
@@ -6011,6 +6023,8 @@ func _settle_props(near := Vector3.INF) -> void:
 func knock_prop(index: int, impulse: Vector3) -> void:
 	if not is_authority() or index < 0 or index >= props.size():
 		return
+	if is_instance_valid(props[index]) and PropLib.is_fixed(str(props[index].get_meta("prop_type", ""))):
+		return   # (Fixed in place: as good as a piece of the building, so nobody is even told)
 	if impulse.length() > 30.0:
 		impulse = impulse.limit_length(30.0)
 	broadcast_fx("knock", [index, impulse])

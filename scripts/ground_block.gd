@@ -2034,7 +2034,7 @@ static func _sq(st: SurfaceTool, p: Array, n: Array, deps: Array, long_x: bool, 
 		st.add_vertex(v)
 
 
-# Parts are [MultiMesh, material, shadows] or [Mesh, material, shadows, where].
+# Parts are [MultiMesh, material, shadows] or [Mesh, material, shadows, where] (and, if it has one, how far it is drawn).
 static func _add_parts(root: Node3D, parts: Array) -> void:
 	for e in parts:
 		var item: Array = e
@@ -2054,6 +2054,9 @@ static func _add_parts(root: Node3D, parts: Array) -> void:
 			m.material_override = item[1]
 			m.cast_shadow = item[2]
 			m.transform = item[3]
+			if item.size() > 4:
+				m.visibility_range_end = float(item[4])
+				m.extra_cull_margin = 0.5   # (its cards open out from single points: peepers.gd)
 			root.add_child(m)
 
 
@@ -2791,9 +2794,11 @@ static func _build_edging(kind: String, size: Vector3, color: Color, q: int) -> 
 		base = EDGE_COLORS[kind]
 	var shadow := GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	if kind in HEAVEN_BORDERS:   # (Dec 15: heavenly and hellish border pieces, each their own file)
-		return load("res://scripts/world_border_heaven.gd").parts(kind, len, tall, thick, base, color.is_equal_approx(Color.WHITE), rng, q, turn, shadow)
+		var heav: Array = load("res://scripts/world_border_heaven.gd").parts(kind, len, tall, thick, base, color.is_equal_approx(Color.WHITE), rng, q, turn, shadow)
+		return heav + (load("res://scripts/peepers.gd").hedge_part(len, tall, thick, false, q, turn) if kind == "hedge_tall_blossom" else [])
 	if kind in HELL_BORDERS:
-		return load("res://scripts/world_border_hell.gd").parts(kind, len, tall, thick, base, color.is_equal_approx(Color.WHITE), rng, q, turn, shadow)
+		var hell: Array = load("res://scripts/world_border_hell.gd").parts(kind, len, tall, thick, base, color.is_equal_approx(Color.WHITE), rng, q, turn, shadow)
+		return hell + (load("res://scripts/peepers.gd").hedge_part(len, tall, thick, true, q, turn) if kind == "hedge_tall_thorn" else [])
 	if kind in HOLY_EDGINGS:
 		return load("res://scripts/edgings_holy.gd").parts(kind, len, tall, thick, base, color.is_equal_approx(Color.WHITE), rng, q, turn, shadow)
 	if kind in BORDERS:   # (tall hedges and world-border pieces: world_border.gd)

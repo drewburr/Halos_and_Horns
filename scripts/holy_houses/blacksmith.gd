@@ -23,6 +23,7 @@ extends RefCounted
 
 const BK = preload("res://scripts/holy_houses/bird_kit.gd")
 const LK = preload("res://scripts/holy_houses/lantern_kit.gd")
+const CW = preload("res://scripts/cobweb.gd")
 const HH = preload("res://scripts/holy_houses.gd")
 const FlameFX = preload("res://scripts/flame_fx.gd")
 
@@ -123,7 +124,6 @@ static func _colors(hv: bool, look: int) -> Dictionary:
 		"dead2": Color(0.3, 0.2, 0.12),
 		"bone": Color(0.76, 0.69, 0.55),
 		"bat": Color(0.07, 0.06, 0.065),
-		"web": Color(0.8, 0.79, 0.76),
 		"slate": [Color(0.25, 0.21, 0.2), Color(0.42, 0.12, 0.09)][look],
 		"stone": [Color(0.33, 0.28, 0.27, 0.2), Color(0.52, 0.2, 0.15, 0.2)][look],
 		"char": Color(0.06, 0.05, 0.045),
@@ -297,7 +297,7 @@ static func _lily(k, base: Vector3, h: float, face: Vector3, C: Dictionary, rng:
 
 # A bed of white lilies: a low mound of soil (c, half extents), n lilies facing `face`.
 static func _lily_bed(k, C: Dictionary, rng: RandomNumberGenerator, c: Vector3, half: Vector3, face: Vector3, n: int) -> void:
-	_blob(k, k.st("paint"), c + Vector3.DOWN * 0.015, Vector3(half.x + 0.04, 0.05, half.z + 0.04), C["soil"], 5, 16, 0.1)
+	_blob(k, k.st("soil"), c + Vector3.DOWN * 0.015, Vector3(half.x + 0.04, 0.05, half.z + 0.04), C["soil"], 5, 16, 0.1)
 	for i in n:
 		var t := (float(i) + 0.5) / n
 		var p := c + Vector3((t - 0.5) * 2.0 * half.x, 0.02, (t - 0.5) * 2.0 * half.z) + Vector3(rng.randf_range(-0.03, 0.03), 0, rng.randf_range(-0.03, 0.03))
@@ -340,22 +340,6 @@ static func _chain(k, st: SurfaceTool, path: Array, big: float, r: float, col: C
 		k.torus(st, F((a + b) * 0.5), ax, big, r, col.darkened(0.08 * (i % 2)), 8, 3)
 
 
-# A cobweb in a corner: radial threads from it between edge directions da and db (in one plane), sagging rings.
-static func _cobweb(k, corner: Vector3, da: Vector3, db: Vector3, L: float, col: Color) -> void:
-	var st: SurfaceTool = k.st("paint")
-	for i in 5:
-		var t := float(i) / 4.0
-		var d := da.slerp(db, t)
-		_bar(k, st, corner, corner + d * L * (1.0 if i > 0 and i < 4 else 0.8), 0.0017, col, 3)
-	for ring in 3:
-		var rr := L * (0.3 + 0.24 * ring)
-		var pts := []
-		for i in 9:
-			var t := lerpf(0.06, 0.94, float(i) / 8.0)
-			pts.append(corner + da.slerp(db, t) * rr * (1.0 - 0.12 * sin(t * PI)))
-		_tube(k, st, pts, 0.0014, col, 3)
-
-
 # ================================================================ heaven
 
 static func _heaven(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
@@ -377,7 +361,7 @@ static func _heaven(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	_rose(k, C, rng)
 	_holy_rack(k, C)
 	# a fresh halo cooling on the anvil's face
-	k.torus(k.st("gilt"), F(Vector3(AC.x + 0.19, 1.02 + 0.016, 3.29)), Vector3.UP, 0.085, 0.012, GOLD, 24, 6)
+	k.torus(k.st("gilt"), F(Vector3(AC.x + 0.2, 1.02 + 0.013, 3.245)), Vector3.UP, 0.085, 0.012, GOLD, 24, 6)
 	# a horseshoe over the forge mouth, heels up
 	_horseshoe(k, k.st("gilt"), Vector3(MX, 2.0, MZ + 0.024), Vector3.BACK, Vector3.UP, 0.085, 0.017, GOLD)
 	_nail(k, k.st("gilt"), Vector3(MX, 1.922, MZ + 0.042), Vector3.BACK, GOLD)
@@ -425,7 +409,7 @@ static func _window_box(k, T: Transform3D, C: Dictionary, rng: RandomNumberGener
 		_lb(k, st, T, Vector3(e * 0.39, 0.91, 0.1125), Vector3(0.02, 0.18, 0.155), col)
 	_lb(k, st, T, Vector3(0, 0.83, 0.1125), Vector3(0.76, 0.02, 0.155), col.darkened(0.1))
 	_lb(k, st, T, Vector3(0, 1.007, 0.211), Vector3(0.82, 0.014, 0.012), C["white"])
-	_fill(k, st, T, Vector3(-0.38, 0.955, 0.035), Vector3(0.38, 0.965, 0.19), C["soil"])
+	_fill(k, k.st("soil"), T, Vector3(-0.38, 0.955, 0.035), Vector3(0.38, 0.965, 0.19), C["soil"])
 	var g: SurfaceTool = k.st("gilt")
 	for x: float in [-0.28, 0.28]:
 		k.bar(g, F(T * Vector3(x, 0.64, -0.055)), F(T * Vector3(x, 0.815, 0.18)), 0.008, GOLD, 6)
@@ -607,7 +591,7 @@ static func _sign(k, C: Dictionary, hv: bool) -> void:
 	# bats hanging under the bracket, a cobweb in its corner
 	for z: float in [1.47, 1.585]:
 		_bat(k, Vector3(x, 2.133, z), C)
-	_cobweb(k, Vector3(x, 2.13, ZT + 0.018), Vector3.DOWN, Vector3.BACK, 0.1, C["web"])
+	CW.web(k, F(Vector3(x, 2.13, ZT + 0.018)), Vector3.DOWN, Vector3.BACK, 0.2, 0.16)
 
 
 # A bat hanging by its feet from `at`, wings folded round it, facing +x.
@@ -715,7 +699,7 @@ static func _hell(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	# the back window: one shutter hanging off its top hinge, the other fallen; a cobweb in its corner
 	_shutter(k, _frame(Vector3(-2.07 - 0.358, 0.0, ZBT), Vector3(-1, 0, 0), Vector3(0, 0, -1), -0.42, Vector2(0.0, 1.75)), 1.15, 1.9, C, false, true)
 	_fallen_shutter(k, Vector3(-1.5, 0.0, -4.15), 1.2, C)
-	_cobweb(k, Vector3(-1.727, 1.893, -3.655), Vector3.LEFT, Vector3.DOWN, 0.17, C["web"])
+	CW.web(k, F(Vector3(-1.727, 1.893, -3.655)), Vector3.LEFT, Vector3.DOWN, 0.26, 0.28, Vector3.FORWARD)
 	_woodpile(k, C, false, rng)
 	# what the smith makes now: manacles, a collar and chain on the bay right of the door; more chain in a heap
 	_hell_work(k, C)
@@ -724,12 +708,12 @@ static func _hell(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	_wheel(k, C)
 	_blades(k, C)
 	_skull(k, Vector3(-3.3, 1.425, 2.05), Vector3.RIGHT, C)
-	# a red-hot shackle on the anvil, two cold ones by the stump
-	var sp := [Vector3(AC.x + 0.08, 1.037, 3.24)]
+	# a red-hot shackle on the anvil (clear of the sledge's handle), two cold ones by the stump
+	var sp := [Vector3(AC.x + 0.08, 1.031, 3.207)]
 	for i in 11:
 		var a := -PI * 0.5 + PI * i / 10.0
-		sp.append(Vector3(AC.x + 0.14 + cos(a) * 0.05, 1.037, 3.29 + sin(a) * 0.05))
-	sp.append(Vector3(AC.x + 0.08, 1.037, 3.34))
+		sp.append(Vector3(AC.x + 0.14 + cos(a) * 0.05, 1.031, 3.257 + sin(a) * 0.05))
+	sp.append(Vector3(AC.x + 0.08, 1.031, 3.307))
 	_tube(k, k.st("ember"), sp, 0.011, Color(1.0, 0.45, 0.15), 6)
 	for p: Vector3 in [Vector3(0.36, 0.0, 3.55), Vector3(0.5, 0.0, 3.4)]:
 		k.torus(ir, F(p + Vector3(0, 0.012, 0)), Vector3.UP, 0.055, 0.011, C["iron"], 14, 5)
@@ -803,7 +787,7 @@ static func _fallen_box(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	for e: float in [-1.0, 1.0]:
 		_lb(k, st, T, Vector3(-0.09, 0.096, e * 0.39), Vector3(0.16, 0.15, 0.02), col, false)
 	var ps: SurfaceTool = k.st("paint")
-	_blob(k, ps, T * Vector3(0.06, 0.02, 0.05), Vector3(0.16, 0.05, 0.36), Color(0.16, 0.11, 0.08), 4, 12, 0.2)
+	_blob(k, k.st("soil"), T * Vector3(0.06, 0.02, 0.05), Vector3(0.16, 0.05, 0.36), Color(0.19, 0.135, 0.1), 4, 12, 0.2)
 	for i in 6:
 		var base := T * Vector3(0.0, 0.05 + rng.randf_range(0.0, 0.08), -0.3 + 0.12 * i)
 		var dir := (T.basis.x + Vector3.UP * rng.randf_range(-0.1, 0.5) + T.basis.z * rng.randf_range(-0.4, 0.4)).normalized()

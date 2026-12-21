@@ -12,6 +12,7 @@ extends RefCounted
 
 const Flora = preload("res://scripts/flora.gd")
 const FloraGarden = preload("res://scripts/flora_garden.gd")
+const Peepers = preload("res://scripts/peepers.gd")
 
 const GROWING := {
 	"divine_lilies": {"label": "Glowing lilies (heavenly)", "radius": 0.32, "height": 0.82, "walk": true},
@@ -40,6 +41,12 @@ static func make(kind: String, root: Node3D) -> bool:
 		me.call("_" + kind.trim_prefix("divine_"), b, rng))
 	mi.material_override = Flora.material()
 	root.add_child(mi)
+	# (Ted, Dec 20: "occasionally flapping angel wings or halos or something for holy bushes": peepers.gd)
+	if kind == "divine_gilded_bush":
+		Peepers.add(root, kind, Peepers.round_bush(3, 0.5, 1.0, 0.26, [Peepers.WINGS, Peepers.HALO, Peepers.WINGS], 0.75, 0.6, 0.95))
+	elif kind == "divine_cloud_blossom":
+		var spots := Peepers.round_bush(4, 0.85, 2.3, 0.3, [Peepers.HALO, Peepers.WINGS], 0.8, 0.8, 0.98)
+		Peepers.add(root, kind, spots)
 	return true
 
 

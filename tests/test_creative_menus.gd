@@ -99,16 +99,37 @@ func _run() -> void:
 	check(ed.drawer_open(), "the top bar's File drawer opens")
 	ed._close_drawers()
 	check(not ed.drawer_open(), "...and shuts")
-	# names over effects
+	# names over effects: one switch for them all, on to start with
+	check(ed._fx_names_check != null and ed.effect_names == bool(ed._pref("effect_names", true)), "names over effects start on unless switched off before (%s)" % ed.effect_names)
 	var e1: int = ed.place("effect", Vector3(6, 1, 6))
 	var e2: int = ed.place("effect", Vector3(9, 1, 6))
 	ed.select(e1)
 	ed.set_effect_names(false)
 	var tag1: Label3D = ed.nodes[e1].find_child("Tag", true, false)
 	var tag2: Label3D = ed.nodes[e2].find_child("Tag", true, false)
-	check(tag1 != null and tag2 != null and tag1.visible and not tag2.visible, "names over effects off: only the selected one's shows")
+	check(tag1 != null and tag2 != null and not tag1.visible and not tag2.visible, "names over effects off: none shows, not even the selected one's")
+	var star: Node3D = ed.nodes[e2].find_child("Marker", true, false)
+	check(star != null and star.is_visible_in_tree(), "...only their star markers")
+	await frames(2)
+	ed.set_view(Vector3(9, 1.0, 12), 0.0, 0.0)
+	await frames(2)
+	var star_at: Vector2 = ed.camera.unproject_position(ed.nodes[e2].global_position)
+	check(ed._piece_under(star_at) == e2, "...which still pick their effect (%d, wanted %d)" % [ed._piece_under(star_at), e2])
+	ed.select(-1)
+	ed._click(star_at)
+	check(ed.selected == e2 and ed._press_piece == e2, "...by a click")
+	var ray0: Array = ed._mouse_ray(star_at)
+	var ray1: Array = ed._mouse_ray(star_at + Vector2(60, 0))
+	ed.grab(ray0[0], ray0[1])
+	ed.drag_update(ray1[0], ray1[1], star_at + Vector2(60, 0))
+	ed._end_drag(true)
+	check(ed.map["pieces"][e2]["pos"][0] > 9.2, "...and drag it (x 9 -> %.2f)" % ed.map["pieces"][e2]["pos"][0])
+	ed.select(e1)
+
 	ed.set_effect_names(true)
-	check(tag2 != null and tag2.visible, "...on: every effect's shows")
+	tag1 = ed.nodes[e1].find_child("Tag", true, false)
+	tag2 = ed.nodes[e2].find_child("Tag", true, false)
+	check(tag1.visible and tag2.visible, "...on: every effect's shows")
 	ed.set_effect_names(false)
 	ed._fx_kind.pick("fireflies")
 	check(ed.map["pieces"][e1]["kind"] == "fireflies" and ed._fx_kind.group_of("fireflies") == "Nature", "an effect's kind comes from the grouped list (%s)" % ed.map["pieces"][e1]["kind"])
@@ -123,6 +144,11 @@ func _run() -> void:
 	check(ed._lock_covers.size() >= 2 and ed._lock_covers.all(func(c): return c.visible), "locked: a padlock box over the position / turn / size block and the move buttons (%d)" % ed._lock_covers.size())
 	ed.toggle_locked()
 	check(not ed._lock_covers.any(func(c): return c.visible), "...gone when unlocked")
+	var Locks = load("res://scripts/editor_locks.gd")
+	check(Locks.Cover.HAZE.a >= 0.15 and Locks.Cover.HAZE.a <= 0.35 and Locks.Cover.EDGE > 1 and Locks.Cover.EDGE < Locks.ROW_EDGE,
+			"...a hazy yellow box, its edge thinner than the Locked button's own")
+	await frames(2)
+	check(ed._insp_title.global_position.x >= ed._right_panel.global_position.x + 8.0, "the right-hand menu keeps clear of its panel's left edge (%.0f px)" % (ed._insp_title.global_position.x - ed._right_panel.global_position.x))
 	# curbs' pull tabs
 	var ci: int = ed.place("building:curb", Vector3(20, 0, 0))
 	ed.select(ci)
@@ -184,6 +210,80 @@ func _run() -> void:
 	check(absf(yb - ya - h) < 0.05, "...and the upper one lands on it (%.2f above, a crate is %.2f tall)" % [yb - ya, h])
 	ed.undo()
 	check(is_equal_approx(ed.map["pieces"][a]["pos"][1], 4.0) and is_equal_approx(ed.map["pieces"][b]["pos"][1], 9.0), "...and one Ctrl+Z hangs them both back up")
+	ed.select(a)
+	ed.members = []
+	ed._sync_inspector()
+	await frames(2)
+	var hl: CheckBox = ed._prop_hp_lock
+	# (across only: headless, the panel has no height)
+	check(hl.text == "Health-Lock" and hl.is_visible_in_tree() and hl.get_global_rect().position.x >= ed._right_panel.get_global_rect().position.x
+			and hl.get_global_rect().end.x <= ed._right_panel.get_global_rect().end.x,
+			"a prop's health has its own Health-Lock, inside the right-hand menu (%s in %s)" % [hl.get_global_rect(), ed._right_panel.get_global_rect()])
+	# a real stack: three layers of four crates set flush side by side, a barrel and a crate lying on its side on top,
+	# all one group, built in the air against a wall
+	var stack := []
+	var wall: int = ed.place("block", Vector3(-20, 0, -20))
+	ed.set_value(wall, "size", Vector3(6, 12, 1))
+	ed.set_value(wall, "pos", Vector3(-20, 6, -20))
+	var w: float = PropLib.dims("crate").x
+	for layer in [2, 0, 1]:   # (not built in order)
+		for k in 4:
+			var ci2: int = ed.place("prop:crate", Vector3(-20, 0, -15))
+			ed.set_value(ci2, "pos", Vector3(-20.0 + (k % 2) * w, 3.0 + layer * h, -19.5 + w * 0.5 + (k / 2) * w))
+			stack.append([ci2, layer])
+	var bar: int = ed.place("prop:barrel", Vector3(-20, 0, -15))
+	ed.set_value(bar, "pos", Vector3(-20, 3.0 + 3 * h + 0.4, -19.5 + w * 0.5 + w))
+	var side: int = ed.place("prop:crate", Vector3(-20, 0, -15))
+	ed.set_value(side, "rot", Vector3(0, 0, 90))
+	ed.set_value(side, "pos", Vector3(-20.0 + w * 1.5, 3.0 + 3 * h + 0.6 + w * 0.5, -19.5 + w * 0.5))
+	ed.select(stack[0][0])
+	for e in stack.slice(1) + [[bar, 3], [side, 3]]:
+		ed.toggle_member(e[0])
+	ed.group_selected()
+	ed.select(-1)
+	ed.select(stack[5][0])
+	check(ed.members.size() == 13, "one click picks the whole group (%d)" % (ed.members.size() + 1))
+	await frames(3)
+	var flat: Array = stack.map(func(e): return [ed.map["pieces"][e[0]]["pos"][0], ed.map["pieces"][e[0]]["pos"][2]])
+	ed.settle_selected()
+	var off: Array = stack.filter(func(e): return absf(ed.map["pieces"][e[0]]["pos"][1] - e[1] * h) > 0.02)
+	check(off.is_empty(), "Drop brings the whole group down together: three layers of four, each resting on the one below %s" % [stack.map(func(e): return "%d:%.3f" % [e[1], ed.map["pieces"][e[0]]["pos"][1]])])
+	check(flat == stack.map(func(e): return [ed.map["pieces"][e[0]]["pos"][0], ed.map["pieces"][e[0]]["pos"][2]]), "...straight down, none sideways")
+	check(absf(ed.map["pieces"][bar]["pos"][1] - 3 * h) < 0.02 and absf(ed.map["pieces"][side]["pos"][1] - 3 * h - w * 0.5) < 0.02,
+			"...with the barrel and the crate on its side on top (%.3f, %.3f)" % [ed.map["pieces"][bar]["pos"][1] - 3 * h, ed.map["pieces"][side]["pos"][1] - 3 * h - w * 0.5])
+	ed.undo()
+	check(stack.all(func(e): return absf(ed.map["pieces"][e[0]]["pos"][1] - 3.0 - e[1] * h) < 0.002), "...one Ctrl+Z hangs the whole stack back up")
+	ed.map["pieces"][stack[1][0]]["locked"] = true
+	ed.select(stack[5][0])
+	check(ed._settle_ids().size() == 13, "...a locked prop in the group stays out of it (%d)" % ed._settle_ids().size())
+	# Fixed in place: Drop leaves it, and what's above settles on it
+	var fx1: int = ed.place("prop:crate", Vector3(-26, 0, 0))
+	var on1: int = ed.place("prop:crate", Vector3(-26, 0, 0))
+	ed.set_value(fx1, "pos", Vector3(-26, 2, 0))
+	ed.set_value(on1, "pos", Vector3(-26, 6, 0))
+	ed.set_value(fx1, "fixed", true)
+	ed.select(fx1)
+	ed._sync_inspector()
+	check(not ed._rows["buttons2"].get_node("Drop").visible, "no Drop button for a prop fixed in place")
+	ed.members = [on1]
+	await frames(3)
+	ed.settle_selected()
+	check(is_equal_approx(ed.map["pieces"][fx1]["pos"][1], 2.0) and absf(ed.map["pieces"][on1]["pos"][1] - 2.0 - h) < 0.02,
+			"Drop leaves a fixed prop hanging and lands the other on it (%.2f, %.2f)" % [ed.map["pieces"][fx1]["pos"][1], ed.map["pieces"][on1]["pos"][1]])
+	# hell brings its Hellscape, unless a backdrop was chosen
+	ed.map["backdrop"] = "none"
+	ed.set_terrain("hell")
+	check(ed.map["backdrop"] == "hellscape", "picking the hell land picks the Hellscape backdrop (%s)" % ed.map["backdrop"])
+	ed.set_terrain("")
+	ed.map["backdrop"] = "city"
+	ed.set_terrain("hell")
+	check(ed.map["backdrop"] == "city", "...but never over a backdrop somebody chose (%s)" % ed.map["backdrop"])
+	ed.set_terrain("")
+	ed.map["backdrop"] = "none"
+	ed.set_terrain("snowfield")
+	ed.set_terrain("hell")
+	check(ed.map["backdrop"] == "hellscape", "...while the last land's own mountains make way (%s)" % ed.map["backdrop"])
+	si = ed.place("model:city/streetlight", Vector3(0, 0, 25))
 	ed.select(si)
 	check(not ed._rows["buttons2"].get_node("Drop").visible, "...no Drop button for a street light")
 

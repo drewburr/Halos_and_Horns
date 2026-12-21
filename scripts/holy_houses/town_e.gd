@@ -22,6 +22,7 @@
 # hole; the log stack at the back burnt to a charcoal heap; dead brambles, ravens, rubble, spalled brick and cracks.
 extends RefCounted
 
+const CW = preload("res://scripts/cobweb.gd")
 const HH = preload("res://scripts/holy_houses.gd")
 # hell: the town walls are long quads cut round the windows; cut them where they sag too (holy_houses.gd _sliced)
 const SLUMP_SLICED := true
@@ -328,9 +329,9 @@ static func _hell(k, look: int, rng: RandomNumberGenerator) -> void:
 	TA.window_box(k, F, 0.0, 3.836, 1.0, Color(0.2, 0.14, 0.11), false, rng)
 	TA.window_box(k, F, 3.6, 3.836, 1.0, Color(0.2, 0.14, 0.11), false, rng)
 	TA.window_box(k, F, -1.8, 6.986, 1.0, Color(0.2, 0.14, 0.11), false, rng)
-	TA.web(k, TA.P(F, 3.6 - 0.375, 8.54 - 0.006, -0.04), Vector3.RIGHT, Vector3.DOWN, 0.22, 0.18)
-	TA.web(k, TA.P(F, 0.375, 5.39 - 0.006, -0.04), Vector3.LEFT, Vector3.DOWN, 0.2, 0.16)
-	TA.web(k, TA.P(F, L1 - 0.005, 2.247 - 0.006, -0.1), Vector3.LEFT, Vector3.DOWN, 0.22, 0.2)
+	CW.web(k, TA.P(F, 3.6 - 0.375, 8.54 - 0.006, -0.04), Vector3.RIGHT, Vector3.DOWN, 0.22, 0.18)
+	CW.web(k, TA.P(F, 0.375, 5.39 - 0.006, -0.04), Vector3.LEFT, Vector3.DOWN, 0.2, 0.16)
+	CW.web(k, TA.P(F, L1 - 0.005, 2.247 - 0.006, -0.1), Vector3.LEFT, Vector3.DOWN, 0.22, 0.2)
 	# the roof: the split flue, a burnt hole, ravens
 	_flue(k, false, look)
 	TA.roof_hole(k, Vector3(1.3, DECK, 0.9), 1.4, 1.0, rng)
@@ -341,7 +342,7 @@ static func _hell(k, look: int, rng: RandomNumberGenerator) -> void:
 	_logs(k, Bk, -1.8, -0.2, false, rng)
 	TA.boards(k, Bk, -4.05, -2.75, [0.55, 0.98, 1.42, 1.85], 0.03, rng, 2)
 	_rat(k, TA.P(Bk, -1.2, 0.0, 0.75), Vector3(0.5, 0, 0.9).normalized())
-	TA.web(k, TA.P(Bk, -2.9 - 0.005, 2.2 - 0.006, -0.06), Vector3.RIGHT, Vector3.DOWN, 0.2, 0.16)
+	CW.web(k, TA.P(Bk, -2.9 - 0.005, 2.2 - 0.006, -0.06), Vector3.RIGHT, Vector3.DOWN, 0.2, 0.16)
 	var spots := []
 	for i in 10:
 		spots.append(TA.P(F, rng.randf_range(-4.45, -4.12), 0.0, rng.randf_range(0.1, 0.3)))

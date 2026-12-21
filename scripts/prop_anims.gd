@@ -19,6 +19,7 @@ const Armoury = preload("res://scripts/armoury.gd")
 const Band = preload("res://scripts/band.gd")
 const BandMusic = preload("res://scripts/band_music.gd")
 const BandPlayer = preload("res://scripts/band_player.gd")
+const Bookshelves = preload("res://scripts/bookshelves.gd")
 
 # kind -> what the hint says ("E: <verb>")
 const VERBS := {
@@ -38,6 +39,9 @@ const VERBS := {
 	"print": "print a page",   # ("HP" the printer: Dec 11)
 	"disco": "set it spinning / stop it", "carol": "sing a carol", "pelt": "throw snowballs",   # (Dec 13)
 	"foam": "spray foam",   # (Dec 16: the fire extinguisher)
+	# (Dec 20: the bookshelves and bookcases, bookshelves.gd: angels', demons', plain, contemporary, medieval)
+	"flutter": "let a book stretch its wings", "chomp": "let a book bite", "secret": "pull the secret book",
+	"topple": "knock the books over", "rattle": "rattle a chained book",
 }
 
 # The explosives (Ted, Nov 26: "they result in the possessed demon exploding and dying as well... it could even
@@ -145,6 +149,8 @@ static func _build() -> Dictionary:
 	t["snowman_angel"] = {"kind": "carol"}   # (Sara, Dec 13: notes over its head, a choir song)
 	t["snowman_demon"] = {"kind": "pelt"}    # (and the demon throws snowballs)
 	t["fire_extinguisher"] = {"kind": "foam"}   # (Dec 16, Ted's wife: foam out of the nozzle; fire_extinguisher.gd, foam_spray.gd)
+	for id: String in Bookshelves.TYPES:   # (Dec 20: each style its own trick)
+		t[id] = {"kind": Bookshelves.KINDS[Bookshelves.style(id)]}
 	for id: String in Armoury.ROCKETS:
 		t[id] = {"kind": "rocket"}
 	for id: String in Band.SPECS:   # (the instruments: each plays its own part of the band's song, band_music.gd)
