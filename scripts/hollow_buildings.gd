@@ -239,6 +239,7 @@ const HOLY_LIGHTS := ["holy_street_lamp", "hell_street_lamp", "holy_sconce", "he
 	"holy_candelabra", "hell_brazier", "holy_path_light", "hell_path_light",
 	"sconce_modern_updown", "sconce_modern_globes", "sconce_modern_shade", "sconce_medieval_torch", "sconce_medieval_candles", "sconce_medieval_mirror"]
 const Hooks = preload("res://scripts/hooks.gd")
+const RoofSolids = preload("res://scripts/roof_solids.gd")
 const Plants = preload("res://scripts/plants.gd")
 # What grows in the ground (Ted, Dec 2: never a disguise): plants.gd
 const PLANTS := ["bush", "bush_flowering", "flowers_daisies", "flowers_tulips", "fern", "evil_grass", "evil_fingers", "evil_weed", "evil_eyes",
@@ -1228,13 +1229,13 @@ static func make(kind: String, look: int = 0, sign = null) -> Node3D:
 	if kind in WaysideShrine.KINDS:
 		return WaysideShrine.make(kind, look)
 	if kind in CLOUD_HOUSES:
-		return CloudHouses.make(kind, look)
+		return RoofSolids.onto(CloudHouses.make(kind, look), kind, look)
 	if kind in HolyHouses.KINDS:
-		return HolyHouses.make(kind, look)
+		return RoofSolids.onto(HolyHouses.make(kind, look), kind, look)
 	if kind in PearlyCheckpoint.KINDS:
-		return PearlyCheckpoint.make(kind, look)
+		return RoofSolids.onto(PearlyCheckpoint.make(kind, look), kind, look)
 	if kind in HellGate.KINDS:
-		return HellGate.make(kind, look)
+		return RoofSolids.onto(HellGate.make(kind, look), kind, look)
 	if kind in GallowsStocks.KINDS:
 		return GallowsStocks.make(kind, look)
 	if kind in BoneBridge.KINDS:
@@ -1494,6 +1495,7 @@ static func _built(kind: String, look: int) -> Dictionary:
 		mesh.surface_set_material(mesh.get_surface_count() - 1, _mat(m, low))
 		mesh.surface_set_name(mesh.get_surface_count() - 1, "m%d" % int(m))
 	var sz := Vector3(2.0 * maxf(absf(b.lo.x), absf(b.hi.x)), b.hi.y, 2.0 * maxf(absf(b.lo.z), absf(b.hi.z)))
+	RoofSolids.add(kind, look, b.shapes)   # (eaves, cornices, awnings and ridges that were only drawn: Dec 20)
 	var out := {"mesh": mesh, "shapes": b.shapes, "size": sz, "marks": b.marks}
 	_cache[key] = out
 	return out
