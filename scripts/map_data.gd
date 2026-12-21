@@ -431,6 +431,15 @@ static func clean(raw: Dictionary) -> Dictionary:
 			var straight := int(_num(p.get("straight"), 0.0, 15.0, 0.0))   # sides that don't blend (bits N E S W: Ted, Dec 13)
 			if straight > 0:
 				c["straight"] = straight
+			if GroundBlock.takes_bend(GroundBlock.kind_of(c)):   # (a run that curves, or is cut to meet another: Ted, Dec 21, run_bend.gd)
+				var ends: Array = p["cut"] if typeof(p.get("cut")) == TYPE_ARRAY and p["cut"].size() == 2 else [0.0, 0.0]
+				var most: float = GroundBlock.RunBend.MOST_CUT
+				var fits: Array = GroundBlock.RunBend.fit(c["size"][0], c["size"][2], _num(p.get("bend"), -360.0, 360.0, 0.0),
+						_num(ends[0], -most, most, 0.0), _num(ends[1], -most, most, 0.0))
+				if absf(fits[0]) >= 0.01:
+					c["bend"] = snappedf(fits[0], 0.01)
+				if absf(fits[1]) >= 0.01 or absf(fits[2]) >= 0.01:
+					c["cut"] = [snappedf(fits[1], 0.01), snappedf(fits[2], 0.01)]
 			var cells = p.get("cells")
 			if typeof(cells) == TYPE_STRING and cells.length() > 0 and cells.length() <= GroundBlock.MAX_CELLS + 400:
 				var rows: PackedStringArray = cells.split("/")
@@ -577,6 +586,9 @@ static func clean(raw: Dictionary) -> Dictionary:
 			if rep2 > 1 and Models.is_flat(c["model"]):
 				c["repeat2"] = mini(rep2, MAX_GRID / maxi(rep, 1))   # and side by side (a floor pulled out)
 		elif t == "prop":
+			if typeof(p.get("prop")) == TYPE_STRING and "#" in p["prop"]:   # ("jack_o_lantern_grin#1": the palette once offered
+				p = p.duplicate()                                            # a map's lit copies as props of their own, Dec 21)
+				p["prop"] = p["prop"].get_slice("#", 0)
 			if not PropLib.TYPES.has(p.get("prop")):
 				continue
 			c["prop"] = p["prop"]

@@ -552,8 +552,31 @@ static func is_structure(id: String) -> bool:
 	return entry(id).get("kind", "") == "structure"
 
 
+# Names of our own for models whose catalog name is another piece's too (Ted, Dec 21: no two rows of Creative's
+# palette may read the same; tests/test_creative_menus.gd checks).
+const LABELS := {
+	"dungeon/wall": "Wall (dungeon stone)", "restaurant/wall": "Wall (kitchen)",
+	"dungeon/wall_doorway": "Wall doorway (dungeon stone)", "restaurant/wall_doorway": "Wall doorway (kitchen)",
+	"dungeon/wall_half": "Wall half (dungeon stone)", "restaurant/wall_half": "Wall half (kitchen)",
+	"dungeon/wall_window_closed": "Wall window closed (dungeon stone)", "restaurant/wall_window_closed": "Wall window closed (kitchen)",
+	"dungeon/wall_window_open": "Wall window open (dungeon stone)", "restaurant/wall_window_open": "Wall window open (kitchen)",
+	"dungeon/pillar": "Pillar (dungeon)", "halloween/pillar": "Pillar (graveyard)", "halloween/shrine": "Stone shrine (graveyard)",
+	"halloween/candle": "Candle on a dish", "halloween/candle_melted": "Candle melted on a dish",
+	"halloween/candle_triple": "Candle triple on dishes", "halloween/candle_thin": "Candle thin on a dish",
+	"dungeon/plate": "Plate (pewter)", "restaurant/plate": "Plate (white)",
+	"dungeon/plate_small": "Plate small (pewter)", "restaurant/plate_small": "Plate small (white)",
+	"dungeon/table_medium": "Table medium (heavy planks)", "furniture/table_medium": "Table medium (turned legs)",
+	"dungeon/table_small": "Table small (heavy planks)", "furniture/table_small": "Table small (turned legs)",
+	"halloween/bench": "Bench (old plank)", "city/bench": "Park bench", "city/bush": "Bush in a pot",
+	"furniture/chair_A": "Chair A (blue cushion)", "restaurant/chair_A": "Chair A (orange, diner)",
+	"furniture/chair_B": "Chair B (blue cushion)", "restaurant/chair_B": "Chair B (plain wood)",
+	"furniture/chair_stool": "Stool (blue cushion)", "restaurant/chair_stool": "Stool (orange, diner)",
+	"restaurant/crate": "Crate (open, empty)",
+}
+
+
 static func label(id: String) -> String:
-	return entry(id).get("label", id)
+	return LABELS[id] if LABELS.has(id) else entry(id).get("label", id)
 
 
 static func category(id: String) -> String:

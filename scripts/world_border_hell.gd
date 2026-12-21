@@ -213,7 +213,7 @@ void fragment() {
 	} else if (m == 2) {
 		// lava: a crust of plates drifting slowly over it, the molten stuff showing where they part; a pool drifts
 		// across the ground, a fall runs down the face
-		float u = dot(wp.xz - MODEL_MATRIX[3].xz, hz);
+		float u = UV2.y > 0.5 ? UV2.x : dot(wp.xz - MODEL_MATRIX[3].xz, hz);   // (a bent run: run_bend.gd)
 		vec2 lq = top ? wp.xz * 0.9 + vec2(TIME * 0.018, TIME * 0.011) : vec2(u * 1.3, wp.y * 0.55 + TIME * 0.07);
 		vec2 wv = vec2(fbm(lq * 0.5 + vec2(0.0, TIME * 0.008)), fbm(lq * 0.5 + vec2(5.2, -TIME * 0.01)));
 		vec2 r = lq + (wv - 0.5) * 1.3;
@@ -258,7 +258,7 @@ void fragment() {
 	} else if (m == 5) {
 		// rough-hewn blocks in courses, measured from the world's own origin (two piers meeting carry one pattern),
 		// the joints stained with sulphur, scorched at the foot
-		vec2 qw = top ? wp.xz : vec2(dot(wp.xz, hz), wp.y);
+		vec2 qw = top ? wp.xz : vec2(UV2.y > 0.5 ? UV2.x : dot(wp.xz, hz), wp.y);
 		float ch = 0.24;
 		float row = floor(qw.y / ch);
 		float bw = 0.3 + 0.22 * bh(vec2(row, 9.1));

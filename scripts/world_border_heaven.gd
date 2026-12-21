@@ -138,7 +138,7 @@ void fragment() {
 			// courses of blocks, measured from the piece's foot and along the face in world metres (joints carry on across a join)
 			vec2 hz = vec2(-fn.z, fn.x);
 			hz = length(hz) > 0.001 ? normalize(hz) : vec2(1.0, 0.0);
-			float u = dot(wp.xz, hz);
+			float u = UV2.y > 0.5 ? UV2.x : dot(wp.xz, hz);   // (a bent run: metres along it, run_bend.gd)
 			float ch = 0.24;
 			float row = floor(ly / ch);
 			float bw = 0.62 + 0.3 * h2(vec2(row, 3.7));

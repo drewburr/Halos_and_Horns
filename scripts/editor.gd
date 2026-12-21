@@ -88,6 +88,7 @@ var _palette_scroll: ScrollContainer
 var _palette_where: Button     # (RL 27 note 3: also the open list's header, kept at the top: click it to shut that list)
 var _where_section := []      # ...the section it stands for
 var _palette_families := []   # [family button, its section, members [[label, kind]...]] (RL 27: hover for the variants)
+var _palette_hint: Label      # what E does with the prop under the mouse: a line of its own under the list
 var _flyout: PanelContainer
 var _flyout_from: Button
 var _palette_buttons := []     # [button, lowercase search text, its section]
@@ -148,6 +149,13 @@ var _preview: Node3D           # the see-through copy of the armed piece, under 
 var _preview_kind := ""
 var _ext_axis := 0             # pulling a tab: 0 = along the row, 1 = across (floors)
 var _ext_side := 1
+const EditorRun = preload("res://scripts/editor_run.gd")
+var run := EditorRun.new()     # an edging or border being pulled round corners: straight, mitered, curved (Ted, Dec 21)
+var _corner_row: HBoxContainer
+var _radius_row: HBoxContainer
+var _corner_btns := []
+var _corner_radius: SpinBox
+var _corner_syncing := false
 var _corner_id := ""           # lining: the new run started at a corner while pulling a tab (its piece id)
 var _bend_id := ""             # ...and, for a lava moat, the corner piece at the bend (its piece id)
 const CORNER_ANGLE := 30.0     # swing the mouse further off the row than this (degrees) to turn a corner
@@ -1407,6 +1415,7 @@ func begin(kind: String) -> void:
 		_ext_side = 1
 	_corner_id = ""
 	_bend_id = ""
+	var by_key := kind == "extend"
 	if selected < 0:
 		_say("Select a piece first (click it).", 2.0)
 		return
@@ -1419,7 +1428,7 @@ func begin(kind: String) -> void:
 	if kind == "extend" and t in SLABS:   # (V, or the Extend button: the far end of its longer side)
 		kind = "stretch"
 		var ssz := MapData.vec(piece(selected)["size"])
-		_ext_axis = 2 if ssz.x >= ssz.z else 3
+		_ext_axis = 2 if ssz.x >= ssz.z or EditorRun.RunBend.bends(piece(selected)) else 3
 		_ext_side = 1
 	if kind == "stretch" and not t in SLABS and not _is_curb(piece(selected)):
 		return
@@ -1449,6 +1458,8 @@ func begin(kind: String) -> void:
 		return
 	if kind == "stretch":
 		_say("Extending " + piece_name(_drag_piece) + ": move the mouse along it, or out to the side to turn a corner.", 999.0)
+		if by_key:
+			_run_begin()
 		return
 	_say({"move": "Moving", "rotate": "Rotating", "scale": "Resizing"}[kind] + " " + piece_name(_drag_piece) + ".", 999.0)
 
@@ -1614,6 +1625,13 @@ func drag_update(ray_from: Vector3, ray_dir: Vector3, mouse_pos: Vector2) -> voi
 				_say(("Extending %s: %d in a row" % [piece_name(p), r1] if r2 <= 1 else "Extending %s: %d x %d" % [piece_name(p), r1, r2]) + ". Swing out to the side to turn a corner. Let go to finish, Esc to cancel.", 999.0)
 		"stretch" when _is_curb(_drag_piece):
 			_curb_stretch(ray_from, ray_dir, snap)
+		"stretch" when run.on:   # (an edging or border by its end: editor_run.gd)
+			if absf(ray_dir.y) < 0.03:
+				return
+			var on = Plane(Vector3.UP, start.y + float(_drag_piece["size"][1])).intersects_ray(ray_from, ray_dir)
+			if on == null or (on - start).length() > 250.0:
+				return
+			run.aim(on, snap)
 		"stretch":
 			# A slab (ground block, sidewalk, edging) pulled by one side: that side follows the mouse and the
 			# opposite one stays put. Pulled by an END (the tab at the end of a run, or any tab of a square
@@ -1820,6 +1838,10 @@ func _end_drag(keep: bool) -> void:
 	_corner_id = ""
 	var bend := _bend_id
 	_bend_id = ""
+	var more: Array = run.added().duplicate() if run.on else []   # (the pieces a run pulled round corners added)
+	run.stop()
+	if not more.is_empty():
+		corner = more[-1]
 	if keep:
 		var changed := before != JSON.stringify(map)
 		if online:   # (others' edits change the map too: only our own piece counts)
@@ -1855,6 +1877,8 @@ func _end_drag(keep: bool) -> void:
 			var ck: int = map["pieces"].find(piece_by_id(corner))
 			if ck >= 0:
 				_drop_piece(ck)
+		for id in more:
+			run_drop(id)
 		if bend != "":   # (and a moat's bend)
 			var bk: int = _index_of_id(bend)
 			if bk >= 0:
@@ -1867,6 +1891,90 @@ func _end_drag(keep: bool) -> void:
 		_say("Canceled.", 1.5)
 	_sync_inspector()
 	_after_change()
+
+
+# ---- an edging or border pulled round corners (editor_run.gd; Ted, Dec 21) ----
+
+func _run_begin() -> void:
+	if EditorRun.fits(_drag_piece) and _slab_end(_drag_piece, _ext_axis):
+		run.ed = self
+		run.begin(_drag_piece, _ext_axis, _ext_side)
+
+
+# One piece of the run as it now stands: put it in the map, or change it only if it is different.
+func run_put(q: Dictionary, first: bool) -> void:
+	var k := selected if first else _index_of_id(str(q["id"]))
+	var c := _cleaned_piece(q)
+	if k < 0:
+		map["pieces"].append(c)
+		nodes.append(_make_node(c, map["pieces"].size() - 1))
+	elif piece(k) != c:
+		map["pieces"][k] = c
+		_refresh_piece(k)
+
+
+func run_drop(id: String) -> void:
+	var k := _index_of_id(id)
+	if k >= 0:
+		_drop_piece(k)
+
+
+func run_say(text: String) -> void:
+	_say(text, 999.0)
+
+
+# Straight, mitered or curved corners: C, or the buttons in the panel; as it is being pulled, or before.
+func set_corners(style: int) -> void:
+	run.ed = self
+	run.set_style(style)
+	if not run.on and selected >= 0 and EditorRun.fits(piece(selected)):
+		_say("Corners: %s. Pull an end tab (or V) to extend it." % EditorRun.NAMES[style], 4.0)
+	_sync_corners()
+
+
+func _sync_corners() -> void:
+	if _corner_row == null:
+		return
+	var fits: bool = selected >= 0 and EditorRun.fits(piece(selected))
+	_corner_row.visible = fits
+	_radius_row.visible = fits and run.style == EditorRun.CURVE
+	if not fits:
+		return
+	for i in 3:
+		(_corner_btns[i] as Button).set_pressed_no_signal(run.style == i)
+	_corner_syncing = true   # (raising the least it takes would otherwise set the radius to it)
+	_corner_radius.min_value = snappedf(EditorRun.RunBend.least_radius(EditorRun._thick(piece(selected))) + 0.049, 0.05)
+	_corner_radius.set_value_no_signal(run.radius_for(piece(selected)))
+	_corner_syncing = false
+
+
+func _build_corners(parent: Control) -> void:
+	_corner_row = HBoxContainer.new()
+	_corner_row.name = "Corners"
+	_label(_corner_row, "Corners (C)")
+	var one := ButtonGroup.new()
+	for i in 3:
+		var b := _small_button(_corner_row, EditorRun.NAMES[i], set_corners.bind(i))
+		b.toggle_mode = true
+		b.button_group = one
+		b.tooltip_text = ["Extending round a corner lays the second piece square across the end of the first, as always",
+				"Extending round a corner cuts both pieces to one clean seam, at any 15 degrees",
+				"Extending bends the piece along an arc: set the radius, and pull it round"][i]
+		_corner_btns.append(b)
+	parent.add_child(_corner_row)
+	_radius_row = HBoxContainer.new()
+	_label(_radius_row, "Curve radius")
+	_corner_radius = SpinBox.new()
+	_corner_radius.name = "Radius"
+	_corner_radius.suffix = "m"
+	_corner_radius.step = 0.05
+	_corner_radius.max_value = 100.0
+	_corner_radius.value_changed.connect(func(v: float):
+		if not _corner_syncing and selected >= 0 and EditorRun.fits(piece(selected)):
+			run.ed = self
+			run.set_radius(piece(selected), v))
+	_radius_row.add_child(_corner_radius)
+	parent.add_child(_radius_row)
 
 
 # (Ted, Nov 29: "would it be possible to add a much more smooth placement if you're holding shift while moving
@@ -1915,6 +2023,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		elif mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT] and _mouse_over_ui():
 			pass   # (Ted, Dec 2: scrolling a list past its end went on to zoom the view: the wheel over a panel is the panel's)
+		elif mb.pressed and run.on and run.style == EditorRun.CURVE and mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			run.wheel(1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1, mb.alt_pressed)   # (a curve's radius as it is pulled)
+			_sync_corners()
+			get_viewport().set_input_as_handled()
 		elif mb.pressed and mb.shift_pressed and not mb.alt_pressed and not mb.ctrl_pressed and _moving() \
 				and mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			change_fly_speed(1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else -1)   # (while flying about: how fast)
@@ -1988,6 +2100,17 @@ func _key(ev: InputEventKey) -> void:
 			KEY_L: (PowerLinks.unlink_selected(self) if ev.shift_pressed else PowerLinks.link_selected(self))   # (powerables)
 			KEY_S: save()
 			_: handled = false
+	elif run.on and k in [KEY_C, KEY_SPACE, KEY_BACKSPACE]:
+		if ev.echo:
+			pass
+		elif k == KEY_C:
+			set_corners((run.style + 1) % 3)
+		elif k == KEY_BACKSPACE:
+			run.drop_leg()
+			_sync_inspector()
+		else:
+			run.keep_leg()
+			_sync_inspector()
 	elif drag != "":
 		match k:
 			KEY_X: set_axis("x")
@@ -2010,6 +2133,7 @@ func _key(ev: InputEventKey) -> void:
 			KEY_R: begin("rotate")
 			KEY_T: begin("scale")
 			KEY_V: begin("extend")
+			KEY_C when selected >= 0 and EditorRun.fits(piece(selected)): set_corners((run.style + 1) % 3)
 			KEY_L: _toggle_local()
 			KEY_K: toggle_locked()   # (lock / unlock the selection: Ted, Dec 15)
 			KEY_F: focus_selected()
@@ -2291,6 +2415,12 @@ func _slab_tabs(p: Dictionary) -> Array:
 	if (xf.basis * Vector3.UP).y < 0.9:
 		return []
 	var lift := Vector3.UP * (sz.y + 0.2)
+	if EditorRun.RunBend.bends(p):   # (a curve or a cut corner is pulled on from its ends)
+		var ends := []
+		for s: int in [1, -1]:
+			var at: Vector2 = EditorRun.RunBend.end(p, s)[0]
+			ends.append([2, s, xf * Vector3(at.x, 0, at.y) + lift])
+		return ends
 	return [[2, 1, xf * Vector3(sz.x * 0.5, 0, 0) + lift], [2, -1, xf * Vector3(-sz.x * 0.5, 0, 0) + lift],
 			[3, 1, xf * Vector3(0, 0, sz.z * 0.5) + lift], [3, -1, xf * Vector3(0, 0, -sz.z * 0.5) + lift]]
 
@@ -2358,12 +2488,17 @@ func _curb_stretch(ray_from: Vector3, ray_dir: Vector3, snap: bool) -> void:
 # Is this tab at an END of the slab (the end of a run, or any side of a square piece)? Ends can turn corners;
 # the tabs on a run's long sides just make it wider.
 func _slab_end(p: Dictionary, axis_index: int) -> bool:
+	if EditorRun.RunBend.bends(p):
+		return axis_index == 2
 	var sz := MapData.vec(p["size"])
 	return (sz.x >= sz.z * 0.95) if axis_index == 2 else (sz.z >= sz.x * 0.95)
 
 
 # Which way a tab points, out from its piece.
 func _tab_out(p: Dictionary, axis_index: int, side: int) -> Vector3:
+	if axis_index == 2 and EditorRun.RunBend.bends(p):
+		var turn: float = EditorRun.RunBend.end(p, side)[1]
+		return Basis.from_euler(MapData.rot_rad(p)) * Vector3(cos(turn), 0, sin(turn))
 	if axis_index >= 2:
 		return Basis.from_euler(MapData.rot_rad(p)) * (Vector3.RIGHT if axis_index in [2, 4] else Vector3.BACK) * float(side)
 	return (_ext_steps(p)[axis_index] as Vector3).normalized() * float(side)
@@ -2388,6 +2523,8 @@ func pull_tab(axis_index: int, side: int) -> void:
 	_ext_side = side
 	_grabbing = true   # (letting go of the mouse finishes it)
 	_say("Extending " + piece_name(piece(selected)) + ": pull it out (or back in), or swing out to the side to turn a corner. Let go to finish, Esc to cancel.", 999.0)
+	if how == "stretch":
+		_run_begin()
 
 
 # Stone floor tiles: the ones a paving block can stand in for.
@@ -2541,6 +2678,8 @@ func _trim_box(p: Dictionary) -> Array:
 
 # A piece's own corners (lowest, highest) around its position, in its own turn.
 func _trim_local(p: Dictionary) -> Array:
+	if EditorRun.RunBend.bends(p):
+		return []
 	if p["type"] == "ground":
 		var g := MapData.vec(p["size"])
 		return [Vector3(-g.x * 0.5, 0, -g.z * 0.5), Vector3(g.x * 0.5, g.y, g.z * 0.5)]
@@ -4287,6 +4426,12 @@ func _build_ui() -> void:
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	lcol.add_child(scroll)
 	_palette_scroll = scroll
+	_palette_hint = Label.new()   # (always there, so nothing jumps as it fills and empties)
+	_palette_hint.name = "PaletteHint"
+	_palette_hint.clip_text = true
+	_palette_hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_palette_hint.add_theme_color_override("font_color", Color(1.0, 0.86, 0.42))
+	lcol.add_child(_palette_hint)
 	var pal := VBoxContainer.new()
 	pal.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(pal)
@@ -4410,7 +4555,7 @@ func _build_ui() -> void:
 		built_in.append([GroundBlock.label(gk), "ground:" + gk, gcats])
 	built_in.append(["Light", "light", ["Lighting"]])
 	# (Structures first: Ted, Dec 2)
-	for group in [["Structures", Models.ids("structure"), "model:"], ["Props", PropLib.type_names().filter(PropLib.in_palette), "prop:"]]:
+	for group in [["Structures", Models.ids("structure"), "model:"], ["Props", PropLib.type_names().filter(func(t: String) -> bool: return PropLib.in_palette(t) and not "#" in t), "prop:"]]:   # ("x#1", a lit copy a map registered, is not another prop: Ted's two pairs of jack-o'-lanterns, Dec 21)
 		var entries := []   # [label, kind, cats]
 		for t in group[1]:
 			if group[2] == "prop:":
@@ -4990,6 +5135,9 @@ func _build_ui() -> void:
 	pv2.tooltip_text = "The same, for every floor on the map made of this tile"
 	acts.add_child(brow)
 	acts.move_child(brow, 0)
+	_build_corners(acts)
+	acts.move_child(_corner_row, 1)
+	acts.move_child(_radius_row, 2)
 	_rows["buttons"] = brow
 	var brow2 := HBoxContainer.new()
 	_small_button(brow2, "Delete", delete_selected)
@@ -5127,14 +5275,19 @@ func _piece_button(parent: Control, text: String, kind: String) -> Button:
 		b.icon = load(thumb)
 		b.add_theme_constant_override("icon_max_width", 48)
 		b.custom_minimum_size.y = 52
-	b.tooltip_text = text
+	# (no tooltip: it only repeated the name, over the very pictures you were choosing from: Ted, Dec 21)
 	var switchable := kind.begins_with("prop:") and not PropLib.PropAnims.entry(kind.substr(5)).is_empty()
 	if switchable:
 		# (Ted, Nov 29: "a * or something which indicates very clearly that it is an animatable prop")
 		b.text = " %s %s" % [_switch_mark(), text]
 		b.add_theme_color_override("font_color", Color(1.0, 0.86, 0.42))
 		b.add_theme_color_override("font_hover_color", Color(1.0, 0.93, 0.62))
-		b.tooltip_text = "%s\n%s Does something in a round. E: %s" % [text, _switch_mark(), PropLib.PropAnims.verb(kind.substr(5))]
+		# what E does, on the line at the foot of the palette while the mouse is on it
+		b.set_meta("hint", "%s E in a round: %s" % [_switch_mark(), PropLib.PropAnims.verb(kind.substr(5))])
+		b.mouse_entered.connect(func(): _palette_hint.text = b.get_meta("hint"))
+		b.mouse_exited.connect(func():
+			if _palette_hint.text == b.get_meta("hint"):
+				_palette_hint.text = "")
 	return b
 
 
@@ -5143,7 +5296,6 @@ func _palette_family(sec: VBoxContainer, row: Dictionary, cat: String) -> void:
 	var members: Array = row["members"]
 	var b := _piece_button(sec, str(row["label"]), str(members[0][1]))
 	b.text = " %s   ▸ %d" % [row["label"], members.size()]
-	b.tooltip_text = "%s: %s\nHover to choose" % [row["label"], ", ".join(members.map(func(m): return str(m[0])))]
 	for c in b.pressed.get_connections():
 		b.pressed.disconnect(c["callable"])
 	b.pressed.connect(func(): open_flyout(b, members))
@@ -5791,6 +5943,7 @@ func _sync_inspector() -> void:
 	_rows["rot"].visible = t in ROTATES
 	_rows["size"].visible = _resizable(p)
 	_extend_button.visible = t == "model" or t in SLABS or _is_moat(p)
+	_sync_corners()
 	_rows["buttons2"].get_node("TrimWalls").visible = t == "ground" or (t == "model" and Models.is_flat(str(p.get("model", ""))))
 	_rows["buttons2"].get_node("Drop").visible = not _settle_ids().is_empty()
 	var into := _ground_for(str(p.get("model", ""))) if t == "model" else ""
@@ -6208,6 +6361,8 @@ func shortcuts() -> Array:
 			out = [["Let go", "drop it"]]
 		if drag in ["move", "rotate", "scale"]:
 			out += [["X / Y / Z", "one axis only"], ["L", "its own axes / the map's"]]
+		if run.on:
+			out += run.hints()
 		out.append(["Shift or Alt", "no snapping"])
 		if not _grabbing:
 			out.append(["Click or Enter", "done"])
@@ -6250,6 +6405,8 @@ func shortcuts() -> Array:
 		out.append(["T", "resize"])
 	if (t == "model" or t in SLABS or _is_moat(p)) and not locked:
 		out.append(["V or drag a tab", "extend"])
+		if EditorRun.fits(p):
+			out.append(["C", "corners: %s" % EditorRun.NAMES[run.style].to_lower()])
 	if t in ROTATES and not locked:
 		out.append(["Shift-wheel", "turn"])
 	if sculpt.is_empty() and not _can_paint() and not locked and (t in ["model", "block", "cylinder", "ice", "water", "sidewalk", "window", "ground", "portal", "effect", "prop"]
