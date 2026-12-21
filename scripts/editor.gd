@@ -555,6 +555,7 @@ func _make_node(p: Dictionary, i: int) -> Node3D:
 			_add_pick_box(n, Vector3(3.2, 2.0, 3.2))
 		"angel_spawn", "demon_spawn":
 			_add_marker(n, t == "angel_spawn")
+	HollowBuildings.Plants.pickable(n)   # (hedges and water plants too: brush.gd leaves them no body to click)
 	root.add_child(n)
 	n.position = MapData.vec(p["pos"])
 	if t in ROTATES:

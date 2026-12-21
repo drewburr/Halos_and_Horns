@@ -587,6 +587,8 @@ func _run() -> void:
 			"blown up during the hiding time: you're an angel held still, the camera staying on the blast")
 	player.end_linger(player.linger_go)
 	await frames(3)
+	await process_frame   # (the blindfold goes on with a drawn frame; a busy PC fits several physics steps in one)
+	await process_frame
 	check(player.frozen and main.blind_rect.visible, "...then blindfolded until the hunt starts")
 	main._blast_seen = {}
 	main.blind_rect.visible = false

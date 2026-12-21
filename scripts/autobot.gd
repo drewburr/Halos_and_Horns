@@ -5,6 +5,8 @@
 # Prints "BOT: ..." lines that the multiplayer test reads.
 # Options: --skills=cherub,vacuum (that side's loadout). --cheat=teleport,fly tries to jump
 # out of bounds once, and/or to fly forever (the host should refuse both).
+# tests/test_next_round.sh: --play-rounds=N (stay for N rounds before --quit-after-round), --ready-from=N (press Ready
+# between rounds, once N are over), --random-looks (three saved looks a team and the Wardrobe's random look switch on).
 # tests/test_fall_net.sh: --drop-probe (a demon that flies up, lets go and falls, again and again),
 # --watch-falls (measures how smoothly everyone else's falls are drawn here), --fps=N (draw at most N a second).
 extends Node
@@ -40,6 +42,31 @@ var _fly_time := 0.0
 var _possess_target: Node3D = null
 var _possess_tries := 0.0
 var _used := {}                # skills we've already logged using
+
+
+var _rounds_over := 0          # (--play-rounds, --ready-from)
+var _ready_said := false
+
+
+func _ready() -> void:
+	if options.has("random-looks"):   # (before we host or join: the first round has one too)
+		main.wardrobe_presets = []
+		for team in ["angel", "demon"]:
+			for m in main.Characters.matching_sets(team).slice(0, 3):
+				main.wardrobe_presets.append({"name": m[0], "team": team, "outfit": main.Characters.clean_outfit(m[1], team)})
+			main.shuffle_looks[team] = true
+
+
+func _between_rounds() -> void:
+	if main.state != main.State.LOBBY or main.next_round.kind != main.next_round.COUNTING:
+		_ready_said = false
+		return
+	if not _ready_said:
+		_ready_said = true
+		log_line("next round in %d s" % roundi(main.next_round.seconds_left()))
+		if _rounds_over >= int(options.get("ready-from", "1000")):
+			log_line("ready")
+			main.next_round.press()
 
 
 func log_line(text: String) -> void:
@@ -93,12 +120,14 @@ func _physics_process(delta: float) -> void:
 		main.set_outfits(plain)
 	_worn_time = _worn_time + delta if main.state in [main.State.HIDING, main.State.HUNTING] else 0.0
 	# Quit a couple of seconds after the round ends (--quit-after-round).
+	_between_rounds()
 	if main.state == main.State.ENDED and not _logged_end:
 		_logged_end = true
+		_rounds_over += 1
 		log_line("round over: " + main.center_label.text.split("\n")[0])
 	if main.state != main.State.ENDED:
 		_logged_end = false
-	if options.has("quit-after-round") and main.state == main.State.ENDED and not _quitting:
+	if options.has("quit-after-round") and main.state == main.State.ENDED and not _quitting and _rounds_over >= int(options.get("play-rounds", "1")):
 		_quitting = true
 		if main.net and main.net.is_host:
 			log_line("host blocked: " + str(main.net.cheat_log))
@@ -126,6 +155,11 @@ func _physics_process(delta: float) -> void:
 		var a := randf() * TAU
 		_wander_dir = Vector2(cos(a), sin(a))
 		log_line("now playing as " + main.role)
+		if options.has("random-looks"):
+			log_line("round %d: wearing %s" % [_rounds_over + 1, main.player.outfits["demon"]["head"]])
+			if main.net.is_host:
+				for id in main.net.peers:
+					log_line("round %d: host has %s in %s" % [_rounds_over + 1, main.net.peers[id]["name"], main.net.peers[id]["outfits"]["demon"]["head"]])
 	if not main.in_online_round():
 		p.test_input = {}
 		if main.state == main.State.LOBBY:
@@ -155,9 +189,20 @@ func _physics_process(delta: float) -> void:
 			var pr: Node3D = main.props[i]
 			print("prop-rest %d %.2f %.2f %.2f up %.2f from %.2f" % [i, pr.global_position.x, pr.global_position.y, pr.global_position.z,
 					pr.global_basis.y.normalized().y, main.PLACED_PROPS[i][1].y])
+		for r in main.net.remotes.values():
+			if r.team == "demon" and r.form != "":
+				print("demon-rest %s %.2f %.2f %.2f" % [r.form, r.global_position.x, r.global_position.y, r.global_position.z])
 	if options.has("drop-probe") and main.role == "demon":
 		_drop_probe(delta, p)
 		return
+	if options.has("possess") and not _used.has("possess-at") and _role_time > 4.0:
+		# (tests/test_stack_net.sh: take over the map's prop number N, from wherever we are; the host checks how far)
+		_used["possess-at"] = true
+		var it: Node3D = main.props[int(options["possess"])]
+		p.skill_used.emit("possess", p.global_position, Vector3.FORWARD, it.global_position, int(options["possess"]))
+	if options.has("possess") and not _used.has("possess-report") and _role_time > float(options.get("report-props", "12")):
+		_used["possess-report"] = true
+		print("possessed-rest %s %.2f %.2f %.2f" % [p.possessed_type, p.global_position.x, p.global_position.y, p.global_position.z])
 	if options.has("walk-into") and _role_time > 4.0 and _role_time < 9.0:
 		# (tests/test_stack_net.sh: run at the map's prop number N, from here on our own legs, for five seconds)
 		var into: Node3D = main.props[int(options["walk-into"])]

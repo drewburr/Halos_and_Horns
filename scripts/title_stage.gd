@@ -12,6 +12,7 @@ const PropLib = preload("res://scripts/prop_library.gd")
 const Effects = preload("res://scripts/effects.gd")
 const FrameProbe = preload("res://scripts/frame_probe.gd")
 const OffMain = preload("res://scripts/off_main.gd")
+const FirstDraw = preload("res://scripts/first_draw.gd")
 
 var still := false                  # a still picture (make_splash): no drifting, no gags
 var angel: Node3D
@@ -213,6 +214,8 @@ static func ground_y(p: Vector3) -> float:
 
 
 func _beat(what: String) -> void:
+	if not still:
+		FirstDraw.hide(self)   # (what was just put in: title_screen.gd shows it all once the set stands)
 	FrameProbe.note("")
 	print("title stage: %s %d ms" % [what, Time.get_ticks_msec() - _beat_ms])
 	await get_tree().process_frame

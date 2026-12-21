@@ -1,0 +1,325 @@
+# A map comes out the same however it is built: at once on the main thread; its pieces made on a worker behind the
+# loading screen (main._map_work, Dec 20); with what map_cache.gd keeps on disk being written; with it read back; with only
+# half of it there; and with it damaged. Every node of the two worlds is compared in order: class, place, every
+# mesh's vertices, every collision shape, every MultiMesh, the materials' shaders and values, and the numbers the game
+# keeps about the map (keep-clear spots, props, shrine). Then a round's props laid out on it, each kind made ahead or not
+# (props_ahead.gd, Dec 21). Meshes are kept for the whole run once made, so each way is
+# built in a game of its own (this script again, with --dump=).
+#   godot --headless -s res://tests/test_map_same.gd                    (a map of its own, hills and all)
+#   godot --headless -s res://tests/test_map_same.gd -- <map.json> ...  (these too)
+#   godot --headless -s res://tests/test_map_same.gd -- --all           (every building kind and look, every model: ~10 min)
+extends SceneTree
+
+const MapData = preload("res://scripts/map_data.gd")
+const MapCache = preload("res://scripts/map_cache.gd")
+const PropsAhead = preload("res://scripts/props_ahead.gd")
+var DIR := "user://map_cache_test_%d/" % OS.get_process_id()
+
+var main: Node
+var failures := 0
+var _hashes := {}   # resource -> its hash (they are shared by many nodes)
+
+
+func _initialize() -> void:
+	main = load("res://main.tscn").instantiate()
+	root.add_child(main)
+	_run.call_deferred()
+
+
+func check(cond: bool, what: String) -> void:
+	print(("PASS  " if cond else "FAIL  ") + what)
+	if not cond:
+		failures += 1
+
+
+# One of nearly everything that is made a different way: hills, rounded and hand-built models, walk-ins, colours, rows.
+func _own_map() -> Dictionary:
+	var m := MapData.empty_map("Same")
+	m["terrain"] = main.Terrain.generate("meadow", float(m["size"]), 7)
+	var at := 0
+	var put := func(p: Dictionary) -> void:
+		p["pos"] = [(at % 6) * 8.0 - 20.0, 0.0, (at / 6) * 8.0 - 20.0]
+		p["rot"] = [0, at * 25, 0]
+		at += 1
+		m["pieces"].append(p)
+	put.call({"type": "shrine"})
+	for id in ["dungeon/barrel_large", "dungeon/rubble_half", "medieval/building_well_blue", "city/building_A_withoutBase", "city/car_taxi"]:
+		put.call({"type": "model", "model": id, "size": [1, 1, 1], "look": 1})
+	put.call({"type": "model", "model": "dungeon/wall", "size": [1, 1, 1], "repeat": 6})
+	put.call({"type": "model", "model": "dungeon/wall", "size": [1.5, 1, 1], "color": "#4080c0"})
+	for k in ["ruin", "cottage", "disco_ball", "oak", "bone_bridge", "hell_well", "fountain"]:
+		put.call({"type": "building", "kind": k, "look": 1, "size": [1, 1, 1]})
+	put.call({"type": "building", "kind": "ruin", "look": 2, "size": [1, 1, 1]})
+	put.call({"type": "bouncy_super"})
+	put.call({"type": "ground", "kind": "grass", "size": [6, 0.3, 6]})
+	for k in main.PropLib.scatter_names():   # (every kind of prop a round may have)
+		put.call({"type": "prop", "prop": k})
+	return m
+
+
+func _run() -> void:
+	for i in 10:
+		await process_frame
+	var how := ""
+	var into := ""
+	var files := []
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--dump="):
+			how = a.get_slice("=", 1)
+		elif a.begins_with("--dir="):
+			DIR = a.trim_prefix("--dir=")
+		elif a.begins_with("--into="):
+			into = a.trim_prefix("--into=")
+		else:
+			files.append(a)
+	if how != "":
+		await _dump(how, into, files[0])
+		quit()
+		return
+	var own := ProjectSettings.globalize_path("user://same_test_map_%d.json" % OS.get_process_id())
+	var f := FileAccess.open(own, FileAccess.WRITE)
+	f.store_string(JSON.stringify(_own_map()))
+	f.close()
+	if "--all" in files:
+		files.erase("--all")
+		files.append_array(_catalog_maps())
+	for file in [own] + files:
+		var got := {}
+		var kept := false
+		_empty(DIR)
+		for w in ["once", "worker", "write", "read", "half", "damaged"]:
+			if w == "half":
+				var i := 0
+				for n in DirAccess.get_files_at(DIR):
+					i += 1
+					if i % 2 == 0:
+						DirAccess.remove_absolute(DIR.path_join(n))
+			if w == "damaged":
+				_damage(DIR)
+			var to := ProjectSettings.globalize_path("user://same_test_%d_%s.txt" % [OS.get_process_id(), w])
+			DirAccess.remove_absolute(to)
+			var said := []
+			OS.execute(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"), "-s", "res://tests/test_map_same.gd", "--",
+					"--dump=" + w, "--into=" + to, "--dir=" + DIR, file], said, true)
+			var text := "\n".join(PackedStringArray(said))
+			if "SCRIPT ERROR" in text:
+				print(text.substr(text.find("SCRIPT ERROR"), 1200))
+			check(not "SCRIPT ERROR" in text, "%s: no script errors (%s)" % [str(file).get_file(), w])
+			var cache := str(said).get_slice("cache: ", 1).get_slice("written", 0)
+			if w == "write":
+				kept = not cache.contains(", 0 ")
+			if w == "write" and file == own:
+				check(kept, "%s: some of it kept on disk (%s)" % [str(file).get_file(), cache])
+			elif w == "read" and kept:   # (a map of nothing slow has nothing to keep)
+				check(not cache.begins_with("0 "), "%s: read back (%s)" % [str(file).get_file(), cache])
+			elif w == "damaged":
+				check(cache.begins_with("0 "), "%s: damaged files are not read (%s)" % [str(file).get_file(), cache])
+			got[w] = FileAccess.get_file_as_string(to).split("\n", false)
+			DirAccess.remove_absolute(to)
+		check(got["once"].size() > 20, "%s: built" % str(file).get_file())
+		if file.get_file().begins_with("catalog_"):
+			DirAccess.remove_absolute(file)
+		for w in ["worker", "write", "read", "half", "damaged"]:
+			_same(got["once"], got[w], "%s (%s)" % [str(file).get_file(), w])
+	_empty(DIR)
+	DirAccess.remove_absolute(own)
+	DirAccess.remove_absolute(DIR)
+	print("\n%s: %d failure(s)" % ["ALL PASSED" if failures == 0 else "FAILURES", failures])
+	quit(1 if failures else 0)
+
+
+# In a game of its own: the map built `how`, written down line by line.
+func _dump(how: String, into: String, file: String) -> void:
+	MapCache.enabled = how in ["write", "read", "half", "damaged"]
+	MapCache.dir = DIR
+	Engine.time_scale = 0.0   # (nothing that turns gets further in one than in the other)
+	if how == "once":
+		main.load_map(MapData.load_file(file), file)
+		main.world_root.process_mode = Node.PROCESS_MODE_DISABLED
+	else:
+		main._settings.set_value("maps", "last", file)
+		main._map_later = "waiting"
+		main._map_work()
+		main._map_hurry = true
+		var t := Time.get_ticks_msec()
+		while main.map_pending() and Time.get_ticks_msec() - t < 300000:
+			await process_frame
+			main.world_root.process_mode = Node.PROCESS_MODE_DISABLED
+	if how != "once":
+		for n: Node in PropsAhead.make(PropsAhead.left(main.PLACED_PROPS, true), 600000):   # (what the menus and the lobby do bit by bit)
+			n.free()
+	for i in 5:   # (the sky settles: the scenery takes its light from it)
+		await process_frame
+	var f := FileAccess.open(into, FileAccess.WRITE)
+	f.store_string("\n".join(_world()))
+	f.close()
+	print("cache: %d read, %d written" % [MapCache.hits, MapCache.misses])
+
+
+func _empty(d: String) -> void:
+	if DirAccess.dir_exists_absolute(d):
+		for n in DirAccess.get_files_at(d):
+			DirAccess.remove_absolute(d.path_join(n))
+
+
+# Every kept file spoiled: cut short, one byte changed, or emptied.
+func _damage(d: String) -> void:
+	var i := 0
+	for n in DirAccess.get_files_at(d):
+		var b := FileAccess.get_file_as_bytes(d.path_join(n))
+		if i % 3 == 0:
+			b = b.slice(0, b.size() / 2)
+		elif i % 3 == 1:
+			b[b.size() / 2] ^= 255
+		else:
+			b = PackedByteArray()
+		var f := FileAccess.open(d.path_join(n), FileAccess.WRITE)
+		f.store_buffer(b)
+		f.close()
+		i += 1
+
+
+# Every building kind in every look, every model in a few, on flat land: maps of 150 pieces.
+func _catalog_maps() -> Array:
+	var pieces := []
+	for k in main.HollowBuildings.KINDS:
+		for look in 4:
+			pieces.append({"type": "building", "kind": k, "look": look, "size": [1, 1, 1]})
+	for id in main.Models.ids():
+		for look in [0, 3]:
+			pieces.append({"type": "model", "model": id, "look": look, "size": [1, 1, 1]})
+	var out := []
+	while not pieces.is_empty():
+		var m := MapData.empty_map("Catalog %d" % out.size())
+		for i in mini(150, pieces.size()):
+			var p: Dictionary = pieces.pop_back()
+			p["pos"] = [(i % 13) * 4.0 - 24.0, 0.0, (i / 13) * 4.0 - 24.0]
+			p["rot"] = [0, 0, 0]
+			m["pieces"].append(p)
+		var to := ProjectSettings.globalize_path("user://catalog_%d_%d.json" % [OS.get_process_id(), out.size()])
+		var f := FileAccess.open(to, FileAccess.WRITE)
+		f.store_string(JSON.stringify(m))
+		f.close()
+		out.append(to)
+	return out
+
+
+func _same(a: Array, b: Array, what: String) -> void:
+	var bad := 0
+	for i in mini(a.size(), b.size()):
+		if a[i] != b[i]:
+			bad += 1
+			if bad <= 5:
+				print("      %d: %s\n      -> %s" % [i, a[i], b[i]])
+	check(a.size() == b.size() and bad == 0, "%s: %d parts, the same as built at once (%d differ)" % [what, a.size(), bad + absi(a.size() - b.size())])
+
+
+# The world as a list of lines, a node each.
+func _world() -> Array:
+	var out := []
+	_node(main.world_root, "", out)
+	out.append("structures %s" % hash(var_to_str(main.structures)))
+	out.append("props %s" % hash(var_to_str(main.PLACED_PROPS)))
+	out.append("shrine %s" % main.SHRINE_POS)
+	main._reset_round_props(4321)
+	main.round_root.process_mode = Node.PROCESS_MODE_DISABLED
+	out.append("round's props %d" % main.props.size())
+	_node(main.round_root, "round", out)
+	return out
+
+
+# (`moving`: under something that animates itself by the clock: a swing, a mirror ball. Its parts' shapes and meshes still
+# count, where they are at that moment doesn't.)
+func _node(n: Node, path: String, out: Array, moving := false) -> void:
+	moving = moving or n.has_method("_process") or n.has_method("_physics_process")
+	var line := "%s/%s" % [path, n.get_class()]
+	if n.get_script() != null:
+		line += "(%s)" % str(n.get_script().resource_path).get_file()
+	if not n.name.begins_with("@"):
+		line += " '%s'" % n.name.rstrip("0123456789")
+	line += " groups %s" % str(n.get_groups().filter(func(g): return not str(g).begins_with("_")))
+	if n is Node3D and not moving:
+		line += " %s %s" % [n.transform, n.visible]
+	if n is CollisionObject3D:
+		line += " layers %d %d" % [n.collision_layer, n.collision_mask]
+	if n is CollisionShape3D:
+		line += " shape %s %s" % [_res(n.shape), n.disabled]
+	if n is GeometryInstance3D and not moving:
+		line += " over %s %s cast %d" % [_res(n.material_override), _res(n.material_overlay), n.cast_shadow]
+	if n is MeshInstance3D:
+		line += " mesh %s" % _res(n.mesh)
+	if n is MultiMeshInstance3D:
+		line += " multi %s" % _res(n.multimesh)
+	if n is Light3D and not moving:
+		line += " light %s %.4f" % [n.light_color, n.light_energy]
+	out.append(line)
+	if path != "" and n.get_children().any(func(c): return c.has_method("_process") or c.has_method("_physics_process")):
+		moving = true   # (moved by the one beside it: a swing's seat)
+	for c in n.get_children():
+		_node(c, path.right(60) + "/" + str(c.get_index()), out, moving)
+
+
+# A surface's numbers whatever order its corners are listed in: SurfaceTool lists them by a hash that takes in the
+# smoothing group, and those are counted on from piece to piece (kitchen_parts.gd `grp`), so the order hangs on what was
+# made before. Where the corners are, their normals, colours and UVs don't.
+func _arrays(arr: Array) -> String:
+	var s := ""
+	for i in arr.size():
+		var a = arr[i]
+		if a == null:
+			continue
+		if i == Mesh.ARRAY_INDEX:
+			s += " i%d" % a.size()
+			continue
+		if i == Mesh.ARRAY_TEX_UV2:   # (kitchen_parts.gd carries that count of groups here while it builds; nothing draws with it)
+			s += " uv2 %d" % a.size()
+			continue
+		if a is PackedVector3Array or a is PackedVector2Array or a is PackedColorArray:
+			a.sort()
+		elif a is PackedFloat32Array or a is PackedByteArray or a is PackedInt32Array:
+			a.sort()   # (tangents, extra channels)
+		s += " %d=%d" % [i, hash(var_to_bytes(a))]
+	return s.strip_edges().replace(" ", ",")
+
+
+func _res(r: Resource) -> String:
+	if r == null:
+		return "-"
+	if _hashes.has(r):
+		return _hashes[r]
+	var s := r.get_class()
+	if r is ArrayMesh:
+		for i in r.get_surface_count():
+			s += " %d:%s:%s" % [r.surface_get_format(i), _arrays(r.surface_get_arrays(i)), _res(r.surface_get_material(i))]
+		var faces: PackedVector3Array = r.get_faces()
+		faces.sort()
+		s += " faces %d %s" % [faces.size(), hash(var_to_bytes(faces))]
+	elif r is PrimitiveMesh:
+		s += " %s %s" % [_arrays(r.get_mesh_arrays()), _res(r.material)]
+	elif r is MultiMesh:
+		s += " %d %s %s" % [r.instance_count, hash(var_to_bytes(r.buffer)), _res(r.mesh)]
+	elif r is ConcavePolygonShape3D:
+		s += " %s" % hash(var_to_bytes(r.get_faces()))
+	elif r is ConvexPolygonShape3D:
+		s += " %s" % hash(var_to_bytes(r.points))
+	elif r is Shape3D or r is BaseMaterial3D:
+		for p in r.get_property_list():
+			if p["usage"] & PROPERTY_USAGE_STORAGE and not p["name"] in ["resource_path", "resource_name", "script"]:
+				var v = r.get(p["name"])
+				if v is Resource:
+					s += " %s" % (v.resource_path if v.resource_path != "" else v.get_class())
+				elif not v is Object:
+					s += " %s" % str(v)
+		s = "%s %d" % [r.get_class(), hash(s)]
+	elif r is ShaderMaterial:
+		var vals := ""
+		if r.shader != null:
+			for u in r.shader.get_shader_uniform_list():
+				if u["name"] in ["focus", "reach"]:
+					continue   # (the map edge glows where the player is)
+				var v = r.get_shader_parameter(u["name"])
+				vals += " %s=%s" % [u["name"], (v.resource_path if v.resource_path != "" else v.get_class()) if v is Resource else str(v)]
+			s += " %d %d" % [r.shader.code.hash(), hash(vals)]
+		s += ">" + _res(r.next_pass)
+	_hashes[r] = "<%s>" % s
+	return _hashes[r]

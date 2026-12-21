@@ -518,6 +518,53 @@ static func origin_height(type_name: String, b: Basis) -> float:
 	return maxf(0.0, reach - b.y.y * h * 0.5)
 
 
+# Its front (Ted, Dec 20: "every prop needs to have a proper, or home-state, if you will, 3-D orientation"): the side it
+# shows you while you hold Shift as it (player._face_home). Looked over one by one, all 361 of them (tools/prop_fronts.gd
+# draws the sheet): a model's front is its +z, writing, faces, drawers, seats and all, but for FRONT_TURN. What looks the
+# same all round has none, so it doesn't spin about for nothing. A new prop: face it along +z, or put it in here.
+const FRONT_TURN := {   # degrees from +z
+	"medieval/flag_blue": 90, "medieval/flag_green": 90, "medieval/flag_red": 90, "medieval/flag_yellow": 90,   # (the cloth flies along z)
+}
+const ALL_ROUND := [
+		"barrel", "lamp", "pumpkin", "pot", "apple", "pickle", "flower_pot_geraniums", "flower_vase_roses",
+		"flower_bucket_tulips", "trash_can", "snowball", "snowball_bare", "snowball_small", "snowball_big", "coconut",
+		"beehive", "cake_layer", "cake_tiered", "cupcake_giant", "pie_cherry", "donut_tower", "bakery_macarons",
+		"party_disco_ball", "sandbox_sifter", "sandbox_funnel", "weapon_shield_round", "band_snare", "band_tambourine",
+		"city/trash_A", "city/trash_B", "dungeon/barrel_large", "dungeon/barrel_small", "dungeon/bottle_A_brown",
+		"dungeon/bottle_A_green", "dungeon/bottle_B_brown", "dungeon/bottle_B_green", "dungeon/bottle_C_brown",
+		"dungeon/bottle_C_green", "dungeon/candle", "dungeon/candle_lit", "dungeon/candle_thin",
+		"dungeon/candle_thin_lit", "dungeon/coin", "dungeon/plate", "dungeon/plate_small", "dungeon/plate_stack",
+		"dungeon/torch_lit", "furniture/cactus_small_B", "furniture/chair_stool", "furniture/chair_stool_wood",
+		"furniture/lamp_standing", "furniture/lamp_table", "halloween/candle", "halloween/candle_thin",
+		"halloween/pumpkin_orange", "halloween/pumpkin_orange_small", "halloween/pumpkin_yellow",
+		"halloween/pumpkin_yellow_small", "medieval/projectile_catapult", "restaurant/bowl", "restaurant/bowl_dirty",
+		"restaurant/bowl_small", "restaurant/chair_stool", "restaurant/food_burger", "restaurant/food_ingredient_bun",
+		"restaurant/food_ingredient_bun_bottom", "restaurant/food_ingredient_bun_top",
+		"restaurant/food_ingredient_burger_cooked", "restaurant/food_ingredient_burger_trash",
+		"restaurant/food_ingredient_burger_uncooked", "restaurant/food_ingredient_carrot",
+		"restaurant/food_ingredient_lettuce", "restaurant/food_ingredient_lettuce_slice",
+		"restaurant/food_ingredient_onion", "restaurant/food_ingredient_potato",
+		"restaurant/food_ingredient_potato_mashed", "restaurant/food_ingredient_tomato",
+		"restaurant/food_ingredient_tomato_slice", "restaurant/food_ingredient_vegetableburger_cooked",
+		"restaurant/food_ingredient_vegetableburger_uncooked", "restaurant/food_stew",
+		"restaurant/food_vegetableburger", "restaurant/jar_A_large", "restaurant/jar_A_small",
+		"restaurant/jar_B_large", "restaurant/jar_B_small", "restaurant/jar_C_large", "restaurant/jar_C_small",
+		"restaurant/jar_D_large", "restaurant/jar_D_small", "restaurant/lid_A", "restaurant/lid_B",
+		"restaurant/lid_large", "restaurant/plate", "restaurant/plate_dirty", "restaurant/plate_small",
+		"restaurant/pot_A", "restaurant/pot_A_stew", "restaurant/pot_B", "restaurant/pot_B_stew",
+		"restaurant/pot_large", "restaurant/table_round_A", "restaurant/table_round_A_small",
+		"restaurant/table_round_B", "tool_nails",
+]
+
+
+# The yaw of its front from the model's +z, or null for something that looks the same from any side.
+static func front(type_name: String):
+	var id := base_type(type_name)
+	if id in ALL_ROUND:
+		return null
+	return deg_to_rad(float(FRONT_TURN.get(id, 0)))
+
+
 # Half its width across the narrow way (what it tips over on).
 static func half_width(type_name: String) -> float:
 	var d: Dictionary = TYPES[type_name]

@@ -55,6 +55,8 @@ var _cards := {}                 # thumbnail key -> [TextureRect...] waiting for
 var _preview: Preview
 var _note: Label
 var _pic: Texture2D              # the clicked card's picture: the preview shows it until the body is ready
+var _random: CheckBox            # Saved looks: a random one of them each round, for the team shown (Ted, Dec 21)
+var _random_note: Label
 var _prebuilt := []              # [team, outfit] looks built ahead while the Saved looks tab is open (Dec 10)
 
 
@@ -148,6 +150,19 @@ func _ready() -> void:
 			back.about_to_popup.connect(func(): _list_backups(back.get_popup()))
 			back.get_popup().id_pressed.connect(func(i): restore_backup(str(back.get_popup().get_item_metadata(back.get_popup().get_item_index(i)))))
 			row.add_child(back)
+			# (Ted, Dec 21: "randomly choose one for each round, rather than having to select one each round")
+			var rnd := HBoxContainer.new()
+			box.add_child(rnd)
+			_random = CheckBox.new()
+			_random.focus_mode = Control.FOCUS_NONE
+			_random.tooltip_text = "Every round picks one of your own saved looks for this team, never the same one twice running.\nWhat you're wearing now stays yours: switch this off and you're back in it."
+			_random.toggled.connect(_set_random)
+			rnd.add_child(_random)
+			_random_note = Label.new()
+			_random_note.modulate = Color(1, 1, 1, 0.6)
+			_random_note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_random_note.clip_text = true
+			rnd.add_child(_random_note)
 		var grid := GridContainer.new()
 		grid.columns = 4 if s[0] != "skin" and s[0] != "trail" else 5
 		grid.add_theme_constant_override("h_separation", 8)
@@ -251,6 +266,7 @@ func _fill_tab() -> void:
 		c.queue_free()
 	if slot == "looks":
 		_fill_looks(grid)
+		_show_random()
 		return
 	var cur: Dictionary = outfits[team]
 	var body := slot in Characters.BODY_SLOTS
@@ -527,6 +543,42 @@ func _fill_looks(grid: GridContainer) -> void:
 		_build_ahead(card, o)
 
 
+# "A random one each round" (main.gd picks: _pick_look): the switch for the team shown, and what it has to pick from.
+func _show_random() -> void:
+	var on := _random_on()
+	_random.text = "Random %s look each round" % team
+	_random.set_pressed_no_signal(on)
+	if main == null:
+		return
+	var mine := presets.filter(func(p): return p.get("team") == team).size()
+	var can: int = main.wearable_looks(team).size()
+	_random_note.text = "  %d saved look%s to pick from" % [can, "" if can == 1 else "s"]
+	if can == 0:
+		_random_note.text = "  None saved yet: you'd wear what you have on" if mine == 0 else "  None you own every piece of: you'd wear what you have on"
+	elif can == 1:
+		_random_note.text += " (save more to mix it up)"
+	elif can < mine:
+		_random_note.text += " (doubles and looks with locked pieces are left out)"
+
+
+func _random_on() -> bool:
+	return main != null and main.shuffle_looks[team]
+
+
+func _set_random(on: bool) -> void:
+	if main == null:
+		return
+	main.shuffle_looks[team] = on
+	main._save_settings()
+	_note.text = ""
+	_show_random()
+
+
+# (picking something to wear while that is on: said, or it looks as if the pick was ignored)
+func _say_random() -> void:
+	_note.text = "Your %s wears a random saved look each round (Saved looks tab), so this waits till you switch that off or save it as a look." % team if _random_on() and main.wearable_looks(team).size() > 0 else ""
+
+
 # Ted, Dec 10: "It certainly takes a long time for the wardrobe to update the preview when I click on the stock saved
 # looks. Especially if it is mid-round". A click shows the look's picture at once (Preview.show_outfit) and its body
 # is built before anything else; a look the mouse rests on is built ahead, so it is often ready by the click. Not
@@ -604,7 +656,7 @@ func _on_thumb(key: String, tex: Texture2D) -> void:
 func _pick(slot: String, value, pic: Texture2D = null) -> void:
 	# (only that piece changes; a piece for another body is a full outfit swap: its outfit's other pieces come with it)
 	outfits[team] = Characters.with_body(outfits[team], slot, str(value), team)
-	_note.text = ""   # (no line saying what a FULL OUTFIT SWAP brought: Ted, Dec 10, "remove the 'Full outfit swap: that...' line")
+	_say_random()   # (no line saying what a FULL OUTFIT SWAP brought: Ted, Dec 10, "remove the 'Full outfit swap: that...' line")
 	_pic = pic
 	_sync()
 	_apply()
@@ -613,6 +665,7 @@ func _pick(slot: String, value, pic: Texture2D = null) -> void:
 func _wear(o: Dictionary, pic: Texture2D = null) -> void:
 	_unqueue_looks()   # (the looks the mouse passed over: this one now comes first)
 	outfits[team] = o.duplicate()
+	_say_random()
 	_pic = pic
 	_sync(true)
 	_apply()

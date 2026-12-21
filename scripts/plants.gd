@@ -25,6 +25,8 @@ const SPECS := {
 # GROWING entry says so with "walk": true; these three are the classic ones. Their shape is kept for Creative to
 # click ("pick_only": on no layer in a game; editor.gd puts it back on layer 1 with pickable()).
 const WALK := ["flowers_daisies", "flowers_tulips", "fern"]
+const Brush = preload("res://scripts/brush.gd")
+const KEEPS_BODY := ["flowers_bed_round"]   # (its rim and soil, 10 cm high, you step up on)
 
 
 static func _book(kind: String) -> Dictionary:
@@ -66,8 +68,9 @@ static func size(kind: String) -> Vector3:
 	return Vector3(s.x * 2.0, s.y, s.x * 2.0)
 
 
+# (Dec 20: everything here but the timber lattices and the little tree: brush.gd says how much it slows you)
 static func walk_through(kind: String) -> bool:
-	return kind in WALK or bool(_book(kind).get("walk", false))
+	return (kind in WALK or bool(_book(kind).get("walk", false)) or Brush.DENSE.has(kind)) and not kind in KEEPS_BODY
 
 
 # Creative: a walk-through plant's shape back on layer 1, so it can be clicked and selected.
@@ -90,6 +93,13 @@ static func make(kind: String) -> Node3D:
 		body.collision_layer = 0
 		body.collision_mask = 0
 		body.set_meta("pick_only", true)
+	if Brush.DENSE.has(kind):
+		var full := CylinderShape3D.new()
+		full.radius = s.x
+		full.height = s.y
+		var z := Brush.zone(Brush.DENSE[kind], full, Vector3.UP * s.y * 0.5, Vector3(s.x * 2.0, s.y, s.x * 2.0))
+		if z != null:
+			root.add_child(z)
 	if e.has("boxes"):   # (several boxes: the rose arch's two sides, nothing under its top)
 		for bx: Array in e["boxes"]:
 			var bcs := CollisionShape3D.new()
