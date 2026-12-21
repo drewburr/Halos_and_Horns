@@ -576,6 +576,50 @@ void fragment() {
 		rough = 0.9;
 		spec = 0.15;
 		hh = yr * 0.0005 + saw * 0.0006 - chk * 0.003;
+	} else if (mode == 41) {               // woven cloth (u, v metres across and along; alpha 0 fine wool, 1 sacking)
+		float f = mix(520.0, 230.0, al);
+		float k = seen(f / 6.28318, w) ;
+		float over = sin(u * f) * sin(v * f);
+		float slub = n3(vec3(u * 14.0, v * 170.0, sd)) * 0.5 + n3(vec3(u * 170.0, v * 14.0, sd + 5.0)) * 0.5;
+		float worn = fb(lp * 5.0 + sd);
+		col *= 0.8 + 0.22 * slub + 0.2 * worn + (0.07 + 0.12 * al) * over * k;
+		rough = 0.95;
+		spec = 0.12;
+		hh = over * 0.0005 * k * (0.5 + al) + worn * 0.002;
+	} else if (mode == 42) {               // straw (u, v metres along and across the stalks)
+		float st = n3(vec3(v * 190.0, u * 5.0, sd)) * seen(190.0, w) + 0.5 * (1.0 - seen(190.0, w));
+		float tu = n3(vec3(v * 46.0, u * 6.0 + v * 9.0, sd + 7.0));
+		col *= 0.5 + 0.62 * st + 0.42 * tu;
+		col = mix(col, col * vec3(0.86, 0.98, 0.7), smoothstep(0.6, 0.8, n3(vec3(v * 80.0, u * 4.0, sd + 2.0))) * 0.4);
+		rough = 0.85;
+		spec = 0.25;
+		hh = st * 0.0016 + tu * 0.004;
+	} else if (mode == 43) {               // laid rope (u once round, v metres along; alpha: its thickness, m x 10)
+		float t = fract(u * 3.0 + v / max(al * 0.42, 0.02));
+		float ply = sin(t * 3.14159);
+		float fib = n3(vec3(t * 9.0 + u * 20.0, v * 60.0, sd)) * seen(120.0, w);
+		col *= 0.42 + 0.62 * sqrt(max(ply, 0.0)) + 0.16 * fib;
+		rough = 0.9;
+		spec = 0.15;
+		hh = ply * al * 0.018 + fib * 0.0004;
+	} else if (mode == 44) {               // unglazed clay (alpha 1: slip painted on it)
+		float ring = n3(vec3(lp.y * 70.0, 1.0, sd)) * 0.6 + n3(vec3(lp.y * 210.0, 4.0, sd)) * 0.4 * seen(210.0, w);
+		float grit = n3(lp * 260.0 + sd) * seen(260.0, w);
+		float soot = fb(lp * 4.0 + sd);
+		float chip = smoothstep(0.79, 0.84, n3(lp * 26.0 + sd)) * al;
+		col = mix(col, vec3(0.68, 0.38, 0.23), chip);
+		col *= 0.74 + 0.2 * ring + 0.1 * grit + 0.28 * soot;
+		rough = 0.82;
+		spec = 0.22;
+		hh = ring * 0.0007 + grit * 0.0002 - chip * 0.0004;
+	} else if (mode == 45) {               // wood whose grain runs along z
+		float gr = n3(vec3(lp.y * 26.0, lp.z * 3.0, lp.x * 26.0) + sd);
+		float year = 0.5 + 0.5 * sin((gr + n3(vec3(lp.yx * 9.0, lp.z * 1.5) + sd) * 7.0) * 6.28318);
+		float por = smoothstep(0.7, 0.85, n3(vec3(lp.y * 330.0, lp.z * 24.0, lp.x * 330.0))) * seen(330.0, w);
+		col *= (0.78 + 0.18 * year + 0.2 * gr) * (1.0 - 0.3 * por);
+		rough = 0.5 + 0.2 * por;
+		spec = 0.35;
+		hh = year * 0.0002 - por * 0.0004;
 	}
 	ALBEDO = pow(clamp(col, vec3(0.0), vec3(1.0)), vec3(2.2));
 	EMISSION = pow(max(glow, vec3(0.0)), vec3(1.6));

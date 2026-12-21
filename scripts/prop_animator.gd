@@ -15,6 +15,7 @@ const BandPlayer = preload("res://scripts/band_player.gd")
 const KP = preload("res://scripts/kitchen_parts.gd")
 const CPP = preload("res://scripts/classic_props.gd")
 const ToolProps = preload("res://scripts/tool_props.gd")
+const MedievalProps = preload("res://scripts/medieval_props.gd")
 
 var id := ""
 var e := {}
@@ -102,7 +103,7 @@ func press(n: int) -> void:
 		"foam": _foam()   # (Dec 16: the fire extinguisher)
 		"flutter", "chomp", "secret", "topple", "rattle": _shelf_act()   # (Dec 20: the bookshelves)
 		_:
-			if ToolProps.TIME.has(e["kind"]):
+			if ToolProps.TIME.has(e["kind"]) or MedievalProps.TIME.has(e["kind"]):
 				_tool_act()   # (Dec 20: tool_props.gd)
 
 
@@ -347,6 +348,8 @@ func _hand_built() -> Array:
 		return [id]   # (bookshelves.gd: the moving books are nodes of their own)
 	if id.begins_with("tool_"):
 		return [id]   # (tool_props.gd: the same)
+	if id.begins_with("med_") and e["kind"] != "light":
+		return [id]   # (medieval_props.gd: the same; the candle stand is a light)
 	if id == "sarge_penguin" or id == "printer_hp":
 		return [id]   # (penguin_prop.gd: named parts, nothing to cut into islands)
 	if id.begins_with("rocket_") or id.begins_with("band_") or id.begins_with("potion_"):
@@ -2390,17 +2393,21 @@ func _tool_act() -> void:
 	if not (_p["acts"] as Dictionary).has("Body"):
 		return
 	_p["act_last"] = -1.0
-	var T: float = ToolProps.TIME[e["kind"]]
+	var T: float = _tool_kit().TIME[e["kind"]]
 	_tween("tool").tween_method(_tool_act_at, 0.0, T, T)
+
+
+func _tool_kit() -> GDScript:   # (medieval_props.gd works the same way: Dec 21)
+	return MedievalProps if id.begins_with("med_") else ToolProps
 
 
 func _tool_act_at(t: float) -> void:
 	var last: float = _p.get("act_last", -1.0)
 	_p["act_last"] = t
-	for s: Array in ToolProps.sounds(e["kind"]):
+	for s: Array in _tool_kit().sounds(e["kind"]):
 		if last < float(s[0]) and t >= float(s[0]):
 			_sound(s[1], s[2], Vector3(0, 0.3, 0))
-	ToolProps.pose(id.get_slice("!", 0).get_slice("^", 0).get_slice("#", 0).get_slice("@", 0), _p["acts"], t)
+	_tool_kit().pose(id.get_slice("!", 0).get_slice("^", 0).get_slice("#", 0).get_slice("@", 0), _p["acts"], t)
 
 
 func _shelf_act() -> void:
