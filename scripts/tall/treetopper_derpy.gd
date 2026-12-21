@@ -1,6 +1,6 @@
 # The Cattywampus Tree-topper (Dec 17, the owner's note: "We want to have a derpy angel", after her own picture): a head
 # variant on the Tree-topper's body. Her head, neck and long hair are treetopper_derpy_head.gd (the shared women's face
-# at the women's own size and neck: a little cross-eyed, a wide toothy grin, copper waves and one stray curl); her ivory
+# at the women's own size and neck: since Dec 20 crossed hard, crooked teeth, drool, messy copper hair); her ivory
 # and gold gown, wings and star crown are the Tree-topper's (treetopper.gd), unchanged. Whatever she wears on her head
 # hangs crooked (crown_tilt(): characters.gd tilts the crown, halo or horns on her head by it).
 # (Its own script rather than a subclass: Characters reads NAME, LABEL and ROLE off the script.)
