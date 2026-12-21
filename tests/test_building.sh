@@ -4,6 +4,7 @@
 # (bodies built in the background, as in the real game: without it a headless game stands still for seconds on each new look)
 export HH_ASYNC_BODIES=1
 GODOT=${GODOT:-godot}
+PORT="${PORT:-7777}"
 cd "$(dirname "$0")/.."
 OUT=$(mktemp -d)
 "$GODOT" --headless -- --host --port=$PORT --name=Abe --buildbot=host --map=res://tests/test_map.json > "$OUT/host.log" 2>&1 &

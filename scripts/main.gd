@@ -1063,6 +1063,7 @@ func _build_chat() -> void:
 	chat_edit.visible = false
 	chat_edit.text_submitted.connect(_send_chat)
 	hud_layer.add_child(chat_edit)
+	_place_hud_lines()   # (the gauges were laid out before there was any chat to move)
 
 
 # The lobby's chat (Ted, Nov 18): everything said, and a box to type in, while you wait for a round.

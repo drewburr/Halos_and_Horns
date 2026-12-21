@@ -121,6 +121,7 @@ func show_values(v: Dictionary, delta: float) -> void:
 		_note("team", team)
 		_hurt = 0.0
 		now["health"] = -2.0   # (not known yet: whatever comes is shown, and is no wound)
+		now["power"] = -1.0    # (the horn and the vial are two pictures: this one still shows its team's last level)
 		for p in _parts:
 			p[1].visible = p[0] == "" or p[0] == team
 		_text.queue_redraw()

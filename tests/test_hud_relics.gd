@@ -47,6 +47,7 @@ func drawn() -> int:
 func _run() -> void:
 	for i in 5:
 		await physics_frame
+	_first_places()
 	_icons()
 	Graphics.quality = 0   # (no flowing: what is redrawn is only what changed)
 	main.role = "demon"
@@ -70,8 +71,41 @@ func _run() -> void:
 	main._start_hunting()
 	hud(3)
 	_angel()
+	_team_change()
 	print("ALL PASSED" if failures == 0 else "%d FAILED" % failures)
 	quit(1 if failures > 0 else 0)
+
+
+# As the game starts, before any window is resized: the gauges are laid out before the chat is even made.
+func _first_places() -> void:
+	var bad := []
+	var was := {}
+	for l in ["taunt_label", "bonus_label", "powerup_label", "controls_label", "chat_edit", "chat_box"]:
+		was[l] = main[l].offset_bottom
+	main._place_hud_lines()
+	for l in was:
+		if absf(main[l].offset_bottom - was[l]) > 0.01:
+			bad.append("%s at %.0f, not %.0f" % [l, was[l], main[l].offset_bottom])
+	check(bad.is_empty(), "chat, taunts and the rest stand clear of the gauges from the start: %s" % [bad])
+
+
+# Another team's gauge may be showing what it showed when we last had it.
+func _team_change() -> void:
+	var r = main.relics
+	var v := {"team": "angel", "health": -1.0, "hp": "", "sprint": 1.0, "tired": false, "low": false, "slots": [], "costs": [], "power": 0.4}
+	r.show_values(v, 0.016)
+	v["team"] = "demon"
+	r.show_values(v, 0.016)
+	v["power"] = 1.0
+	r.show_values(v, 0.016)
+	v["team"] = "angel"
+	r.show_values(v, 0.016)
+	check(absf(level(r._vial, "light") - 1.0) < 0.005, "back to angel with the power the demon had: the vial shows it (%.2f)" % level(r._vial, "light"))
+	v["power"] = 0.4
+	r.show_values(v, 0.016)
+	v["team"] = "demon"
+	r.show_values(v, 0.016)
+	check(absf(level(r._horn, "lava") - r._horn_t(0.4)) < 0.005 and level(r._horn, "fire") == 0.0, "...and the horn the angel's (%.2f)" % level(r._horn, "lava"))
 
 
 func _icons() -> void:
