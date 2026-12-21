@@ -125,6 +125,7 @@ void fragment() {
 	vec2 hz = vec2(-fn.z, fn.x);
 	hz = length(hz) > 0.001 ? normalize(hz) : vec2(1.0, 0.0);
 	float u = dot(wp.xz - MODEL_MATRIX[3].xz, hz);   // metres along the face (from the piece's own origin: a short lever, no per-pixel wobble)
+	if (UV2.y > 0.5) { u = UV2.x; }   // (a bent run: metres along it, run_bend.gd)
 	bool top = n.y > 0.72;
 	vec2 q = top ? wp.xz : vec2(u, wp.y);
 	float px = length(fwidth(wp)) * 0.7 + 1e-5;   // (from the position: q's own fwidth is huge on a curved face)

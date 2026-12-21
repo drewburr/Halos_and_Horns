@@ -131,6 +131,7 @@ const _KIND_ID := {"grass": 0, "dirt": 1, "gravel": 2, "landscaping": 3, "flower
 		"grass_messy": 0, "grass_meadow": 0}
 const END_MARGIN := 0.5   # a lot's plain asphalt past the first and last stalls (Ted's wife, Nov 27)
 # Default sizes for new pieces of these kinds
+const RunBend = preload("res://scripts/run_bend.gd")   # (edgings and borders that turn a corner: Dec 21)
 const Brush = preload("res://scripts/brush.gd")   # (the hedges are pushed through: Dec 20)
 const DEFAULT_SIZES := {"parking": Vector3(STALL_W * 5 + END_MARGIN * 2, 0.1, 5.2), "parking_spot": Vector3(STALL_W, 0.1, 5.2),
 		"parking_accessible": Vector3(7.2, 0.1, 5.2),   # (two spots and the aisle between: Dec 20) "asphalt": Vector3(6, 0.1, 6), "concrete": Vector3(4, 0.12, 4),
@@ -1535,7 +1536,8 @@ static var _tuft_mat: ShaderMaterial
 
 
 # A ground block of `size` (x width, y thickness, z depth), bottom-centre at the origin, top at y = size.y.
-static func make(kind: String, size: Vector3, color := Color.WHITE, wear := 0) -> Node3D:
+# `bent`: run_bend.gd's sections, for an edging or border with a bend or cut ends (it runs along x, however short).
+static func make(kind: String, size: Vector3, color := Color.WHITE, wear := 0, bent := []) -> Node3D:
 	if not KINDS.has(kind):
 		kind = "grass"
 	size = fit(kind, Vector3(maxf(size.x, 0.1), maxf(size.y, 0.02), maxf(size.z, 0.1)))
@@ -1545,7 +1547,7 @@ static func make(kind: String, size: Vector3, color := Color.WHITE, wear := 0) -
 	root.name = "GroundBlock"
 	_mix().watch(root, {"kind": kind, "size": size, "color": color})   # (where it meets other ground: ground_mix.gd)
 	if kind in EDGINGS:
-		return _make_edging(root, kind, size, color)
+		return _make_edging(root, kind, size, color, bent if takes_bend(kind) else [])
 	var mi := MeshInstance3D.new()
 	mi.name = "Block"
 	# (Sara, Nov 28: "The edges of the asphalt and parking lot pieces all seem to be slightly rounded. It makes it
@@ -1612,7 +1614,7 @@ static func from_piece(p: Dictionary) -> Node3D:
 	var straight := straight_of(p)
 	var node: Node3D
 	if (cells == "" and edge <= 0.0 and smooth <= 0.0) or kind in EDGINGS or kind == "grave_mound":
-		node = make(kind, size, color, wear)
+		node = make(kind, size, color, wear, RunBend.of(p) if takes_bend(kind) and RunBend.bends(p) else [])
 		if straight != 0 and not kind in EDGINGS and kind != "grave_mound":
 			(node.get_meta("gmix", {}) as Dictionary)["straight"] = straight
 	else:
@@ -2782,11 +2784,16 @@ static func kind_of(p: Dictionary) -> String:
 	return KINDS.keys()[clampi(int(p.get("look", 0)), 0, KINDS.size() - 1)] if p.get("type") == "ground" else ""
 
 
+# Can its run be bent and its ends cut to meet at a corner? (Every edging and border; not the foam and clouds.)
+static func takes_bend(kind: String) -> bool:
+	return kind in EDGINGS and not kind in SOFT
+
+
 static func is_cloud(p: Dictionary) -> bool:
 	return kind_of(p) in CloudBank.KINDS
 
 
-static func _make_edging(root: Node3D, kind: String, size: Vector3, color: Color) -> Node3D:
+static func _make_edging(root: Node3D, kind: String, size: Vector3, color: Color, bent := []) -> Node3D:
 	var body := StaticBody3D.new()
 	body.name = "Body"
 	body.collision_layer = 1
@@ -2795,13 +2802,24 @@ static func _make_edging(root: Node3D, kind: String, size: Vector3, color: Color
 	shape.size = size
 	cs.shape = shape
 	cs.position.y = size.y / 2.0
-	body.add_child(cs)
+	var solid: Array = RunBend.shapes(bent, size.y, size.z) if not bent.is_empty() else []
+	if solid.is_empty():
+		body.add_child(cs)
+	else:
+		cs.free()
+		_add_shapes(body, solid)
 	root.add_child(body)
 	if Brush.is_hedge(kind):   # (Dec 20: you push your way through a hedge; its box is only for Creative to click)
 		body.collision_layer = 0
 		body.collision_mask = 0
 		body.set_meta("pick_only", true)
-		var z := Brush.box_zone(Brush.DENSE[kind], size)
+		var z: Area3D
+		if solid.is_empty():
+			z = Brush.box_zone(Brush.DENSE[kind], size)
+		else:
+			z = Brush.zone(Brush.DENSE[kind], solid[0], Vector3.ZERO, Vector3(maxf(size.x, size.z), size.y, size.z))
+			if z != null:
+				_add_shapes(z, solid.slice(1))
 		if z != null:
 			root.add_child(z)
 	if kind in SOFT:
@@ -2814,8 +2832,10 @@ static func _make_edging(root: Node3D, kind: String, size: Vector3, color: Color
 		return root
 	var q := _quality()
 	var key := "%s|%.3f|%.3f|%.3f|%s|%d" % [kind, size.x, size.y, size.z, color.to_html(false), q]
+	if not bent.is_empty():
+		key += "|%s" % str(bent)
 	if not _edge_cache.has(key):
-		_edge_cache[key] = _build_edging(kind, size, color, q)
+		_edge_cache[key] = _build_edging(kind, size, color, q) if bent.is_empty() else RunBend.warp_parts(kind, _build_edging(kind, size, color, q, true), bent)
 	_add_parts(root, _edge_cache[key])
 	if kind in SOFT:
 		for c in root.get_children():
@@ -2829,15 +2849,23 @@ static func _vary(base: Color, rng: RandomNumberGenerator, amount: float) -> Col
 			clampf(base.b * v * rng.randf_range(0.94, 1.04), 0.0, 1.0))
 
 
-static func _build_edging(kind: String, size: Vector3, color: Color, q: int) -> Array:
+static func _add_shapes(to: Node3D, shapes: Array) -> void:
+	for s in shapes:
+		var cs := CollisionShape3D.new()
+		cs.shape = s
+		to.add_child(cs)
+
+
+# `along_x`: it runs along x whichever side is longer (a short length of a curve: run_bend.gd).
+static func _build_edging(kind: String, size: Vector3, color: Color, q: int, along_x := false) -> Array:
 	var out := []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("%s|%.2f|%.2f|%.2f" % [kind, size.x, size.y, size.z])
-	var len := maxf(size.x, size.z)      # the run
-	var thick := minf(size.x, size.z)
+	var len := size.x if along_x else maxf(size.x, size.z)      # the run
+	var thick := size.z if along_x else minf(size.x, size.z)
 	var tall := size.y
 	# (built along x, then turned if the block's long side is z)
-	var turn := Basis() if size.x >= size.z else Basis(Vector3.UP, PI / 2.0)
+	var turn := Basis() if along_x or size.x >= size.z else Basis(Vector3.UP, PI / 2.0)
 	var base: Color = color
 	if color.is_equal_approx(Color.WHITE):
 		base = EDGE_COLORS[kind]
@@ -2919,6 +2947,9 @@ static func _build_edging(kind: String, size: Vector3, color: Color, q: int) -> 
 			var pitch := bt / sin(PI / 4.0)
 			var reach := (bl + bt) * 0.5 * sin(PI / 4.0)   # how far a leaning brick's corners are from its middle
 			var n := maxi(1, int(floor((len - reach * 2.0) / pitch)) + 1)
+			if along_x:   # (one of several making a bend: its teeth run right up to the joints)
+				n = maxi(2, int(round(len / pitch - 0.5)) + 1)
+				pitch = len / (n - 0.5)
 			var x0 := -(n - 1) * pitch / 2.0
 			for i in n:
 				var b := Basis(Vector3.BACK, PI / 4.0 + rng.randf_range(-0.03, 0.03)) * Basis.from_scale(Vector3(bl, bt, thick * rng.randf_range(0.95, 1.0)))
@@ -3121,6 +3152,9 @@ static func _edge_mat(name: String) -> Material:
 			Surfaces.apply(m, "wood")
 		"brick":
 			Surfaces.apply(m, "stone")
+		"stone_long":   # (kerb stones built at their real size, not stretched from a unit block: run_bend.gd)
+			Surfaces.apply(m, "stone")
+			m.uv1_scale *= 2.5
 		"ceramic":
 			Surfaces.apply(m, "glossy")
 			m.roughness = 0.16
@@ -3263,6 +3297,9 @@ static func border_keep_clear(p: Dictionary) -> Array:
 	var kind: String = keys[clampi(int(p.get("look", 0)), 0, keys.size() - 1)]
 	if not kind in BORDERS:
 		return []
+	if RunBend.bends(p):
+		var MD = load("res://scripts/map_data.gd")
+		return RunBend.keep_clear(p, Transform3D(Basis.from_euler(MD.rot_rad(p)), MD.vec(p["pos"])))
 	var a: Array = p.get("size", [4.0, 0.3, 4.0])
 	var r: Array = p.get("rot", [0, 0, 0])
 	var pos: Array = p.get("pos", [0, 0, 0])
