@@ -5879,6 +5879,8 @@ func _settle_props(near := Vector3.INF) -> void:
 func knock_prop(index: int, impulse: Vector3) -> void:
 	if not is_authority() or index < 0 or index >= props.size():
 		return
+	if is_instance_valid(props[index]) and PropLib.is_fixed(str(props[index].get_meta("prop_type", ""))):
+		return   # (Fixed in place: as good as a piece of the building, so nobody is even told)
 	if impulse.length() > 30.0:
 		impulse = impulse.limit_length(30.0)
 	broadcast_fx("knock", [index, impulse])

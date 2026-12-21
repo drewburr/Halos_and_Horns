@@ -346,16 +346,53 @@ func _run() -> void:
 	player.test_input = {}
 	await wait_rest(bump_crate)
 	check(bump_crate.global_position.distance_to(c0) > 0.3, "running into a crate shoves it (%.2f m)" % bump_crate.global_position.distance_to(c0))
-	var bot = null
-	for b in get_nodes_in_group("demon"):
-		if b.get("prop_type") != null and b.prop_type != "":
-			bot = b
-			break
-	if bot:
+	# (a disguised demon of our own: by now the round had none left, and these checks were quietly skipped)
+	var bot_spot := Vector3(-14, 0, 6)
+	place("crate", bot_spot).global_position += Vector3(0, -50, 0)   # (clears the spot)
+	main._spawn_bot("crate", Vector3(bot_spot.x, main.ground_below(bot_spot + Vector3.UP * 3.0).y, bot_spot.z))
+	var bot = main.demon_targets().back()
+	bot.quiet = true
+	await frames(3)
+	if is_instance_valid(bot):
 		var bot0: Vector3 = bot.global_position
 		main.bump(bot, Vector3(6, 0, 0), player)
 		await frames(30)
 		check(bot.global_position.distance_to(bot0) > 0.2, "...and bumping a demon disguised as a %s shoves it too (%.2f m)" % [bot.prop_type, bot.global_position.distance_to(bot0)])
+		# (Dec 20) A real prop fixed in place and a demon disguised as one give the same answer, or a bump would find the
+		# demon: neither moves for a bump, a blessing, a swing or a blast. (The same as something loose: both move.)
+		var was_type: String = bot.prop_type
+		var kind := PropLib.with_fixed(was_type, false)
+		for fixed: bool in [true, false]:
+			var t := PropLib.with_fixed(kind, fixed)
+			bot.prop_type = t
+			var real := place(t, Vector3(-14, 0, -11))
+			var real_at := real.global_position
+			var bot_at: Vector3 = bot.global_position
+			main.bump(real, Vector3(6, 0, 0), player)
+			main.bump(bot, Vector3(6, 0, 0), player)
+			await frames(40)
+			var moved := [real.global_position.distance_to(real_at) > 0.05, bot.global_position.distance_to(bot_at) > 0.05]
+			check(moved == [not fixed, not fixed], "bumped, a %s and a demon disguised as one both %s %s" % [t, "stay put" if fixed else "move", moved])
+			if not fixed:
+				continue
+			bot_at = bot.global_position
+			main._on_blessing_hit_prop(real, Vector3(40, 0, 0), real_at)
+			main.bump(bot, Vector3(0.8, 0, 0), null)   # (what shove_hit does to a player: practice bots skip it)
+			main._blast_props(real_at + Vector3(1, 0, 0), 4.0, 9.0)
+			main._blast_props(bot_at + Vector3(1, 0, 0), 4.0, 9.0)
+			await frames(40)
+			check(real.global_position.is_equal_approx(real_at) and bot.global_position.is_equal_approx(bot_at), "...a blessing or a blast moves neither")
+			var stood_at: Vector3 = player.global_position
+			bot.health = 1000
+			for one: Node3D in [real, bot]:
+				player.global_position = one.global_position + Vector3(-1.0, 0.0, 0.0)
+				player.velocity = Vector3.ZERO
+				main.authority_melee(player, 1, player.global_position, Vector3(1, 0, 0))
+				await frames(40)
+			player.global_position = stood_at
+			check(bot.health < 1000 and real.global_position.is_equal_approx(real_at) and bot.global_position.is_equal_approx(bot_at), "...and a swing moves neither, though it hurts the demon")
+		bot.queue_free()
+		await frames(2)
 
 	# ---- Playtest, Nov 26 ----
 	# The road's painted lines are pressed flat in its collision (props snagged on them)

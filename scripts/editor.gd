@@ -4899,7 +4899,7 @@ func _build_ui() -> void:
 	var fx_row := HBoxContainer.new()
 	_fixed_check = CheckBox.new()
 	_fixed_check.text = "Fixed in place"
-	_fixed_check.tooltip_text = "Nothing shoves, knocks over, blasts or sucks it away, and it never falls (and a demon copying it can't be shoved either). Tick this to use a prop as a piece of the building"
+	_fixed_check.tooltip_text = "For the round: this prop never moves. It hangs in the air if you put it there, and bumps, blasts, skills and other props can't shift it, so you can use it like a piece of a building. Only a demon possessing it can walk off with it (tick Can't be possessed to stop that). To stop yourself moving it while you build, use Lock in place (K)"
 	_fixed_check.toggled.connect(func(on): set_value(selected, "fixed", on))
 	fx_row.add_child(_fixed_check)
 	_no_possess_check = CheckBox.new()
@@ -5442,11 +5442,12 @@ func lift_placing(dir: int, fine := false) -> void:
 	_say("Placing %.2f m up  (PageUp / PageDown; Drop (gravity) lets it fall later)" % place_lift if place_lift > 0.0 else "Placing on what's under the mouse", 4.0)
 
 
-# The selected props that may fall: the selection and its members, props only, none locked.
+# The selected props that may fall: the selection and its members, props only, none locked or fixed in place (those are
+# what the others can settle onto).
 func _settle_ids() -> Array:
 	var ids := []
 	for i in [selected] + members:
-		if i >= 0 and i < map["pieces"].size() and not ids.has(i) and piece(i).get("type") == "prop" and not is_locked(i):
+		if i >= 0 and i < map["pieces"].size() and not ids.has(i) and piece(i).get("type") == "prop" and not is_locked(i) and not piece(i).get("fixed", false) == true:
 			ids.append(i)
 	return ids
 
@@ -5533,7 +5534,7 @@ func settle_selected() -> void:
 		return
 	var ids := _settle_ids()
 	if ids.is_empty():
-		_say("Select one or more props to drop (locked ones stay put)", 3.0)
+		_say("Select one or more props to drop (locked ones and ones fixed in place stay put)", 3.0)
 		return
 	ids.sort_custom(func(a, b): return _world_box(a).position.y < _world_box(b).position.y)   # (lowest underside first, lying ones too)
 	var waiting := []

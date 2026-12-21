@@ -256,6 +256,20 @@ func _run() -> void:
 	ed.map["pieces"][stack[1][0]]["locked"] = true
 	ed.select(stack[5][0])
 	check(ed._settle_ids().size() == 13, "...a locked prop in the group stays out of it (%d)" % ed._settle_ids().size())
+	# Fixed in place: Drop leaves it, and what's above settles on it
+	var fx1: int = ed.place("prop:crate", Vector3(-26, 0, 0))
+	var on1: int = ed.place("prop:crate", Vector3(-26, 0, 0))
+	ed.set_value(fx1, "pos", Vector3(-26, 2, 0))
+	ed.set_value(on1, "pos", Vector3(-26, 6, 0))
+	ed.set_value(fx1, "fixed", true)
+	ed.select(fx1)
+	ed._sync_inspector()
+	check(not ed._rows["buttons2"].get_node("Drop").visible, "no Drop button for a prop fixed in place")
+	ed.members = [on1]
+	await frames(3)
+	ed.settle_selected()
+	check(is_equal_approx(ed.map["pieces"][fx1]["pos"][1], 2.0) and absf(ed.map["pieces"][on1]["pos"][1] - 2.0 - h) < 0.02,
+			"Drop leaves a fixed prop hanging and lands the other on it (%.2f, %.2f)" % [ed.map["pieces"][fx1]["pos"][1], ed.map["pieces"][on1]["pos"][1]])
 	# hell brings its Hellscape, unless a backdrop was chosen
 	ed.map["backdrop"] = "none"
 	ed.set_terrain("hell")

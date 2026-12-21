@@ -206,6 +206,12 @@ func _run() -> void:
 		prop("crate", [9, 3, 12], {"locked": true}),
 		prop("crate", [23, 0, 12]), prop("apple", [23, crate_h, 12], {"fixed": true}),
 		prop("barrel", [14, 0, 12], {"rot": [0, 0, 35], "locked": true}),
+		# (Dec 20, "a pseudo-structure") 20 a Fixed crate in mid-air with 21 and 22 stacked on it; 23 a Fixed crate hung at chest
+		# height; 24 a Fixed crate with 25 hung well above it; 26 a Fixed barrel leaning
+		prop("crate", [-8, 1.0, 12], {"fixed": true}), prop("crate", [-8, 1.0 + crate_h, 12]), prop("crate", [-8, 1.0 + 2 * crate_h, 12]),
+		prop("crate", [-12, 0.6, 12], {"fixed": true}),
+		prop("crate", [-16, 1.0, 12], {"fixed": true}), prop("crate", [-16, 5.0, 12]),
+		prop("barrel", [-20, 0.5, 12], {"rot": [0, 0, 35], "fixed": true}),
 		{"type": "effect", "pos": [0, 0, 30], "kind": "fireworks"},
 		{"type": "effect", "pos": [4, 0, 30], "kind": "exhaust", "rot": [0, 45, 0], "scale": 2.0},
 	]
@@ -233,6 +239,39 @@ func _run() -> void:
 		main.knock_prop(1, push * 3.0)
 		await frames(70)
 	check(p[1].global_position.is_equal_approx(main.PLACED_PROPS[1][1]) and p[1].is_in_group("prop"), "a prop fixed in mid-air stays there however it is bumped (%s)" % p[1].global_position)
+	var same := func(i: int) -> bool:   # (still exactly as the map has it)
+		return p[i].global_position.is_equal_approx(main.PLACED_PROPS[i][1]) and p[i].global_transform.basis.is_equal_approx(Basis.from_euler(main.PLACED_PROPS[i][2]))
+	check(same.call(20) and absf(p[21].global_position.y - 1.0 - crate_h) < 0.02 and absf(p[22].global_position.y - 1.0 - 2 * crate_h) < 0.02,
+			"a stack rests on a fixed prop in mid-air (%.2f, %.2f)" % [p[21].global_position.y, p[22].global_position.y])
+	check(same.call(24) and absf(p[25].global_position.y - 1.0 - crate_h) < 0.02, "a prop that falls on a fixed one lands on it, and doesn't shift it (%.2f)" % p[25].global_position.y)
+	check(same.call(26), "a fixed prop keeps its lean (up %.2f)" % p[26].global_transform.basis.y.y)
+	var legs = main.player
+	legs.frozen = false
+	legs.velocity = Vector3.ZERO
+	legs.global_position = Vector3(-12, 0.1, 15)
+	legs.rotation = Vector3.ZERO   # (facing -z, at it)
+	var bumps := [0]
+	var count := func(thing, _push): bumps[0] += 1 if thing == p[23] else 0
+	legs.bumped.connect(count)
+	await frames(5)
+	legs.test_input = {"dir": Vector2(0, -1), "run": true}
+	await frames(90)
+	legs.test_input = {}
+	legs.bumped.disconnect(count)
+	check(bumps[0] > 0 and same.call(23), "running into a fixed prop doesn't budge it (%d bumps)" % bumps[0])
+	check(legs.global_position.z > 12.3, "...and it stops us like a wall (z %.2f)" % legs.global_position.z)
+	legs.global_position = Vector3(-12, 0.6 + crate_h + 1.5, 12)
+	legs.velocity = Vector3.ZERO
+	await frames(70)
+	var stood: float = legs.global_position.y
+	legs.queue_jump()
+	await frames(80)
+	check(absf(stood - 0.6 - crate_h) < 0.1 and same.call(23), "landing and jumping on a fixed prop in mid-air: it holds us up (%.2f) and stays" % stood)
+	main._blast_props(p[23].global_position + Vector3(0.5, 0, 0), 4.0, 9.0)
+	main._vortex_fx([p[23].global_position + Vector3(1.0, 0, 0), false])
+	await frames(70)
+	check(same.call(23), "...nor can a blast or a vacuum orb shift it (%s)" % p[23].global_position)
+	check(main.prop_state()[1].all(func(m): return not m[0] in [1, 18, 20, 23, 24, 26]), "someone joining late is told of no fixed prop having moved")
 	check(PropLib.at_rest("barrel", p[2].global_transform.basis) and absf(p[2].global_position.y - float(p[2].get_meta("ground_offset", 0.0))) < 0.05,
 			"a barrel placed leaning ends up standing or lying, on the ground (up %.2f)" % p[2].global_transform.basis.y.y)
 	check(PropLib.hangs("dungeon/keyring_hanging") and not PropLib.hangs("crate"), "anything made to hang would stay hanging (no such prop yet: they are all scenery)")
@@ -286,6 +325,19 @@ func _run() -> void:
 	main._settle_props(p[16].global_position)
 	await frames(140)
 	check(is_equal_approx(p[18].global_position.y, crate_h), "a fixed prop stays even when what it stood on is possessed (%.2f)" % p[18].global_position.y)
+
+	player.global_position = Vector3(-8, 0.1, 9)
+	await frames(2)
+	main._authority_possess(player, 1, 20)
+	await frames(3)
+	check(player.possessed_type == "crate!", "a demon may take a fixed prop over, and still passes for a fixed one: bumping it gives nothing away (%s)" % player.possessed_type)
+	var took: Vector3 = player.global_position
+	player.test_input = {"dir": Vector2(0, -1), "run": true}
+	await frames(60)
+	player.test_input = {}
+	check(player.global_position.distance_to(took) > 1.0, "...walking off with it as usual (%.1f m)" % player.global_position.distance_to(took))
+	await frames(140)
+	check(p[21].global_position.y < 0.05 and absf(p[22].global_position.y - crate_h) < 0.05, "...and what stood on it comes down, still stacked (%.2f, %.2f)" % [p[21].global_position.y, p[22].global_position.y])
 
 	# ---- the coin piles are scenery; two heaps of treasure ----
 	check(not PropLib.TYPES.has("dungeon/coin_stack_large") and Models.entry("dungeon/coin_stack_small")["kind"] == "structure" and PropLib.TYPES.has("dungeon/coin"),
