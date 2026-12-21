@@ -16,7 +16,8 @@
 #     hold Shift or Alt for no snapping, click or Enter to finish, Esc or right-click to undo it
 #   Shift + mouse wheel: turn the piece you're about to place (or the selected one) around
 #   Arrow keys nudge the selected piece one snap step (Alt: 1 cm), Page Up / Page Down raise and lower it
-#   Ctrl+C copy (a see-through copy follows the mouse until you click it down, Esc drops it)
+#   Ctrl+D duplicate (a see-through copy follows the mouse until you click it down, Esc drops it)
+#   Ctrl+C copy, Ctrl+V paste: the same, but kept, so it can be pasted later, again and again, or in another map
 #   Delete remove   F fly to it   Ctrl+Z / Ctrl+Y undo / redo   Ctrl+S save
 # The panel on the right takes exact numbers. 0, 0, 0 is the middle of the map, on the ground.
 #
@@ -850,6 +851,28 @@ func _begin_change(tag := "") -> void:
 	_change_time = now
 	dirty = true
 	_confirm = ""
+	_diary(tag)
+
+
+# A line in the log for what was just done, so a crash in Creative leaves a trail to follow (Dec 21: one couldn't be
+# traced). One a second at most, no map or player names; now and then how much memory is left.
+var _diary_at := -10000       # msec
+var _diary_mem_at := -1000000
+
+
+func _diary(tag := "") -> void:
+	var ms := Time.get_ticks_msec()
+	if ms - _diary_at < 1000:
+		return
+	_diary_at = ms
+	var what := placing
+	if selected >= 0 and selected < map["pieces"].size() and (placing == "" or placing == COPY):
+		var p := piece(selected)
+		what = "%s %s" % [p["type"], p.get("model", p.get("prop", p.get("kind", "")))]
+	print("[creative] %s%s, %d pieces%s" % [(tag + ": ") if tag != "" else "", what if what != "" else "a change", map["pieces"].size(), (" + %d selected" % members.size()) if not members.is_empty() else ""])
+	if ms - _diary_mem_at > 300000:
+		_diary_mem_at = ms
+		print("[creative] memory: graphics %d MB, free on the PC %d MB" % [int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)) / 1048576, int(OS.get_memory_info().get("available", 0)) / 1048576])
 
 
 func _push_undo(text: String) -> void:
@@ -2105,7 +2128,9 @@ func _key(ev: InputEventKey) -> void:
 		match k:
 			KEY_Z: (redo() if ev.shift_pressed else undo())
 			KEY_Y: redo()
-			KEY_C: copy_selected()   # (Ctrl+D, which dropped a copy on the spot, is gone: Ted, Dec 10)
+			KEY_D when not flying: copy_selected()   # (flying, Ctrl + D is down and to the right)
+			KEY_C: clip_copy()   # (Ted, Dec 21: Ctrl+D duplicates, Ctrl+C and Ctrl+V to paste elsewhere)
+			KEY_V when not ev.echo: clip_paste()
 			KEY_G: (ungroup_selected() if ev.shift_pressed else group_selected())
 			KEY_L: (PowerLinks.unlink_selected(self) if ev.shift_pressed else PowerLinks.link_selected(self))   # (powerables)
 			KEY_S: save()
@@ -5179,8 +5204,10 @@ func _build_ui() -> void:
 	var acts_box := _lock_cover(acts)
 	_inspector.add_child(acts_box)
 	_rows["acts"] = acts_box
-	var brow3 := HBoxContainer.new()
-	_small_button(brow3, "Copy (Ctrl-C)", func(): copy_selected()).tooltip_text = "A see-through copy follows the mouse: click where it goes (Esc: never mind)"
+	var brow3 := HFlowContainer.new()
+	_small_button(brow3, "Duplicate (Ctrl-D)", func(): copy_selected()).tooltip_text = "A see-through copy follows the mouse: click where it goes (Esc: never mind)"
+	_small_button(brow3, "Copy (Ctrl-C)", func(): clip_copy()).tooltip_text = "Keeps a copy to paste later with Ctrl-V, as often as you like, here or in another map"
+	_small_button(brow3, "Paste (Ctrl-V)", func(): clip_paste()).tooltip_text = "What you copied with Ctrl-C follows the mouse: click where it goes (Esc: never mind)"
 	_inspector.add_child(brow3)
 	_rows["copy"] = brow3
 
@@ -6424,7 +6451,7 @@ func shortcuts() -> Array:
 		return view + put + [["Esc", "cancel"]] + file
 	if selected < 0:
 		# (Ted's own list for this, word for word but for Alt: Alt + click takes one piece of a group on its own)
-		return view + sculpt + [["Ctrl-C", "copy"], ["Ctrl/Shift-click", "select multiple"], ["Ctrl-G", "group"],
+		return view + sculpt + [["Ctrl-D", "duplicate"], ["Ctrl-C", "copy"], ["Ctrl-V", "paste"], ["Ctrl/Shift-click", "select multiple"], ["Ctrl-G", "group"],
 				["Alt-click", "one piece of a group"]] + file
 	var p := piece(selected)
 	var t: String = p["type"]
@@ -6454,10 +6481,10 @@ func shortcuts() -> Array:
 	if _rows.has("look") and (_rows["look"].visible or _rows["wear"].visible):
 		out.append(["Ctrl-wheel", "appearance"])
 	if locked:
-		out += [["F", "fly to it"], ["Ctrl-C", "copy"], ["Ctrl/Shift-click", "select multiple"]]
+		out += [["F", "fly to it"], ["Ctrl-D", "duplicate"], ["Ctrl-C / V", "copy / paste"], ["Ctrl/Shift-click", "select multiple"]]
 	else:
 		out += [["Arrows", "nudge (Alt: 1 cm)"], ["Shift-arrow", "slide up to the next piece"], ["Page Up / Down", "raise / lower"],
-				["F", "fly to it"], ["Ctrl-C", "copy"], ["Del", "remove"], ["K", "lock in place"], ["Ctrl/Shift-click", "select multiple"]]
+				["F", "fly to it"], ["Ctrl-D", "duplicate"], ["Ctrl-C / V", "copy / paste"], ["Del", "remove"], ["K", "lock in place"], ["Ctrl/Shift-click", "select multiple"]]
 	var grouped := false
 	for k in [selected] + members:
 		grouped = grouped or piece(k).has("group")
@@ -6611,11 +6638,13 @@ func _load_fly_speed() -> void:
 		fly_speed = clampf(float(speeds[_speed_key]), FLY_SPEED_MIN, FLY_SPEED_MAX)
 
 
-# ---- Ctrl + C: a see-through copy of what's selected follows the mouse, like a piece from the palette, until
+# ---- Ctrl + D: a see-through copy of what's selected follows the mouse, like a piece from the palette, until
 # it's clicked down (Ted, Dec 10: "a ghost copy of whatever you had selected, that you can then move around, with
-# mouse or keyboard, to where you want it"; Ctrl + D put its copy down straight away). Arrows and Page Up / Down
+# mouse or keyboard, to where you want it"). Arrows and Page Up / Down
 # move it on from the mouse, Shift + wheel turns it, Shift + click puts down another, Esc lets it go. Nothing is
-# added to the map (or sent to anyone building with you) until it's put down. ----
+# added to the map (or sent to anyone building with you) until it's put down.
+# Ctrl + C keeps the selection aside without picking anything up; Ctrl + V carries a copy of what was kept, any time
+# later, as often as you like, in this map or the next one opened (Ted, Dec 21). ----
 const COPY := "copy"           # `placing` while a copy is being carried
 var _clip: Array = []          # copies of the pieces (no ids), as they were
 var _clip_at := Vector3.ZERO   # where the main one stood
@@ -6624,32 +6653,73 @@ var _clip_nudge := Vector3.ZERO
 var _clip_yaw := 0.0          # degrees the copy is turned round its main piece (Shift + wheel)
 
 
+var _kept := {}               # what Ctrl + C kept: {"clip", "at", "lift", "name"}; {} = nothing yet
+
+
 func copy_selected() -> void:
 	if selected < 0:
-		_say("Select something first (click it), then Ctrl-C to copy it.", 3.0)
+		_say("Select something first (click it), then Ctrl-D to duplicate it.", 3.0)
 		return
 	if not _may_edit():
 		return
 	_end_drag(true)
-	_clip.clear()
+	var got := _gather()
+	if got.is_empty():
+		_say("A map has just one of those.", 3.0)
+		return
+	_carry(got)
+	_say(("Copied %s: click where it goes." % got["name"]) if _clip.size() == 1 \
+			else "Copied %d pieces: click where they go." % _clip.size(), 4.0)
+
+
+func clip_copy() -> void:
+	if selected < 0:
+		_say("Select something first (click it), then Ctrl-C to copy it and Ctrl-V to paste it.", 3.0)
+		return
+	_end_drag(true)
+	var got := _gather()
+	if got.is_empty():
+		_say("A map has just one of those.", 3.0)
+		return
+	_kept = got
+	_say("Copied %s. Ctrl-V pastes it, here or in another map." % (got["name"] if got["clip"].size() == 1 else "%d pieces" % got["clip"].size()), 4.0)
+
+
+func clip_paste() -> void:
+	if _kept.is_empty():
+		_say("Nothing copied yet: select something and press Ctrl-C first.", 3.0)
+		return
+	if not _may_edit():
+		return
+	_end_drag(true)
+	_carry(_kept)
+	_say("Pasting %s: click where it goes." % _kept["name"] if _clip.size() == 1 \
+			else "Pasting %d pieces: click where they go." % _clip.size(), 4.0)
+
+
+# The selected pieces as they are, without what belongs to this map or to a lock. {} if there is nothing to copy.
+func _gather() -> Dictionary:
+	var clip := []
 	for k in [selected] + members:
 		var q: Dictionary = piece(k).duplicate(true)
 		if q["type"] in ONLY_ONE:
 			continue
 		q.erase("id")
 		q.erase("locked")   # (a copy starts unlocked)
-		_clip.append(q)
-	if _clip.is_empty():
-		_say("A map has just one of those.", 3.0)
-		return
-	_clip_at = MapData.vec(piece(selected)["pos"])
-	_clip_lift = _rest_height(piece(selected))
+		clip.append(q)
+	if clip.is_empty():
+		return {}
+	return {"clip": clip, "at": MapData.vec(piece(selected)["pos"]), "lift": _rest_height(piece(selected)), "name": piece_name(piece(selected))}
+
+
+func _carry(got: Dictionary) -> void:
+	_clip = got["clip"].duplicate(true)
+	_clip_at = got["at"]
+	_clip_lift = got["lift"]
 	_clip_nudge = Vector3.ZERO
 	_clip_yaw = 0.0
 	_clear_preview()
 	placing = COPY
-	_say(("Copied %s: click where it goes." % piece_name(piece(selected))) if _clip.size() == 1 \
-			else "Copied %d pieces: click where they go." % _clip.size(), 4.0)
 
 
 # Where the copy's main piece would go for the mouse at `at` (and the keyboard's nudges).
