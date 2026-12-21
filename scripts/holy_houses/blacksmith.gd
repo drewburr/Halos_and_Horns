@@ -361,7 +361,7 @@ static func _heaven(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	_rose(k, C, rng)
 	_holy_rack(k, C)
 	# a fresh halo cooling on the anvil's face
-	k.torus(k.st("gilt"), F(Vector3(AC.x + 0.19, 1.02 + 0.016, 3.29)), Vector3.UP, 0.085, 0.012, GOLD, 24, 6)
+	k.torus(k.st("gilt"), F(Vector3(AC.x + 0.2, 1.02 + 0.013, 3.245)), Vector3.UP, 0.085, 0.012, GOLD, 24, 6)
 	# a horseshoe over the forge mouth, heels up
 	_horseshoe(k, k.st("gilt"), Vector3(MX, 2.0, MZ + 0.024), Vector3.BACK, Vector3.UP, 0.085, 0.017, GOLD)
 	_nail(k, k.st("gilt"), Vector3(MX, 1.922, MZ + 0.042), Vector3.BACK, GOLD)
@@ -708,12 +708,12 @@ static func _hell(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	_wheel(k, C)
 	_blades(k, C)
 	_skull(k, Vector3(-3.3, 1.425, 2.05), Vector3.RIGHT, C)
-	# a red-hot shackle on the anvil, two cold ones by the stump
-	var sp := [Vector3(AC.x + 0.08, 1.037, 3.24)]
+	# a red-hot shackle on the anvil (clear of the sledge's handle), two cold ones by the stump
+	var sp := [Vector3(AC.x + 0.08, 1.031, 3.207)]
 	for i in 11:
 		var a := -PI * 0.5 + PI * i / 10.0
-		sp.append(Vector3(AC.x + 0.14 + cos(a) * 0.05, 1.037, 3.29 + sin(a) * 0.05))
-	sp.append(Vector3(AC.x + 0.08, 1.037, 3.34))
+		sp.append(Vector3(AC.x + 0.14 + cos(a) * 0.05, 1.031, 3.257 + sin(a) * 0.05))
+	sp.append(Vector3(AC.x + 0.08, 1.031, 3.307))
 	_tube(k, k.st("ember"), sp, 0.011, Color(1.0, 0.45, 0.15), 6)
 	for p: Vector3 in [Vector3(0.36, 0.0, 3.55), Vector3(0.5, 0.0, 3.4)]:
 		k.torus(ir, F(p + Vector3(0, 0.012, 0)), Vector3.UP, 0.055, 0.011, C["iron"], 14, 5)
