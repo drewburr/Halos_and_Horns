@@ -194,17 +194,17 @@ func _run() -> void:
 		prop("crate", [18.3, 1.0, 25]),                                   # 4 half off the block's edge
 		prop("crate", [20, 0, 20]),                                       # 5 on the ground
 		prop("crate", [23, 0, 25]),                                       # 6 something stands on it...
-		prop("apple", [23, 0.9, 25]),                                     # 7 ...this
+		prop("books", [23, 0.9, 25]),                                     # 7 ...this
 		prop("barrel", [26, 0, 25], {"no_possess": true}),                # 8 can't be possessed
 		prop("lamp", [29, 0, 25], {"rot": [80, 0, 0]}),                   # 9 a tall thing laid nearly flat
 		prop("books", [11, 2.0, 20]),                                     # 10 in mid-air, hung on a hook
 		{"type": "building", "kind": "hook_wall", "pos": [11, 2.0 + PropLib.height("books") - 0.035, 19.93]},
 		# (Dec 20: hung stacks, Locked and Fixed props) 11-15 a stack of five crates hung in mid-air, not in order; 16 a
-		# Locked crate in mid-air; 17 a crate with 18, a Fixed apple, on it; 19 a Locked barrel leaning
+		# Locked crate in mid-air; 17 a crate with 18, a Fixed pile of books, on it; 19 a Locked barrel leaning
 		prop("crate", [5, 2.0 + 4 * crate_h, 12]), prop("crate", [5, 2.0 + crate_h, 12]), prop("crate", [5, 2.0, 12]),
 		prop("crate", [5, 2.0 + 3 * crate_h, 12]), prop("crate", [5, 2.0 + 2 * crate_h, 12]),
 		prop("crate", [9, 3, 12], {"locked": true}),
-		prop("crate", [23, 0, 12]), prop("apple", [23, crate_h, 12], {"fixed": true}),
+		prop("crate", [23, 0, 12]), prop("books", [23, crate_h, 12], {"fixed": true}),
 		prop("barrel", [14, 0, 12], {"rot": [0, 0, 35], "locked": true}),
 		# (Dec 20, "a pseudo-structure") 20 a Fixed crate in mid-air with 21 and 22 stacked on it; 23 a Fixed crate hung at chest
 		# height; 24 a Fixed crate with 25 hung well above it; 26 a Fixed barrel leaning

@@ -1063,12 +1063,12 @@ func _page(isl: Array) -> Array:
 		var mid: float = (d["box"] as AABB).get_center().z
 		for tr in PropAnims.triangles(holder, d):
 			var col: Color = tr["col"]
-			if col.v < 0.78 or col.s > 0.18 or tr["c"].z < mid:
-				continue   # pale, and on the front half
+			if col.v < 0.78 or col.s > 0.18:
+				continue   # (pale)
 			var v: Array = tr["v"]
 			var n: Vector3 = (v[1] - v[0]).cross(v[2] - v[0])
-			if n.length() < 1e-7:
-				continue
+			if n.length() < 1e-7 or tr["c"].z < mid and n.z >= 0.0:
+				continue   # (on the front half, or facing the front: a page on a leaning board)
 			if n.z < 0.0:
 				n = -n
 			if n.normalized().z < 0.3:

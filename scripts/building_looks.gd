@@ -117,7 +117,7 @@ static func names(kind: String) -> Array:
 	if NAMES.has(kind):
 		return NAMES[kind]
 	var HB := _HB()
-	if kind in HB.PLANTS or kind in HB.HOOKS or kind in HB.HOLY_LIGHTS:
+	if kind in HB.PLANTS or kind in HB.SmallThings.KINDS or kind in HB.HOOKS or kind in HB.HOLY_LIGHTS:
 		return []   # (built the same whatever the look)
 	if kind in HB.PowerTriggers.KINDS:
 		return POWER_MEDIEVAL if kind.ends_with("_medieval") else POWER_MODERN

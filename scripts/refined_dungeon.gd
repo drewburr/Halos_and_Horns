@@ -23,6 +23,9 @@ const FlameFX = preload("res://scripts/flame_fx.gd")
 const RM = preload("res://scripts/refined_models.gd")
 const P = preload("res://scripts/kitchen_parts.gd")
 const K = preload("res://scripts/kitchen_food.gd")
+const FK = preload("res://scripts/fine_kit.gd")
+const FF = preload("res://scripts/fine_food.gd")
+const FW = preload("res://scripts/fine_ware.gd")
 
 # The switch for the whole set (Ted, Nov 28, while it was being built: "when those are finished, please go ahead
 # and push a release"). Turn it off and the game is back on the KayKit dungeon props
@@ -82,7 +85,7 @@ const BUILDERS := {
 
 static func _s(k: Dictionary, m: String) -> SurfaceTool:
 	if not k.has(m):
-		k[m] = P.begin()
+		k[m] = FK.begin() if FK.owns(m) else P.begin()
 	return k[m]
 
 
@@ -91,6 +94,8 @@ static func _in(k: Dictionary, bucket: String, xf: Transform3D, make: Callable) 
 
 
 static func _mat(m: String) -> Material:
+	if FK.owns(m):
+		return FK.material(m)
 	match m.get_slice(":", 0):
 		"wood": return CP._vmat("wood", 0.8)
 		"iron": return RM._paint(Color.WHITE, 0.55, 0.6)
@@ -135,6 +140,8 @@ static func _make(root: Node3D, id: String, build: Callable) -> void:
 			continue
 		var mi := RM._put(root, e[1], _mat(e[0]))
 		mi.name = e[2] if e[2] != "" else "m_" + str(e[0])
+		if FK.owns(str(e[0])):
+			FK.dress(mi, e[0])
 		if str(e[0]) == "flame":
 			FlameFX.dress(mi)
 		mi.position = e[3]
@@ -423,57 +430,16 @@ static func g_crate(k: Dictionary, xf: Transform3D, w: float, h: float, d: float
 # A corked glass bottle on xf. shape "A": a tall wine bottle; "B": a round-shouldered flask; "C": a squat round
 # one with a long neck. The cork is at the very top and its own colour (the E action pulls it).
 static func g_bottle(k: Dictionary, xf: Transform3D, shape: String, tint: String, label := false) -> void:
-	var col: Color = GLASS[tint]
-	var hi := col.lightened(0.18)
-	_in(k, "glass", xf, func(t: SurfaceTool):
-		match shape:
-			"A": P.lathe(t, [[0.0, 0.012, col.darkened(0.25)], [0.1, 0.0], [0.13, 0.02, col], [0.135, 0.06], [0.13, 0.33], [0.1, 0.4], [0.05, 0.46], [0.042, 0.56, hi],
-					[0.052, 0.565], [0.052, 0.59], [0.04, 0.595], [0.0, 0.595]], Vector3.ZERO)
-			"B": P.lathe(t, [[0.0, 0.012, col.darkened(0.25)], [0.12, 0.0], [0.19, 0.04, col], [0.205, 0.14], [0.18, 0.28], [0.1, 0.38], [0.05, 0.44], [0.045, 0.55, hi],
-					[0.056, 0.555], [0.056, 0.585], [0.042, 0.59], [0.0, 0.59]], Vector3.ZERO)
-			_: P.lathe(t, [[0.0, 0.012, col.darkened(0.25)], [0.14, 0.0], [0.24, 0.05, col], [0.275, 0.16], [0.25, 0.27], [0.15, 0.36], [0.06, 0.42], [0.05, 0.56, hi],
-					[0.064, 0.565], [0.064, 0.6], [0.05, 0.605], [0.0, 0.605]], Vector3.ZERO)
-		pass)
-	_in(k, "paper", xf, func(t: SurfaceTool):
-		var top: float = {"A": 0.595, "B": 0.59}.get(shape, 0.605)
-		var r: float = {"A": 0.036, "B": 0.038}.get(shape, 0.045)
-		P.lathe(t, [[r, top - 0.012, CORK.darkened(0.15)], [r * 1.12, top + 0.02, CORK], [r * 1.18, top + 0.06], [r, top + 0.068, CORK.lightened(0.08)], [0.0, top + 0.068]], Vector3.ZERO, 10)
-		if label:
-			var rr := 0.137
-			P.grp(t)
-			for j in 8:
-				var a0 := PI * 0.5 - 0.75 + 1.5 * j / 8.0
-				var a1 := PI * 0.5 - 0.75 + 1.5 * (j + 1) / 8.0
-				CP._quad(t, Vector3(cos(a0) * rr, 0.1, sin(a0) * rr), Vector3(cos(a1) * rr, 0.1, sin(a1) * rr), Vector3(cos(a1) * rr, 0.28, sin(a1) * rr), Vector3(cos(a0) * rr, 0.28, sin(a0) * rr),
-						Color(0.9, 0.86, 0.74), Vector3(cos((a0 + a1) * 0.5), 0.0, sin((a0 + a1) * 0.5)))
-			P.grp0(t)
-			P.hbox(t, Vector3(0.0, 0.22, rr + 0.0005), Vector3(0.1, 0.02, 0.002), Color(0.45, 0.12, 0.1))
-			P.hbox(t, Vector3(0.0, 0.16, rr + 0.0005), Vector3(0.13, 0.01, 0.002), Color(0.3, 0.28, 0.25)))
+	FK.place(k, xf, func(kk: Dictionary) -> void: FW.bottle(kk, shape, tint, label, fposmod(xf.origin.x * 3.7 + xf.origin.z * 2.3 + 0.2, 1.0)))
 
 
-# A tallow candle standing on xf: r its radius, h its height, wax run down its sides (more if `melted`).
-# Returns where its flame goes.
+# A candle of poured wax standing on xf: r its radius, h its height; `melted`: burnt low, slumped over a spread foot.
+# (No runs down it: Ted.) Returns where its flame goes.
 static func g_candle(k: Dictionary, xf: Transform3D, r: float, h: float, melted := false) -> Vector3:
-	_in(k, "tallow", xf, func(t: SurfaceTool):
-		var foot := r * (1.9 if melted else 1.15)
-		# (the top is dished round the wick, with a ragged rim where the wax has run over)
-		CP._lathe(t, [[0.0, 0.0], [foot, 0.0], [foot * 0.9, 0.012], [r * 1.04, 0.03 if melted else 0.02], [r, h * 0.3], [r, h - 0.01], [r * 0.82, h], [r * 0.5, h - 0.012], [0.0, h - 0.016]],
-				P.sides(foot), func(i: int, _a: float) -> Color: return TALLOW.darkened(0.08 * float(i < 3)) if i < 6 else TALLOW.lightened(0.05), Vector3.ZERO,
-				func(i: int, a: float) -> float: return 1.0 + (0.1 * sin(a * 3.0 + r * 40.0) + 0.06 * sin(a * 7.0)) * float(i == 1 or i == 2) + 0.04 * sin(a * 5.0 + 1.0) * float(i == 6))
-		var rng := RandomNumberGenerator.new()
-		rng.seed = int(r * 1000.0) + int(h * 100.0)
-		for j in (7 if melted else 4):   # runs of wax down the side, each ending in a bead
-			var a := rng.randf() * TAU
-			var top := h - rng.randf_range(0.0, 0.04)
-			var len := rng.randf_range(0.15, 0.5) * h
-			var out := Vector3(cos(a), 0.0, sin(a))
-			var run := [out * r * 0.96 + Vector3.UP * top, out * (r + 0.006) + Vector3.UP * (top - len * 0.5), out * (r + 0.009) + Vector3.UP * (top - len)]
-			CP._tube(t, run, [r * 0.14, r * 0.16, r * 0.2], TALLOW.lightened(0.04), 6)
-			_tube_ends(t, run, [r * 0.14, r * 0.16, r * 0.2], TALLOW.lightened(0.04), 6)
-			P.blob(t, out * (r + 0.009) + Vector3.UP * (top - len - r * 0.2), Vector3.ONE * r * 0.22, TALLOW.lightened(0.04), 0.0, 0.0, Color(-1, 0, 0), 4)
-		# the wick (plenty of triangles: the E action takes any tiny dark sliver for a bare wick and lights it twice)
-		P.tube(t, [Vector3(0, h - 0.018, 0), Vector3(0.002, h + 0.012, 0), Vector3(0.006, h + 0.03, 0.002)], maxf(r * 0.06, 0.004), Color(0.16, 0.13, 0.1), 8))
-	return xf * Vector3(0.0, h + 0.035, 0.0)
+	var kk := {}
+	var flame := FW.candle(kk, r, h, melted, fposmod(r * 7.0 + h * 3.0 + xf.origin.x, 1.0))
+	FK.place(k, xf, func(q: Dictionary) -> void: q.merge(kk))
+	return xf * flame
 
 
 # A pewter plate on xf (0.73 across unscaled). Named: a part of its own (a stack's plates hop).
@@ -481,20 +447,13 @@ static func g_candle(k: Dictionary, xf: Transform3D, r: float, h: float, melted 
 # just clear of the rim below (the profile's tightest spot is the foot ring, 2 mm clear at 3 mm off-centre).
 const STACK_STEP := 0.0275
 const STACK_PLATES := 13
-static func g_plate(k: Dictionary, xf: Transform3D, name := "") -> void:
-	_in(k, "pewter" if name == "" else "pewter:" + name, xf, func(t: SurfaceTool):
-		P.lathe(t, [[0.0, 0.006, PEWTER.darkened(0.2)], [0.2, 0.006], [0.22, 0.0], [0.25, 0.0], [0.265, 0.014, PEWTER.darkened(0.1)], [0.355, 0.07], [0.365, 0.078, PEWTER.lightened(0.05)],
-				[0.36, 0.088], [0.35, 0.084, PEWTER], [0.27, 0.03], [0.245, 0.022, PEWTER.lightened(0.03)], [0.0, 0.022]], Vector3.ZERO))
+static func g_plate(k: Dictionary, xf: Transform3D, name := "", nested := false) -> void:
+	FK.place(k, xf, func(kk: Dictionary) -> void: FW.plate(kk, "", fposmod(xf.origin.x * 5.3 + xf.origin.y * 11.0 + xf.origin.z * 3.1, 1.0), nested), name)
 
 
-# One gold coin lying on xf (r its radius), with a raised rim and a boss.
+# One struck gold coin lying on xf (r its radius); fine: a milled edge and a smoother round (a coin on its own).
 static func g_coin(k: Dictionary, xf: Transform3D, r := 0.105, h := 0.03, fine := false) -> void:
-	if not fine:   # (one of a hundred in a pile: a plain disc with a raised middle)
-		_in(k, "gold", xf, func(t: SurfaceTool):
-			P.lathe(t, [[0.0, 0.0, GOLD.darkened(0.2)], [r, 0.0, GOLD.darkened(0.08)], [r, h, GOLD], [r * 0.82, h], [0.0, h * 1.06]], Vector3.ZERO, 12))
-		return
-	_in(k, "gold", xf, func(t: SurfaceTool):
-		P.lathe(t, [[0.0, 0.0, GOLD.darkened(0.2)], [r, 0.0, GOLD.darkened(0.08)], [r, h, GOLD], [r * 0.86, h], [r * 0.82, h * 0.82, GOLD.darkened(0.1)], [r * 0.4, h * 0.82, GOLD.lightened(0.08)], [r * 0.3, h * 1.05], [0.0, h * 1.08]], Vector3.ZERO, 14))
+	FK.place(k, xf, func(kk: Dictionary) -> void: FW.coin(kk, r, h, fine, "", FW.GOLD, fposmod(xf.origin.y * 17.3 + xf.origin.x * 5.0, 1.0)))
 
 
 # Piles of coin on xf: `stacks` = [[x, z, how many], ...], and `loose` more lying about. Every coin is askew, so
@@ -581,14 +540,9 @@ static func g_crown(k: Dictionary, xf: Transform3D, bucket := "gold:LooseBits") 
 			P.blob(t, Vector3.ZERO, Vector3.ONE * 0.02, col, 0.0, 0.0, Color(-1, 0, 0), 4))
 
 
-# An iron key lying flat on xf, its bow toward -x: `len` long.
-static func g_key(k: Dictionary, xf: Transform3D, len := 0.62, col := IRON, bucket := "iron") -> void:
-	_in(k, bucket, xf, func(t: SurfaceTool):
-		var rb := len * 0.2
-		CP._ring(t, Vector3(-len * 0.5 + rb, 0.03, 0.0), rb - 0.022, 0.024, col, 16, 6)
-		P.tube(t, [Vector3(-len * 0.5 + rb * 2.0 - 0.03, 0.03, 0.0), Vector3(len * 0.5, 0.03, 0.0)], 0.022, col, 8)
-		for j in 2:   # the bit: two teeth
-			P.hbox(t, Vector3(len * 0.5 - 0.05 - 0.09 * j, 0.03, 0.05 + 0.012 * j), Vector3(0.05, 0.03, 0.09 + 0.024 * j), col.darkened(0.06)))
+# An iron key (or a brass one) lying flat on xf, its bow toward -x: `len` long.
+static func g_key(k: Dictionary, xf: Transform3D, len := 0.62, gilt := false) -> void:
+	FK.place(k, xf, func(kk: Dictionary) -> void: FW.key(kk, len, gilt, fposmod(xf.origin.x * 9.0 + 0.1, 1.0)))
 
 
 # ---------------------------------------------------------------- furniture
@@ -739,23 +693,13 @@ static func g_shelf(k: Dictionary, xf: Transform3D, w: float, d := 0.36) -> void
 
 # ---------------------------------------------------------------- torches, arms, banners
 
-# A torch standing on xf: an ash shaft, an iron cup with four prongs and a ring, a wad of pitch-soaked tow.
+# A torch standing on xf: a turned shaft, an iron cresset, rags wound round and soaked in pitch.
 # Returns where its flame goes.
 static func g_torch(k: Dictionary, xf: Transform3D) -> Vector3:
-	_in(k, "wood", xf, func(t: SurfaceTool):
-		P.lathe(t, [[0.0, 0.0, OAK_D], [0.028, 0.0], [0.036, 0.04], [0.03, 0.12], [0.034, 0.4], [0.044, 0.5], [0.0, 0.5]], Vector3.ZERO, 10)
-		for j in 3:   # a leather binding round the grip
-			CP._ring(t, Vector3(0, 0.16 + 0.05 * j, 0), 0.032, 0.006, Color(0.25, 0.17, 0.12), 10, 4))
-	_in(k, "iron", xf, func(t: SurfaceTool):
-		P.lathe(t, [[0.042, 0.45, IRON_D], [0.06, 0.48, IRON], [0.1, 0.58], [0.11, 0.62], [0.1, 0.625], [0.09, 0.6, IRON_D], [0.05, 0.52], [0.0, 0.5]], Vector3.ZERO, 14)
-		CP._ring(t, Vector3(0, 0.69, 0), 0.175, 0.011, IRON, 20, 5)
-		for j in 4:
-			var a := TAU * j / 4.0 + PI * 0.25
-			var out := Vector3(cos(a), 0.0, sin(a))
-			CP._tube(t, [out * 0.095 + Vector3.UP * 0.6, out * 0.18 + Vector3.UP * 0.69, out * 0.19 + Vector3.UP * 0.75, out * 0.15 + Vector3.UP * 0.79], [0.013, 0.012, 0.01, 0.005], IRON, 6))
-	_in(k, "cloth", xf, func(t: SurfaceTool):
-		P.blob(t, Vector3(0, 0.55, 0), Vector3(0.088, 0.085, 0.088), Color(0.17, 0.13, 0.1), 0.16, 1.0, Color(0.3, 0.2, 0.12), 6))
-	return xf * Vector3(0.0, 0.72, 0.0)
+	var kk := {}
+	var flame := FW.torch(kk)
+	FK.place(k, xf, func(q: Dictionary) -> void: q.merge(kk))
+	return xf * flame
 
 
 # A flame that is always there (wall torches and candles on shelves: scenery nobody can light or snuff). The
@@ -877,21 +821,14 @@ static func _piece(root: Node3D, id: String) -> void:
 # A plate of food on xf: a roast joint with mash and greens (rich), or the scraps of one.
 static func g_meal(k: Dictionary, xf: Transform3D, rich: bool) -> void:
 	g_plate(k, xf)
-	_in(k, "food", xf, func(t: SurfaceTool):
-		P.blob(t, Vector3(0.1 if rich else 0.0, 0.02, 0.08 if rich else 0.0), Vector3(0.16, 0.06, 0.14), Color(0.92, 0.8, 0.5), 0.1, 0.4, Color(0.97, 0.88, 0.6), 5)
-		for j in 5:
-			P.blob(t, Vector3(-0.13 + 0.035 * j, 0.022, 0.16 - 0.03 * (j % 2)), Vector3.ONE * 0.024, Color(0.35, 0.68, 0.2), 0.0, 0.0, Color(-1, 0, 0), 4)
+	FK.place(k, xf, func(kk: Dictionary) -> void:
+		FK.place(kk, _t(Vector3(0.1 if rich else 0.02, 0.0215, 0.09 if rich else 0.02), 0.4, 0.72), func(q: Dictionary) -> void: FF.mash(q, 0.21 if rich else 0.17, 0.1 if rich else 0.055, 0.3, 1))
+		FF.peas(kk, Vector3(-0.13, 0.0215, 0.13), 0.02, 12 if rich else 6, 0.075)
 		if rich:
-			P.into(t, Transform3D(Basis(Vector3.UP, 2.4) * Basis(Vector3.BACK, 0.5).scaled(Vector3.ONE * 0.62), Vector3(-0.06, 0.1, -0.08)), func(tt: SurfaceTool):
-				K.ham(tt, P.begin(), Vector3.ZERO, "cooked")))
-	_in(k, "paper", xf, func(t: SurfaceTool):
-		if rich:
-			P.into(t, Transform3D(Basis(Vector3.UP, 2.4) * Basis(Vector3.BACK, 0.5).scaled(Vector3.ONE * 0.62), Vector3(-0.06, 0.1, -0.08)), func(tt: SurfaceTool):
-				K.ham(P.begin(), tt, Vector3.ZERO, "cooked"))
+			FK.place(kk, Transform3D(Basis(Vector3.UP, 2.4) * Basis(Vector3.BACK, 0.5).scaled(Vector3.ONE * 0.62), Vector3(-0.06, 0.1, -0.08)), func(q: Dictionary) -> void: FF.ham(q, "cooked", 1.04, 0.3, 0.4, 1))
 		else:   # a gnawed bone
-			P.tube(t, [Vector3(-0.16, 0.035, -0.1), Vector3(0.02, 0.035, -0.16)], 0.016, K.BONE, 8)
-			for e: Vector3 in [Vector3(-0.16, 0.035, -0.1), Vector3(0.02, 0.035, -0.16)]:
-				P.blob(t, e - Vector3.UP * 0.024, Vector3.ONE * 0.026, K.BONE, 0.0, 0.0, Color(-1, 0, 0), 4))
+			FF.shank(kk, Vector3(-0.05, 0.047, -0.115), Vector3(0.05, 0.047, -0.15), 0.018, FF.BONE, 0.2)
+			FF.shank(kk, Vector3(-0.05, 0.047, -0.115), Vector3(-0.15, 0.047, -0.08), 0.018, FF.BONE, 0.3))
 
 
 # Things laid along a table top (its surface at xf, `len` long along z): plates, a meal or two, bottles.
@@ -906,7 +843,7 @@ static func _table_spread(k: Dictionary, xf: Transform3D, len: float, seed: int)
 			0: g_meal(k, xf * _t(Vector3(x, 0, z), rng.randf() * TAU, 0.82), true)
 			1:
 				for j in 3:
-					g_plate(k, xf * _t(Vector3(x + 0.003 * j, STACK_STEP * 0.8 * j, z), rng.randf() * TAU, 0.8))   # (nested: Dec 15)
+					g_plate(k, xf * _t(Vector3(x + 0.003 * j, STACK_STEP * 0.8 * j, z), rng.randf() * TAU, 0.8), "", j == 1)   # (nested: Dec 15)
 			2: g_meal(k, xf * _t(Vector3(x, 0, z), rng.randf() * TAU, 0.8), false)
 			3: g_plate(k, xf * _t(Vector3(x, 0, z), 0.0, 0.5))
 		g_bottle(k, xf * _t(Vector3(-x * 0.9, 0, z + 0.12), rng.randf() * TAU, 0.75), ["A", "B", "C"][(i + seed) % 3], "green" if i % 2 == 0 else "brown")
@@ -999,7 +936,8 @@ static func _compose(k: Dictionary, name: String) -> void:
 			g_plate(k, _t(Vector3(0.62, 0.45, 0.35), 0.0, 0.55))
 		"candle", "candle_lit": k["flames"] = [g_candle(k, here, 0.11, 0.6)]
 		"candle_melted": k["flames"] = [g_candle(k, here, 0.07, 0.42, true)]
-		"candle_thin", "candle_thin_lit": k["flames"] = [g_candle(k, here, 0.055, 0.6)]
+		"candle_thin": g_candle(k, here, 0.066, 0.6)   # (scenery since Dec 20: nothing for E to light)
+		"candle_thin_lit": g_flame(k, g_candle(k, here, 0.066, 0.6), 1.3)
 		"candle_triple":
 			k["flames"] = [g_candle(k, _t(Vector3(-0.09, 0, 0.0)), 0.085, 0.6), g_candle(k, _t(Vector3(0.09, 0, -0.03)), 0.075, 0.44), g_candle(k, _t(Vector3(0.03, 0, 0.08)), 0.06, 0.3, true)]
 		"chair": g_chair(k, here)
@@ -1028,17 +966,17 @@ static func _compose(k: Dictionary, name: String) -> void:
 			g_crown(k, Transform3D(Basis(Vector3.RIGHT, 0.6), Vector3(0.7, 0.9, -1.0)))
 		"key": g_key(k, Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, 0.15, 0)))
 		"keyring":
-			_in(k, "iron", here, func(t: SurfaceTool): CP._ring(t, Vector3(-0.08, 0.025, -0.14), 0.26, 0.022, IRON, 24, 6))
+			FW.hoop(k, Vector3(-0.08, 0.025, -0.14), 0.26, 0.017)
 			for j in 3:
 				g_key(k, Transform3D(Basis(Vector3.UP, -0.9 - 0.42 * j), Vector3(0.08 + 0.05 * j, 0.03 * j, 0.14 + 0.07 * j)), 0.56)
 		"keyring_hanging":
 			_in(k, "iron", here, func(t: SurfaceTool):
 				P.sb(t, Vector3(0, 0.86, -0.12), Vector3(0.1, 0.12, 0.02), 0.006, IRON_D, Basis(), 1)
-				P.tube(t, [Vector3(0, 0.86, -0.11), Vector3(0, 0.86, 0.0), Vector3(0, 0.9, 0.03)], 0.014, IRON, 6)
-				P.into(t, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0.68, 0.0)), func(tt: SurfaceTool): CP._ring(tt, Vector3.ZERO, 0.17, 0.018, IRON, 20, 6)))
+				P.tube(t, [Vector3(0, 0.86, -0.11), Vector3(0, 0.86, 0.0), Vector3(0, 0.9, 0.03)], 0.014, IRON, 6))
+			FW.hoop(k, Vector3(0, 0.68, 0.0), 0.17, 0.014, Basis(Vector3.RIGHT, PI * 0.5))
 			for j in 3:
 				var swing := Basis(Vector3.BACK, -PI * 0.5 + 0.22 * (j - 1)) * Basis(Vector3.RIGHT, PI * 0.5)
-				g_key(k, Transform3D(swing, Vector3(0.06 * (j - 1), 0.28, 0.02 * (j - 1))), 0.5, GOLD if j == 1 else IRON, "gold" if j == 1 else "iron")
+				g_key(k, Transform3D(swing, Vector3(0.06 * (j - 1), 0.28, 0.02 * (j - 1))), 0.5, j == 1)
 		"plate": g_plate(k, here)
 		"plate_small": g_plate(k, _t(Vector3.ZERO, 0.0, 0.5))
 		"plate_stack":
@@ -1047,7 +985,7 @@ static func _compose(k: Dictionary, name: String) -> void:
 			# thirteen of them make the KayKit stack's height. The top four are parts of their own: they hop.)
 			for j in STACK_PLATES:
 				var top := j - (STACK_PLATES - 4)
-				g_plate(k, _t(Vector3(0.003 * sin(j * 2.3), STACK_STEP * j, 0.003 * cos(j * 1.9)), 0.5 * j), "Plate%d" % top if top >= 0 else "")
+				g_plate(k, _t(Vector3(0.003 * sin(j * 2.3), STACK_STEP * j, 0.003 * cos(j * 1.9)), 0.5 * j), "Plate%d" % top if top >= 0 else "", j > 0 and top < -1)
 		"plate_food_A": g_meal(k, here, true)
 		"plate_food_B": g_meal(k, here, false)
 		"shelves":
@@ -1089,10 +1027,10 @@ static func _compose(k: Dictionary, name: String) -> void:
 			for j in 3:
 				g_bottle(k, _t(Vector3(-0.42 + 0.14 * j, 0.75, 1.1 - 0.12 * j), 0.5 * j, 0.75), ["C", "B", "A"][j], "green")
 			for j in 3:
-				g_plate(k, _t(Vector3(-0.35, 0.75 + STACK_STEP * 0.7 * j, 0.2), 0.3 * j, 0.7))   # (nested: Dec 15)
+				g_plate(k, _t(Vector3(-0.35, 0.75 + STACK_STEP * 0.7 * j, 0.2), 0.3 * j, 0.7), "", j == 1)   # (nested: Dec 15)
 		"table_small_decorated_A":
 			g_table(k, here, 0.75, 0.75)
-			_in(k, "iron", here, func(t: SurfaceTool): CP._ring(t, Vector3(-0.05, 0.775, 0.05), 0.2, 0.02, IRON, 22, 6))
+			FW.hoop(k, Vector3(-0.05, 0.77, 0.05), 0.2, 0.015)
 			for j in 3:
 				g_key(k, Transform3D(Basis(Vector3.UP, -0.6 - 0.5 * j), Vector3(0.1 + 0.03 * j, 0.75 + 0.03 * j, 0.14 + 0.04 * j)), 0.42)
 			k["flames"] = [g_candle(k, _t(Vector3(0.2, 0.75, -0.22)), 0.06, 0.4)]

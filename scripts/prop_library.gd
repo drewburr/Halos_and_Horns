@@ -63,7 +63,7 @@ static func _build_types() -> Dictionary:
 	out.merge(SundryProps.types())   # (Dec 13: sundry_props.gd)
 	out.merge(FireExtinguisher.types())   # (Dec 16: the fire extinguisher)
 	out.merge(Bookshelves.types())   # (Dec 20)
-	for id in Models.ids("prop"):
+	for id in Models.ids("prop") + SMALL.filter(func(t): return "/" in t):
 		if RETIRED.has(id):
 			continue   # (no longer a prop: an old map's piece of one loads as the model, a structure: MapData.clean)
 		var s := Models.size(id)
@@ -142,6 +142,31 @@ const RETIRED := {
 	"restaurant/food_ingredient_onion_chopped": "an onion and rings cut off it, apart",
 	"restaurant/food_ingredient_potato_chopped": "a potato and a piece cut off it, apart",
 }
+
+# SMALL: about the size of the coin or the key (Ted, Dec 20: "all props dropped that are around the size of the single
+# coin, or the single key. That's just too fucking small to hit reliably, so those can be structures, not props").
+# Measured by tools/prop_targets.gd: what an angel has to hit, a prop's collision box seen from all round, averaged. The
+# coin shows 0.079 m2; everything up to one and a half times that (0.118) went, and the key, which is long but thin as a
+# finger. Nobody can be one: no random, starting, bot's or copied disguise. Creative lists them under Structures (the
+# catalog's "kind" for the models, small_things.gd for the rest), and a map that placed one as a prop loads it as that,
+# in its place and at its size (MapData.clean). They stay in TYPES ("small") for how they look and what a palm drops: its
+# coconuts are still loose (guard_small: they can't be possessed or copied).
+const SMALL := ["dungeon/coin", "dungeon/key", "dungeon/plate_small", "dungeon/candle_thin", "dungeon/candle_thin_lit", "halloween/candle_thin",
+		"halloween/bone_A", "restaurant/food_ingredient_tomato_slice", "furniture/book_single",
+		"apple", "coconut", "band_tambourine", "sandbox_sifter", "sandbox_shovel", "weapon_hatchet"]
+
+
+static func is_small(type_name: String) -> bool:
+	return base_type(type_name) in SMALL
+
+
+# On every machine when a round's props have been made (power_links.gd round_start).
+static func guard_small(props: Array) -> void:
+	for q in props:
+		if is_instance_valid(q) and is_small(str(q.get_meta("prop_type", ""))):
+			q.set_meta("no_possess", true)
+			q.set_meta("no_copy", true)
+
 
 # GROWN: the same prop, made bigger by this much (look, collision, health, speed and weight; a map's own scale for
 # it multiplies this, and a map that placed one gets the bigger one). THE MINIMUM SIZE RULE, a first guess to try
@@ -308,8 +333,7 @@ static var classic_scatter := false   # tests only: just the classic props, the 
 
 static func scatter_groups() -> Array:
 	if classic_scatter:
-		var c := CLASSIC.keys()
-		return [["Classic", c]]
+		return [["Classic", CLASSIC.keys().filter(func(t): return not t in SMALL)]]
 	if _scatter.is_empty():
 		var by := {}
 		for t: String in TYPES.keys():
@@ -330,7 +354,8 @@ static func scatter_groups() -> Array:
 static func scatter_pick(rng: RandomNumberGenerator) -> String:
 	if classic_scatter:   # (one draw, as it always was: the tests' layout comes out the same)
 		var c := CLASSIC.keys()
-		return c[rng.randi() % c.size()]
+		var t: String = c[rng.randi() % c.size()]
+		return "books" if t in SMALL else t   # (the apple: scenery now)
 	var g: Array = scatter_groups()
 	var group: Array = g[rng.randi() % g.size()][1]
 	return group[rng.randi() % group.size()]
@@ -359,7 +384,7 @@ const NOT_IN_PALETTE := ["dungeon/torch", "weapon_dagger"]
 
 
 static func in_palette(type_name: String) -> bool:
-	return not type_name in NOT_IN_PALETTE
+	return not type_name in NOT_IN_PALETTE and not type_name in SMALL
 
 
 # Max health for a demon in this form ("" = demon form).

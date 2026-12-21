@@ -4278,6 +4278,8 @@ func _build_ui() -> void:
 			bcats = ["Fences/pillars/walls", "Graveyard"]
 		elif bk in HollowBuildings.PLANTS:
 			bcats = ["Hell garden", "Plants/landscaping"] if bk.begins_with("evil_") else (["Heavenly garden", "Plants/landscaping"] if bk.begins_with("divine_") else ["Plants/landscaping"])
+		elif bk in HollowBuildings.SmallThings.KINDS:   # (where they were as props)
+			bcats = PaletteCats.cats(bk)
 		elif bk in HollowBuildings.TREES:
 			bcats = ["Hell garden", "Plants/landscaping"] if bk.begins_with("evil_") else ["Plants/landscaping"]
 		elif bk in HollowBuildings.SIGNS:

@@ -1442,7 +1442,7 @@ func _run() -> void:
 	check(is_equal_approx(float(ed.piece(d1_i).get("scale", 1.0)), 1.5) and ed._prop_dims.text.contains("m (wide"), "a prop's size can be typed (%s)" % ed._prop_dims.text)
 	ed.reset_size()
 	check(is_equal_approx(float(ed.piece(d1_i).get("scale", 1.0)), 1.0), "...and put back to its original with one button")
-	var d1_t: int = ed.place("prop:band_tambourine", Vector3(5, 0, 3))
+	var d1_t: int = ed.place("prop:band_trumpet", Vector3(5, 0, 3))
 	var d1_g: int = ed.place("prop:band_guitar", Vector3(6, 0, 3))
 	ed.animate(d1_t)
 	ed.animate(d1_g)

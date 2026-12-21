@@ -267,16 +267,8 @@ static func _snow_ball(st: SurfaceTool, at: Vector3, r: float, seed: int) -> voi
 # `drift`: the little skirt of loose snow round its foot. The bare ones are just the lumpy ball (Sara, Nov 28:
 # "a snowball and small snowball that do not have the puddle of snow beneath them").
 static func _snowball(root: Node3D, r: float, drift := true) -> void:
-	var key := "snowball_%s%s" % [r, "" if drift else "_bare"]
-	var parts := _cached(key, func() -> Array:
-		var st := _begin()
-		_snow_ball(st, Vector3.ZERO, r, 3 if r < 0.5 else 8)
-		if drift:
-			_lathe(st, [[0.0, 0.0], [r * 1.02, 0.0], [r * 0.96, r * 0.025], [r * 0.86, r * 0.055], [r * 0.7, r * 0.08], [0.0, r * 0.08]], 40,
-					func(_i, a): return Color(0.95, 0.96, 1.0).darkened(0.03 * absf(sin(a * 3.0))), Vector3.ZERO,
-					func(_i, a): return 1.0 + 0.05 * sin(a * 3.0 + r * 9.0) + 0.025 * sin(a * 7.0))
-		return [_end(st, true)])
-	_add(root, parts[0], _snow_mat())
+	var fw = load("res://scripts/fine_ware.gd")
+	fw.FK.build(root, "snowball_%s_%s" % [r, drift], func(k: Dictionary) -> void: fw.snowball(k, r, drift, fposmod(r * 3.7, 1.0)))
 
 
 # A cute snowman: three snowballs, coal eyes and a coal smile, a carrot nose, a knitted scarf with fringed
@@ -956,49 +948,8 @@ static func _page_mat() -> StandardMaterial3D:
 # An apple: a proper apple shape (dimples top and bottom, a little lopsided), red streaked over a yellow-green
 # blush, a speckle of lenticels, a curved stem and a leaf. (collision: box 0.26 x 0.28 x 0.26)
 static func _apple(root: Node3D) -> void:
-	var parts := _cached("apple", func() -> Array:
-		var st := _begin()
-		var prof := [[0.0, 0.035], [0.025, 0.02], [0.06, 0.008], [0.095, 0.025], [0.118, 0.06], [0.128, 0.1], [0.127, 0.14],
-				[0.118, 0.18], [0.1, 0.215], [0.07, 0.24], [0.04, 0.24], [0.018, 0.225], [0.0, 0.215]]
-		var red := Color(0.72, 0.06, 0.07)
-		var deep := Color(0.45, 0.03, 0.05)
-		var blush := Color(0.75, 0.62, 0.15)
-		var col := func(i: int, a: float) -> Color:
-			var streak := 0.5 + 0.5 * sin(a * 23.0 + sin(a * 7.0) * 2.0)
-			var c := red.lerp(deep, streak * 0.45)
-			var side := 0.5 + 0.5 * cos(a - 2.4)
-			c = c.lerp(blush, pow(side, 3.0) * 0.55)
-			if i <= 1 or i >= prof.size() - 3:
-				c = c.lerp(Color(0.6, 0.55, 0.2), 0.5)   # the dimples paler
-			if _h(float(i) * 13.0 + floor(a * 9.0)) > 0.93:
-				c = c.lightened(0.35)   # lenticels
-			return c
-		var lump := func(_i: int, a: float) -> float: return 1.0 + 0.025 * sin(a * 5.0 + 1.0)
-		_lathe(st, prof, 36, col, Vector3.ZERO, lump)
-		var stem := _begin()
-		_tube(stem, [Vector3(0, 0.215, 0), Vector3(0.004, 0.245, 0), Vector3(0.014, 0.27, 0.004), Vector3(0.026, 0.285, 0.006)],
-				[0.007, 0.006, 0.005, 0.0045], Color(0.33, 0.21, 0.1), 6)
-		var leaf := _begin()
-		var lc := Color(0.24, 0.5, 0.14)
-		var base := Vector3(0.012, 0.262, 0.003)
-		var tip := Vector3(0.085, 0.29, -0.03)
-		var along := tip - base
-		var side := along.cross(Vector3.UP).normalized() * 0.022
-		var n := 6
-		for k in n:
-			var t0 := float(k) / n
-			var t1 := float(k + 1) / n
-			var w0 := sin(PI * t0) * (1.0 - t0 * 0.3)
-			var w1 := sin(PI * t1) * (1.0 - t1 * 0.3)
-			var m0 := base + along * t0 + Vector3.UP * 0.006 * sin(PI * t0)
-			var m1 := base + along * t1 + Vector3.UP * 0.006 * sin(PI * t1)
-			for s in [-1.0, 1.0]:
-				_quad(leaf, m0, m1, m1 + side * w1 * s - Vector3.UP * 0.004 * w1, m0 + side * w0 * s - Vector3.UP * 0.004 * w0,
-						lc.lightened(0.08 if s > 0.0 else 0.0), Vector3.UP)
-		return [_end(st, true), _end(stem, true), _end(leaf, false)])
-	_add(root, parts[0], _vmat("glossy", 0.28))
-	_add(root, parts[1], _vmat("wood", 0.8))
-	_add(root, parts[2], _vmat("plant", 0.6, -1.0, true))
+	var fw = load("res://scripts/fine_ware.gd")   # (it builds on this file: loaded when first asked for)
+	fw.FK.build(root, "apple", func(k: Dictionary) -> void: fw.apple(k))
 
 
 # The big floppy pickle (Ted's wife: "still needs work"): a fat, slightly bent dill pickle lying on its side,

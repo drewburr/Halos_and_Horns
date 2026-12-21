@@ -365,6 +365,23 @@ static func clean(raw: Dictionary) -> Dictionary:
 			if typeof(p.get("scale")) in [TYPE_FLOAT, TYPE_INT] and not p.has("size"):
 				p["size"] = [float(p["scale"]), float(p["scale"]), float(p["scale"])]
 			t = "building"
+		if t == "prop" and typeof(p.get("prop")) == TYPE_STRING and p["prop"] in PropLib.SMALL:   # (too small to be a disguise: scenery, Ted, Dec 20)
+			p = p.duplicate()
+			var pk: String = p["prop"]
+			var k := float(p["scale"]) if typeof(p.get("scale")) in [TYPE_FLOAT, TYPE_INT] else 1.0
+			if "/" in pk:
+				if pk.begins_with("dungeon/candle_thin") and typeof(p.get("state")) in [TYPE_INT, TYPE_FLOAT] and int(p["state"]) > 0:
+					pk = "dungeon/candle_thin_lit"   # (it was placed burning)
+				k *= PropLib.grown(pk)
+				p["type"] = "model"
+				p["model"] = pk
+			else:
+				p["type"] = "building"   # (small_things.gd: built at its grown size)
+				p["kind"] = pk
+			if not is_equal_approx(k, 1.0) and not p.has("size"):
+				p["size"] = [k, k, k]
+			p.erase("scale")
+			t = p["type"]
 		if t == "prop" and typeof(p.get("prop")) == TYPE_STRING and not PropLib.TYPES.has(p["prop"]) and Models.has(p["prop"]):
 			p = p.duplicate()   # (a prop that became a structure, like the fire hydrant and dumpster: Nov 25)
 			p["type"] = "model"

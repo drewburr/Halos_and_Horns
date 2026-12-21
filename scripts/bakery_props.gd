@@ -12,6 +12,7 @@
 # Oversized like the kitchen's food (a 60 cm cupcake), so nothing is too small to hit.
 extends RefCounted
 
+const FW = preload("res://scripts/fine_ware.gd")
 const P = preload("res://scripts/kitchen_parts.gd")
 const CP = preload("res://scripts/classic_props.gd")
 const FlameFX = preload("res://scripts/flame_fx.gd")
@@ -219,11 +220,13 @@ static func fill(root: Node3D, type_name: String) -> void:
 
 static func _s(k: Dictionary, n: String) -> SurfaceTool:
 	if not k.has(n):
-		k[n] = P.begin()
+		k[n] = FW.FK.begin() if FW.FK.owns(n) else P.begin()
 	return k[n]
 
 
 static func material(n: String) -> Material:
+	if FW.FK.owns(n):
+		return FW.FK.material(n)
 	if _mats.has(n):
 		return _mats[n]
 	var m: Material
@@ -842,7 +845,10 @@ static func _croissants(k: Dictionary) -> void:
 
 # A tower of macarons on a china base: rings of every colour, a sugar rose on top.
 static func _macarons(k: Dictionary) -> void:
-	BG.macaron_tower(_s(k, "food"), _s(k, "china"), _s(k, "brass"), Vector3.ZERO, 0)
+	P.lathe(_s(k, "china"), [[0.0, 0.003, Color(0.95, 0.94, 0.92)], [0.2, 0.0], [0.245, 0.002], [0.262, 0.015], [0.252, 0.025], [0.0, 0.025]], Vector3.ZERO, 48)
+	P.lathe(_s(k, "brass"), [[0.256, 0.003, BG.GOLD], [0.266, 0.012], [0.256, 0.0225]], Vector3.ZERO, 48)
+	FW.macaron_tower(k)
+	BG.rose(_s(k, "food"), Transform3D(Basis(), Vector3(0, 0.765, 0)), 0.05, BG._c(0.98, 0.78, 0.84, BG.ICING))
 
 
 # A rolling pin (Ted, Dec 7: "We need a rolling pin prop!!"), oversized: a maple barrel on a steel axle, handles

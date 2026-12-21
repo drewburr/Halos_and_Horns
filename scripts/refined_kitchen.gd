@@ -20,6 +20,9 @@ const CP = preload("res://scripts/classic_props.gd")
 const RM = preload("res://scripts/refined_models.gd")
 const P = preload("res://scripts/kitchen_parts.gd")
 const K = preload("res://scripts/kitchen_food.gd")
+const FK = preload("res://scripts/fine_kit.gd")
+const FF = preload("res://scripts/fine_food.gd")
+const FW = preload("res://scripts/fine_ware.gd")
 
 # The switch for the whole set. It stayed off until Ted had seen it next to the set it replaces (the graveyard
 # rebuild went out unseen and came straight back); he said "Yes, switch it on" on Nov 28. Turn it off and the
@@ -78,6 +81,7 @@ const BUILDERS := {
 	"restaurant/pillar_A": "_room_piece", "restaurant/pillar_B": "_room_piece", "restaurant/floor_kitchen": "_room_piece", "restaurant/floor_kitchen_small": "_room_piece", "restaurant/door_A": "_room_piece", "restaurant/door_B": "_room_piece",
 }
 
+const BRUSHED := Color(0.86, 0.87, 0.88, 0.0)   # (sheet steel: fine_shaders.gd reads the alpha: 0 brushed, 1 polished)
 const DARK := Color(0.3, 0.31, 0.34)   # the dark pots and pans (anodised)
 
 
@@ -87,11 +91,13 @@ const DARK := Color(0.3, 0.31, 0.34)   # the dark pots and pans (anodised)
 # k["@Plate0"] = where that part's own origin is (a door's hinge): build it round (0, 0, 0) and it is moved there.
 static func _s(k: Dictionary, m: String) -> SurfaceTool:
 	if not k.has(m):
-		k[m] = P.begin()
+		k[m] = FK.begin() if FK.owns(m) else P.begin()
 	return k[m]
 
 
 static func _mat(m: String) -> Material:
+	if FK.owns(m):
+		return FK.material(m)
 	match m.get_slice(":", 0):
 		"steel": return RM._paint(Color.WHITE, 0.3, 0.8)
 		"iron": return RM._paint(Color.WHITE, 0.5, 0.55)
@@ -116,6 +122,7 @@ static func _make(root: Node3D, id: String, build: Callable) -> void:
 		var k := {}
 		build.call(k)
 		var out := []
+		var named := {}
 		for m: String in k:
 			if m.begins_with("@"):
 				continue
@@ -123,10 +130,21 @@ static func _make(root: Node3D, id: String, build: Callable) -> void:
 			if mesh.get_surface_count() == 0:
 				continue
 			var part := m.get_slice(":", 1) if ":" in m else ""
+			if part != "" and FK.owns(m):   # (a part of several materials, like a jar and its honey: one mesh, a surface each)
+				mesh.surface_set_material(0, _mat(m))
+				if named.has(part):
+					var into: ArrayMesh = named[part]
+					into.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, mesh.surface_get_arrays(0))
+					into.surface_set_material(into.get_surface_count() - 1, _mat(m))
+					continue
+				named[part] = mesh
 			out.append([m, mesh, part, k.get("@" + part, Vector3.ZERO)])
 		return out)
 	for e in made:
-		var mi := RM._put(root, e[1], _mat(e[0]))
+		var own := FK.owns(str(e[0]))
+		var mi := RM._put(root, e[1], null if own and e[2] != "" else _mat(e[0]))
+		if own:
+			FK.dress(mi, e[0] if e[2] == "" else "x_moist")
 		# (every mesh has a name of its own that is the same on every copy: the E actions remember a model's
 		# parts by the path to their mesh, prop_anims.gd islands())
 		mi.name = e[2] if e[2] != "" else "m_" + str(e[0])
@@ -148,7 +166,7 @@ static func _bowl(root: Node3D, id: String) -> void:
 		if id.ends_with("_dirty"):
 			P.scraps(_s(k, "wet"), Vector3(0, 0.031, 0), 0.15, 9)
 		if id.ends_with("food_stew"):
-			P.stew(_s(k, "wet"), Vector3(0, 0.17, 0), 0.315, 3, _s(k, "moist")))
+			FF.stew(k, Vector3(0, 0.17, 0), 0.315, 3))
 
 
 static func _small(root: Node3D, id: String) -> void:
@@ -156,10 +174,10 @@ static func _small(root: Node3D, id: String) -> void:
 		match id.get_slice("/", 1):
 			"cuttingboard": P.cutting_board(_s(k, "wood"), Vector3.ZERO)
 			"knife": P.knife(_s(k, "wood"), _s(k, "steel"), Vector3.ZERO)
-			"menu": P.menu(_s(k, "paper"), Vector3.ZERO)
-			"papertowel": P.paper_towel(_s(k, "paper"), Vector3.ZERO)
-			"ketchup": P.squeeze_bottle(_s(k, "enamel"), Vector3.ZERO, Color(0.8, 0.1, 0.06))
-			"mustard": P.squeeze_bottle(_s(k, "enamel"), Vector3.ZERO, Color(0.95, 0.75, 0.1))
+			"menu": FW.menu(k)
+			"papertowel": FW.paper_towel(k)
+			"ketchup": FW.squeeze_bottle(k, "ketchup")
+			"mustard": FW.squeeze_bottle(k, "mustard")
 			"dishrack": P.dish_rack(_s(k, "steel"), Vector3.ZERO)
 			"dishrack_plates":
 				P.dish_rack(_s(k, "steel"), Vector3.ZERO)
@@ -187,10 +205,10 @@ static func _cookware(root: Node3D, id: String) -> void:
 			"pot_B": P.pot(_s(k, "iron"), Vector3.ZERO, 0.375, 0.38, DARK)
 			"pot_A_stew":
 				P.pot(_s(k, "steel"), Vector3.ZERO, 0.375, 0.38, P.STEEL)
-				P.stew(_s(k, "wet"), Vector3(0, 0.28, 0), 0.355, 3, _s(k, "moist"))
+				FF.stew(k, Vector3(0, 0.28, 0), 0.355, 3)
 			"pot_B_stew":
 				P.pot(_s(k, "iron"), Vector3.ZERO, 0.375, 0.38, DARK)
-				P.stew(_s(k, "wet"), Vector3(0, 0.28, 0), 0.355, 8, _s(k, "moist"))
+				FF.stew(k, Vector3(0, 0.28, 0), 0.355, 8)
 			"pot_large": P.pot(_s(k, "copper"), Vector3.ZERO, 0.45, 0.56, P.COPPER)
 			"pan_A": P.pan(_s(k, "steel"), Vector3.ZERO, 0.375, 0.13, 0.37, P.STEEL_D)
 			"pan_B": P.pan(_s(k, "iron"), Vector3.ZERO, 0.375, 0.13, 0.37, P.IRON.lightened(0.08))
@@ -204,7 +222,7 @@ static func _jar(root: Node3D, id: String) -> void:
 		var size := id.get_slice("_", 2)
 		var r: float = 0.21 if size == "small" else 0.19
 		var h: float = {"large": 0.56, "medium": 0.49, "small": 0.41}[size]
-		P.jar(_s(k, "china" if kind in ["A", "C"] else "glass"), Vector3.ZERO, kind, r, h, size == "medium"))
+		FW.jar(k, kind, r, h))
 
 
 # ---------------------------------------------------------------- chairs and tables
@@ -354,15 +372,15 @@ static func _fridge(root: Node3D, id: String) -> void:
 		var H := 1.86
 		var D := 1.38                       # the cabinet; the doors and handles stand in front of it
 		var front := D * 0.5
-		var e := _s(k, "enamel")
-		var s := _s(k, "steel")
+		var e := _s(k, "x_enamel")
+		var s := _s(k, "x_steel")
 		# the cabinet (seen from behind and the sides), its lit inside with shelves, feet
 		# (Sara, Dec 13: opened, it shows an empty inside: a white-lined compartment behind the doors, glass shelves on
 		# steel runners, a crisper drawer at the bottom; it was a flat panel)
 		var mid_y := H * 0.5 + 0.03
 		var hole := Vector2(W - 0.22, H - 0.24)
 		var deep := D - 0.24
-		P.open_sb(e, Vector3(0.0, mid_y, 0.0), Vector3(W, H - 0.04, D), 0.09, P.MINT, Vector2.ZERO, hole, 5)
+		FK.casing(e, Vector3(0.0, mid_y, 0.0), Vector3(W, H - 0.04, D), 0.09, P.MINT, Basis(), hole, Vector2.ZERO, 5)
 		var lin := _s(k, "china")
 		var inside := Color(0.9, 0.92, 0.93)
 		P.cavity(lin, Vector3(0.0, mid_y, front), hole.x, hole.y, deep, inside)
@@ -391,11 +409,11 @@ static func _fridge(root: Node3D, id: String) -> void:
 			var hinge := Vector3(W * 0.5 - 0.03, 0.0, front + 0.006)
 			k["@" + name] = hinge
 			k["@" + name + "_trim"] = hinge
-			var de := _s(k, "enamel:" + name)
-			var ds := _s(k, "steel:" + name + "_trim")
+			var de := _s(k, "x_enamel:" + name)
+			var ds := _s(k, "x_steel:" + name + "_trim")
 			var dw := W - 0.06
 			var mid := Vector3(-dw * 0.5, (y0 + y1) * 0.5, 0.065)
-			P.sb(de, mid, Vector3(dw, y1 - y0, 0.13), 0.055, P.MINT, Basis(), 5)
+			FK.casing(de, mid, Vector3(dw, y1 - y0, 0.13), 0.05, P.MINT, Basis(), Vector2.ZERO, Vector2.ZERO, 5)
 			P.hbox(de, mid - Vector3(0, 0, 0.066), Vector3(dw - 0.1, y1 - y0 - 0.1, 0.004), Color(0.88, 0.9, 0.91))   # its inner lining
 			# a long chrome pull handle near the opening edge, and a maker's badge
 			var hx := -dw + 0.14
@@ -405,25 +423,26 @@ static func _fridge(root: Node3D, id: String) -> void:
 			for hy: float in [hy0, hy1]:
 				P.lathe(ds, [[0.0, 0.0, P.STEEL_D], [0.03, 0.0], [0.03, 0.006], [0.0, 0.008]], Vector3(hx, hy, 0.129), 10)   # (covered by the handle's foot)
 			if name == "door_low":
-				P.sb(ds, Vector3(-dw * 0.5, y1 - 0.16, 0.131), Vector3(0.22, 0.045, 0.008), 0.004, P.STEEL, Basis(), 1)
+				FK.casing(ds, Vector3(-dw * 0.5, y1 - 0.16, 0.1325), Vector3(0.34, 0.095, 0.009), 0.004, P.STEEL)
+				var pr := _s(k, "x_print:" + name + "_trim")
+				FK.card(pr, Vector3(-dw * 0.5, y1 - 0.16, 0.1376), Vector2(0.32, 0.081), "badge")
 				if id.ends_with("_decorated"):
 					# notes and magnets on the door, and a couple of jars on top
-					var notes := [[-0.5, 0.85, 0.2, 0.26, Color(0.98, 0.93, 0.6)], [-0.95, 0.62, 0.24, 0.18, P.PAPER], [-0.62, 0.45, 0.16, 0.2, Color(0.75, 0.88, 0.98)]]
-					for nt: Array in notes:
-						var tilt := Basis(Vector3.BACK, 0.08 * (float(nt[2]) * 10.0 - 2.0))
-						P.hbox(de, Vector3(nt[0], nt[1], 0.1312), Vector3(nt[2], nt[3], 0.002), nt[4], tilt)
-						P.lathe(de, [[0.0, 0.0, Color(0.85, 0.2, 0.15)], [0.022, 0.0], [0.022, 0.008], [0.0, 0.01]], Vector3(float(nt[0]), float(nt[1]) + float(nt[3]) * 0.38, 0.137), 10)
+					for nt: Array in [["note_1", -0.5, 0.85, 0.2, 0.26, -0.05], ["note_2", -0.95, 0.62, 0.28, 0.21, 0.07], ["note_3", -0.62, 0.45, 0.16, 0.2, -0.03]]:
+						FK.card(pr, Vector3(nt[1], nt[2], 0.1318), Vector2(nt[3], nt[4]), nt[0], Basis(Vector3.BACK, nt[5]))
+						FK.into(ds, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(float(nt[1]), float(nt[2]) + float(nt[4]) * 0.41, 0.1318)), func(t: SurfaceTool) -> void:
+							FK.turn(t, [[0.0, 0.0, Color(0.85, 0.2, 0.15)], [0.02, 0.0], [0.022, 0.004], [0.02, 0.01], [0.0, 0.012]], 18))
 		pass)
 
 
 # ---------------------------------------------------------------- the oven and the stoves
 
 # A cooker's front: an oven door with a window and a bar handle, built round its bottom hinge (0, 0, 0).
-static func _oven_door(st: SurfaceTool, w: float, h: float, col: Color) -> void:
-	P.sb(st, Vector3(0.0, h * 0.5, 0.035), Vector3(w, h, 0.07), 0.018, col, Basis(), 3)
-	P.sb(st, Vector3(0.0, h * 0.46, 0.0715), Vector3(w * 0.72, h * 0.5, 0.004), 0.001, Color(0.07, 0.08, 0.09), Basis(), 1)     # the glass
-	P.hbox(st, Vector3(0.0, h * 0.46, 0.0745), Vector3(w * 0.66, h * 0.44, 0.001), Color(0.13, 0.15, 0.17))
-	P.bar_handle(st, Vector3(-w * 0.4, h * 0.86, 0.068), Vector3(w * 0.4, h * 0.86, 0.068), Vector3.BACK, 0.07, 0.017)
+static func _oven_door(st: SurfaceTool, trim: SurfaceTool, w: float, h: float, col: Color) -> void:
+	FK.casing(st, Vector3(0.0, h * 0.5, 0.035), Vector3(w, h, 0.07), 0.02, col, Basis(), Vector2.ZERO, Vector2.ZERO, 4)
+	FK.casing(st, Vector3(0.0, h * 0.44, 0.071), Vector3(w * 0.74, h * 0.52, 0.01), 0.004, Color(0.09, 0.1, 0.11))   # the glass, a printed border round it
+	FK.card(st, Vector3(0.0, h * 0.44, 0.0763), Vector2(w * 0.64, h * 0.41), "", Basis(), Color(0.17, 0.19, 0.21))
+	P.bar_handle(trim, Vector3(-w * 0.4, h * 0.86, 0.068), Vector3(w * 0.4, h * 0.86, 0.068), Vector3.BACK, 0.07, 0.017)
 
 
 static func _oven(root: Node3D, id: String) -> void:
@@ -432,19 +451,18 @@ static func _oven(root: Node3D, id: String) -> void:
 		var H := 1.5
 		var D := 1.52
 		var front := D * 0.5
-		var e := _s(k, "enamel")
-		var s := _s(k, "steel")
+		var e := _s(k, "x_enamel")
+		var s := _s(k, "x_steel")
 		# (Sara, Dec 13: opened, it shows an empty oven: a dark enamelled chamber through the steel fascia, two wire racks
 		# on side runners, a lamp in the back corner; it was a flat dark square)
 		var mid_y := H * 0.5 + 0.03
 		var mouth := Vector3(-0.17, 0.75, front + 0.012)
-		P.open_sb(e, Vector3(0.0, mid_y, 0.0), Vector3(W, H - 0.06, D), 0.04, P.RED, Vector2(mouth.x, mouth.y - mid_y), Vector2(0.96, 0.96), 4)
+		FK.casing(e, Vector3(0.0, mid_y, 0.0), Vector3(W, H - 0.06, D), 0.045, P.RED, Basis(), Vector2(0.96, 0.96), Vector2(mouth.x, mouth.y - mid_y), 4)
 		for sx: float in [-1.0, 1.0]:
 			for sz: float in [-1.0, 1.0]:
 				P.lathe(s, [[0.0, 0.0, P.IRON], [0.045, 0.0], [0.05, 0.03], [0.0, 0.06]], Vector3(sx * (W * 0.5 - 0.14), 0.0, sz * (D * 0.5 - 0.14)), 10)
 		# the steel fascia round the mouth, the chamber behind it, the controls down the right
-		P.into(s, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0.0, mid_y, front + 0.006)), func(t: SurfaceTool) -> void:
-			P.holed_top(t, Vector3.ZERO, Vector3(W - 0.1, 0.012, H - 0.2), Vector2(mouth.x, mid_y - mouth.y), Vector2(0.96, 0.96), P.STEEL))
+		FK.casing(s, Vector3(0.0, mid_y, front + 0.004), Vector3(W - 0.1, H - 0.16, 0.02), 0.006, BRUSHED, Basis(), Vector2(0.96, 0.96), Vector2(mouth.x, mouth.y - mid_y))
 		var deep := D - 0.3
 		var cham := _s(k, "iron")
 		P.cavity(cham, mouth, 0.96, 0.96, deep, Color(0.13, 0.13, 0.15))
@@ -460,14 +478,14 @@ static func _oven(root: Node3D, id: String) -> void:
 					P.tube(t, [Vector3(x, y, rz - deep * 0.5 + 0.06), Vector3(x, y, rz + deep * 0.5 - 0.06)], 0.004, P.STEEL_D, 5))
 		P.into(_s(k, "china"), Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(mouth.x + 0.38, mouth.y + 0.38, mouth.z - deep)), func(t: SurfaceTool) -> void:
 			P.lathe(t, [[0.035, 0.0, Color(0.95, 0.9, 0.75)], [0.03, 0.018], [0.0, 0.024]], Vector3.ZERO, 10))   # (the lamp's lens on the back wall)
-		P.hbox(s, Vector3(0.5, 1.2, front + 0.0125), Vector3(0.3, 0.14, 0.002), Color(0.05, 0.07, 0.06))   # a display
-		P.hbox(s, Vector3(0.5, 1.2, front + 0.014), Vector3(0.18, 0.05, 0.001), Color(0.3, 0.85, 0.5))
+		FK.casing(s, Vector3(0.525, 1.2, front + 0.015), Vector3(0.3, 0.12, 0.008), 0.003, Color(0.06, 0.07, 0.07))
+		FK.card(_s(k, "x_print"), Vector3(0.525, 1.2, front + 0.0197), Vector2(0.24, 0.08), "display", Basis(), Color(1, 1, 1, 0))
 		for i in 3:
-			P.knob(s, Vector3(0.5, 0.95 - 0.24 * i, front + 0.012), Vector3.BACK, 0.055, P.STEEL_D, true)
+			FK.dial(s, Vector3(0.525, 0.95 - 0.24 * i, front + 0.0135), Vector3.BACK, 0.062, P.STEEL_D)
 		for i in 8:   # the vents along the top
-			P.hbox(s, Vector3(-0.52 + 0.15 * i, H - 0.12, front + 0.0125), Vector3(0.1, 0.018, 0.002), Color(0.1, 0.1, 0.11))
+			P.hbox(s, Vector3(-0.525 + 0.15 * i, H - 0.12, front + 0.0142), Vector3(0.1, 0.018, 0.002), Color(0.1, 0.1, 0.11))
 		k["@oven_door"] = Vector3(-0.17, 0.25, front + 0.014)
-		_oven_door(_s(k, "enamel:oven_door"), 1.0, 1.0, P.RED.darkened(0.05)))
+		_oven_door(_s(k, "x_enamel:oven_door"), _s(k, "x_steel:oven_door"), 1.0, 1.0, P.RED.darkened(0.05)))
 
 
 # A range's body and hob: w x d, the hob at `top`. Returns nothing; the burners are put on by the caller.
@@ -475,19 +493,21 @@ static func _range(k: Dictionary, burners: Array) -> void:
 	var W := 1.5
 	var D := 1.5
 	var front := D * 0.5
-	var e := _s(k, "enamel")
-	var s := _s(k, "steel")
-	P.sb(e, Vector3(0.0, 0.45, 0.0), Vector3(W, 0.78, D), 0.03, P.RED, Basis(), 3)
+	var e := _s(k, "x_enamel")
+	var s := _s(k, "x_steel")
+	FK.casing(e, Vector3(0.0, 0.45, 0.0), Vector3(W, 0.78, D), 0.035, P.RED, Basis(), Vector2.ZERO, Vector2.ZERO, 4)
 	P.hbox(_s(k, "iron"), Vector3(0.0, 0.035, -0.02), Vector3(W - 0.08, 0.07, D - 0.12), KICK)
-	P.sb(s, Vector3(0.0, 0.865, 0.0), Vector3(W, 0.05, D), 0.012, P.STEEL, Basis(), 2)                    # the hob
-	P.hbox(s, Vector3(0.0, 0.905, -front + 0.03), Vector3(W, 0.07, 0.05), P.STEEL.darkened(0.05))        # its upstand
-	P.hbox(s, Vector3(0.0, 0.76, front + 0.006), Vector3(W - 0.06, 0.13, 0.012), P.STEEL)                # the control strip
+	FK.casing(s, Vector3(0.0, 0.865, 0.0), Vector3(W, 0.05, D), 0.014, BRUSHED)                    # the hob
+	FK.casing(s, Vector3(0.0, 0.905, -front + 0.03), Vector3(W, 0.07, 0.05), 0.01, BRUSHED)        # its upstand
+	FK.casing(s, Vector3(0.0, 0.76, front + 0.004), Vector3(W - 0.06, 0.13, 0.016), 0.005, BRUSHED)                # the control strip
 	for i in maxi(burners.size(), 1) + 1:
-		P.knob(s, Vector3(lerpf(-0.55, 0.55, float(i) / maxf(burners.size(), 1)), 0.76, front + 0.012), Vector3.BACK, 0.045, Color(0.13, 0.13, 0.14), true)
-	var door := _s(k, "enamel")
-	P.into(door, Transform3D(Basis(), Vector3(0.0, 0.1, front)), func(t: SurfaceTool): _oven_door(t, W - 0.16, 0.58, P.RED.darkened(0.06)))
+		FK.dial(s, Vector3(lerpf(-0.55, 0.55, float(i) / maxf(burners.size(), 1)), 0.76, front + 0.012), Vector3.BACK, 0.045, Color(0.13, 0.13, 0.14))
+	var df := Transform3D(Basis(), Vector3(0.0, 0.1, front))
+	var dk := {}
+	_oven_door(FK.s(dk, "x_enamel"), FK.s(dk, "x_steel"), W - 0.16, 0.58, P.RED.darkened(0.06))
+	FK.place(k, df, func(kk: Dictionary) -> void: kk.merge(dk))
 	for b: Array in burners:
-		P.burner(_s(k, "enamel:cap%d" % burners.find(b)), _s(k, "iron"), Vector3(b[0], 0.89, b[1]), b[2])
+		P.burner(_s(k, "enamel:cap%d" % burners.find(b)), _s(k, "x_iron"), Vector3(b[0], 0.89, b[1]), b[2])
 
 
 const FOUR_RINGS := [[-0.38, -0.36, 0.2], [0.38, -0.36, 0.25], [-0.38, 0.34, 0.25], [0.38, 0.34, 0.2]]
@@ -498,21 +518,21 @@ static func _stove(root: Node3D, id: String) -> void:
 		var name := id.get_slice("/", 1)
 		if name.ends_with("_countertop"):
 			# just the hob, to drop into a worktop: a steel plate with its knobs along the front edge
-			var s := _s(k, "steel")
-			P.sb(s, Vector3(0.0, 0.03, 0.0), Vector3(1.31, 0.06, 1.31), 0.014, P.STEEL, Basis(), 2)
+			var s := _s(k, "x_steel")
+			FK.casing(s, Vector3(0.0, 0.03, 0.0), Vector3(1.31, 0.06, 1.31), 0.018, BRUSHED, Basis(), Vector2.ZERO, Vector2.ZERO, 4)
 			var rings: Array = [[0.0, -0.08, 0.4]] if "single" in name else [[-0.32, -0.34, 0.18], [0.32, -0.34, 0.22], [-0.32, 0.2, 0.22], [0.32, 0.2, 0.18]]
 			for b: Array in rings:
-				P.burner(_s(k, "enamel"), _s(k, "iron"), Vector3(b[0], 0.06, b[1]), b[2])
+				P.burner(_s(k, "enamel"), _s(k, "x_iron"), Vector3(b[0], 0.06, b[1]), b[2])
 			for i in rings.size() + 1:
-				P.knob(s, Vector3(lerpf(-0.4, 0.4, float(i) / rings.size()), 0.06, 0.55), Vector3.UP, 0.04, Color(0.13, 0.13, 0.14), true)
+				FK.dial(s, Vector3(lerpf(-0.4, 0.4, float(i) / rings.size()), 0.06, 0.55), Vector3.UP, 0.04, Color(0.13, 0.13, 0.14))
 			return
 		_range(k, [[0.0, 0.0, 0.42]] if "single" in name else FOUR_RINGS)
 		if name.ends_with("_decorated"):
 			# supper on the go: a pot of stew at the back, a pan of diced steak at the front
 			P.pot(_s(k, "steel:PotOn"), Vector3(-0.38, 0.93, -0.36), 0.3, 0.3, P.STEEL)
-			P.stew(_s(k, "wet"), Vector3(-0.38, 0.93 + 0.22, -0.36), 0.28, 4, _s(k, "moist"))
+			FF.stew(k, Vector3(-0.38, 0.93 + 0.22, -0.36), 0.28, 4)
 			P.into(_s(k, "iron"), Transform3D(Basis(Vector3.UP, -0.7), Vector3(0.38, 0.93, 0.34)), func(t: SurfaceTool): P.pan(t, Vector3.ZERO, 0.3, 0.1, 0.36, P.IRON.lightened(0.08)))
-			K.steak_cubes(_s(k, "food"), Vector3(0.38, 0.95, 0.34), 0.2, 7)
+			FK.place(k, Transform3D(Basis(), Vector3(0.38, 0.95, 0.34)), func(kk: Dictionary) -> void: FF.steak_cubes(kk, 0.2, 7, true))
 		pass)
 
 
@@ -636,7 +656,7 @@ static func _counter(root: Node3D, id: String) -> void:
 				P.dish_rack(_s(k, "steel"), Vector3(0.22, 0.75, 0.05), 0.8, 0.8, 0.42, 5)
 				for i in 4:
 					P.into(_s(k, "china"), Transform3D(Basis(Vector3.RIGHT, PI * 0.5 - 0.14), Vector3(0.22, 0.75 + 0.4, -0.21 + 0.14 * i)), func(t: SurfaceTool): P.plate(t, Vector3.ZERO, 0.92, P.CHINA))
-				P.paper_towel(_s(k, "paper"), Vector3(-0.5, 0.75, -0.4))
+				FK.place(k, Transform3D(Basis(), Vector3(-0.5, 0.75, -0.4)), func(kk: Dictionary) -> void: FW.paper_towel(kk))
 				P.hung_towel(_s(k, "cloth"), Vector3(0.0, 0.59, 0.75), 0.36, 0.34, Color(0.9, 0.9, 0.86))
 			"straight_decorated":
 				# prep: a board with the knife on it, two jars at the back
@@ -644,9 +664,9 @@ static func _counter(root: Node3D, id: String) -> void:
 				var lay := Transform3D(Basis(Vector3.UP, 0.5) * Basis(Vector3.BACK, PI * 0.5), Vector3(-0.2, 0.83, 0.2))
 				P.into(w, lay, func(t: SurfaceTool): P.knife(t, P.begin(), Vector3.ZERO, 0.7))
 				P.into(_s(k, "steel"), lay, func(t: SurfaceTool): P.knife(P.begin(), t, Vector3.ZERO, 0.7))
-				P.jar(_s(k, "china"), Vector3(-0.45, 0.75, -0.45), "A", 0.19, 0.56)
-				P.jar(_s(k, "china"), Vector3(-0.02, 0.75, -0.48), "A", 0.19, 0.49, true)
-				P.paper_towel(_s(k, "paper"), Vector3(0.48, 0.75, -0.45))
+				FK.place(k, Transform3D(Basis(), Vector3(-0.45, 0.75, -0.45)), func(kk: Dictionary) -> void: FW.jar(kk, "A", 0.19, 0.56))
+				FK.place(k, Transform3D(Basis(), Vector3(-0.02, 0.75, -0.48)), func(kk: Dictionary) -> void: FW.jar(kk, "A", 0.19, 0.49))
+				FK.place(k, Transform3D(Basis(), Vector3(0.48, 0.75, -0.45)), func(kk: Dictionary) -> void: FW.paper_towel(kk))
 		pass)
 
 
@@ -684,13 +704,12 @@ static func _wall_fitting(root: Node3D, id: String) -> void:
 		P.sb(w, Vector3(0.0, 0.775, 0.0), Vector3(1.5, 0.05, 0.42), 0.012, WALNUT.lightened(0.08), Basis(), 2)
 		_brackets(k)
 		P.tube(_s(k, "steel"), [Vector3(-0.6, 0.52, 0.05), Vector3(0.6, 0.52, 0.05)], 0.014, P.STEEL, 8)
-		P.into(_s(k, "paper"), Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(0.34, 0.52, 0.05)), func(t: SurfaceTool):
-			P.lathe(t, [[0.03, 0.0, P.PAPER.darkened(0.1)], [0.14, 0.0, P.PAPER], [0.14, 0.68], [0.03, 0.68, P.PAPER.darkened(0.1)], [0.03, 0.0]], Vector3.ZERO))
-		P.hbox(_s(k, "paper"), Vector3(0.0, 0.33, 0.185), Vector3(0.66, 0.2, 0.004), P.PAPER.darkened(0.03))
+		FK.place(k, Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(0.396, 0.52, 0.05)), func(kk: Dictionary) -> void: FW.paper_towel(kk, 0.14, 0.816, false))
+		FW.hung_sheet(k, 0.68, Vector2(0.52, 0.05), 0.143, 0.23)
 		if name.ends_with("_decorated"):
-			P.jar(_s(k, "glass"), Vector3(-0.52, 0.8, 0.0), "B", 0.19, 0.49, true)
-			P.jar(_s(k, "china"), Vector3(-0.08, 0.8, 0.0), "C", 0.19, 0.41)
-			P.jar(_s(k, "china"), Vector3(0.45, 0.8, 0.0), "A", 0.19, 0.49)
+			FK.place(k, Transform3D(Basis(), Vector3(-0.52, 0.8, 0.0)), func(kk: Dictionary) -> void: FW.jar(kk, "B", 0.19, 0.49))
+			FK.place(k, Transform3D(Basis(), Vector3(-0.08, 0.8, 0.0)), func(kk: Dictionary) -> void: FW.jar(kk, "C", 0.19, 0.41))
+			FK.place(k, Transform3D(Basis(), Vector3(0.45, 0.8, 0.0)), func(kk: Dictionary) -> void: FW.jar(kk, "A", 0.19, 0.49))
 		pass)
 
 
@@ -706,80 +725,75 @@ static func _brackets(k: Dictionary) -> void:
 
 static func _food(root: Node3D, id: String) -> void:
 	_make(root, id, func(k: Dictionary) -> void:
-		var f := _s(k, "food")
 		var name := id.get_slice("/", 1).trim_prefix("food_").trim_prefix("ingredient_")
+		var put := func(xf: Transform3D, make: Callable) -> void: FK.place(k, xf, make)
+		var at := func(p: Vector3, yaw := 0.0, scale := 1.0) -> Transform3D: return Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * scale), p)
 		match name:
 			"burger", "vegetableburger":
 				P.plate(_s(k, "china"), Vector3.ZERO)
-				K.burger(f, Vector3(0, 0.02, 0), name == "vegetableburger", 1.12)
+				put.call(at.call(Vector3(0, 0.02, 0), 0.0, 1.1), func(kk: Dictionary) -> void: FF.burger(kk, name == "vegetableburger"))
 			"dinner":
 				# a roast dinner: a small joint, carrots, peas and a leaf of lettuce
 				P.plate(_s(k, "china"), Vector3.ZERO, 1.08)
-				var joint := Transform3D(Basis(Vector3.UP, 0.5).scaled(Vector3.ONE * 0.62), Vector3(-0.02, 0.022, -0.06))
-				P.into(f, joint, func(t: SurfaceTool): K.ham(t, P.begin(), Vector3.ZERO, "cooked"))
-				P.into(_s(k, "paper"), joint, func(t: SurfaceTool): K.ham(P.begin(), t, Vector3.ZERO, "cooked"))
-				K.lettuce_leaf(_s(k, "plant"), Vector3(0.12, 0.022, 0.14), 0.15, 0.6)
-				for i in 4:
-					K.carrot_coin(f, Vector3(-0.14 + 0.075 * i, 0.022 + 0.012 * (i % 2), 0.19 - 0.02 * i), 0.055, 0.03)
-				for i in 9:
-					P.blob(f, Vector3(0.16 + 0.04 * (i % 3) - 0.02 * (i / 3), 0.03, 0.08 + 0.04 * (i / 3)), Vector3.ONE * 0.022, Color(0.3, 0.66, 0.2), 0.0, 0.0, Color(-1, 0, 0), 4)
+				put.call(at.call(Vector3(-0.02, 0.022, -0.06), 0.5, 0.62), func(kk: Dictionary) -> void: FF.ham(kk, "cooked"))
+				put.call(at.call(Vector3(0.13, 0.022, 0.15), 0.4), func(kk: Dictionary) -> void: FF.lettuce_leaf(kk, 0.13, 0.6, 0.02))
+				for i in 5:
+					put.call(at.call(Vector3(-0.17 + 0.062 * i, 0.022 + 0.022 * (i % 2), 0.17 + 0.03 * (i % 2)), i * 1.3), func(kk: Dictionary) -> void: FF.carrot_coin(kk, 0.052, 0.026, 0.13 * i, 16))
+				FF.peas(k, Vector3(0.22, 0.022, 0.05), 0.021, 14, 0.085)
 			"bun":
-				K.bun_bottom(f, Vector3.ZERO, 0.26, 0.14)
-				K.bun_top(f, Vector3(0, 0.15, 0), 0.265, 0.23)
-			"bun_bottom": K.bun_bottom(f, Vector3.ZERO)
-			"bun_top": K.bun_top(f, Vector3.ZERO)
-			"burger_cooked": K.patty(f, Vector3.ZERO, 0.265, 0.15, "cooked")
-			"burger_trash": K.patty(f, Vector3.ZERO, 0.265, 0.15, "trash")
-			"burger_uncooked": K.patty(f, Vector3.ZERO, 0.265, 0.15, "raw")
-			"vegetableburger_cooked": K.patty(f, Vector3.ZERO, 0.272, 0.16, "veg", true)
-			"vegetableburger_uncooked": K.patty(f, Vector3.ZERO, 0.272, 0.16, "veg", false)
-			"carrot": K.carrot(f, Vector3.ZERO, 0.72, 0.12)
+				FF.bun_bottom(k, 0.26, 0.14)
+				put.call(at.call(Vector3(0, 0.142, 0)), func(kk: Dictionary) -> void: FF.bun_top(kk, 0.265, 0.235))
+			"bun_bottom": FF.bun_bottom(k)
+			"bun_top": FF.bun_top(k)
+			"burger_cooked": FF.patty(k, 0.265, 0.15, "cooked")
+			"burger_trash": FF.patty(k, 0.265, 0.15, "trash")
+			"burger_uncooked": FF.patty(k, 0.265, 0.15, "raw")
+			"vegetableburger_cooked": FF.patty(k, 0.272, 0.16, "veg", true)
+			"vegetableburger_uncooked": FF.patty(k, 0.272, 0.16, "veg", false)
+			"carrot": FF.carrot(k, 0.72, 0.12)
 			"carrot_chopped":
-				# lying down, its end cut into two coins
-				P.into(f, Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(0.2, 0.13, 0.0)), func(t: SurfaceTool): K.carrot(t, Vector3(0, -0.02, 0), 0.52, 0.13))
-				for i in 2:
-					P.into(f, Transform3D(Basis(Vector3.BACK, PI * 0.5 - 0.5 * i), Vector3(0.33 + 0.1 * i, 0.13 - 0.07 * i, 0.03 * i)), func(t: SurfaceTool): K.carrot_coin(t, Vector3.ZERO, 0.125, 0.06))
+				# lying down, two coins cut from another leaning by it
+				put.call(Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(0.46, 0.13, -0.075)), func(kk: Dictionary) -> void: FF.carrot(kk, 0.66, 0.125))
+				put.call(Transform3D(Basis(Vector3.UP, 0.4), Vector3(0.24, 0.0, 0.14)), func(kk: Dictionary) -> void: FF.carrot_coin(kk, 0.11, 0.05, 0.3, 28))
+				put.call(Transform3D(Basis(Vector3.UP, 0.3) * Basis(Vector3.BACK, 0.5), Vector3(0.13, 0.054, 0.15)), func(kk: Dictionary) -> void: FF.carrot_coin(kk, 0.108, 0.05, 0.6, 28))
 			"carrot_pieces":
 				for i in 3:
-					K.carrot_coin(f, Vector3(-0.07 + 0.07 * i, 0.055 * i, -0.12 + 0.12 * i), 0.13, 0.06)
-			"cheese": K.cheese_wedge(f, Vector3.ZERO)
+					put.call(Transform3D(Basis(Vector3.UP, i * 1.1), Vector3(-0.07 + 0.07 * i, 0.055 * i, -0.12 + 0.12 * i)), func(kk: Dictionary) -> void: FF.carrot_coin(kk, 0.13, 0.055, 0.2 + 0.27 * i, 30))
+			"cheese": FF.cheese_wedge(k)
 			"cheese_chopped":
-				K.cheese_wedge(f, Vector3(-0.12, 0, 0), 0.5, 0.5, 0.36)
-				P.hbox(f, Vector3(0.27, 0.11, 0.1), Vector3(0.22, 0.22, 0.24), K.CHEESE, Basis(Vector3.UP, 0.3))
-				P.hbox(f, Vector3(0.25, 0.09, -0.16), Vector3(0.18, 0.18, 0.18), K.CHEESE.lightened(0.05), Basis(Vector3.UP, -0.4))
-			"cheese_slice": K.cheese_slice(f, Vector3.ZERO, 0.62)
-			"ham", "ham_cooked", "ham_trash":
-				var kind: String = {"ham": "raw", "ham_cooked": "cooked", "ham_trash": "trash"}[name]
-				K.ham(f, _s(k, "paper"), Vector3.ZERO, kind)
-			"lettuce": K.lettuce(_s(k, "plant"), Vector3.ZERO, 0.34, 0.6)
+				put.call(at.call(Vector3(-0.12, 0, 0)), func(kk: Dictionary) -> void: FF.cheese_wedge(kk, 0.5, 0.5, 0.36, 0.33))
+				FF.cheese_cube(k, at.call(Vector3(0.27, 0, 0.1), 0.3), Vector3(0.22, 0.22, 0.24), 0.2)
+				FF.cheese_cube(k, at.call(Vector3(0.25, 0, -0.16), -0.4), Vector3(0.18, 0.18, 0.18), 0.6)
+			"cheese_slice": FF.cheese_slice(k, 0.62, 0.022, 0.4, 0.0, 0.2, 9)
+			"ham", "ham_cooked", "ham_trash": FF.ham(k, {"ham": "raw", "ham_cooked": "cooked", "ham_trash": "trash"}[name])
+			"lettuce": FF.lettuce(k)
 			"lettuce_chopped":
-				K.lettuce(_s(k, "plant"), Vector3(-0.28, 0, 0), 0.34, 0.58)
-				K.lettuce_leaf(_s(k, "plant"), Vector3(0.36, 0.0, 0.1), 0.28, 0.4)
-				K.lettuce_leaf(_s(k, "plant"), Vector3(0.44, 0.02, -0.16), 0.2, 2.0)
-			"lettuce_slice": K.lettuce_leaf(_s(k, "plant"), Vector3.ZERO, 0.28, 1.0)
-			"onion": K.onion(f, Vector3.ZERO, 0.27, 0.64)
+				put.call(at.call(Vector3(-0.28, 0, 0)), func(kk: Dictionary) -> void: FF.lettuce(kk, 0.33, 0.58, 0.4))
+				put.call(at.call(Vector3(0.36, 0.0, 0.1), 0.4), func(kk: Dictionary) -> void: FF.lettuce_leaf(kk, 0.28, 0.4, 0.05))
+				put.call(at.call(Vector3(0.44, 0.03, -0.16), 2.0), func(kk: Dictionary) -> void: FF.lettuce_leaf(kk, 0.2, 0.8, 0.05))
+			"lettuce_slice": FF.lettuce_leaf(k, 0.28, 0.1, 0.055, 16)
+			"onion": FF.onion(k, 0.27, 0.62)
 			"onion_chopped":
-				K.onion(f, Vector3(-0.2, 0, 0), 0.25, 0.56)
-				P.into(f, Transform3D(Basis(Vector3.BACK, 1.1), Vector3(0.22, 0.15, 0.0)), func(t: SurfaceTool): K.onion_ring(t, Vector3.ZERO, 0.17, 0.04))
-				K.onion_ring(f, Vector3(0.3, 0.0, 0.1), 0.15, 0.04)
+				put.call(at.call(Vector3(-0.2, 0, 0)), func(kk: Dictionary) -> void: FF.onion(kk, 0.25, 0.55, 0.55))
+				put.call(Transform3D(Basis(Vector3.BACK, 1.1), Vector3(0.23, 0.155, 0.0)), func(kk: Dictionary) -> void: FF.onion_ring(kk, 0.17, 0.04))
+				put.call(at.call(Vector3(0.3, 0.0, 0.1)), func(kk: Dictionary) -> void: FF.onion_ring(kk, 0.15, 0.04, 0.8))
 			"onion_rings":
-				K.onion_ring(f, Vector3(-0.1, 0.0, -0.08), 0.19, 0.045)
-				K.onion_ring(f, Vector3(0.1, 0.045, 0.1), 0.17, 0.035)
-			"potato": K.potato(f, Vector3.ZERO, Vector3(0.22, 0.29, 0.25))
+				put.call(at.call(Vector3(-0.1, 0.0, -0.08)), func(kk: Dictionary) -> void: FF.onion_ring(kk, 0.19, 0.045, 0.3))
+				put.call(at.call(Vector3(-0.12, 0.0, -0.07)), func(kk: Dictionary) -> void: FF.onion_ring(kk, 0.105, 0.043, 0.6, 0.3))
+				put.call(at.call(Vector3(0.1, 0.046, 0.1)), func(kk: Dictionary) -> void: FF.onion_ring(kk, 0.17, 0.035, 0.9))
+			"potato": FF.potato(k)
 			"potato_chopped":
-				K.potato(f, Vector3(-0.17, 0, 0), Vector3(0.21, 0.22, 0.24), 2.0)
-				P.sb(f, Vector3(0.22, 0.1, 0.05), Vector3(0.2, 0.2, 0.22), 0.03, K.POTATO.lightened(0.18), Basis(Vector3.UP, 0.4), 2)
-				P.sb(f, Vector3(0.25, 0.07, -0.16), Vector3(0.15, 0.14, 0.15), 0.025, K.POTATO.lightened(0.2), Basis(Vector3.UP, -0.3), 2)
-			"potato_mashed":
-				P.blob(f, Vector3.ZERO, Vector3(0.22, 0.075, 0.235), Color(0.96, 0.9, 0.62), 0.08, 0.5, Color(0.99, 0.95, 0.72), 6)
-				P.sb(_s(k, "wet"), Vector3(0.02, 0.15, 0.0), Vector3(0.09, 0.03, 0.08), 0.008, Color(0.99, 0.85, 0.3), Basis(Vector3.UP, 0.4), 1)
-			"steak": K.steak(f, Vector3.ZERO)
-			"steak_pieces": K.steak_cubes(f, Vector3.ZERO, 0.26, 10)
-			"tomato": K.tomato(_s(k, "wet"), Vector3.ZERO)
-			"tomato_slice": K.tomato_slice(_s(k, "wet"), Vector3.ZERO, 0.245, 0.06)
+				put.call(at.call(Vector3(-0.17, 0, 0)), func(kk: Dictionary) -> void: FF.potato(kk, Vector3(0.21, 0.22, 0.24), 2.0))
+				FF.potato_chunk(k, Vector3(0.22, 0.1, 0.05), Vector3(0.2, 0.2, 0.22), Basis(Vector3.UP, 0.4), 0.2)
+				FF.potato_chunk(k, Vector3(0.25, 0.07, -0.16), Vector3(0.15, 0.14, 0.15), Basis(Vector3.UP, -0.3), 0.7)
+			"potato_mashed": FF.mash(k)
+			"steak": FF.steak(k)
+			"steak_pieces": FF.steak_cubes(k, 0.26, 10)
+			"tomato": FF.tomato(k)
+			"tomato_slice": FF.tomato_slice(k, 0.245, 0.06, 0.3, 40)
 			"tomato_slices":
 				for i in 3:
-					K.tomato_slice(_s(k, "wet"), Vector3(-0.04 + 0.04 * i, 0.06 * i, 0.03 * (i % 2)), 0.24, 0.058)
+					put.call(Transform3D(Basis(Vector3.UP, i * 0.9), Vector3(-0.04 + 0.04 * i, 0.06 * i, 0.03 * (i % 2))), func(kk: Dictionary) -> void: FF.tomato_slice(kk, 0.24, 0.058, 0.2 + 0.31 * i, 40))
 		pass)
 
 
@@ -790,8 +804,6 @@ static func _crate(root: Node3D, id: String) -> void:
 		var what := id.get_slice("/", 1).trim_prefix("crate").trim_prefix("_")
 		if what == "":
 			return
-		var f := _s(k, "plant" if what == "lettuce" else ("wet" if what == "tomatoes" else "food"))
-		var bone := _s(k, "paper")
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash(what)
 		var spots := []   # a 3 x 3 layer, jostled, and two or three more on top
@@ -804,35 +816,31 @@ static func _crate(root: Node3D, id: String) -> void:
 		for i in mini(per, spots.size()):
 			var at: Vector3 = spots[i]
 			var turn := Basis(Vector3.UP, rng.randf() * TAU)
+			var sd := fposmod(0.13 + 0.381 * i, 1.0)
 			match what:
 				"buns":
-					P.into(f, Transform3D(turn * Basis(Vector3.RIGHT, rng.randf_range(-0.25, 0.25)), at), func(t: SurfaceTool):
-						K.bun_bottom(t, Vector3.ZERO, 0.2, 0.1)
-						K.bun_top(t, Vector3(0, 0.105, 0), 0.205, 0.17))
+					FK.place(k, Transform3D(turn * Basis(Vector3.RIGHT, rng.randf_range(-0.25, 0.25)), at), func(kk: Dictionary) -> void:
+						FF.bun_bottom(kk, 0.2, 0.1, sd, 1)
+						FK.place(kk, Transform3D(Basis(), Vector3(0, 0.1, 0)), func(q: Dictionary) -> void: FF.bun_top(q, 0.205, 0.175, sd, 1)))
 				"carrots":
 					# (laid in rows across the crate, head to tail, two deep)
 					var yaw := Basis(Vector3.UP, rng.randf_range(-0.12, 0.12) + PI * float(i % 2))
-					var row := Vector3(rng.randf_range(-0.08, 0.08), 0.22 + 0.17 * float(i >= 6), -0.5 + 0.2 * (i % 6))
-					P.into(f, Transform3D(yaw * Basis(Vector3.BACK, PI * 0.5), row + yaw * Vector3(0.36, 0.0, 0.0)), func(t: SurfaceTool):
-						K.carrot(t, Vector3.ZERO, 0.6, 0.09))
-				"cheese":
-					P.into(f, Transform3D(turn, at), func(t: SurfaceTool): K.cheese_wedge(t, Vector3.ZERO, 0.5, 0.36, 0.24))
+					var row := Vector3(rng.randf_range(-0.05, 0.05), 0.22 + 0.17 * float(i >= 6), -0.5 + 0.2 * (i % 6))
+					FK.place(k, Transform3D(yaw * Basis(Vector3.BACK, PI * 0.5), row + yaw * Vector3(0.4, 0.0, 0.0)), func(kk: Dictionary) -> void: FF.carrot(kk, 0.6, 0.09, sd, 1))
+				"cheese": FK.place(k, Transform3D(turn, at), func(kk: Dictionary) -> void: FF.cheese_wedge(kk, 0.5, 0.36, 0.24, sd, 1))
 				"ham":
 					var lay := Transform3D(Basis(Vector3.UP, rng.randf_range(-0.3, 0.3) + PI * float(i % 2)).scaled(Vector3.ONE * 0.72), Vector3(-0.12 + 0.24 * float(i % 2), 0.13 + 0.16 * float(i >= 3), -0.42 + 0.42 * (i % 3) + 0.2 * float(i >= 3)))
-					P.into(f, lay, func(t: SurfaceTool): K.ham(t, P.begin(), Vector3.ZERO, "raw"))
-					P.into(bone, lay, func(t: SurfaceTool): K.ham(P.begin(), t, Vector3.ZERO, "raw"))
+					FK.place(k, lay, func(kk: Dictionary) -> void: FF.ham(kk, "raw", 1.04, 0.3, sd, 1))
 				"lettuce":
-					P.into(f, Transform3D(turn, Vector3(-0.4 + 0.4 * (i % 3), 0.13 + 0.2 * float(i >= 6), -0.25 + 0.5 * float((i / 3) % 2))), func(t: SurfaceTool): K.lettuce(t, Vector3.ZERO, 0.21, 0.4))
-				"onions":
-					P.into(f, Transform3D(turn * Basis(Vector3.RIGHT, rng.randf_range(-0.5, 0.5)), at), func(t: SurfaceTool): K.onion(t, Vector3.ZERO, 0.17, 0.36))
+					FK.place(k, Transform3D(turn, Vector3(-0.4 + 0.4 * (i % 3), 0.13 + 0.2 * float(i >= 6), -0.25 + 0.5 * float((i / 3) % 2))), func(kk: Dictionary) -> void: FF.lettuce(kk, 0.21, 0.4, sd, 1))
+				"onions": FK.place(k, Transform3D(turn * Basis(Vector3.RIGHT, rng.randf_range(-0.5, 0.5)), at), func(kk: Dictionary) -> void: FF.onion(kk, 0.17, 0.36, sd, 1))
 				"potatoes":
-					P.into(f, Transform3D(turn * Basis(Vector3.RIGHT, PI * 0.5 + rng.randf_range(-0.3, 0.3)), at + Vector3.UP * 0.14), func(t: SurfaceTool):
-						K.potato(t, Vector3(0, -0.19, 0), Vector3(0.15, 0.2, 0.17), float(i)))
+					FK.place(k, Transform3D(turn * Basis(Vector3.RIGHT, PI * 0.5 + rng.randf_range(-0.3, 0.3)), at + Vector3.UP * 0.14), func(kk: Dictionary) -> void:
+						FK.place(kk, Transform3D(Basis(), Vector3(0, -0.19, 0)), func(q: Dictionary) -> void: FF.potato(q, Vector3(0.15, 0.2, 0.17), float(i), 1)))
 				"steak":
-					P.into(f, Transform3D(Basis(Vector3.UP, rng.randf_range(-0.4, 0.4)) * Basis(Vector3.BACK, rng.randf_range(-0.12, 0.12)), Vector3(-0.3 + 0.6 * float(i % 2), 0.14 + 0.11 * (i / 2), -0.25 + 0.5 * float((i / 2) % 2) + 0.12 * (i % 2))),
-							func(t: SurfaceTool): K.steak(t, Vector3.ZERO, 0.66, 0.56, 0.1))
-				"tomatoes":
-					P.into(f, Transform3D(turn * Basis(Vector3.RIGHT, rng.randf_range(-0.3, 0.3)), at), func(t: SurfaceTool): K.tomato(t, Vector3.ZERO, 0.19, 0.32))
+					FK.place(k, Transform3D(Basis(Vector3.UP, rng.randf_range(-0.4, 0.4)) * Basis(Vector3.BACK, rng.randf_range(-0.12, 0.12)), Vector3(-0.3 + 0.6 * float(i % 2), 0.14 + 0.11 * (i / 2), -0.25 + 0.5 * float((i / 2) % 2) + 0.12 * (i % 2))),
+							func(kk: Dictionary) -> void: FF.steak(kk, 0.66, 0.56, 0.1, sd, 1))
+				"tomatoes": FK.place(k, Transform3D(turn * Basis(Vector3.RIGHT, rng.randf_range(-0.3, 0.3)), at), func(kk: Dictionary) -> void: FF.tomato(kk, 0.19, 0.32, sd, 1))
 		pass)
 
 
@@ -840,33 +848,32 @@ static func _crate(root: Node3D, id: String) -> void:
 
 # A café table laid: sauces and the menu on the small one; on the big one two burgers, a finished plate, the sauces.
 static func _table_things(k: Dictionary, at: Vector3, small: bool) -> void:
-	var e := _s(k, "enamel")
 	if small:
-		P.squeeze_bottle(e, at + Vector3(-0.2, 0, -0.05), Color(0.8, 0.1, 0.06))
-		P.squeeze_bottle(e, at + Vector3(-0.02, 0, -0.2), Color(0.95, 0.75, 0.1))
-		P.into(_s(k, "paper"), Transform3D(Basis(Vector3.UP, -0.5), at + Vector3(0.16, 0, 0.12)), func(t: SurfaceTool): P.menu(t, Vector3.ZERO))
+		FK.place(k, Transform3D(Basis(), at + Vector3(-0.2, 0, -0.05)), func(kk: Dictionary) -> void: FW.squeeze_bottle(kk, "ketchup"))
+		FK.place(k, Transform3D(Basis(), at + Vector3(-0.02, 0, -0.2)), func(kk: Dictionary) -> void: FW.squeeze_bottle(kk, "mustard"))
+		FK.place(k, Transform3D(Basis(Vector3.UP, -0.5), at + Vector3(0.16, 0, 0.12)), func(kk: Dictionary) -> void: FW.menu(kk))
 		return
 	var c := _s(k, "china")
 	for i in 2:
 		var p := at + Vector3(-0.5 + 1.0 * i, 0.0, 0.42 - 0.84 * i)
 		P.plate(c, p)
-		K.burger(_s(k, "food"), p + Vector3(0, 0.02, 0), i == 1, 1.05)
+		FK.place(k, Transform3D(Basis(Vector3.UP, 0.7 * i), p + Vector3(0, 0.02, 0)), func(kk: Dictionary) -> void: FF.burger(kk, i == 1, 1))
 	P.plate(c, at + Vector3(0.52, 0.0, 0.5))
 	P.scraps(_s(k, "wet"), at + Vector3(0.52, 0.021, 0.5), 0.24, 6)
 	P.plate(c, at + Vector3(-0.55, 0.0, -0.45), 0.79)
-	P.squeeze_bottle(e, at + Vector3(-0.1, 0, 0.0), Color(0.8, 0.1, 0.06))
-	P.squeeze_bottle(e, at + Vector3(0.14, 0, -0.1), Color(0.95, 0.75, 0.1))
+	FK.place(k, Transform3D(Basis(), at + Vector3(-0.1, 0, 0.0)), func(kk: Dictionary) -> void: FW.squeeze_bottle(kk, "ketchup"))
+	FK.place(k, Transform3D(Basis(), at + Vector3(0.14, 0, -0.1)), func(kk: Dictionary) -> void: FW.squeeze_bottle(kk, "mustard"))
 
 
 # A prep table in use (each thing a part of its own: E knocks them about).
 static func _prep_things(k: Dictionary, at: Vector3) -> void:
 	P.cutting_board(_s(k, "wood:Item0"), at + Vector3(-0.35, 0, 0.15), 0.95, 0.62)
-	K.tomato(_s(k, "wet:Item1"), at + Vector3(-0.55, 0.07, 0.2), 0.2, 0.34)
-	P.into(_s(k, "food:Item2"), Transform3D(Basis(Vector3.UP, 0.4) * Basis(Vector3.BACK, PI * 0.5), at + Vector3(0.05, 0.17, 0.2)), func(t: SurfaceTool): K.carrot(t, Vector3.ZERO, 0.6, 0.1))
-	P.jar(_s(k, "glass:Item3"), at + Vector3(0.45, 0, -0.42), "D", 0.19, 0.56)
-	P.jar(_s(k, "china:Item4"), at + Vector3(0.85, 0, -0.3), "A", 0.19, 0.49, true)
-	K.lettuce(_s(k, "plant:Item5"), at + Vector3(0.68, 0, 0.3), 0.3, 0.45)
-	K.onion(_s(k, "food:Item6"), at + Vector3(-0.8, 0, -0.38), 0.2, 0.46)
+	FK.place(k, Transform3D(Basis(), at + Vector3(-0.55, 0.07, 0.2)), func(kk: Dictionary) -> void: FF.tomato(kk, 0.2, 0.34), "Item1")
+	FK.place(k, Transform3D(Basis(Vector3.UP, 0.4) * Basis(Vector3.BACK, PI * 0.5), at + Vector3(0.05, 0.17, 0.2)), func(kk: Dictionary) -> void: FF.carrot(kk, 0.6, 0.1, 0.2, 1), "Item2")
+	FK.place(k, Transform3D(Basis(), at + Vector3(0.45, 0, -0.42)), func(kk: Dictionary) -> void: FW.jar(kk, "D", 0.19, 0.56), "Item3")
+	FK.place(k, Transform3D(Basis(), at + Vector3(0.85, 0, -0.3)), func(kk: Dictionary) -> void: FW.jar(kk, "A", 0.19, 0.49), "Item4")
+	FK.place(k, Transform3D(Basis(), at + Vector3(0.68, 0, 0.3)), func(kk: Dictionary) -> void: FF.lettuce(kk, 0.27, 0.42, 0.3, 1), "Item5")
+	FK.place(k, Transform3D(Basis(), at + Vector3(-0.8, 0, -0.38)), func(kk: Dictionary) -> void: FF.onion(kk, 0.2, 0.46, 0.3, 1), "Item6")
 
 
 # The washing-up waiting by a sink at x = sink_x (each dish a part of its own: E turns them filthy).
@@ -974,9 +981,9 @@ static func _wall(root: Node3D, id: String) -> void:
 				_wall_with_hole(st, 3.0, -1.1, 1.1, 0.75, 2.25)
 				P.sb(_s(k, "wood"), Vector3(0.0, 0.93, 0.0), Vector3(2.16, 0.06, 0.68), 0.014, TOP_WOOD, Basis(), 1)
 				if name.ends_with("_decorated"):
-					P.squeeze_bottle(_s(k, "enamel"), Vector3(-0.7, 0.96, 0.2), Color(0.8, 0.1, 0.06))
-					P.squeeze_bottle(_s(k, "enamel"), Vector3(-0.52, 0.96, 0.24), Color(0.95, 0.75, 0.1))
-					P.into(_s(k, "paper"), Transform3D(Basis(Vector3.UP, -0.3), Vector3(0.62, 0.96, 0.2)), func(t: SurfaceTool): P.menu(t, Vector3.ZERO))
+					FK.place(k, Transform3D(Basis(), Vector3(-0.7, 0.96, 0.2)), func(kk: Dictionary) -> void: FW.squeeze_bottle(kk, "ketchup"))
+					FK.place(k, Transform3D(Basis(), Vector3(-0.52, 0.96, 0.24)), func(kk: Dictionary) -> void: FW.squeeze_bottle(kk, "mustard"))
+					FK.place(k, Transform3D(Basis(Vector3.UP, -0.3), Vector3(0.62, 0.96, 0.2)), func(kk: Dictionary) -> void: FW.menu(kk))
 					# a counter bell
 					P.lathe(_s(k, "steel"), [[0.0, 0.0, P.STEEL_D], [0.1, 0.0], [0.1, 0.012, P.STEEL], [0.09, 0.02], [0.085, 0.06], [0.05, 0.1], [0.012, 0.115], [0.012, 0.135], [0.0, 0.14]], Vector3(0.1, 0.96, 0.22))
 		# (the whole wall is one bucket: put it where the piece wants it)

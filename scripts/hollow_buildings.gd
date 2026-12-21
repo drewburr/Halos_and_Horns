@@ -227,6 +227,13 @@ const KINDS := {
 	"sconce_medieval_torch": "Medieval wall sconce (torch in an iron cage)",
 	"sconce_medieval_candles": "Medieval wall sconce (three candles, wrought iron)",
 	"sconce_medieval_mirror": "Medieval wall sconce (candle and tin reflector)",
+	# (Ted, Dec 20: too small to be a disguise: small_things.gd)
+	"apple": "Apple",
+	"coconut": "Coconut",
+	"band_tambourine": "Tambourine",
+	"sandbox_sifter": "Sand sifter",
+	"sandbox_shovel": "Toy shovel",
+	"weapon_hatchet": "Hatchet",
 }
 const GATES := ["gate", "gate_open", "arch_gate", "arch_gate_open"]
 const TREES := ["oak", "birch", "maple", "park_round", "park_oval", "arborvitae", "palm", "evil_tree_small", "evil_tree_med", "evil_tree_large", "swing_oak", "swing_oak_rope"]
@@ -246,6 +253,7 @@ const PLANTS := ["bush", "bush_flowering", "flowers_daisies", "flowers_tulips", 
 		"evil_grass_tall", "evil_grass_giant", "flowers_roses_climbing", "flowers_rose_bush", "flowers_wild", "flowers_lavender", "flowers_sunflowers", "flowers_hollyhocks", "flowers_bed_round", "divine_lilies", "divine_gilded_bush", "divine_cloud_blossom", "divine_halo_flowers", "divine_feather_fern", "divine_starbells",
 		"flowers_roses_red", "flowers_roses_pink", "flowers_roses_white", "flowers_roses_yellow", "flowers_rose_arch"]
 const HOOKS := ["hook_wall", "hook_coat", "hook_pegs", "hook_nail", "hook_bracket", "hook_ceiling", "hook_rail"]
+const SmallThings = preload("res://scripts/small_things.gd")
 const Waterfall = preload("res://scripts/waterfall.gd")
 const WATERFALLS := ["waterfall"]
 const Playground = preload("res://scripts/playground.gd")
@@ -270,7 +278,7 @@ const PowerTriggers = preload("res://scripts/power_triggers.gd")   # (powerables
 # Gates, trees and signs can be resized in Creative (Ted's wife, Nov 27: "make the gates resizable"): "size" is a
 # scale on each axis, like a structure's. (Walk-in buildings keep their size: floors and stairs are made to fit.)
 static func scalable(kind: String) -> bool:
-	return kind in GATES or kind in TREES or kind in SIGNS or kind in CURBS or kind in HOOKS or kind in PLANTS or kind in WATERFALLS or kind in RIDES \
+	return kind in GATES or kind in TREES or kind in SIGNS or kind in CURBS or kind in HOOKS or kind in PLANTS or kind in SmallThings.KINDS or kind in WATERFALLS or kind in RIDES \
 		or kind in FOUNTAINS or kind == "picnic_table" or kind in PARTY or kind in SANDPILES or kind in HOLY_LIGHTS or kind in WaysideShrine.KINDS or kind in CLOUD_HOUSES \
 		or kind == "lava_moat" or kind == "lava_moat_corner" or kind in TreeOfLife.KINDS
 const Trees = preload("res://scripts/trees.gd")
@@ -1172,6 +1180,8 @@ static func size(kind: String) -> Vector3:
 		return PowerTriggers.size(kind)
 	if kind in PLANTS:
 		return Plants.size(kind)
+	if kind in SmallThings.KINDS:
+		return SmallThings.size(kind)
 	if kind in HOLY_LIGHTS:
 		return HolyLights.size(kind)
 	if kind in WaysideShrine.KINDS:
@@ -1223,6 +1233,8 @@ static func make(kind: String, look: int = 0, sign = null) -> Node3D:
 		return PowerTriggers.make(kind, look)
 	if kind in PLANTS:
 		return Plants.make(kind)
+	if kind in SmallThings.KINDS:
+		return SmallThings.make(kind)
 	if kind in HOLY_LIGHTS:
 		return HolyLights.make(kind, look)
 	if kind in WaysideShrine.KINDS:
@@ -1321,6 +1333,11 @@ static func make(kind: String, look: int = 0, sign = null) -> Node3D:
 		HouseTownhouse.dress(root, look)
 		for u: float in [-2.4, 2.4]:   # (its window boxes were solid blocks, Dec 20)
 			load("res://scripts/potting.gd").box(root, Vector3(u, HouseTownhouse.F2 + 0.71, HouseTownhouse.D * 0.5 + 0.22), 1.33, 0.17)
+			if Graphics.quality > 0:   # (Ted, Dec 20: "Yes, flowers in the walk-in Townhouse's upstairs window boxes")
+				var had := root.get_child_count()
+				load("res://scripts/flora.gd").window_box(root, Vector3(u, HouseTownhouse.F2 + 0.7, HouseTownhouse.D * 0.5 + 0.245), 1.27, look + int(u > 0.0))
+				for fi in range(had, root.get_child_count()):   # (named so holy_houses.gd drops them: the holy and hellish ones grow their own)
+					root.get_child(fi).name = "BoxSoilFlowers%d" % fi
 	if kind == "barn":
 		HouseBarn.dress(root, look)
 	if kind == "tavern":
