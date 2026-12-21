@@ -439,6 +439,7 @@ render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shado
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 const bool HEARTS = false;
 const int LOOK = 0;
+const float ROOT_PAD = 0.22;
 varying vec2 uvv;
 varying vec4 dat;
 varying vec3 tnt;
@@ -582,7 +583,8 @@ void vertex() {
 		along = s > 1e-3 ? along / s : -normalize(INV_VIEW_MATRIX[1].xyz);
 		vec3 side = normalize(cross(along, to_cam));
 		float l = max(len * s, sx * 0.9);
-		wp = wc + side * (o.x * sx) + along * ((UV.y - 0.08) * l);
+		uvv.y = UV.y * (1.0 + ROOT_PAD) - ROOT_PAD;     // (some of the quad stands above the root: room to lick up there)
+		wp = wc + side * (o.x * sx) + along * (uvv.y * l);
 		vsz = sx;
 		vdim = 1.0;
 	} else {
@@ -620,13 +622,19 @@ void fragment() {
 		// downstream, the noise rushing down through it; its reach breathes
 		float pw = dat.x;
 		float reach = (0.55 + 0.45 * pw) * (0.82 + 0.18 * vnoise(vec3(tm * 7.0, 0.0, 5.0)));
-		float y = (uvv.y + 0.04) / reach;      // 0 at the flier, 1 at the far tip
+		float little = 1.0 - step(0.95, dat.w);    // (one of the small flames rooted on the body, not the big one)
 		float x = (uvv.x - 0.5) * 2.0;
-		float n1 = vnoise(vec3(x * 1.8, uvv.y * 3.2 - tm * 5.2, 0.0));
-		float n2 = vnoise(vec3(x * 4.0 + 4.0, uvv.y * 6.5 - tm * 8.5, 1.7));
-		float n3 = vnoise(vec3(x * 8.0 + 9.0, uvv.y * 13.0 - tm * 13.0, 3.1));
+		float sd = little * dat.y * 40.0;
+		// Its root (Ted, Dec 20: "can we do better than the straight line cutoff"): no edge anywhere. It thickens
+		// out of nothing over the first stretch, narrower there (dat.z, how wide it starts), and starts higher
+		// here and lower there, the heights licking up and down, never a level line.
+		float lick = (vnoise(vec3(x * 2.6 + sd, tm * 3.1, 11.0)) - 0.5) * 0.3 + (vnoise(vec3(x * 6.5 + sd, tm * 6.3, 17.0)) - 0.5) * 0.14;
+		float y = (uvv.y + lick * (1.0 - smoothstep(0.0, 0.5, uvv.y))) / reach;      // 0 at the flier, 1 at the far tip
+		float n1 = vnoise(vec3(x * 1.8 + sd, uvv.y * 3.2 - tm * 5.2, 0.0));
+		float n2 = vnoise(vec3(x * 4.0 + 4.0 + sd, uvv.y * 6.5 - tm * 8.5, 1.7));
+		float n3 = vnoise(vec3(x * 8.0 + 9.0 + sd, uvv.y * 13.0 - tm * 13.0, 3.1));
 		float wx = x * 1.15 + (n1 - 0.5) * 1.1 * y;   // it sways and twists more toward its tip
-		float w = 0.95 * pow(sin(3.14159 * pow(clamp(y, 0.0, 1.0), 0.55)), 0.75);
+		float w = 0.95 * pow(sin(3.14159 * pow(clamp(y, 0.0, 1.0), 0.55)), 0.75) * mix(dat.z, 1.0, smoothstep(0.0, 0.38, y));
 		float v = 1.0 - abs(wx) / max(w, 0.02) - (n2 - 0.35) * 1.3 * y - (n3 - 0.5) * 0.4;
 		a = smoothstep(0.0, 0.35, v) * pw;
 		// (white-hot only in a narrow core near the root, the colour round it, its deep shade at the ragged sides)
@@ -683,6 +691,7 @@ void fragment() {
 			// a dragon's breath: a white-gold throat at its root, crimson, its ragged edges burning out to soot
 			h += 0.08 - (1.0 - smoothstep(0.0, 0.3, v)) * 0.3;
 		}
+		a *= smoothstep(0.0, mix(0.3, 0.16, little), y);
 	} else {
 		vec2 p = vec2(uvv.x - 0.5, 0.5 - uvv.y) * 2.0;     // -1..1, up is up
 		float age = dat.x;
@@ -1269,6 +1278,13 @@ static func fly_flames() -> CPUParticles3D:
 	return p
 
 
+# What the fire burns from: `body_of` gives [the body or disguise as drawn, the disguise's name ("" for a body)], asked
+# as it burns, so a new disguise is followed at once. Without it the fire starts at the flier's own place.
+static func flame_body(p: CPUParticles3D, body_of: Callable) -> void:
+	if p and p.has_meta("fx") and is_instance_valid(p.get_meta("fx")):
+		p.get_meta("fx").body_of = body_of
+
+
 # Flying flames in another colour (a demon's wardrobe choice). A dark colour ("Black smoke") burns as smoke.
 static func tint_flames(p: CPUParticles3D, c: Color) -> void:
 	if p and p.has_meta("fx"):
@@ -1309,6 +1325,7 @@ static func _kind_of_tint(c: Color) -> String:
 # them behind), from its own random numbers (never the shared ones). Asleep (hidden, nothing per frame but a
 # check) once the flier has landed and the last flame has burnt out.
 class FlyFlames extends Node3D:
+	const FlameRoots = preload("res://scripts/flame_roots.gd")
 	var src: CPUParticles3D
 	var mat: Material
 	var q := 1
@@ -1327,6 +1344,11 @@ class FlyFlames extends Node3D:
 	var _last := Vector3.INF
 	var _vel := Vector3.ZERO  # the flier's own speed (smoothed): bends the jet back as it goes
 	var _alive := 0
+	var body_of := Callable()    # -> [the body or disguise this fire burns from, the disguise's name ("" = a body)]
+	var _roots := FlameRoots.new()
+	var _nt := 0
+	var _spread := 0.0
+	var _trim := 1.0
 	var _rng := RandomNumberGenerator.new()
 	const LIFE := 0.55          # a flame's life, seconds
 	const SMOKE_LIFE := 1.2     # a puff's (black smoke)
@@ -1338,6 +1360,11 @@ class FlyFlames extends Node3D:
 	const LEAN := 0.1           # how far the jet bends back per m/s of flight
 	const FLAMES := [10, 18, 26]   # by graphics quality
 	const EMBERS := [4, 8, 12]
+	const TONGUES := [4, 6, 8]     # little flames taking root on the body itself, at most
+	const TONGUE_LEN := 0.62
+	const TONGUE_AREA := 0.36      # m² shared out among them (as much fire however many there are)
+	const FEET_LEN := 0.85         # ...and when they are all there is (a table's four feet: no jet in the middle)
+	const FEET_AREA := 0.8
 	const NONE := Transform3D(Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO)
 	# (Dec 11, the type-shared flames) look -> [flame life x, ember life x, flame rise (m/s², negative falls),
 	# ember fall (m/s², 0: they float up and wander), shed speed x, ember size x, ember speed x]
@@ -1373,10 +1400,11 @@ class FlyFlames extends Node3D:
 		_mm.use_colors = true
 		_mm.use_custom_data = true
 		_mm.mesh = QuadMesh.new()
-		_mm.instance_count = 1 + nf + ne
+		_nt = TONGUES[clampi(q, 0, 2)]
+		_mm.instance_count = 1 + nf + ne + _nt
 		for i in _mm.instance_count:
 			_mm.set_instance_transform(i, NONE)
-			_mm.set_instance_custom_data(i, Color(1.0, 0.37, 0.0, 1.0 if i == 0 else (0.5 if i > nf else 0.0)))
+			_mm.set_instance_custom_data(i, Color(1.0, 0.37, 0.0, 1.0 if i == 0 else (0.85 if i > nf + ne else (0.5 if i > nf else 0.0))))
 		for i in nf:
 			_flames.append([1.0, Vector3.ZERO, Vector3.ZERO, 0.0, LIFE, 1.0, 0.0])
 		for i in ne:
@@ -1428,6 +1456,11 @@ class FlyFlames extends Node3D:
 			return
 		_mmi.visible = true
 		_power = move_toward(_power, 1.0 if on else 0.0, delta * 6.0)
+		_find_roots(delta)
+		var at := gp                  # where the fire starts: the middle of what hangs lowest
+		if _roots.ok:
+			at = _roots.centre + Vector3.UP * 0.05   # (a little inside it)
+			prev += at - gp
 		var smoky := _smoky()
 		var axis := (Vector3.DOWN - Vector3(_vel.x, 0.0, _vel.z) * LEAN).normalized()
 		var inv := global_transform.affine_inverse()
@@ -1439,7 +1472,7 @@ class FlyFlames extends Node3D:
 			_tf -= delta
 			var k := 0
 			while _tf <= 0.0 and k < 4:
-				_shed(_flames[_nf], gp.lerp(prev, clampf(-_tf / maxf(delta, 0.001), 0.0, 1.0)), axis, smoky)
+				_shed(_flames[_nf], at.lerp(prev, clampf(-_tf / maxf(delta, 0.001), 0.0, 1.0)), axis, smoky)
 				_nf = (_nf + 1) % nf
 				_tf += every
 				k += 1
@@ -1450,7 +1483,7 @@ class FlyFlames extends Node3D:
 				var e: Array = _embers[_ne]
 				_ne = (_ne + 1) % ne
 				e[0] = 0.0
-				e[1] = gp + axis * _rng.randf_range(0.15, 0.7) + Vector3(_rng.randf_range(-0.12, 0.12), 0.0, _rng.randf_range(-0.12, 0.12))
+				e[1] = (_roots.spots[_rng.randi() % mini(_tongue_count(), _roots.spots.size())] if _roots.ok and _roots.hollow else at) + axis * _rng.randf_range(0.15, 0.7) + Vector3(_rng.randf_range(-0.12, 0.12), 0.0, _rng.randf_range(-0.12, 0.12))
 				e[2] = Vector3(_rng.randf_range(-1.0, 1.0), _rng.randf_range(-0.5, 0.4), _rng.randf_range(-1.0, 1.0)) * 1.3 + axis * 0.6
 				e[3] = _rng.randf()
 				e[4] = EMBER_LIFE * _ember_x() * _rng.randf_range(0.7, 1.3)
@@ -1466,10 +1499,28 @@ class FlyFlames extends Node3D:
 				elif MOTION.has(look):
 					e[2] *= MOTION[look][6]
 					e[5] *= MOTION[look][5]
-		# the jet
-		var jb := Basis(Quaternion(Vector3.DOWN, axis)) * Basis.from_scale(Vector3(JET_WIDE, JET_LEN, JET_WIDE))
-		_mm.set_instance_transform(0, inv * Transform3D(jb, gp) if _power > 0.01 else NONE)
-		_mm.set_instance_custom_data(0, Color(_power, 0.37, 0.0, 1.0))
+		# the jet (its tip where it always was, however high it starts)
+		var turned := Basis(Quaternion(Vector3.DOWN, axis))
+		var hollow := _roots.ok and _roots.hollow
+		var long := clampf(at.y - gp.y + JET_LEN * 0.88, 0.8, 1.35)
+		_mm.set_instance_transform(0, inv * Transform3D(turned * Basis.from_scale(Vector3(JET_WIDE * lerpf(1.0, 0.8, _spread) * _trim, long, JET_WIDE)), at) if _power > 0.01 and not hollow else NONE)
+		_mm.set_instance_custom_data(0, Color(_power, 0.37, clampf(_roots.wide / JET_WIDE, 0.3, 1.0) if _roots.ok else 0.6, 1.0))
+		# ...and the little flames that feed it, each rooted on the body itself, all leaning in to join it
+		var nt := _tongue_count()
+		var join := at + axis * long * 0.75
+		var t_len := FEET_LEN if hollow else TONGUE_LEN
+		var t_wide := clampf((FEET_AREA if hollow else TONGUE_AREA) * lerpf(1.0, 0.75 if hollow else 0.5, _spread) / (t_len * maxi(nt, 1)), minf(0.15, 0.9 / maxi(nt, 1)), 0.42 if hollow else 0.3) * _trim
+		for i in _nt:
+			var here := _roots.ok and i < nt and _power > 0.01
+			if here:
+				var from := _roots.spots[i] - axis * 0.05
+				var way := ((join - from).normalized() + axis * (4.0 if hollow else 1.1)).normalized()
+				var sway := 0.85 + 0.3 * fposmod(i * 0.618, 1.0)
+				var tb := Basis(Quaternion(Vector3.DOWN, way)) * Basis.from_scale(Vector3(t_wide, t_len * sway, t_wide))
+				_mm.set_instance_transform(1 + nf + ne + i, inv * Transform3D(tb, from))
+			else:
+				_mm.set_instance_transform(1 + nf + ne + i, NONE)
+			_mm.set_instance_custom_data(1 + nf + ne + i, Color(_power, fposmod(0.13 + i * 0.618, 1.0), 0.6 if hollow else 0.35, 0.85))
 		_alive = 0
 		var ex := exp(-3.5 * delta)
 		for i in nf:
@@ -1530,6 +1581,23 @@ class FlyFlames extends Node3D:
 			_mm.set_instance_transform(1 + nf + i, inv * Transform3D(Basis.from_scale(Vector3.ONE * (e[5] * (1.0 - (0.0 if look == "venom_flame" else 0.4) * e[0]))), e[1]))
 			_mm.set_instance_custom_data(1 + nf + i, Color(e[0], e[3], 0.0, 0.5))
 
+	# What it burns from now, and where on it (scripts/flame_roots.gd).
+	func _find_roots(delta: float) -> void:
+		if not body_of.is_valid():
+			return
+		var b: Array = body_of.call()
+		_roots.follow(b[0] if is_instance_valid(b[0]) else null, b[1])
+		_roots.update(delta, _nt, global_position - Vector3.UP * 0.1)
+		# (spread out under a wide thing the same fire would show more of itself than in one heap: less of it there, so
+		# a big disguise is no easier to see flying than it was)
+		_spread = smoothstep(0.3, 1.3, _roots.wide) if _roots.ok else 0.0
+		_trim = _roots.trim if _roots.ok else 1.0   # (a disguise shows no more fire than it did: flame_roots.gd _trim)
+		if _roots.ok and str(b[1]) != "" and q >= 2:
+			_trim *= 0.94   # (High sheds more flames, all in the open now)
+
+	func _tongue_count() -> int:
+		return clampi(_roots.many, 1, _nt)
+
 	# How long a flame lasts, an ember lasts, and how fast flames rise, for this look.
 	func _life_x() -> float:
 		if MOTION.has(look):
@@ -1550,7 +1618,10 @@ class FlyFlames extends Node3D:
 	func _shed(f: Array, gp: Vector3, axis: Vector3, smoky: bool) -> void:
 		var heart := hearts and _rng.randf() < HEART_SHARE
 		f[0] = 0.0
-		f[1] = gp + axis * _rng.randf_range(0.05, 0.45) + Vector3(_rng.randf_range(-0.1, 0.1), 0.0, _rng.randf_range(-0.1, 0.1))
+		var from := gp + axis * _rng.randf_range(0.05, 0.45)
+		if _roots.ok and (_rng.randf() < 0.5 or _roots.hollow):   # (half of them straight off the body)
+			from = gp + _roots.spots[_rng.randi() % mini(_tongue_count(), _roots.spots.size())] - _roots.centre + axis * _rng.randf_range(0.0, 0.2)
+		f[1] = from + Vector3(_rng.randf_range(-0.1, 0.1), 0.0, _rng.randf_range(-0.1, 0.1))
 		f[2] = axis * _rng.randf_range(1.0, 2.2) + Vector3(_rng.randf_range(-0.45, 0.45), 0.0, _rng.randf_range(-0.45, 0.45))
 		if heart:
 			f[2] *= 0.5
@@ -1563,7 +1634,9 @@ class FlyFlames extends Node3D:
 		elif MOTION.has(look):
 			f[2] *= MOTION[look][4]
 		f[4] = HEART_LIFE if heart else (SMOKE_LIFE if smoky else LIFE * _life_x()) * _rng.randf_range(0.85, 1.15)
-		f[5] = _rng.randf_range(0.85, 1.2)
+		# (smaller under a disguise that used to hide them, but not once it is leaving them behind it, where nothing did)
+		var trail := smoothstep(1.5, 6.0, Vector2(_vel.x, _vel.z).length())
+		f[5] = _rng.randf_range(0.85, 1.2) * lerpf(lerpf(0.95, 0.7, _spread) * _trim, 0.9, trail)
 		f[6] = 1.0 if heart else 0.0
 
 

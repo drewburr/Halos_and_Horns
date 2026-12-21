@@ -89,6 +89,8 @@ static func _materials() -> Array:
 	var map_fx = load("res://scripts/map_fx.gd")
 	mats.append(map_fx.material("fireworks"))
 	mats.append(map_fx.material("smoke"))
+	# (eyes in the hell garden's bushes and hedges, little wings and halos in heaven's: peepers.gd)
+	mats.append(load("res://scripts/peepers.gd").material())
 	# (the Plague Doctor's censer smoke: drawn by every copy of that skin from the first frame it moves)
 	mats.append(load("res://scripts/tall/plague_doctor_censer.gd").smoke_material())
 	# (Jess's fire, snorted out of her nose every few seconds: jess_head.gd)
@@ -219,6 +221,7 @@ const WARM_SCRIPTS := [
 	"res://scripts/music_store.gd",
 	"res://scripts/neutralize_fx.gd",
 	"res://scripts/pawn_shop.gd",
+	"res://scripts/peepers.gd",
 	"res://scripts/pearly_checkpoint.gd",
 	"res://scripts/potion_props.gd",
 	"res://scripts/refined_village_a.gd",

@@ -124,6 +124,65 @@ func _run() -> void:
 	check(marked.get_node_or_null("Marker") != null and (marked.get_node("Tag") as Label3D).text == "Music notes", "Creative's copy has a star and its name")
 	marked.free()
 
+	# ---- a flying demon's flames start on what is drawn (flame_roots.gd; Ted, Dec 20) ----
+	var Roots = load("res://scripts/flame_roots.gd")
+	var PL = load("res://scripts/prop_library.gd")
+	var rooted := {}
+	for want: String in ["dungeon/table_medium", "medieval/flag_blue", "barrel"]:
+		var pv: Node3D = PL.make_visual(want)
+		get_root().add_child(pv)
+		var rt = Roots.new()
+		rt.follow(pv, want)
+		rt.update(0.016, 6)
+		rooted[want] = [rt.ok, rt.many, rt.hollow, rt.centre, rt.wide, rt.spots.duplicate(), rt.trim]
+		pv.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 2, 0))
+		for i in 120:
+			rt.update(0.016, 6)
+		var lowest := INF
+		for q in Roots._known[want]:
+			lowest = minf(lowest, (pv.transform * q).y)
+		rooted[want].append(rt.ok and absf(rt.centre.y - lowest) < 0.06)
+		pv.free()
+	var tb: Array = rooted["dungeon/table_medium"]
+	var fl: Array = rooted["medieval/flag_blue"]
+	check(tb[0] and tb[1] == 4 and tb[2] and (tb[5] as PackedVector3Array)[0].y < 0.05 and tb[6] > 0.7, "flying as a table: a flame at each of its four feet, none in the empty middle (%s)" % [tb.slice(0, 3)])
+	check(fl[0] and not fl[2] and fl[4] < 0.3 and absf((fl[3] as Vector3).z) > 0.5, "as a flag: from the foot of its pole, off to the side, not under its cloth (%s)" % [fl[3]])
+	check(rooted["barrel"][6] < 0.75 and fl[6] > 0.8, "a solid disguise, which used to hide half its fire, burns with less of it now, a bare pole with nearly all (%.2f, %.2f)" % [rooted["barrel"][6], fl[6]])
+	check(rooted.values().all(func(r): return r[-1]), "tipped over, from whatever is lowest then")
+
+	# ---- eyes in the hellish bushes, wings and halos in the holy ones (peepers.gd; Ted, Dec 20) ----
+	var Plants = load("res://scripts/plants.gd")
+	var Peep = load("res://scripts/peepers.gd")
+	var was_q: int = Graphics.quality
+	Graphics.quality = 1
+	var peeping := []
+	for pk: String in Plants.kinds():
+		var plant: Node3D = Plants.make(pk)
+		if plant.get_node_or_null("Peepers") != null:
+			peeping.append(pk)
+		plant.free()
+	check(peeping == ["evil_bush_small", "evil_bush_med", "evil_bush_large", "divine_gilded_bush", "divine_cloud_blossom"], "the hell garden's bushes and heaven's have something looking out of them now and then %s" % [peeping])
+	check(peeping.all(func(k): return not PL.TYPES.has(k)), "...and none of those can be a disguise")
+	var told := []
+	for kind: String in PL.TYPES:
+		if kind.begins_with("evil_") or kind.begins_with("flower_") or "cactus" in kind:
+			var pv: Node3D = PL.make_visual(kind)
+			if not pv.find_children("Peepers*", "", true, false).is_empty():
+				told.append(kind)
+			pv.free()
+	check(told.is_empty(), "no potted plant, which a demon can be, ever has any %s" % [told])
+	for hk: String in ["hedge_tall_thorn", "hedge_tall_blossom"]:
+		var hedge: Node3D = load("res://scripts/ground_block.gd").make(hk, Vector3(6, 2.4, 0.9))
+		var has: bool = hedge.get_children().any(func(q): return q is MeshInstance3D and (q as MeshInstance3D).material_override == Peep.material())
+		check(has, "%s has them too" % hk)
+		hedge.free()
+	Graphics.quality = 0
+	var bare: Node3D = Plants.make("evil_bush_large")
+	check(bare.get_node_or_null("Peepers") == null and Peep.hedge_part(6.0, 2.4, 0.9, true, 0, Basis()).is_empty(), "none on Low graphics")
+	bare.free()
+	Graphics.quality = was_q
+	check(not "instance uniform" in Peep.SHADER and MapFx.names().slice(-3) == ["demon_eyes", "little_wings", "little_halo"], "the three placeable ones come last in the list, so what older maps hold is as it was")
+
 	# ---- props fall, flop and roll off as the round starts ----
 	var crate_h: float = PropLib.height("crate")
 	var pieces := [

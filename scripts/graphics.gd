@@ -419,6 +419,7 @@ func _apply_look(t: Dictionary) -> void:
 	Lamp.darkness = t["stars"]   # (lamps with a daylight sensor come on from dusk)
 	Decor.set_night(t["stars"])   # (window pictures light up at night)
 	Models.TownFronts.TownWindows.set_night(t["stars"])   # (town buildings' lit windows come on after dark)
+	load("res://scripts/peepers.gd").set_night(t["stars"])   # (eyes in the hell garden's bushes, wings and halos in heaven's: bolder after dark)
 	Flora.set_sun(sun.transform.basis.z, t["stars"])   # (sunflowers face the sun; +z of the light points at it)
 	_lean_look = t   # (team ahead: the tint goes on top of this look)
 	_tint_lean()

@@ -127,10 +127,10 @@ const GROUND_GROUPS := [
 
 # An effect's kind, in groups. Same rule: every MapFx kind in one, anything new under "More".
 const EFFECT_GROUPS := [
-	["Magic and holy", ["sparkles", "swirl", "drawn_in", "holy_light", "hearts", "shooting_stars"]],
+	["Magic and holy", ["sparkles", "swirl", "drawn_in", "holy_light", "hearts", "shooting_stars", "little_wings", "little_halo"]],
 	["Nature", ["fireflies", "dust", "leaves", "petals", "feathers", "bubbles"]],
 	["Fire and smoke", ["embers", "fire_small", "fire", "fire_big", "brimstone", "smoke", "steam", "exhaust"]],
-	["Spooky", ["souls", "ghosts", "haunting"]],
+	["Spooky", ["souls", "ghosts", "haunting", "demon_eyes"]],
 	["Music", ["notes"]],
 	["Fireworks", ["fireworks", "fireworks_peony", "fireworks_rings", "fireworks_hearts", "fireworks_stars",
 			"fireworks_willows", "fireworks_crackle", "fireworks_palms", "fireworks_halos", "fireworks_finale", "fountain"]],

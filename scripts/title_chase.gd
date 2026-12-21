@@ -101,6 +101,7 @@ func _ready() -> void:
 	add_child(_flame_holder)
 	_flames = Effects.fly_flames()
 	_flame_holder.add_child(_flames)
+	Effects.flame_body(_flames, func() -> Array: return [demon, ""])
 	Effects.tint_flames(_flames, Characters.trail_color("demon", od))
 	_build_tracks()
 
