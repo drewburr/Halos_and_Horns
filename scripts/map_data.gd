@@ -354,6 +354,7 @@ static func clean(raw: Dictionary) -> Dictionary:
 		pieces = []
 	var shrines := 0
 	var effects := 0
+	var clouds := 0
 	for p in pieces.slice(0, MAX_PIECES):
 		if typeof(p) != TYPE_DICTIONARY or not p.get("type") in TYPES:
 			continue
@@ -407,8 +408,12 @@ static func clean(raw: Dictionary) -> Dictionary:
 			c["size"] = _arr(_vec(p.get("size"), 0.05, 400.0, Vector3.ONE))
 			c["color"] = _color(p.get("color"), "#a09080")
 		elif t == "ground":   # (Sara, Nov 25: grass, dirt, gravel, landscaping blocks)
-			c["size"] = _arr(_vec(p.get("size"), 0.1, 200.0, Vector3(4, 0.3, 4)))
 			c["look"] = int(_num(p.get("look"), 0.0, float(GroundBlock.KINDS.size() - 1), 0.0))
+			if GroundBlock.is_cloud(c):   # (walk-through clouds are dear to draw: so many a map, Dec 21)
+				clouds += 1
+				if clouds > GroundBlock.CloudBank.MAX_PER_MAP:
+					continue
+			c["size"] = _arr(GroundBlock.fit(GroundBlock.kind_of(c), _vec(p.get("size"), 0.1, 200.0, Vector3(4, 0.3, 4))))
 			if typeof(p.get("color")) == TYPE_STRING:
 				c["color"] = _color(p.get("color"), "#ffffff")   # a tint (Ted's wife, Nov 27)
 			# its Appearance (Sara, Dec 7): weathered (0, left out), clean, mossy, charred... as a structure's look;
@@ -603,6 +608,15 @@ static func clean(raw: Dictionary) -> Dictionary:
 	if not has.call("demon_spawn"):
 		m["pieces"].append({"type": "demon_spawn", "pos": [0, 0.1, 0]})
 	return m
+
+
+# How many walk-through clouds these pieces hold (not counting the one with this id).
+static func clouds_in(pieces: Array, but := "") -> int:
+	var n := 0
+	for p: Dictionary in pieces:
+		if GroundBlock.is_cloud(p) and (but == "" or str(p.get("id", "")) != but):
+			n += 1
+	return n
 
 
 # One piece, checked the same way a loaded map's pieces are. {} if it isn't a valid piece.

@@ -789,6 +789,9 @@ func _local_box(n: Node3D) -> AABB:
 		if mi.mesh == null or not mi.visible:
 			continue
 		var b: AABB = (inv * mi.global_transform) * mi.get_aabb()
+		if mi.has_meta("cloud"):   # (a cloud on a slope is drawn in a bigger box than it is)
+			var cs: Vector3 = mi.get_meta("cloud")[1]
+			b = (inv * mi.global_transform) * AABB(Vector3(-cs.x * 0.5, -mi.position.y, -cs.z * 0.5), cs)
 		box = b if first else box.merge(b)
 		first = false
 	if first:
@@ -927,6 +930,8 @@ func place(kind: String, at: Vector3) -> int:
 		return -1
 	var p := _new_piece(kind, at)
 	p["id"] = _new_id()
+	if not _cloud_room([p]):
+		return -1
 	if kind in ONLY_ONE:
 		for i in map["pieces"].size():
 			if piece(i)["type"] == kind:
@@ -947,6 +952,15 @@ func place(kind: String, at: Vector3) -> int:
 	select(i)
 	_after_change()
 	return i
+
+
+# Is there room on the map for these pieces' walk-through clouds? Says so if not.
+func _cloud_room(pieces: Array) -> bool:
+	var more := MapData.clouds_in(pieces)
+	if more == 0 or MapData.clouds_in(map["pieces"]) + more <= GroundBlock.CloudBank.MAX_PER_MAP:
+		return true
+	_say("A map can have %d walk-through clouds (they are hard work for a slow computer). Stretch one instead." % GroundBlock.CloudBank.MAX_PER_MAP, 5.0)
+	return false
 
 
 # Run one piece through the same checks a loaded map gets.
@@ -1103,6 +1117,8 @@ func duplicate_selected() -> int:
 	var p: Dictionary = piece(selected).duplicate(true)
 	if p["type"] in ONLY_ONE:
 		_say("A map has just one of those.", 3.0)
+		return -1
+	if not _cloud_room(([selected] + members).map(func(m: int) -> Dictionary: return piece(m))):
 		return -1
 	_begin_change()
 	var others: Array = []
@@ -1315,14 +1331,45 @@ func _ray_hit(screen_pos: Vector2, pieces_only := false) -> Dictionary:
 	q.collide_with_areas = false
 	q.collision_mask = 1
 	var space := root.get_world_3d().direct_space_state
+	var soft := {}
 	for _i in 8:
 		var hit := space.intersect_ray(q)
 		if hit.is_empty():
-			return {}
+			return soft
+		q.exclude = q.exclude + [hit["rid"]]
+		if _is_soft(hit["collider"]):
+			# (what is placed goes through foam and clouds. And a click on something standing in one picks that, not the
+			# cloud round it: as long as it stands up in it, for the floor under a cloud isn't what was meant)
+			if pieces_only and soft.is_empty():
+				soft = hit
+			continue
+		if pieces_only and not soft.is_empty():
+			return hit if _is_piece(hit["collider"]) and _stands_in(hit["position"], soft["collider"]) else soft
 		if not pieces_only or _is_piece(hit["collider"]):
 			return hit
-		q.exclude = q.exclude + [hit["rid"]]
-	return {}
+	return soft
+
+
+# Foam and clouds: nothing is placed on them, and nothing dropped lands on them (GroundBlock.SOFT).
+func _is_soft(n) -> bool:
+	return n is Node and (n as Node).has_meta("soft")
+
+
+func _stands_in(at: Vector3, body: Node3D) -> bool:
+	var cs := body.get_child(0) as CollisionShape3D
+	var half: Vector3 = (cs.shape as BoxShape3D).size * 0.5
+	var l := cs.to_local(at)
+	return absf(l.x) < half.x and absf(l.z) < half.z and l.y < half.y and l.y > -half.y + 0.05
+
+
+func _soft_bodies() -> Array:
+	var out := []
+	for n in nodes:
+		if is_instance_valid(n):
+			for b in (n as Node).find_children("*", "StaticBody3D", true, false):
+				if b.has_meta("soft"):
+					out.append((b as StaticBody3D).get_rid())
+	return out
 
 
 func _is_piece(n) -> bool:
@@ -1594,7 +1641,14 @@ func drag_update(ray_from: Vector3, ray_dir: Vector3, mouse_pos: Vector2) -> voi
 			var gcell := float(_drag_piece.get("cell", 1.0)) if _drag_piece.has("cells") else 0.0
 			if gcell > 0.0:   # (a shaped ground block grows and shrinks by whole squares: Dec 2)
 				length = clampf(roundf(length / gcell) * gcell, gcell, 200.0)
+			var soft_kind: String = GroundBlock.kind_of(_drag_piece)
+			if soft_kind in GroundBlock.SOFT:   # (foam and clouds only go so far)
+				var want := sz0
+				want[ai] = length
+				length = GroundBlock.fit(soft_kind, want)[ai]
 			var turn := _slab_end(_drag_piece, _ext_axis) and absf(lat) > width * 0.5 + maxf(0.6, step)
+			if turn and _corner_id == "" and not _cloud_room([_drag_piece]):
+				turn = false
 			if turn:
 				length = maxf(length, width)   # (the corner piece sits across this one's end)
 			var mid := fixed + dir * length * 0.5
@@ -1717,7 +1771,7 @@ func grab(ray_from: Vector3, ray_dir: Vector3) -> void:
 func _surface_point(ray_from: Vector3, ray_dir: Vector3) -> Vector3:
 	var q := PhysicsRayQueryParameters3D.create(ray_from, ray_from + ray_dir * 500.0)
 	q.collision_mask = 1
-	var skip := []
+	var skip := _soft_bodies()
 	if selected >= 0 and selected < nodes.size() and is_instance_valid(nodes[selected]):
 		for c in nodes[selected].find_children("*", "CollisionObject3D", true, false):
 			skip.append(c.get_rid())
@@ -3755,7 +3809,7 @@ func slide_to_touch(key: Key) -> void:
 		return
 	var best := 50.0
 	for i in map["pieces"].size():
-		if i == selected:
+		if i == selected or GroundBlock.kind_of(piece(i)) in GroundBlock.SOFT:   # (nothing rests against foam or a cloud)
 			continue
 		var other := _world_box(i)
 		if other.size == Vector3.ZERO:
@@ -5285,8 +5339,25 @@ func _ground_kind_pick():
 		names[gk] = GroundBlock.KINDS[gk]
 	gp.set_groups(CreativeMenus.picker_groups(CreativeMenus.GROUND_GROUPS, names))
 	gp.tooltip_text = "Ctrl + mouse wheel cycles through them"
-	gp.picked.connect(func(id: String): set_value(selected, "look", GroundBlock.KINDS.keys().find(id), "look"))
+	gp.picked.connect(_pick_ground_kind)
 	return gp
+
+
+func _pick_ground_kind(id: String) -> void:
+	if selected < 0:
+		return
+	var was: String = GroundBlock.kind_of(piece(selected))
+	# (every ground block selected with it changes too: set_value)
+	var fresh := ([selected] + members).filter(func(m: int) -> bool: return piece(m).get("type") == "ground" and not GroundBlock.is_cloud(piece(m)))
+	if id in GroundBlock.CloudBank.KINDS and not _cloud_room(fresh.map(func(_m: int) -> Dictionary: return {"type": "ground", "look": GroundBlock.KINDS.keys().find(id)})):
+		_sync_inspector()
+		return
+	set_value(selected, "look", GroundBlock.KINDS.keys().find(id), "look")
+	# (a flat block turned into a cloud, or a cloud into foam: its own height, not the other's)
+	if (id in GroundBlock.SOFT) != (was in GroundBlock.SOFT) or (id in GroundBlock.CloudBank.KINDS) != (was in GroundBlock.CloudBank.KINDS):
+		var sz := MapData.vec(piece(selected)["size"])
+		sz.y = (GroundBlock.DEFAULT_SIZES.get(id, Vector3(4, 0.3, 4)) as Vector3).y
+		set_value(selected, "size", sz, "look")
 
 
 # Opens the selected piece's grouped Kind list (and one group's sub-list): the screenshot tool and tests.
@@ -5540,7 +5611,7 @@ func settle_selected() -> void:
 		_say("Select one or more props to drop (locked ones and ones fixed in place stay put)", 3.0)
 		return
 	ids.sort_custom(func(a, b): return _world_box(a).position.y < _world_box(b).position.y)   # (lowest underside first, lying ones too)
-	var waiting := []
+	var waiting := _soft_bodies()   # (a prop falls through foam and clouds)
 	for i in ids:
 		var b := _prop_body(i)
 		if b != null:
@@ -6396,6 +6467,8 @@ func _copy_target(at = null) -> Vector3:
 func _put_copy(target: Vector3, again := false) -> int:
 	if _clip.is_empty() or not _may_edit():
 		placing = ""
+		return -1
+	if not _cloud_room(_clip):
 		return -1
 	_begin_change()
 	var turn := Basis(Vector3.UP, deg_to_rad(_clip_yaw))

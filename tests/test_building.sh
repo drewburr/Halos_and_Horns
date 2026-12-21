@@ -6,11 +6,11 @@ export HH_ASYNC_BODIES=1
 GODOT=${GODOT:-godot}
 cd "$(dirname "$0")/.."
 OUT=$(mktemp -d)
-"$GODOT" --headless -- --host --name=Abe --buildbot=host --map=res://tests/test_map.json > "$OUT/host.log" 2>&1 &
+"$GODOT" --headless -- --host --port=$PORT --name=Abe --buildbot=host --map=res://tests/test_map.json > "$OUT/host.log" 2>&1 &
 sleep 3
-timeout 90 "$GODOT" --headless -- --join=127.0.0.1 --name=Ava --buildbot=ava > "$OUT/Ava.log" 2>&1 &
+timeout 90 "$GODOT" --headless -- --join=127.0.0.1 --port=$PORT --name=Ava --buildbot=ava > "$OUT/Ava.log" 2>&1 &
 sleep 1
-timeout 90 "$GODOT" --headless -- --join=127.0.0.1 --name=Cid --buildbot=cheat > "$OUT/Cid.log" 2>&1
+timeout 90 "$GODOT" --headless -- --join=127.0.0.1 --port=$PORT --name=Cid --buildbot=cheat > "$OUT/Cid.log" 2>&1
 wait
 fails=0
 check() { if eval "$2"; then echo "PASS  $1"; else echo "FAIL  $1"; fails=$((fails+1)); fi; }
@@ -29,9 +29,9 @@ check "the view-only player's block never appeared" "! grep -q '#123456' '$OUT/h
 check "done building: the map is the lobby's map" "grep -q 'lobby map has .* pieces, building=false' '$OUT/host.log' && grep -q 'building ended' '$OUT/Ava.log'"
 # Test play from building together, three times (the third with no changes), the joiner joining mid-build:
 # she must play the host's map every time (Ted, Nov 26: she saw no structures and walked through them).
-"$GODOT" --headless -- --host --name=Abe --buildbot=tphost --map=res://tests/test_map.json > "$OUT/tphost.log" 2>&1 &
+"$GODOT" --headless -- --host --port=$PORT --name=Abe --buildbot=tphost --map=res://tests/test_map.json > "$OUT/tphost.log" 2>&1 &
 sleep 4
-timeout 90 "$GODOT" --headless -- --join=127.0.0.1 --name=Ava --buildbot=tpjoin > "$OUT/tpjoin.log" 2>&1
+timeout 90 "$GODOT" --headless -- --join=127.0.0.1 --port=$PORT --name=Ava --buildbot=tpjoin > "$OUT/tpjoin.log" 2>&1
 wait
 rounds() { grep -o 'round: map [0-9a-f]* ([0-9]* pieces)' "$OUT/$1.log" | tr '
 ' ' '; }

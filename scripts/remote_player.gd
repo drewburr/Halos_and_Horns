@@ -79,6 +79,8 @@ func _ready() -> void:
 	_nameplate.pixel_size = 0.0012
 	_nameplate.font_size = 28
 	_nameplate.outline_size = 8
+	_nameplate.render_priority = 6      # (always over a walk-through cloud and other see-through things: cloud_bank.gd)
+	_nameplate.outline_render_priority = 5
 	add_child(_nameplate)
 	_aura = Aura.new()
 	add_child(_aura)

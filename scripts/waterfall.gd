@@ -13,6 +13,7 @@ extends RefCounted
 
 const Surfaces = preload("res://scripts/surfaces.gd")
 const Sfx = preload("res://scripts/sfx.gd")
+const FoamBank = preload("res://scripts/foam_bank.gd")
 
 const KINDS := {"waterfall": "Waterfall"}
 const LOOKS := ["Clear water", "Glacier", "Heavenly", "Lava"]
@@ -44,7 +45,11 @@ const PALETTE := [
 		Color(0.09, 0.08, 0.09), Color(0.22, 0.19, 0.19), Color(0.3, 0.12, 0.06)],
 ]
 
+# Foam where the water lands (Dec 21, foam_bank.gd): low and only round that spot. None on the lava.
+const FOAM := Vector3(3.1, 0.15, 2.1)
+
 static var _cache := {}
+static var _foam := {}    # "look|low" -> parts
 static var _sounds := {}
 
 
@@ -74,6 +79,20 @@ static func make(_kind := "waterfall", look := 0) -> Node3D:
 			mi.set_meta("no_collide", true)
 		root.add_child(mi)
 	root.get_node("Mist").set_meta("no_collide", true)
+	if look != 3:
+		var q: int = mini(int(load("res://scripts/graphics.gd").quality), 1)
+		var fk := "%d|%d" % [look, q]
+		if not _foam.has(fk):
+			_foam[fk] = FoamBank.parts("foam_falls", FOAM, [Color.WHITE, Color(0.95, 1.0, 1.0), Color(1.0, 0.975, 0.92)][look], q)
+		for part: Array in _foam[fk]:
+			var fm := MeshInstance3D.new()
+			fm.name = "Foam" if part == _foam[fk][0] else "FoamBubbles"
+			fm.mesh = part[0]
+			fm.material_override = part[1]
+			fm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			fm.position = Vector3(0, 0.05, fall_z(0.0) + 0.12)
+			fm.set_meta("no_collide", true)
+			root.add_child(fm)
 	# what you bump into: the cliff, in blocks, leaving the alcove under the lip and the pool open
 	var body := StaticBody3D.new()
 	body.name = "Body"

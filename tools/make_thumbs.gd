@@ -61,7 +61,7 @@ func _run() -> void:
 		jobs.append([file_key("model:" + mid), func(): return Models.instance(mid)])
 	for gk in GroundBlock.KINDS:
 		var g: String = gk
-		jobs.append([file_key("ground:" + g), func(): return GroundBlock.make(g, _ground_thumb_size(g))])
+		jobs.append([file_key("ground:" + g), func(): return GroundBlock.make(g, _ground_thumb_size(g), Color(0.62, 0.68, 0.76) if g.begins_with("foam_") else Color.WHITE)])   # (white foam came out a white blot in this light)
 	for bk in HollowBuildings.KINDS:
 		var hk: String = bk
 		jobs.append([file_key("building:" + hk), func(): return HollowBuildings.make(hk, 0)])
@@ -203,6 +203,8 @@ func _frame(node: Node3D) -> void:
 func _ground_thumb_size(g: String) -> Vector3:
 	if g == "sidewalk":
 		return Vector3(1.5, 0.15, 4.5)
+	if g.begins_with("foam_"):   # (small, so its bubbles can be made out)
+		return Vector3(0.75, 0.2, 0.5)
 	if g in GroundBlock.EDGINGS:
 		return GroundBlock.DEFAULT_SIZES[g]
 	return Vector3(3, 0.6, 3)
