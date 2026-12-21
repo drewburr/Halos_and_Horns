@@ -1254,6 +1254,7 @@ func load_map(map: Dictionary, path := "", sliced := false) -> void:
 	graphics.set_weather(map_data["weather"])
 	graphics.set_day_cycle(map_data["cycle"])
 	graphics.set_scenery_rainbow(map_data["backdrop"] == "rainbow")
+	graphics.set_scenery_hell(map_data["backdrop"] == "hellscape")
 
 
 # Rain leaves about ten puddles about the place (Wife's notes, Nov 21), in the same spots on every screen
@@ -1597,7 +1598,7 @@ static func make_ice(p: Dictionary) -> StaticBody3D:
 
 # A sheet of water: the ice's shape, but rippling and not slippery (water_sheet.gd).
 static func make_water(p: Dictionary) -> StaticBody3D:
-	return WaterSheet.make(MapData.vec(p.get("size", [4, 0.06, 4])))
+	return WaterSheet.make(MapData.vec(p.get("size", [4, 0.06, 4])), int(p.get("flow", 0)))
 
 
 # A placed light: the light itself (no shadows: lots of them stay cheap), plus, in Creative only, a

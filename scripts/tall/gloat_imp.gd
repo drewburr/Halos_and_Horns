@@ -3,20 +3,22 @@
 # lean, wavy short blonde hair, a chin strap and goatee): no real face is modelled, no real team, brand or logo. On the
 # shared men's figure (tall_figure_m.gd, M), so his head, upper and lower mix with every other man's; drawn at 60% like
 # every demon:
-#   - his head (sysop_head.gd, "smug"): an imp's warm red skin, golden eyes, pointed ears, one corner of his mouth
-#     hitched well up; a gaming headset over his hair (a padded band, closed cups with a slow rainbow ring round each,
-#     a boom mic swung down to the corner of his grin);
-#   - an esports jersey: near black, a sash in a magenta-violet-cyan fade across his chest from his left shoulder to his
-#     right hip, a made-up crest (a shield with a pitchfork) on his right chest, magenta collar and cuffs, a flame patch
-#     on each sleeve, and across his back in big letters "GG" over "EZ" (SHADER draws the letters as strokes);
-#   - a gold rope chain with a little trophy cup hanging on his chest (first place, obviously); magenta sweatbands;
+#   - his head (sysop_head.gd, "kind", since Dec 20): the Sysop Seraph's own face, eyes, hair, brows and beard (the
+#     angel's dirty blond, sysop_seraph.gd HAIR) on an imp's warm red skin; a gaming headset over his hair (a padded
+#     band, closed cups with a slow rainbow ring round each, a boom mic swung down to the corner of his mouth);
+#   - an esports jersey: near black, "GG" over "EZ" in big letters on the front with a rainbow running through them
+#     (Dec 20, the RL note: it replaced a sash and a small pitchfork crest), magenta collar and cuffs, a flame patch on
+#     each sleeve, and the same "GG" over "EZ" across his back (SHADER draws the letters as strokes: `lettering`);
+#   - a gold rope chain with a little trophy cup hanging on his chest, over the letters (first place, obviously);
+#     magenta sweatbands;
 #   - black joggers, a slow rainbow stripe down the outside of each leg, ribbed cuffs into white high-top sneakers
 #     (black toe and heel, laces, a glowing rainbow strip round the midsole);
 #   - his crown (gloat_horns.gd, "horns_gloat"): two short glossy horns up through his headset's band, each from a
 #     ring of rainbow light;
 #   - wings: demon_wings.gd's mesh with his own skins: a dark violet membrane with a fine hex mesh in it and a strip of
 #     rainbow light along the trailing edge, carbon-weave bones, magenta claws.
-# Every rainbow is the same slow hue cycle (one turn in 12 s or more): colour moving, never brightness flashing.
+# Every rainbow is the same slow hue cycle (one turn in 12 s or more), except the chest's letters (one turn in 4 s, as
+# in the approved preview): colour moving, never brightness flashing.
 # Model space at rest (tall_kit.gd), skinned by K's Bag; the geometry helpers are sysop_seraph.gd's (SS).
 extends RefCounted
 
@@ -42,10 +44,12 @@ const PALETTE := {
 	"shell": "#141218", "cushion": "#2c2832",
 }
 
-# (Dec 14, Ted: "Trash-Talk Imp's hair should be shorter, but still well-kept") The shorter crop is sysop_head.gd's
-# SMUG_HAIR (the "smug" variant only). (Dec 16: his hair had been a shade browner than the angel's; now the same dirty
-# blond as the angel's: hair, brows, stubble and beard all come from sysop_head.gd's PALETTE, only the skin, lids, lips
-# and eyes are the imp's.)
+# (Dec 20, the RL note: the Sysop Seraph's face, eyes, hair and beard colours on his red skin.) His head is sysop_head.gd's
+# "kind" variant, the angel's own (its even smile, round ears and fuller hair: the shorter "smug" crop, SMUG_HAIR, and
+# the pointed ears are no longer worn by anyone), painted with the angel's HAIR colours (sysop_seraph.gd) and the
+# head's own blue eyes; only the skin and what sits on it (tan, blush, lids, lips) are the imp's (sysop_head.gd IMP).
+# He has no skin colour card of his own (Ted, Dec 19: "doesn't need to have his own skin color"): his PALETTE skin is
+# folded into "hellred" by Characters.SKIN_TWINS.
 
 const P_SKIN := 0.0
 const P_JERSEY := 1.0     # COLOR.a: 1 the torso, 0.6 an arm, 0.3 a sleeve's hem, 0.5 the collar, 0.2 the jersey's hem
@@ -87,10 +91,12 @@ static func add(sk: Skeleton3D, slot: String, role: String, skin_hex: String) ->
 	var panels: bool = GK.KR.CoatPanels.ensure_bones(sk)    # (and the coat panels: Dec 14, the jersey's hem hangs on them)
 	match slot:
 		"head":
-			var pal := H.IMP.duplicate()
-			if skin_hex != "":
-				pal["skin"] = skin_hex
-			H.add(sk, role, pal, "smug")
+			# (Dec 20, the RL note: the Sysop Seraph's face, eyes, hair, brows and beard on his own red skin)
+			var pal: Dictionary = SS.HAIR.duplicate()
+			pal["skin"] = skin
+			for k in ["tan", "blush", "lids", "lips", "lips_low"]:
+				pal[k] = H.IMP[k]
+			H.add(sk, role, pal, "kind")
 			K.put(sk, "Gloat_Headset", _headset_mesh(), material(skin))
 		"upper":
 			K.put(sk, "Gloat_Body", _body_mesh(), material(skin))
@@ -101,7 +107,7 @@ static func add(sk: Skeleton3D, slot: String, role: String, skin_hex: String) ->
 
 
 static func hull() -> PackedVector3Array:
-	return H.hull("smug")
+	return H.hull("kind")
 
 
 static func crown(hull_pts: PackedVector3Array) -> Node3D:
@@ -117,7 +123,7 @@ const BAND_Z := -0.026
 static func _headset_mesh() -> ArrayMesh:
 	if _cache.has("headset"):
 		return _cache["headset"]
-	H.hull("smug")
+	H.hull("kind")
 	var b := K.Bag.new()
 	b.use(K.HEAD)
 	var dc := H.HEAD_C
@@ -139,13 +145,28 @@ static func _headset_mesh() -> ArrayMesh:
 		b.group()
 		b.round_tube(K.spline([c + ax * 0.016 + Vector3.UP * 0.034, c + ax * 0.018 + Vector3.UP * 0.05, c + ax * 0.014 + Vector3.UP * 0.066], 6),
 				Vector3.FORWARD, 8, func(_t: float) -> float: return 0.0048)
-	# the band: over the hair from one yoke to the other, padded underneath
-	var pts := []
+	# the band: over the hair from one yoke to the other, padded underneath. (Dec 20: since he wears the angel's fuller
+	# hair, it clears the swept-back locks too, not only the shell under them: the hair mesh's own points within ~5
+	# degrees of each spot, then eased along the band so it arcs smoothly over the top)
+	var hv: PackedVector3Array = (H._cache["hair" + "kind"] as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var rs := []
+	var dirs := []
 	for k in 25:
 		var th := lerpf(-1.18, 1.18, float(k) / 24.0)
 		var d := Vector3(sin(th), cos(th), BAND_Z * 2.0).normalized()
-		var r := maxf((H._cap_r(d)).length(), (H._head_r(d)).length()) + 0.009
-		pts.append(dc + d * r)
+		var r := maxf((H._cap_r(d)).length(), (H._head_r(d)).length())
+		for p: Vector3 in hv:
+			var q := p - dc
+			if q.normalized().dot(d) > 0.996:
+				r = maxf(r, q.length())
+		rs.append(r + 0.007)
+		dirs.append(d)
+	var pts := []
+	for k in 25:
+		var r: float = rs[k]
+		for n in [-2, -1, 1, 2]:
+			r = maxf(r, float(rs[clampi(k + n, 0, 24)]) - 0.002 * absf(n))
+		pts.append(dc + (dirs[k] as Vector3) * r)
 	var ends := []
 	for s: float in [-1.0, 1.0]:
 		ends.append(dc + Vector3(CUP.x * s + 0.014 * s, CUP.y + 0.066, CUP.z))
@@ -160,7 +181,7 @@ static func _headset_mesh() -> ArrayMesh:
 		var t := float(i) / (cnt - 1)
 		var w := 0.012 * (1.0 - 0.2 * absf(2.0 * t - 1.0))
 		return Vector2(cos(a) * w, sin(a) * 0.0042))
-	# the boom mic: from the left cup forward and down to the corner of his grin, a foam ball on its end
+	# the boom mic: from the left cup forward and down to the corner of his mouth, a foam ball on its end
 	var c0 := dc + Vector3(CUP.x + 0.02, CUP.y - 0.012, CUP.z + 0.03)
 	var tip_dir := Vector3(0.3, -0.42, 0.86).normalized()
 	var tip := H.surface(tip_dir) + tip_dir * 0.022 + Vector3(0.006, 0.0, 0.0)
@@ -680,29 +701,14 @@ void fragment() {
 			float sidep = smoothstep(1.25, 1.4, abs(ang)) * smoothstep(1.95, 1.8, abs(ang));
 			c = mix(c, jersey_side_col * (0.92 + 0.14 * mesh), sidep);
 			if (rp.z > 0.0) {
-				// the sash: from his left shoulder to his right hip, magenta to violet to cyan, white piping
-				vec2 a = vec2(0.2, 1.88);
-				vec2 bb = vec2(-0.22, 1.12);
-				vec2 pa = rp.xy - a;
-				vec2 ba = bb - a;
-				float t = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
-				float dd = length(pa - ba * t);
-				vec3 sc = t < 0.5 ? mix(magenta_col, violet_col, t * 2.0) : mix(violet_col, cyan_col, t * 2.0 - 1.0);
-				float in_s = aa(dd - 0.052);
-				c = mix(c, sc, in_s);
-				c = mix(c, white_col, lin(dd - 0.058, 0.0022));
-				// the crest on his right chest: a shield, gold rimmed, a white pitchfork on it
-				vec2 cq = vec2(rp.x + 0.085, rp.y - 1.69);
-				float sh = max(abs(cq.x) - 0.036 + max(-cq.y, 0.0) * 0.5, abs(cq.y + 0.005) - 0.042);
-				sh = max(sh, length(vec2(cq.x, min(cq.y + 0.0, 0.0)) * vec2(0.82, 0.86)) - 0.044);
-				c = mix(c, jersey_col * 0.6, aa(sh));
-				c = mix(c, gold_col, lin(sh + 0.003, 0.0022));
-				float fork = seg(cq, vec2(0.0, -0.03), vec2(0.0, 0.022));
-				fork = min(fork, seg(cq, vec2(-0.016, 0.01), vec2(0.016, 0.01)));
-				fork = min(fork, seg(cq, vec2(-0.016, 0.01), vec2(-0.016, 0.03)));
-				fork = min(fork, seg(cq, vec2(0.016, 0.01), vec2(0.016, 0.03)));
-				fork = min(fork, seg(cq, vec2(0.0, 0.01), vec2(0.0, 0.034)));
-				c = mix(c, white_col, aa(fork - 0.0028) * aa(sh));
+				// (Dec 20, the RL note) "GG" over "EZ" across his chest (the back's letters, a little lower), a rainbow
+				// running through them on a slant, dark edged, glowing softly; the chain and trophy hang over them
+				float edge;
+				float lt = lettering(vec2(rp.x, rp.y + 0.03), edge);
+				vec3 rgb = hue(fract(rp.x * 2.2 - rp.y * 1.1 + TIME * 0.25));
+				c = mix(c, vec3(0.01), aa(edge - 0.002));
+				c = mix(c, rgb, aa(lt));
+				emit += rgb * aa(lt) * 1.1;
 			} else {
 				float edge;
 				float lt = lettering(vec2(-rp.x, rp.y), edge);

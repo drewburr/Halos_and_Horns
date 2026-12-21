@@ -312,7 +312,10 @@ static func adjust(root: Node3D, hv: bool, look: int) -> void:
 			if CK.kit_seg_dist(c, r[0], r[1]) < 0.06:
 				return false
 		return true
-	var off_finial := func(c: Vector3) -> bool: return c.y < 9.5
+	# (the turned lead finial goes, the hip rolls' tips under it stay: cut at a height they were left open, Dec 20. The
+	# finial is told by its own colour, the one at the top of the mesh: the rolls are a darker lead.)
+	var fin := [Color()]
+	var off_finial := func(c: Vector3, _n: Vector3, col: Color) -> bool: return c.y < 9.5 or not col.is_equal_approx(fin[0])
 	var gone := []
 	if not hv:
 		for ti in 4:
@@ -328,6 +331,7 @@ static func adjust(root: Node3D, hv: bool, look: int) -> void:
 			"Iron":
 				mi.mesh = CK.kit_remesh(_cache, mi.mesh, "iron", hv, look, keep_iron, Callable())
 			"Lead":
+				fin[0] = _top_colour(mi.mesh)
 				if hv:
 					mi.mesh = CK.kit_remesh(_cache, mi.mesh, "lead", hv, look, off_finial, func(c: Color) -> Color: return Color(GOLD.r, GOLD.g, GOLD.b, c.a))
 					mi.material_override = HH._mat("gilt")
@@ -336,3 +340,20 @@ static func adjust(root: Node3D, hv: bool, look: int) -> void:
 			"Stone":
 				if not hv:
 					mi.mesh = CK.kit_remesh(_cache, mi.mesh, "stone", hv, look, CK.kit_merlon_keep(gone), Callable())
+
+
+# The colour of a mesh's highest vertex (the lead finial's tip).
+static func _top_colour(m: ArrayMesh) -> Color:
+	var best := -INF
+	var out := Color()
+	for si in m.get_surface_count():
+		var a := m.surface_get_arrays(si)
+		var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		if a[Mesh.ARRAY_COLOR] == null:
+			continue
+		var c: PackedColorArray = a[Mesh.ARRAY_COLOR]
+		for i in v.size():
+			if v[i].y > best:
+				best = v[i].y
+				out = c[i]
+	return out

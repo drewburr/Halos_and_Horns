@@ -116,7 +116,8 @@ func refresh() -> void:
 			b.pressed.connect(func():
 				_chosen = id
 				keep.disabled = false
-				keep.text = "Keep %s" % nm)
+				keep.text = "Keep %s" % nm
+				_glow(keep))
 			row.add_child(b)
 		keep.pressed.connect(func():
 			if Unlocks.pick(_chosen):
@@ -130,6 +131,38 @@ func refresh() -> void:
 	else:
 		_box.add_child(_label("No voucher right now: the next one comes with level %d." % (int(d["level"]) + 1), 16, Color(1, 1, 1, 0.7), true))
 	_center.call_deferred()
+
+
+# The Keep button once a choice is waiting to be confirmed (Ted, Dec 19: "it isn't clear that you need to click the
+# 'keep' button... Make it highlight when you need to confirm your choice"): gold, in the panel's own border colour,
+# its glow breathing in and out. The pulse lives on the button (its own tween), so it stops when the pick is kept and
+# the panel is refilled, or the panel is closed. Called again on another card, it just carries on.
+func _glow(keep: Button) -> void:
+	if keep.has_meta("glow"):
+		return
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.32, 0.24, 0.07)
+	sb.border_color = GOLD
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	sb.shadow_color = Color(GOLD, 0.55)
+	sb.set_content_margin_all(6)
+	var hover := sb.duplicate() as StyleBoxFlat
+	hover.bg_color = Color(0.42, 0.31, 0.09)
+	for st in ["normal", "focus"]:
+		keep.add_theme_stylebox_override(st, sb)
+	keep.add_theme_stylebox_override("hover", hover)
+	keep.add_theme_stylebox_override("pressed", hover)
+	keep.add_theme_color_override("font_color", GOLD.lightened(0.35))
+	keep.add_theme_color_override("font_hover_color", Color(1, 1, 1))
+	keep.set_meta("glow", true)
+	var pulse := func(k: float) -> void:
+		for s in [sb, hover]:
+			(s as StyleBoxFlat).shadow_size = int(round(2.0 + 10.0 * k))
+			(s as StyleBoxFlat).border_color = GOLD.lerp(Color(1, 0.95, 0.75), k)
+	var tw := keep.create_tween().set_loops()
+	tw.tween_method(pulse, 0.0, 1.0, 0.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_method(pulse, 1.0, 0.0, 0.7).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
 # The Redeem code box (a tester's code: unlocks.gd redeem_code).

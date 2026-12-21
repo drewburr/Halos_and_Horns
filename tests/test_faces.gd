@@ -30,7 +30,15 @@ const KNOWN = preload("res://tests/faces_known.gd")
 const PropLib = preload("res://scripts/prop_library.gd")
 
 const KINDS := ["chapel", "den", "classroom", "bakery", "music", "demon_store", "demon_school", "ruin",
-		"cottage", "townhouse", "shop", "barn", "tavern", "computer_shop", "pawn_shop", "forge", "laundromat", "crooked_crypt", "cloister", "lighthouse", "darkhouse", "halo_cafe", "butcher_shop"]
+		"cottage", "townhouse", "shop", "barn", "tavern", "computer_shop", "pawn_shop", "forge", "laundromat", "crooked_crypt", "cloister", "lighthouse", "darkhouse", "halo_cafe", "butcher_shop",
+		# (Dec 20: the 36 solid Heavenly / Hellish buildings, holy_houses.gd; never scanned before, ~2,000 spots on Dec 18.
+		# Two looks each: looks 2 and 3 are clamped to look 1, so they come out the same and are skipped.)
+		"holy_home_a", "hell_home_a", "holy_home_b", "hell_home_b", "holy_blacksmith", "hell_blacksmith",
+		"holy_tavern", "hell_tavern", "holy_archery", "hell_archery", "holy_lumbermill", "hell_lumbermill",
+		"holy_barracks", "hell_barracks", "holy_castle", "hell_castle", "holy_church", "hell_church",
+		"holy_market", "hell_market", "holy_windmill", "hell_windmill", "holy_watermill", "hell_watermill",
+		"holy_well", "hell_well", "holy_cottage", "hell_cottage", "holy_townhouse", "hell_townhouse",
+		"holy_town_a", "hell_town_a", "holy_town_c", "hell_town_c", "holy_town_e", "hell_town_e"]
 # Structures that are not walk-in but have a hollow you can look into (Dec 14: the crypt's entablature was open
 # underneath; the archery hall's spire hips and bows were open tubes. Its slot between the floors, Ted's note, was
 # too narrow for this check's 20 cm air: seen on renders). Built by Models.make_structure.

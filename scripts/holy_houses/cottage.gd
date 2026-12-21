@@ -153,6 +153,20 @@ static func _rag(a: float) -> float:
 	return 1.0 + 0.18 * sin(3.0 * a + 1.3) + 0.1 * sin(5.0 * a + 0.4) + 0.06 * sin(9.0 * a + 2.1)
 
 
+# k.tube through pts, broken into separate capped tubes at a joint so sharp that the rings there would fold (a
+# segment running back against the joint's averaged ring turns its faces inside out).
+static func _tube(k, st: SurfaceTool, pts: Array, r: float, col: Color, n: int) -> void:
+	var run := [pts[0]]
+	for i in range(1, pts.size()):
+		run.append(pts[i])
+		if i < pts.size() - 1:
+			var t: Vector3 = ((pts[i + 1] as Vector3) - (pts[i - 1] as Vector3)).normalized()
+			if ((pts[i] as Vector3) - (pts[i - 1] as Vector3)).dot(t) < 3.0 * r or ((pts[i + 1] as Vector3) - (pts[i] as Vector3)).dot(t) < 3.0 * r:
+				k.tube(st, run, r, col, n)
+				run = [pts[i]]
+	k.tube(st, run, r, col, n)
+
+
 # An ellipsoid at c, half-sizes r along bas's axes.
 static func _ell(k, st: SurfaceTool, c: Vector3, bas: Basis, r: Vector3, col: Color, lat := 4, lon := 8) -> void:
 	var pt := func(i: int, j: int) -> Vector3:
@@ -330,7 +344,7 @@ static func _door_roses(k, rng: RandomNumberGenerator) -> void:
 static func _cane(k, pts: Array, o: Vector3, r: float, hv: bool, rng: RandomNumberGenerator, blooms := true) -> void:
 	var p: SurfaceTool = k.st("paint")
 	var stem := Color(0.3, 0.38, 0.2) if hv else Color(0.15, 0.11, 0.09)
-	k.tube(p, pts, r, stem, 5)
+	_tube(k, p, pts, r, stem, 5)
 	for j in range(1, pts.size()):
 		var a: Vector3 = pts[j - 1]
 		var b: Vector3 = pts[j]
@@ -550,8 +564,9 @@ static func _hollyhocks(k, hv: bool, rng: RandomNumberGenerator) -> void:
 				var a := j * 2.4 + i
 				var dir := (Vector3(cos(a) * 0.7, 0.25, -0.9 + 0.3 * sin(a))).normalized()
 				var col := WHITE if (i + j) % 5 != 2 else Color(0.99, 0.93, 0.9)
-				k.lathe(p, [[0.0, 0.0, Color(0.86, 0.88, 0.55)], [0.016, 0.004], [0.05, -0.004, col], [0.056, -0.014]], 8, at + dir * 0.03, Callable(), _yb(-dir))
-				k.lathe(p, [[0.056, -0.014, col], [0.0, -0.02]], 8, at + dir * 0.03, Callable(), _yb(-dir))
+				# one closed flower traced from the back's point round the rim to the eye (traced eye first it was
+				# inside out); the rim stays a sharp edge
+				k.lathe(p, [[0.0, -0.02, col], [0.056, -0.014, col, true], [0.05, -0.004, Color(0.86, 0.88, 0.55)], [0.016, 0.004], [0.0, 0.0]], 8, at + dir * 0.03, Callable(), _yb(-dir))
 			for j in 3:
 				k.blob(p, base.lerp(top, 0.97 + 0.02 * j) + Vector3(0.01 * j, 0, -0.01), Vector3(0.018, 0.026, 0.018), Color(0.6, 0.72, 0.45), 3, 6)
 		else:
@@ -561,7 +576,7 @@ static func _hollyhocks(k, hv: bool, rng: RandomNumberGenerator) -> void:
 			if broken:
 				pts.append(top + Vector3(0.15, -0.35, -0.12))
 			var c := _jit(DEAD, rng, 0.2)
-			k.tube(p, pts, 0.01, c, 5)
+			_tube(k, p, pts, 0.01, c, 5)
 			for j in 5:
 				var at: Vector3 = (pts[1] as Vector3).lerp(pts[2], j / 5.0)
 				k.blob(p, at + Vector3(0.02 * sin(j * 2.0), 0, -0.02), Vector3(0.022, 0.016, 0.022), Color(0.07, 0.05, 0.04), 3, 6)

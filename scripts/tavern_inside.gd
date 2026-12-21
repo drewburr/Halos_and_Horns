@@ -73,8 +73,14 @@ static func dress(kv: Dictionary, kh: Dictionary, look: int) -> void:
 
 
 # A lime face with openings (RV._face), its reveals `depth` deep.
+# (Dec 20, the flicker check: a doorway's reveals lay in the floor's plane and the stair's or wall's plane at its ends.
+# A face with an opening at its foot runs 1 cm on into the floor, and an opening at an end stops 1 cm short of it.)
 static func _wall_face(kv: Dictionary, o: Vector3, u: Vector3, len: float, hgt: float, holes: Array, depth: float) -> void:
-	RV._face(RV._s(kv, "lime"), o, u, Vector3.UP, [Vector2(0, 0), Vector2(len, 0), Vector2(len, hgt), Vector2(0, hgt)], holes, depth,
+	const E := 0.01
+	var y0 := -E if holes.any(func(h: Array) -> bool: return float(h[2]) <= 0.0) else 0.0
+	var hs := holes.map(func(h: Array) -> Array:
+		return [maxf(float(h[0]), E), minf(float(h[1]), len - E), y0 if float(h[2]) <= 0.0 else h[2], h[3], h[4]])
+	RV._face(RV._s(kv, "lime"), o, u, Vector3.UP, [Vector2(0, y0), Vector2(len, y0), Vector2(len, hgt), Vector2(0, hgt)], hs, depth,
 			Color(0.93, 0.9, 0.84, 0.05))
 
 
@@ -299,16 +305,18 @@ static func _kitchen(kv: Dictionary) -> void:
 
 
 # The stair's open side: a closed string along the nosings, boards under it down to the floor, balusters on the treads,
-# a handrail, a turned newel on the first tread, a post at the head.
+# a handrail, a turned newel on the first tread, a post at the head. (Ted, Dec 19: the string and the boards lay in the
+# treads' own side plane, x = SX1, and fought it: the string now stands 2.4 cm proud of it and the boards 1.2 cm, behind
+# the string where they meet.)
 static func _stair(kv: Dictionary) -> void:
 	var x := TV.SX1
-	var a := Vector3(x - 0.02, TV.nose(TV.ST_Z) - 0.06, TV.ST_Z)
-	var c := Vector3(x - 0.02, TV.nose(TV.ST_TOP) - 0.06, TV.ST_TOP)
+	var a := Vector3(x + 0.004, TV.nose(TV.ST_Z) - 0.06, TV.ST_Z)
+	var c := Vector3(x + 0.004, TV.nose(TV.ST_TOP) - 0.06, TV.ST_TOP)
 	var up := (c - a).normalized().cross(Vector3.RIGHT).normalized() * -1.0
 	RV._beam(kv, a, c, 0.3, 0.04, Vector3.RIGHT, RV.OAK_D, 800.0)
 	# under it, upright boards to the floor
-	var pts := [Vector3(x + 0.004, FY, TV.ST_Z), Vector3(x + 0.004, FY, TV.ST_TOP), Vector3(x + 0.004, TV.nose(TV.ST_TOP) - 0.19, TV.ST_TOP),
-			Vector3(x + 0.004, TV.nose(TV.ST_Z) - 0.19, TV.ST_Z)]
+	var pts := [Vector3(x + 0.012, FY, TV.ST_Z), Vector3(x + 0.012, FY, TV.ST_TOP), Vector3(x + 0.012, TV.nose(TV.ST_TOP) - 0.19, TV.ST_TOP),
+			Vector3(x + 0.012, TV.nose(TV.ST_Z) - 0.19, TV.ST_Z)]
 	RV._poly(RV._s(kv, "planks"), pts, Color(0.42, 0.31, 0.21, 0.2), Vector3.RIGHT)
 	# balusters, two a tread, and the handrail over them
 	var pl := RV._s(kv, "planks")

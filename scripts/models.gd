@@ -1085,6 +1085,9 @@ static func _add_crosswalk(id: String, holder: Node3D, s: Vector3, extra_scale: 
 		holder.add_child(mi)
 
 
+const FLICKER_SPEEDS := 10.0   # a flickering street light's speed setting: 1 (slow) .. 10 (the old speed, the fastest safe)
+
+
 # Lit things (torches, candles, lanterns, jack-o'-lanterns, street lights) give off a little light,
 # which matters on dusk and night maps.
 const LIT := {"torch_lit": Color(1.0, 0.6, 0.25), "candle_lit": Color(1.0, 0.75, 0.4), "candle_thin_lit": Color(1.0, 0.75, 0.4),
@@ -1120,7 +1123,12 @@ static func _add_glow(id: String, holder: Node3D) -> void:
 		var spots: Array = built.get_meta("flame_spots", [])
 		if not spots.is_empty():
 			lamp.position = built.transform * (spots[0] as Vector3)
-	lamp.setup(l, name in ["streetlight", "post_lantern", "post_lantern_base", "lantern_standing"], 2.5 if bad_bulb else 0.0)
+	# (RL 27 note 7: a flickering street light is an option of the street light, with its own speed 1-10 (key
+	# "flicker"; 10, the old one's, is as fast as the lamp's flicker safety allows); an old map's has no key: 10)
+	var hz := 0.0
+	if bad_bulb:
+		hz = clampf(float(piece.get("flicker", FLICKER_SPEEDS)), 1.0, FLICKER_SPEEDS) / FLICKER_SPEEDS * Lamp.MAX_RATE
+	lamp.setup(l, name in ["streetlight", "post_lantern", "post_lantern_base", "lantern_standing"], hz, bad_bulb)
 	holder.add_child(lamp)
 
 
@@ -1324,7 +1332,11 @@ static func styles(id: String) -> Array:
 
 # Before building a map piece: which style it has (and whether a rug keeps its fringe). Call it again with {}
 # after, so the next thing built comes as it comes.
+static var piece := {}   # the map piece being built (set_style): a flickering street light's speed (RL 27 note 7)
+
+
 static func set_style(p: Dictionary) -> void:
+	piece = p
 	Refined.style = int(p.get("style", 0))
 	Refined.fringe = p.get("fringe", true) != false
 	TownFronts.piece = p   # (a town building's door style, a shop's card and lettering)

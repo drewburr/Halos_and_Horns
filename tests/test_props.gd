@@ -53,6 +53,25 @@ func wait_rest(prop: Node, max_frames := 600) -> void:
 		await physics_frame
 
 
+func _slab(at: Vector3, size: Vector3) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	cs.shape = box
+	body.add_child(cs)
+	main.world_root.add_child(body)
+	body.global_position = at
+	return body
+
+
+# Done with its last shove (knock.gd keeps where it thinks the prop is until it lets go): moved by hand from here.
+func _unknock(prop: Node) -> void:
+	var k = prop.get_node_or_null("Knock")
+	if k:
+		k.free()
+
+
 func upright(prop: Node3D) -> bool:
 	return prop.global_transform.basis.y.normalized().dot(Vector3.UP) > 0.95
 
@@ -240,6 +259,52 @@ func _run() -> void:
 	check(b1.global_position.x < 9.9 and b2.global_position.x > 14.1,
 		"a blast between two crates pushes both away from it (%.2f, %.2f)" % [b1.global_position.x, b2.global_position.x])
 
+	# ---- Walls hold (Dec 20, Ted: the Odd Cadet synth "rolled through the wall, out the window?") ----
+	# (on a floor of their own well off the map) A wall at x = 0.25..0.5 with a window in it (sill 0.88 m up, as the
+	# music store's), the synth standing 0.17 m off it, as it stands in Muffy's Town: shoved at the wall, it must not
+	# tip over through it.
+	var org := Vector3(300, 0, 300)
+	var wall_parts := [_slab(org + Vector3(0, -0.5, 0), Vector3(40, 1, 40))]
+	wall_parts.append(_slab(org + Vector3(0.375, 0.44, 0), Vector3(0.25, 0.88, 6)))            # under the sill
+	wall_parts.append(_slab(org + Vector3(0.375, 2.9, 0), Vector3(0.25, 1.2, 6)))              # over the window
+	wall_parts.append(_slab(org + Vector3(0.375, 1.6, -2.15), Vector3(0.25, 1.6, 1.7)))        # either side of it
+	wall_parts.append(_slab(org + Vector3(0.375, 1.6, 2.15), Vector3(0.25, 1.6, 1.7)))
+	for z: float in [-2.25, 2.25]:   # another wall, at x = 10, with a 0.5 m slot at z = 0 open from the floor up
+		wall_parts.append(_slab(org + Vector3(10, 1.5, z), Vector3(0.25, 3.0, 4.0)))
+	await frames(2)
+	var synth := place("band_synth", org + Vector3(0.25 - 0.17 - 0.205, 0, 0))
+	synth.rotation.y = PI * 0.5   # (its 0.41 m depth toward the wall, its keys along it)
+	await frames(2)
+	for push: float in [2.5, 5.0, 9.0]:
+		var s0 := synth.global_transform
+		main.knock_prop(synth.get_meta("prop_index"), Vector3(push, 0.0, 0.0))
+		await wait_rest(synth)
+		var far := -INF
+		for corner in 8:
+			var c := Vector3(0.47 * (1 if corner & 1 else -1), 0.99 if corner & 2 else 0.0, 0.205 * (1 if corner & 4 else -1))
+			far = maxf(far, (synth.global_transform * c).x - org.x)
+		check(far < 0.26, "a synth shoved at %.1f into the wall in front of it stays this side of it (reaches x %.2f, the wall's at 0.25)" % [push, far])
+		_unknock(synth)
+		synth.global_transform = s0
+		synth.set_meta("ground_offset", 0.0)
+	# ...and a long thing sliding at a slot narrower than it (but wider than one ray) stops; a small one goes through
+	var bench := place("bench", org + Vector3(10 - 0.125 - 0.25 - 0.2, 0, 0))   # (0.2 m short of the wall)
+	bench.rotation.y = PI * 0.5   # (its 1.6 m length across the slot)
+	await frames(2)
+	main.knock_prop(bench.get_meta("prop_index"), Vector3(6.0, 0.0, 0.0))   # (slides about half a metre, too squat to tip)
+	await wait_rest(bench)
+	check(upright(bench) and bench.global_position.x - org.x < 9.63,
+			"a bench slid at a slot a third its length stops at the wall (its middle at x %.2f, the wall's face at 9.875)" % (bench.global_position.x - org.x))
+	var roller := place("apple", org + Vector3(8.5, 0, 0))
+	main.knock_prop(roller.get_meta("prop_index"), Vector3(4.0, 0.0, 0.0))
+	await wait_rest(roller)
+	check(roller.global_position.x - org.x > 10.2, "...while an apple rolls straight through it (x %.2f)" % (roller.global_position.x - org.x))
+	for s: Node in wall_parts:
+		s.queue_free()
+	synth.global_position += Vector3(0, -50, 0)
+	bench.global_position += Vector3(0, -50, 0)
+	roller.global_position += Vector3(0, -50, 0)
+
 	# ---- A blessing hitting a prop, and a swing that misses every demon ----
 	var hay := place("hay", Vector3(-12, 0, -6))
 	var h0 := hay.global_position
@@ -269,9 +334,10 @@ func _run() -> void:
 
 	# ---- Running into things shoves them: a loose prop, and a demon disguised as one, alike ----
 	player.unpossess()
-	var bump_crate := place("crate", Vector3(-14, 0, -6))
+	# (Dec 20: it stood 5 cm from one of the playground's blocks, and only got "shoved" by tipping over into it)
+	var bump_crate := place("crate", Vector3(-14, 0, -11))
 	var c0 := bump_crate.global_position
-	player.global_position = Vector3(-17.5, c0.y + 0.1, -6)
+	player.global_position = Vector3(-17.5, c0.y + 0.1, -11)
 	player.velocity = Vector3.ZERO
 	player.rotation = Vector3(0, -PI / 2, 0)   # facing +x, at the crate
 	await frames(5)
@@ -349,7 +415,7 @@ func _run() -> void:
 	main.fx("teleport", [Vector3(2, 0, 2), Vector3(4, 0, 4)])
 	await frames(10)
 	check(true, "stomp dust and teleport smoke play without errors")
-	check(main.music != null and main.music.get("_want") == "lobby" or main.music.get("_want") == "hiding" or main.music.get("_want") == "hunt",
+	check(main.music != null and main.music.get("_want") == "lobby" or main.music.get("_want") == "hiding" or main.music.get("_want") == main.round_theme,
 		"the music follows the game (now: %s)" % main.music.get("_want"))
 
 	# ---- The chapel's bell (Ted, Nov 26): bump it and it swings, rings, and settles ----

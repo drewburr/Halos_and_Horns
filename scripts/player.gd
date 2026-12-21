@@ -1876,6 +1876,7 @@ var _on_ice := false
 var _step_lift := 0.0             # how far below its spot our body still shows after a step up (catching up)
 var _pivot_base := 0.0
 const STEP_HEIGHT := 0.5          # walk straight up stairs, curbs and ledges this high (structures only; first guess)
+const SEAM_LIFT := 0.03           # ...and over a seam a hair proud of the floor (two pieces a mm or two apart)
 var _slip_cooldown := 0.0
 const ICE_GRIP := 0.12            # ice: this much of the normal grip (first guess)
 const ICE_STOP := 0.65            # ...and only this much of that for stopping or turning (Nov 24: slipperier; first guess)
@@ -1918,6 +1919,13 @@ func _try_step_up(wanted: Vector3, delta: float) -> void:
 	var dest := over.origin + land.get_travel()
 	var rise := dest.y - global_position.y
 	if rise < 0.02:
+		# (Dec 20, Ted: a disco ball rolled one way along Muffy's Town's road but not back. Two road pieces set a mm
+		# or two apart in height: a disguise's flat-bottomed box or cylinder catches the higher one's edge, and that
+		# is far too small a step to climb. If a few cm up is clear going on, it's a seam: lift over it.)
+		if rise > -0.005 and not test_move(xf, Vector3.UP * SEAM_LIFT) and not test_move(xf.translated(Vector3.UP * SEAM_LIFT), ahead):
+			global_position.y += SEAM_LIFT
+			velocity.x = wanted.x
+			velocity.z = wanted.z
 		return
 	global_position = dest
 	velocity.x = wanted.x

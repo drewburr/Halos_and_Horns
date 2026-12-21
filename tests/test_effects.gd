@@ -271,7 +271,7 @@ func _run() -> void:
 		ed.set_value(a, "color3", "#ffffff")
 		pp = MapData.clean(ed.map)["pieces"].filter(func(q): return q["type"] == "effect")[0]
 		var fx_k: String = pp["kind"]
-		check(not pp.has("color") and pp.get("color2", "") == "#000000" and pp.get("color3", "") == "#ffffff" and ed._color_pick.color.is_equal_approx(MapFx.own_color(fx_k, 0))
+		check(not pp.has("color") and pp.get("color2", "") == "#000000" and pp.get("color3", "") == "#ffffff" and ed._fx_color1.color.is_equal_approx(MapFx.own_color(fx_k, 0))
 				and ed._fx_color2.color.is_equal_approx(Color.BLACK) and (ed._fx_clear[0] as Button).disabled and not (ed._fx_clear[1] as Button).disabled,
 				"...a second colour of black and a third of white are kept without a first; the first picker shows the effect's own")
 		ed.clear_effect_color(a, "color2")

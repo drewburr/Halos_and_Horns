@@ -199,7 +199,7 @@ static func make(kind: String, look := 0) -> Node3D:
 	if _has(pair, "adjust"):
 		pair.adjust(root, hv, look)
 	if not hv:
-		_slump(root, key)
+		_slump(root, key, pair.get_script_constant_map().get("SLUMP_SLICED", false))
 	return root
 
 
@@ -208,7 +208,7 @@ static func make(kind: String, look := 0) -> Node3D:
 # (~1.5 % of its length at the ridge, ~1 cm per metre of height); collision keeps the straight shape. Per base its own
 # lean direction. Cached per mesh and base.
 static var _slumped := {}
-static func _slump(root: Node3D, key: String) -> void:
+static func _slump(root: Node3D, key: String, sliced := false) -> void:
 	var s := size("hell_" + key)
 	var along_x := s.x >= s.z
 	var L := maxf(s.x, s.z)
@@ -227,12 +227,18 @@ static func _slump(root: Node3D, key: String) -> void:
 			var out := ArrayMesh.new()
 			for si in src.get_surface_count():
 				var arrays := src.surface_get_arrays(si)
+				if sliced and String(m.name).begins_with("Town_") and src.surface_get_primitive_type(si) == Mesh.PRIMITIVE_TRIANGLES:
+					arrays = _sliced(arrays, xf, along_x, H * 0.35)
 				var vs: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 				var inv := xf.affine_inverse()
 				for i in vs.size():
 					var w := xf * vs[i]
-					var a := (w.x if along_x else w.z) / (L * 0.5)
-					var dy := -sag * maxf(0.0, 1.0 - a * a) * smoothstep(H * 0.35, H, w.y)
+					var c := w.x if along_x else w.z
+					var fa := _bow(c, L)
+					if sliced:
+						var c0 := floorf((c - SLICE_AT) / SLICE) * SLICE + SLICE_AT
+						fa = lerpf(_bow(c0, L), _bow(c0 + SLICE, L), (c - c0) / SLICE)
+					var dy := -sag * fa * smoothstep(H * 0.35, H, w.y)
 					var h := maxf(w.y, 0.0)
 					w += Vector3(lean.x * h, dy, lean.y * h)
 					vs[i] = inv * w
@@ -247,6 +253,148 @@ static func _slump(root: Node3D, key: String) -> void:
 				out.surface_set_name(si, src.surface_get_name(si))
 			_slumped[ck] = out
 		m.mesh = _slumped[ck]
+
+
+# (Dec 20, Ted's slit over Hellish Town E's upper windows: a long face kept a straight edge where the parts against
+# it, cut at every window, bent; sky showed between them.) A pair script with `const SLUMP_SLICED := true` (the town
+# buildings, whose walls are long quads cut round the windows) gets a sag that is straight between planes SLICE apart
+# along the bend (`_bow` sampled on them), and `_sliced` cuts the base's own sagging triangles (its Town_ meshes; the
+# ornaments are small and only follow the straight pieces) at those planes: what meets there meets on the same
+# straight pieces, and nothing parts. (Every one in the sagging part that crosses a plane: cutting only the long ones
+# left hairlines where a short one crossed a plane beside a long one. Town E 35.1k -> 39.0k triangles; cutting every
+# kind's meshes would put the market, lumber mill and Home B over 40k, so the others keep the smooth bend.)
+const SLICE := 1.0
+const SLICE_AT := 0.37    # (the planes sit off round numbers: a seam on a building's middle lay where test_faces aims)
+
+
+static func _bow(c: float, L: float) -> float:
+	var a := c / (L * 0.5)
+	return maxf(0.0, 1.0 - a * a)
+
+
+# arrays (a triangle surface) cut by the planes k * SLICE across the bend axis, in root space through xf: every
+# triangle reaching above ylo (below it nothing sags). New corners are blended from the two ends of the edge they
+# cut (colours, normals, UVs; custom data and bones taken from the nearer end).
+static func _sliced(arrays: Array, xf: Transform3D, along_x: bool, ylo: float) -> Array:
+	var vs: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var nv := vs.size()
+	var ax := 0 if along_x else 2
+	var idx := PackedInt32Array()
+	if arrays[Mesh.ARRAY_INDEX] != null and (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size() > 0:
+		idx = arrays[Mesh.ARRAY_INDEX]
+	else:
+		idx.resize(nv)
+		for i in nv:
+			idx[i] = i
+	var ws := PackedVector3Array()
+	ws.resize(nv)
+	# each corner's place along the bend; one within 2 mm of a plane counts as on it (the same for every triangle that
+	# uses it), so no cut leaves a sliver thinner than that
+	var se := PackedFloat32Array()
+	se.resize(nv)
+	for i in nv:
+		ws[i] = xf * vs[i]
+		var sv: float = ws[i][ax] - SLICE_AT
+		var pn := roundf(sv / SLICE) * SLICE
+		se[i] = pn if absf(sv - pn) < 0.002 else sv
+	var extra: Array = []    # [lo, hi, t] per new corner
+	var made := {}
+	var tris := PackedInt32Array()
+	var cut := false
+	for f in range(0, idx.size(), 3):
+		var t0 := idx[f]
+		var t1 := idx[f + 1]
+		var t2 := idx[f + 2]
+		var s0 := se[t0]
+		var s1 := se[t1]
+		var s2 := se[t2]
+		var smin := minf(s0, minf(s1, s2))
+		var smax := maxf(s0, maxf(s1, s2))
+		var k0 := floori(smin / SLICE) + 1
+		var k1 := ceili(smax / SLICE) - 1
+		if k0 > k1 or maxf(ws[t0].y, maxf(ws[t1].y, ws[t2].y)) < ylo:
+			tris.append(t0)
+			tris.append(t1)
+			tris.append(t2)
+			continue
+		cut = true
+		# a polygon corner: [index, s, lo, hi] (lo == hi == -1 for an original corner)
+		var poly: Array = [[t0, s0, -1, -1], [t1, s1, -1, -1], [t2, s2, -1, -1]]
+		for k in range(k0, k1 + 1):
+			var p := k * SLICE
+			var left: Array = []
+			var right: Array = []
+			for i in poly.size():
+				var a: Array = poly[i]
+				var b: Array = poly[(i + 1) % poly.size()]
+				if a[1] <= p:
+					left.append(a)
+				if a[1] >= p:
+					right.append(a)
+				if (a[1] < p and b[1] > p) or (a[1] > p and b[1] < p):
+					# the original edge this piece lies on
+					var ends: Array = []
+					for e: int in [a[0], b[0], a[2], a[3], b[2], b[3]]:
+						if e >= 0 and e < nv and not ends.has(e):
+							ends.append(e)
+					var lo: int = ends[0]
+					var hi: int = ends[1]
+					if se[hi] < se[lo]:
+						var sw := lo
+						lo = hi
+						hi = sw
+					var key := "%d:%d:%d" % [lo, hi, k]
+					if not made.has(key):
+						made[key] = nv + extra.size()
+						extra.append([lo, hi, (p - se[lo]) / (se[hi] - se[lo])])
+					var x: Array = [made[key], p, lo, hi]
+					left.append(x)
+					right.append(x)
+			for i in range(1, left.size() - 1):
+				tris.append(left[0][0])
+				tris.append(left[i][0])
+				tris.append(left[i + 1][0])
+			poly = right
+		for i in range(1, poly.size() - 1):
+			tris.append(poly[0][0])
+			tris.append(poly[i][0])
+			tris.append(poly[i + 1][0])
+	if not cut:
+		return arrays
+	var out := arrays.duplicate()
+	for slot in Mesh.ARRAY_MAX:
+		var src = arrays[slot]
+		if src == null or slot == Mesh.ARRAY_INDEX:
+			continue
+		if src is PackedVector3Array:
+			var d: PackedVector3Array = (src as PackedVector3Array).duplicate()
+			for e: Array in extra:
+				var v: Vector3 = d[e[0]].lerp(d[e[1]], e[2])
+				d.append(v.normalized() if slot == Mesh.ARRAY_NORMAL else v)
+			out[slot] = d
+		elif src is PackedVector2Array:
+			var d: PackedVector2Array = (src as PackedVector2Array).duplicate()
+			for e: Array in extra:
+				d.append(d[e[0]].lerp(d[e[1]], e[2]))
+			out[slot] = d
+		elif src is PackedColorArray:
+			var d: PackedColorArray = (src as PackedColorArray).duplicate()
+			for e: Array in extra:
+				d.append(d[e[0]].lerp(d[e[1]], e[2]))
+			out[slot] = d
+		elif src is PackedFloat32Array or src is PackedByteArray or src is PackedInt32Array:
+			var d = src.duplicate()
+			var stride: int = d.size() / nv
+			for e: Array in extra:
+				var near: int = e[0] if e[2] < 0.5 else e[1]
+				for j in stride:
+					if slot == Mesh.ARRAY_TANGENT and j < 3:
+						d.append(lerpf(d[e[0] * stride + j], d[e[1] * stride + j], e[2]))
+					else:
+						d.append(d[near * stride + j])
+			out[slot] = d
+	out[Mesh.ARRAY_INDEX] = tris
+	return out
 
 
 # m's transform in root's space, outside the tree.

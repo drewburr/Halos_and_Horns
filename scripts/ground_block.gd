@@ -127,7 +127,7 @@ const _KIND_ID := {"grass": 0, "dirt": 1, "gravel": 2, "landscaping": 3, "flower
 const END_MARGIN := 0.5   # a lot's plain asphalt past the first and last stalls (Ted's wife, Nov 27)
 # Default sizes for new pieces of these kinds
 const DEFAULT_SIZES := {"parking": Vector3(STALL_W * 5 + END_MARGIN * 2, 0.1, 5.2), "parking_spot": Vector3(STALL_W, 0.1, 5.2),
-		"parking_accessible": Vector3(4.2, 0.1, 5.2), "asphalt": Vector3(6, 0.1, 6), "concrete": Vector3(4, 0.12, 4),
+		"parking_accessible": Vector3(7.2, 0.1, 5.2),   # (two spots and the aisle between: Dec 20) "asphalt": Vector3(6, 0.1, 6), "concrete": Vector3(4, 0.12, 4),
 		"paving": Vector3(3, 0.1, 3), "crazy": Vector3(3, 0.1, 3), "cobbles": Vector3(3, 0.1, 3), "pavers": Vector3(3, 0.1, 3),
 		"sidewalk": Vector3(1.5, 0.15, 1.5),   # one slab: pull a tab to run it on, swing sideways to turn a corner
 		"edge_rocks": Vector3(2, 0.14, 0.2), "edge_fence": Vector3(2, 0.3, 0.1), "edge_logs": Vector3(2, 0.22, 0.1),
@@ -410,7 +410,8 @@ float seg(vec2 p, vec2 a, vec2 b) {
 // Parking (kinds 6, 7, 8), measured from the block's corner (object space, so it turns with the block):
 //   6 a lot: stalls 2.6 m wide from 0.5 m in at each end, a row at the back (and one at the front too if
 //     it's 10.5 m deep or more); 7 one spot: half a line on each side (two spots side by side make one line);
-//   8 an accessible spot: a 2.6 m stall in blue, a wheelchair sign painted in it, and a striped access aisle.
+//   8 accessible spots: two 2.6 m spots with a hatched access aisle between them (one spot and its aisle on a piece
+//     under 6.4 m wide), a blue square with the wheelchair sign in each, the aisle edged in blue.
 void parking_top(out vec3 c, out float h) {
 	vec2 q = op.xz + bs * 0.5;         // metres from the back-left corner
 	vec2 pw = q + vec2(bs.x * 0.37, bs.y * 0.61) + op.y;
@@ -457,27 +458,50 @@ void parking_top(out vec3 c, out float h) {
 		in_stall = in_row ? 1.0 : 0.0;
 		sc = vec2(bs.x * 0.5, 2.6);
 	} else {
-		// the stall (left 2.6 m), then the access aisle beside it, striped diagonally
-		float sw = min(2.6, bs.x);
+		// (Dec 20, the RL's picture: "make the accessible parking spots look like the example... just like the image".)
+		// Spots as wide as the lot's (2.6 m between line middles) with lines as wide (14 cm), a blue square with the
+		// white wheelchair sign toward each spot's open end, and the access aisle: a white outline (both long sides and
+		// across both ends) with diagonal white stripes inside, edged on both long sides by a blue line just outside the
+		// white. 6.4 m wide or more (new pieces: 7.2): two spots with the aisle between them, as in the picture; narrower
+		// (older maps' 4.2 m pieces): one spot on the left, the aisle on its right.
 		bool in_row = q.y <= 5.0;
-		float edges = max(max(stripe(q.x, 0.07), stripe(abs(q.x - sw), 0.06)), stripe(bs.x - q.x, 0.07));
-		bpaint = in_row ? edges : 0.0;
-		if (in_row && q.x > sw && q.x < bs.x) {
-			float hatch = stripe(abs(fract((q.x + q.y) / 0.6) - 0.5) * 0.6, 0.06);
-			bpaint = max(bpaint, hatch * step(0.2, q.y) * step(q.y, 4.8) * step(sw + 0.15, q.x) * step(q.x, bs.x - 0.15));
-		}
-		in_stall = (in_row && q.x < sw) ? 1.0 : 0.0;
-		sc = vec2(sw * 0.5, 2.6);
-		// the wheelchair sign, white on a blue square, in the middle of the stall
-		if (in_row && q.x < sw) {
-			vec2 p = (q - vec2(sw * 0.5, 3.1)) / 0.55;   // -1..1 over the square
+		bool two = bs.x >= 6.4;
+		float sw = min(2.6, bs.x);
+		float lw = 0.07;
+		float a0 = sw;                               // the aisle's blue lines' middles
+		float a1 = two ? bs.x - 2.6 : bs.x - lw;
+		float w0 = a0 + lw * 2.0 + 0.02;             // ...and its white lines' (2 cm of asphalt between blue and white)
+		float w1 = a1 - lw * 2.0 - 0.02;
+		float whites = max(stripe(q.x, lw), two ? stripe(bs.x - q.x, lw) : 0.0);   // the outer edges: half lines, like one spot's
+		float blues = (q.x < w0 - lw || q.x > w1 + lw) ? max(stripe(abs(q.x - a0), lw), stripe(abs(q.x - a1), lw)) : 0.0;
+		float in_aisle = step(w0, q.x) * step(q.x, w1);
+		float outline = max(stripe(abs(q.x - w0), lw), stripe(abs(q.x - w1), lw));
+		outline = max(outline, in_aisle * max(stripe(abs(q.y - lw), lw), stripe(abs(q.y - (5.0 - lw)), lw)));
+		// the stripes: 45 degrees, rising toward the back as they cross to the right (the picture's), 0.45 m apart
+		float hatch = stripe(abs(fract((q.x + q.y) / 0.64) - 0.5) * 0.64 * 0.7071, lw);
+		hatch *= step(w0 + lw, q.x) * step(q.x, w1 - lw) * step(lw * 2.0, q.y) * step(q.y, 5.0 - lw * 2.0);
+		paint = in_row ? max(max(whites, outline), hatch) : 0.0;
+		bpaint = in_row ? blues : 0.0;
+		bool right = two && q.x > bs.x * 0.5;
+		in_stall = (in_row && (q.x < a0 || (two && q.x > a1))) ? 1.0 : 0.0;
+		sc = vec2(right ? bs.x - sw * 0.5 : sw * 0.5, 2.6);
+		// the sign: a 1.8 m blue square in the spot's middle, 0.45 m in from its open end; white on it the wheelchair
+		// sign (the International Symbol of Access: head, back, arm, seat, the leg bent down to a foot, the wheel open
+		// at its top right), reading from the lane (the figure's head toward the back of the spot)
+		if (in_stall > 0.5) {
+			vec2 p = (q - vec2(sc.x, 5.0 - 0.45 - 0.9)) / 0.9;   // -1..1 over the square
 			float sq = step(max(abs(p.x), abs(p.y)), 1.0);
-			vec2 s = p * vec2(1.0, -1.0);
-			float wheel = abs(length(s - vec2(-0.05, -0.25)) - 0.42);
-			float fig = min(min(seg(s, vec2(-0.15, 0.55), vec2(-0.1, 0.0)), seg(s, vec2(-0.1, 0.0), vec2(0.35, 0.0))),
-					min(seg(s, vec2(0.35, 0.0), vec2(0.45, -0.55)), seg(s, vec2(-0.12, 0.32), vec2(0.25, 0.3))));
-			float head = length(s - vec2(-0.18, 0.78)) - 0.13;
-			float sign_white = sq * max(max(stripe(wheel, 0.06), stripe(fig, 0.07)), step(head, 0.0));
+			vec2 s = p * vec2(1.0, -1.0) / 0.88;
+			float head = length(s - vec2(-0.08, 0.66)) - 0.15;
+			float body = min(seg(s, vec2(-0.2, 0.42), vec2(-0.14, -0.08)),          // the back
+					seg(s, vec2(-0.17, 0.2), vec2(0.18, 0.2)));                     // the arm
+			body = min(body, seg(s, vec2(-0.14, -0.08), vec2(0.3, -0.08)));        // the seat
+			body = min(body, min(seg(s, vec2(0.3, -0.08), vec2(0.5, -0.56)), seg(s, vec2(0.5, -0.56), vec2(0.68, -0.56))));
+			vec2 wc = s - vec2(-0.14, -0.34);
+			float ang = atan(wc.y, wc.x);
+			float gap = step(-0.15, ang) * step(ang, 1.35);                        // (open toward the seat and back)
+			float wheel = abs(length(wc) - 0.46) + gap * 9.0;
+			float sign_white = sq * max(max(stripe(wheel, 0.085), stripe(body, 0.085)), step(head, 0.0));
 			bpaint = max(bpaint, sq * (1.0 - sign_white));
 			paint = max(paint, sign_white);
 		}
@@ -2338,6 +2362,9 @@ static func _build_extras(kind: String, sz: Vector3, q: int) -> Array:
 			var sw := minf(STALL_W, sz.x) if kind == "parking_accessible" else sz.x
 			out.append([stop1, conc1, GeometryInstance3D.SHADOW_CASTING_SETTING_ON,
 					Transform3D(Basis(), Vector3(-sz.x * 0.5 + sw * 0.5, top + 0.06, -sz.z * 0.5 + 0.75))])
+			if kind == "parking_accessible" and sz.x >= 6.4:   # (two spots, the aisle between: a stop at the head of each)
+				out.append([stop1, conc1, GeometryInstance3D.SHADOW_CASTING_SETTING_ON,
+						Transform3D(Basis(), Vector3(sz.x * 0.5 - sw * 0.5, top + 0.06, -sz.z * 0.5 + 0.75))])
 		"grass":
 			if q >= 1:
 				var n := clampi(int(area * (15.0 if q >= 2 else 5.0)), 0, 900 if q >= 2 else 260)   # (Nov 27: thicker)

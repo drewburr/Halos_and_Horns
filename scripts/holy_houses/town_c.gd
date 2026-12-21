@@ -21,6 +21,8 @@
 extends RefCounted
 
 const HH = preload("res://scripts/holy_houses.gd")
+# hell: the town walls are long quads cut round the windows; cut them where they sag too (holy_houses.gd _sliced)
+const SLUMP_SLICED := true
 const TA = preload("res://scripts/holy_houses/town_a.gd")
 
 const ZF := 2.70
@@ -117,7 +119,8 @@ static func _birdcage(k, F: Dictionary, hv: bool) -> void:
 	var c := top + tilt * Vector3.DOWN * 0.15
 	var xf := Transform3D(tilt, c)
 	# the dome, the floor tray, the bars
-	k.lathe(st, [[0.0, 0.15, col], [0.05, 0.13], [0.1, 0.08], [0.115, 0.04], [0.115, 0.03]], 12, c, Callable(), tilt)
+	# (from its closed underside up: Dec 20, it was traced top-down, inside out and open below)
+	k.lathe(st, [[0.0, 0.03, col], [0.115, 0.03, null, true], [0.115, 0.04], [0.1, 0.08], [0.05, 0.13], [0.0, 0.15]], 12, c, Callable(), tilt)
 	k.lathe(st, [[0.12, -0.16, col], [0.12, -0.12, null, true], [0.0, -0.12]], 12, c, Callable(), tilt)
 	k.lathe(st, [[0.0, -0.16, col], [0.12, -0.16]], 12, c, Callable(), tilt)
 	var bars := 12
@@ -232,7 +235,7 @@ static func _hell(k, look: int, rng: RandomNumberGenerator) -> void:
 	TA.boards(k, F, -2.49, -1.11, [0.45, 0.86, 1.3, 1.72, 2.12], 0.03, rng, -1)
 	_padlock_chain(k, F)
 	var CC: GDScript = load("res://scripts/crooked_crypt.gd")
-	CC._skull(k.st("bone"), TA.P(F, -1.8, 2.84, 0.002), Vector3.BACK, 0.7, BONE, 0)
+	CC._skull(k.st("bone"), TA.P(F, -1.8, 2.84, 0.002), Vector3(0, 0.25, 1).normalized(), 0.7, BONE, 0)   # (looking a little up: its chin tucked in, a tooth root showed from below)
 	TA.wall_lantern(k, F, -2.6, 1.95, 0.0, false, true, 0.18)
 	# the ground floor boarded
 	for x: float in ROWS[0]:

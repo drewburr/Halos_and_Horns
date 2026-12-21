@@ -23,6 +23,8 @@
 extends RefCounted
 
 const HH = preload("res://scripts/holy_houses.gd")
+# hell: the town walls are long quads cut round the windows; cut them where they sag too (holy_houses.gd _sliced)
+const SLUMP_SLICED := true
 const TA = preload("res://scripts/holy_houses/town_a.gd")
 
 const ZF := 2.362

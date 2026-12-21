@@ -59,7 +59,8 @@ const PACKS := {"halloween": ["Graveyard"], "dungeon": ["Dungeon"], "city": ["St
 
 # Kept as types (old maps load and look the same) but no longer offered (Ted, Dec 10: "remove all the oddly-colored
 # pine trees. Just keep the 3 green ones": evergreens are green; a Colour can still make one any shade).
-const NOT_LISTED := ["halloween/tree_pine_orange_large", "halloween/tree_pine_orange_medium", "halloween/tree_pine_orange_small",
+# (and the flickering street light: an option of the street light now, RL 27 note 7; old maps keep theirs)
+const NOT_LISTED := ["city/streetlight_flicker", "halloween/tree_pine_orange_large", "halloween/tree_pine_orange_medium", "halloween/tree_pine_orange_small",
 		"halloween/tree_pine_yellow_large", "halloween/tree_pine_yellow_medium", "halloween/tree_pine_yellow_small"]
 
 

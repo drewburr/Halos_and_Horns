@@ -176,7 +176,8 @@ static func _holy_gate(k, look: int, rng: RandomNumberGenerator) -> void:
 		var b := c - u * sd * 0.72 + Vector3.UP * 0.6 + n * 0.05
 		var d := (b - a).normalized()
 		k.bar(g, f.call(a), f.call(b), 0.022, GOLD, 8)
-		k.lathe(g, [[0.022, 0.0, GOLD], [0.03, 0.12], [0.06, 0.22], [0.13, 0.28], [0.12, 0.285], [0.05, 0.22]], 10, f.call(b - d * 0.005), Callable(), kit_axis(d))
+		# (Dec 20: the bell's inside runs down to a point, a closed throat: it ended in an open ring you saw the backs through)
+		k.lathe(g, [[0.022, 0.0, GOLD], [0.03, 0.12], [0.06, 0.22], [0.13, 0.28], [0.12, 0.285], [0.0, 0.22]], 10, f.call(b - d * 0.005), Callable(), kit_axis(d))
 		k.lathe(g, [[0.0, -0.04, GOLD], [0.03, -0.04], [0.02, 0.0], [0.022, 0.02]], 8, f.call(a), Callable(), kit_axis(d))
 		# its banner, hung from two rings below the tube
 		var p0 := a.lerp(b, 0.35) + n * 0.012
@@ -214,10 +215,10 @@ static func _holy_gate(k, look: int, rng: RandomNumberGenerator) -> void:
 static func _planter(k, f: Callable, c: Vector3, u: Vector3, n: Vector3, ln: float, rng: RandomNumberGenerator) -> void:
 	var p: SurfaceTool = k.st("paint")
 	var b := Basis(u, Vector3.UP, n)
-	kit_box(k, p, f.call(c + Vector3.UP * 0.15), Vector3(ln, 0.3, 0.26), Color(0.95, 0.94, 0.9), b)
+	# (Dec 20: closed underneath; the soil quad that lay inside it, under its top and never seen, went: it was an open
+	# sheet whose back showed from below)
+	kit_box(k, p, f.call(c + Vector3.UP * 0.15), Vector3(ln, 0.3, 0.26), Color(0.95, 0.94, 0.9), b, true)
 	k.cbox(k.st("gilt"), f.call(c + Vector3.UP * 0.25), Vector3(ln + 0.012, 0.03, 0.272), 0.004, GOLD, b)
-	k.quad(p, f.call(c + Vector3.UP * 0.285 - u * ln * 0.48 - n * 0.11), f.call(c + Vector3.UP * 0.285 + u * ln * 0.48 - n * 0.11),
-		f.call(c + Vector3.UP * 0.285 + u * ln * 0.48 + n * 0.11), f.call(c + Vector3.UP * 0.285 - u * ln * 0.48 + n * 0.11), SOIL, Vector3.UP)
 	var nb := int(ln / 0.3)
 	for i in nb:
 		var x := (float(i) + 0.5) / nb - 0.5
@@ -402,7 +403,7 @@ static func _ruined_turret(k, look: int, rng: RandomNumberGenerator) -> void:
 		var r := rng.randf_range(1.95, 2.25)
 		var at := Vector3(c.x + cos(a) * r, 0.006, c.y + sin(a) * r)
 		kit_box(k, p, f.call(at), Vector3(rng.randf_range(0.14, 0.26), 0.01, rng.randf_range(0.1, 0.2)), SLATE_H.lightened(rng.randf_range(0.0, 0.15)),
-			Basis(Vector3.UP, rng.randf() * TAU).rotated(Vector3.RIGHT, rng.randf_range(-0.08, 0.08)))
+			Basis(Vector3.UP, rng.randf() * TAU).rotated(Vector3.RIGHT, rng.randf_range(-0.08, 0.08)), true)   # (tilted: an edge stands off the ground, Dec 20)
 
 
 # A burnt hole through the keep's cone (its front right face): dark, the charred battens across it, broken slates.
@@ -636,16 +637,22 @@ static func _in_quad(p: Vector2, q: Array) -> bool:
 	return true
 
 
-# keep(centre) for a mesh's triangles: false for the merlons (and their copings) in `gone`.
+# keep(centre, normal) for a mesh's triangles: false for the merlons (and their copings) in `gone`. (Dec 20: a face in
+# the gone one's box that looks INTO it is its neighbour's, round the corner: the corner merlons of two sides meet end to
+# end, so the standing one's end face (and its coping's) lay inside the box and went too, leaving it open.)
 static func kit_merlon_keep(gone: Array) -> Callable:
 	var gq := []
 	for m: Dictionary in gone:
 		var q: Array = m["q"]
 		var mid: Vector2 = (q[0] + q[1] + q[2] + q[3]) * 0.25
-		gq.append([q.map(func(p: Vector2) -> Vector2: return mid + (p - mid) * 1.12), float(m["y0"]), float((m["top"] as Vector3).y)])
-	return func(c: Vector3) -> bool:
+		gq.append([q.map(func(p: Vector2) -> Vector2: return mid + (p - mid) * 1.12), float(m["y0"]), float((m["top"] as Vector3).y), mid])
+	return func(c: Vector3, nrm: Vector3) -> bool:
 		for g: Array in gq:
 			if c.y > float(g[1]) + 0.004 and c.y < float(g[2]) + 0.01 and _in_quad(Vector2(c.x, c.z), g[0]):
+				var to_mid: Vector2 = (g[3] as Vector2) - Vector2(c.x, c.z)
+				var nh := Vector2(nrm.x, nrm.z)
+				if nh.length() > 0.5 and to_mid.length() > 0.01 and nh.normalized().dot(to_mid.normalized()) > 0.3:
+					continue
 				return false
 		return true
 
@@ -674,7 +681,7 @@ static func kit_stub(k, f: Callable, m_or_q, y0: float, merl: float, look: int, 
 	kit_box(k, st, f.call(mid + au * sd * (L - w) * 0.5 + Vector3.UP * (h1 + hc * 0.5 - 0.02)), Vector3(w, hc, D * 0.97), col.darkened(0.05), b.rotated(av, sd * rng.randf_range(0.02, 0.08)))
 	if rng.randf() < 0.5:
 		var bs := Vector3(L * 0.3, 0.12, D * 0.6)
-		kit_box(k, st, f.call(mid - au * sd * L * 0.22 + Vector3.UP * (h1 + 0.055)), bs, _stone(look, DRESSED, hv).darkened(0.12), b.rotated(Vector3.UP, rng.randf_range(-0.4, 0.4)).rotated(au, rng.randf_range(-0.12, 0.12)))
+		kit_box(k, st, f.call(mid - au * sd * L * 0.22 + Vector3.UP * (h1 + 0.055)), bs, _stone(look, DRESSED, hv).darkened(0.12), b.rotated(Vector3.UP, rng.randf_range(-0.4, 0.4)).rotated(au, rng.randf_range(-0.12, 0.12)), true)   # (turned and tilted, it overhangs: closed, Dec 20)
 
 
 # A plain box (no bottom: it lies on something), 10 triangles, each face its own smoothing group.
@@ -709,12 +716,12 @@ static func kit_rubble(k, f: Callable, c: Vector3, du: Vector3, dv: Vector3, n: 
 		if r < 0.45:
 			var sz := Vector3(rng.randf_range(0.18, 0.36), rng.randf_range(0.12, 0.2), rng.randf_range(0.14, 0.26))
 			var tilt := yaw.rotated(Vector3.RIGHT, rng.randf_range(-0.25, 0.25))
-			kit_box(k, st, f.call(at + Vector3.UP * (sz.y * 0.42)), sz, col.darkened(rng.randf_range(0.0, 0.2)), tilt)
+			kit_box(k, st, f.call(at + Vector3.UP * (sz.y * 0.42)), sz, col.darkened(rng.randf_range(0.0, 0.2)), tilt, true)   # (tilted: an edge stands off the ground; closed, Dec 20)
 		elif r < 0.75 or not slates:
 			var s := rng.randf_range(0.05, 0.11)
 			k.blob(st, f.call(at + Vector3.UP * s * 0.4), Vector3(s * 1.2, s * 0.8, s), col.darkened(rng.randf_range(0.05, 0.25)), 2, 5, 0.3)
 		else:
-			kit_box(k, p, f.call(at + Vector3.UP * 0.006), Vector3(rng.randf_range(0.14, 0.24), 0.01, rng.randf_range(0.1, 0.18)), SLATE_H.lightened(rng.randf_range(0.0, 0.15)), yaw.rotated(Vector3.RIGHT, rng.randf_range(-0.1, 0.1)))
+			kit_box(k, p, f.call(at + Vector3.UP * 0.006), Vector3(rng.randf_range(0.14, 0.24), 0.01, rng.randf_range(0.1, 0.18)), SLATE_H.lightened(rng.randf_range(0.0, 0.15)), yaw.rotated(Vector3.RIGHT, rng.randf_range(-0.1, 0.1)), true)
 
 
 # ---------------------------------------------------------------- cloth
@@ -744,6 +751,7 @@ static func kit_cloth(k, f: Callable, top: Vector3, u: Vector3, n: Vector3, hw: 
 			v -= float(jag[i])
 		var d: float = depth.call(a, v)
 		return top + u * a * hw - Vector3.UP * d + n * (float(rip.call(a, v)) + off)
+	var cells := []
 	for i in NU:
 		for j in NV:
 			var v := (float(j) + 0.5) / NV
@@ -759,14 +767,35 @@ static func kit_cloth(k, f: Callable, top: Vector3, u: Vector3, n: Vector3, hw: 
 					col = bd[2]
 			if burn > 0.0:
 				col = col.lerp(CHAR, clampf(burn * pow(v, 1.6) + rng.randf_range(-0.1, 0.1) * burn, 0.0, 0.9))
-			for sd: float in [1.0, -1.0]:
-				var off := 0.0015 * sd
-				var q := [f.call(P.call(i, j, off)), f.call(P.call(i + 1, j, off)), f.call(P.call(i + 1, j + 1, off)), f.call(P.call(i, j + 1, off))]
-				var cc := col if sd > 0.0 else col.darkened(0.12)
-				if which & 1:
-					k.tri(p, q[0], q[1], q[2], cc, n * sd)
-				if which & 2:
-					k.tri(p, q[0], q[2], q[3], cc, n * sd)
+			var q := [Vector2i(i, j), Vector2i(i + 1, j), Vector2i(i + 1, j + 1), Vector2i(i, j + 1)]
+			if which & 1:
+				cells.append([q[0], q[1], q[2], col])
+			if which & 2:
+				cells.append([q[0], q[2], q[3], col])
+	# (Dec 20: a closed card, each side its own smoothing group. The back sheet stood 3 mm behind, both open-rimmed: you
+	# saw past the rims and through the holes and rags into their backs. Now the back shares the front's corners all
+	# round its edges (the rim, the holes, the rags) and lies 1.5 mm behind it inside them: closed, and never exactly on
+	# the front, where a ray meeting both at once may take either.)
+	var ecount := {}
+	for e: Array in cells:
+		for m in 3:
+			var a: Vector2i = e[m]
+			var b: Vector2i = e[(m + 1) % 3]
+			var key := [a, b] if (a.x < b.x or (a.x == b.x and a.y < b.y)) else [b, a]
+			ecount[key] = int(ecount.get(key, 0)) + 1
+	var rim := {}
+	for key: Array in ecount:
+		if int(ecount[key]) == 1:
+			rim[key[0]] = true
+			rim[key[1]] = true
+	for sd: float in [1.0, -1.0]:
+		k.grp(p)
+		for e: Array in cells:
+			var vs := []
+			for m in 3:
+				var g: Vector2i = e[m]
+				vs.append(f.call(P.call(g.x, g.y, 0.0 if (sd > 0.0 or rim.has(g)) else -0.0015)))
+			k.tri(p, vs[0], vs[1], vs[2], e[3] if sd > 0.0 else (e[3] as Color).darkened(0.12), n * sd)
 
 
 # A banner on a rod: heaven sky (look 1 azure) with gilt bands and a star (white on azure), gilt rod and knobs;
@@ -813,8 +842,9 @@ static func kit_banner(k, f: Callable, top: Vector3, u: Vector3, n: Vector3, hw:
 		k.bar(rod, f.call(bp), f.call(bp - n * (wall + 0.012)), 0.012, rc, 6)
 
 
-# An eight-pointed star lying on a face (n), centre c, radius r.
-static func kit_star(k, f: Callable, c: Vector3, u: Vector3, n: Vector3, r: float, col: Color, st: SurfaceTool) -> void:
+# An eight-pointed star lying on a face (n), centre c, radius r; `both`: one standing free, its back on the front's own
+# corners (a closed card, each side its own smoothing group).
+static func kit_star(k, f: Callable, c: Vector3, u: Vector3, n: Vector3, r: float, col: Color, st: SurfaceTool, both := false) -> void:
 	var up := n.cross(u).normalized()
 	if up.y < 0.0:
 		up = -up
@@ -823,9 +853,12 @@ static func kit_star(k, f: Callable, c: Vector3, u: Vector3, n: Vector3, r: floa
 		var a := TAU * i / 16.0 + PI * 0.5
 		var rr := r if i % 2 == 0 else r * 0.42
 		pts.append(f.call(c + (u * cos(a) + up * sin(a)) * rr))
-	var cc: Vector3 = f.call(c + n * 0.002)
-	for i in 16:
-		k.tri(st, cc, pts[i], pts[(i + 1) % 16], col, n)
+	var cc: Vector3 = f.call(c + n * (0.0 if both else 0.002))
+	for sd: float in ([1.0, -1.0] if both else [1.0]):
+		if both:
+			k.grp(st)
+		for i in 16:
+			k.tri(st, cc, pts[i], pts[(i + 1) % 16], col, n * sd)
 
 
 # Hell's mark: a crescent of horns, points up (daubed in bone on the black or oxblood).
@@ -833,20 +866,25 @@ static func kit_horns_mark(k, f: Callable, c: Vector3, u: Vector3, n: Vector3, r
 	var p: SurfaceTool = k.st("paint")
 	var up := Vector3.UP
 	var N := 12
-	for i in N:
-		var t0 := float(i) / N
-		var t1 := float(i + 1) / N
-		var q := []
-		for t: float in [t0, t1]:
-			var a := lerpf(PI - 0.35, TAU + 0.35, t)
-			var o := u * cos(a) * r + up * sin(a) * r * 0.85
-			var w := r * 0.42 * sin(PI * t)
-			q.append([c + o, c + o * (1.0 - w / r) + up * w * 0.35])
-		k.quad(p, f.call(q[0][0]), f.call(q[1][0]), f.call(q[1][1]), f.call(q[0][1]), col, n)
+	# (Dec 20: a closed card, the back on the front's own corners in its own smoothing group: it stands 2 cm off the
+	# cloth, and through the cloth's holes you saw its open back)
+	for sd: float in [1.0, -1.0]:
+		k.grp(p)
+		for i in N:
+			var t0 := float(i) / N
+			var t1 := float(i + 1) / N
+			var q := []
+			for t: float in [t0, t1]:
+				var a := lerpf(PI - 0.35, TAU + 0.35, t)
+				var o := u * cos(a) * r + up * sin(a) * r * 0.85
+				var w := r * 0.42 * sin(PI * t)
+				q.append([c + o, c + o * (1.0 - w / r) + up * w * 0.35])
+			k.quad(p, f.call(q[0][0]), f.call(q[1][0]), f.call(q[1][1]), f.call(q[0][1]), col if sd > 0.0 else col.darkened(0.12), n * sd)
 
 
-# A slab with a given outline (flat, facing n), from off0 to off1 out of the face (its sides and front).
-static func kit_slab(k, f: Callable, pts: Array, n: Vector3, off0: float, off1: float, col: Color, st: SurfaceTool) -> void:
+# A slab with a given outline (flat, facing n), from off0 to off1 out of the face (its sides and front; its back too
+# if asked, for one standing free: a convex outline).
+static func kit_slab(k, f: Callable, pts: Array, n: Vector3, off0: float, off1: float, col: Color, st: SurfaceTool, back := false) -> void:
 	var m := Vector3.ZERO
 	for q: Vector3 in pts:
 		m += q
@@ -857,46 +895,65 @@ static func kit_slab(k, f: Callable, pts: Array, n: Vector3, off0: float, off1: 
 		var b: Vector3 = pts[(i + 1) % N]
 		k.tri(st, f.call(m + n * off1), f.call(a + n * off1), f.call(b + n * off1), col, n)
 		k.quad(st, f.call(a + n * off0), f.call(b + n * off0), f.call(b + n * off1), f.call(a + n * off1), col.darkened(0.08), ((a + b) * 0.5 - m).normalized())
+	if back:
+		for i in range(1, N - 1):
+			k.tri(st, f.call(pts[0] + n * off0), f.call(pts[i] + n * off0), f.call(pts[i + 1] + n * off0), col.darkened(0.08), -n)
 
 
 # ---------------------------------------------------------------- soot, siege damage
 
 # A soot plume up a face from the top of an opening (c: the head's middle on the face), widening and fading upward.
+# (Dec 20: a thin closed slab, 1.5 mm, its front where the sheet was (7 mm off the face), a back and a rim: the plume
+# stands out past the face's edges and over the openings, and its open rim let you see its back. Not a card with the
+# back on the front's corners: there a ray meeting both at once may take either.)
 static func kit_soot(k, f: Callable, c: Vector3, u: Vector3, n: Vector3, w: float, h: float, dens: float, up := Vector3.UP) -> void:
 	var s: SurfaceTool = k.st("own_soot")
 	var NX := 6
 	var NY := 5
-	var P := func(i: int, j: int) -> Vector3:
+	var P := func(i: int, j: int, off: float) -> Vector3:
 		var v := float(j) / NY
 		var a := -1.0 + 2.0 * i / NX
-		return c + u * a * w * (0.55 + 0.75 * v) + up * (v * h - 0.04) + n * 0.007
-	var A := func(i: int, j: int) -> float:
+		return f.call(c + u * a * w * (0.55 + 0.75 * v) + up * (v * h - 0.04) + n * off)
+	var A := func(i: int, j: int) -> Color:
 		var v := float(j) / NY
 		var a := absf(-1.0 + 2.0 * i / NX)
 		var e := 1.0 - smoothstep(0.35, 1.0, a)
-		return clampf(dens * e * pow(1.0 - v, 1.3) * (0.85 + 0.15 * sin(i * 2.1 + j * 1.3)), 0.0, 0.95)
+		return Color(0.03, 0.025, 0.02, clampf(dens * e * pow(1.0 - v, 1.3) * (0.85 + 0.15 * sin(i * 2.1 + j * 1.3)), 0.0, 0.95))
+	var mid: Vector3 = P.call(NX / 2, NY / 2, 0.007)
+	# one triangle of corners [i, j, off], facing `out`
+	var tri := func(q: Array, out: Vector3) -> void:
+		var vs := []
+		for e: Array in q:
+			vs.append([P.call(e[0], e[1], e[2]), A.call(e[0], e[1])])
+		if ((vs[1][0] as Vector3) - vs[0][0]).cross((vs[2][0] as Vector3) - vs[0][0]).dot(out) > 0.0:
+			vs = [vs[0], vs[2], vs[1]]
+		for e: Array in vs:
+			s.set_color(e[1])
+			s.set_uv(Vector2.ZERO)
+			s.add_vertex(e[0])
+	for side in 2:
+		var off := 0.007 if side == 0 else 0.0055
+		k.grp(s)
+		for i in NX:
+			for j in NY:
+				tri.call([[i, j, off], [i + 1, j, off], [i + 1, j + 1, off]], n if side == 0 else -n)
+				tri.call([[i, j, off], [i + 1, j + 1, off], [i, j + 1, off]], n if side == 0 else -n)
+	# the rim: round the grid's edge, from the front to the back
+	var edge := []
 	for i in NX:
-		for j in NY:
-			var q := [P.call(i, j), P.call(i + 1, j), P.call(i + 1, j + 1), P.call(i, j + 1)]
-			var al := [A.call(i, j), A.call(i + 1, j), A.call(i + 1, j + 1), A.call(i, j + 1)]
-			for t: Array in [[0, 1, 2], [0, 2, 3]]:
-				var a: Vector3 = f.call(q[t[0]])
-				var b: Vector3 = f.call(q[t[1]])
-				var cc: Vector3 = f.call(q[t[2]])
-				var ca := Color(0.03, 0.025, 0.02, al[t[0]])
-				var cb := Color(0.03, 0.025, 0.02, al[t[1]])
-				var c2 := Color(0.03, 0.025, 0.02, al[t[2]])
-				if (b - a).cross(cc - a).dot(n) > 0.0:
-					var tmp := b
-					b = cc
-					cc = tmp
-					var tc := cb
-					cb = c2
-					c2 = tc
-				for e: Array in [[a, ca], [b, cb], [cc, c2]]:
-					s.set_color(e[1])
-					s.set_uv(Vector2.ZERO)
-					s.add_vertex(e[0])
+		edge.append([[i, 0], [i + 1, 0]])
+		edge.append([[i, NY], [i + 1, NY]])
+	for j in NY:
+		edge.append([[0, j], [0, j + 1]])
+		edge.append([[NX, j], [NX, j + 1]])
+	k.grp(s)
+	for e: Array in edge:
+		var a: Array = e[0]
+		var b: Array = e[1]
+		var out: Vector3 = ((P.call(a[0], a[1], 0.007) as Vector3) + P.call(b[0], b[1], 0.007)) * 0.5 - mid
+		out -= n * out.dot(n)
+		tri.call([[a[0], a[1], 0.007], [b[0], b[1], 0.007], [b[0], b[1], 0.0055]], out)
+		tri.call([[a[0], a[1], 0.007], [b[0], b[1], 0.0055], [a[0], a[1], 0.0055]], out)
 
 
 # A siege crater in a wall face: a dark broken hollow ringed with stones standing out askew, chips round it.
@@ -923,7 +980,7 @@ static func kit_crater(k, f: Callable, c: Vector3, u: Vector3, n: Vector3, r: fl
 		var d := u * cos(a) + up * sin(a)
 		var at := c + d * r * rng.randf_range(0.9, 1.1) + n * rng.randf_range(0.03, 0.06)
 		var bs := Basis(d.cross(n).normalized(), d, n).rotated(n, rng.randf_range(-0.3, 0.3)).rotated(d.cross(n).normalized(), rng.randf_range(0.15, 0.4))
-		kit_box(k, st, f.call(at), Vector3(rng.randf_range(0.14, 0.24), rng.randf_range(0.08, 0.14), 0.1), col.darkened(rng.randf_range(0.0, 0.2)), bs)
+		kit_box(k, st, f.call(at), Vector3(rng.randf_range(0.14, 0.24), rng.randf_range(0.08, 0.14), 0.1), col.darkened(rng.randf_range(0.0, 0.2)), bs, true)   # (its bottom faces the hollow: closed, Dec 20)
 
 
 # A ballista bolt driven into a wall: a long shaft out of the stone along `out` (pointing away from the wall), three
@@ -940,8 +997,10 @@ static func kit_bolt(k, f: Callable, at: Vector3, out: Vector3, ln: float) -> vo
 		var nn := d.cross(s).normalized()
 		var q0 := e - d * 0.32
 		var q1 := e - d * 0.04
+		# (Dec 20: both faces on the same corners, each its own smoothing group: a closed card; they stood 4 mm apart, open-rimmed)
 		for sg: float in [1.0, -1.0]:
-			k.quad(p, f.call(q0 + s * 0.02 + nn * sg * 0.002), f.call(q1 + s * 0.02 + nn * sg * 0.002), f.call(q1 + s * 0.1 + nn * sg * 0.002), f.call(q0 + s * 0.12 - d * 0.06 + nn * sg * 0.002), Color(0.42, 0.33, 0.24), nn * sg)
+			k.grp(p)
+			k.quad(p, f.call(q0 + s * 0.02), f.call(q1 + s * 0.02), f.call(q1 + s * 0.1), f.call(q0 + s * 0.12 - d * 0.06), Color(0.42, 0.33, 0.24), nn * sg)
 	k.lathe(p, [[0.0, -0.02, Color(0.04, 0.035, 0.03)], [0.09, -0.02], [0.06, 0.012], [0.0, 0.015]], 8, f.call(at), Callable(), kit_axis(d))
 
 
@@ -1017,7 +1076,17 @@ static func kit_bent_rod(k, f: Callable, at: Vector3, s: float, bend: float, rag
 	var kink := at + Vector3.UP * h * bend
 	var d := Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)).normalized()
 	var end := kink + (d * 0.85 + Vector3.UP * 0.2 - Vector3.UP * 0.6 * (1.0 - bend)).normalized() * h * (1.0 - bend * 0.5)
-	k.tube(ir, [f.call(at), f.call(kink), f.call(end)], 0.022 * s, RUST, 6)
+	# (Dec 20: the kink rounded over a few rings: a tube's ring stands square to the mean of its two runs and turns its
+	# side along with it, and on a turn of over 90 degrees in one ring the faces twisted inside out)
+	var ek := minf(0.05 * s, h * bend * 0.4)
+	var k0 := kink - Vector3.UP * ek
+	var k1 := kink + (end - kink).normalized() * ek
+	var pts := [f.call(at)]
+	for i in 4:
+		var t := float(i) / 3.0
+		pts.append(f.call(k0 * (1.0 - t) * (1.0 - t) + kink * 2.0 * (1.0 - t) * t + k1 * t * t))
+	pts.append(f.call(end))
+	k.tube(ir, pts, 0.022 * s, RUST, 6)
 	if rag:
 		var u := d.cross(Vector3.UP).normalized()
 		kit_cloth(k, f, end - Vector3.UP * 0.02, u, d, 0.12 * s, 0.45 * s, BLACKCLOTH, [], rng, 0.8, 0.5)
@@ -1052,12 +1121,15 @@ static func kit_finial(k, f: Callable, at: Vector3, s: float, star: bool, look: 
 static func _streamer(k, f: Callable, at: Vector3, h: float, ln: float, cols: Array) -> void:
 	var p: SurfaceTool = k.st("paint")
 	var n := 6
-	var pt := func(uu: float, v: float, sd: float) -> Vector3:
+	# (Dec 20: both faces on the same corners (sd no longer offsets them), each its own smoothing group: a closed card;
+	# they stood 4 mm apart, open-rimmed)
+	var pt := func(uu: float, v: float, _sd: float) -> Vector3:
 		var t := uu / ln
 		var w := sin(t * 5.0) * 0.1 * t
 		var vv := v * (1.0 - 0.35 * t) - 0.16 * t * t
-		return at + Vector3(uu + 0.03, vv, w + sd * 0.002)
+		return at + Vector3(uu + 0.03, vv, w)
 	for sd: float in [-1.0, 1.0]:
+		k.grp(p)
 		for i in n:
 			var u0 := ln * i / n
 			var u1 := ln * (i + 1) / n
@@ -1092,11 +1164,16 @@ static func kit_leaf(k, f: Callable, root: Vector3, dir: Vector3, nrm: Vector3, 
 	var a: Vector3 = f.call(root + dir * ln * 0.4 + w * wid * 0.5 - nrm * wid * 0.1)
 	var b: Vector3 = f.call(root + dir * ln * 0.4 - w * wid * 0.5 - nrm * wid * 0.1)
 	var r: Vector3 = f.call(root)
-	var o := nrm * 0.0012
+	# (Dec 20: the back sheet on the front's own corners, each in its own smoothing group: a closed card,
+	# no open rim to see past; an offset back let rays slip past its edge onto the front's back. The back is split
+	# across the other diagonal (a - b), so it lies just under the front's fold and never exactly on it: a ray meeting
+	# two faces at once may take either.)
+	k.grp(p)
 	k.tri(p, r, a, tip, col, nrm)
 	k.tri(p, r, tip, b, col, nrm)
-	k.tri(p, r - o, a - o, tip - o, col.darkened(0.15), -nrm)
-	k.tri(p, r - o, tip - o, b - o, col.darkened(0.15), -nrm)
+	k.grp(p)
+	k.tri(p, r, a, b, col.darkened(0.15), -nrm)
+	k.tri(p, a, tip, b, col.darkened(0.15), -nrm)
 
 
 static func kit_bloom(k, f: Callable, c: Vector3, out: Vector3, r: float) -> void:
@@ -1117,7 +1194,8 @@ static func kit_lily(k, f: Callable, base: Vector3, h: float, face: Vector3, rng
 		kit_leaf(k, f, base + Vector3.UP * 0.01, dir, dir.cross(Vector3(-d.z, 0, d.x)), h * rng.randf_range(0.5, 0.7), 0.03, LEAF)
 	var dir := (face + Vector3.UP * 0.25).normalized()
 	var lobes := func(a: float) -> float: return absf(cos(a * 3.0))
-	k.lathe(p, [[0.006, 0.0, PETAL.darkened(0.08)], [0.016, 0.035], [0.034, 0.064, PETAL, false, 0.3], [0.055, 0.078, null, false, 0.6], [0.03, 0.06, PETAL.darkened(0.06), false, 0.4]], 7, f.call(top), lobes, kit_axis(dir))
+	# (Dec 20: from a point at the stem and back down into a throat: the trumpet's mouth was an open ring you saw the backs through)
+	k.lathe(p, [[0.0, 0.0, PETAL.darkened(0.08)], [0.016, 0.035], [0.034, 0.064, PETAL, false, 0.3], [0.055, 0.078, null, false, 0.6], [0.03, 0.06, PETAL.darkened(0.06), false, 0.4], [0.0, 0.044]], 7, f.call(top), lobes, kit_axis(dir))
 
 
 # A row of lilies in a mound of soil at the foot of a wall (c on the ground, u along, n out).
@@ -1170,11 +1248,37 @@ static func kit_window_box(k, f: Callable, sill: Vector3, n: Vector3, w: float, 
 	if not hv:
 		bas = bas.rotated(n, 0.22)
 	var col := SKY if hv else Color(0.24, 0.19, 0.15)
-	kit_box(k, p, f.call(c + n * 0.08), Vector3(w, 0.18, 0.02), col, bas)
-	kit_box(k, p, f.call(c - n * 0.08), Vector3(w, 0.18, 0.02), col.darkened(0.1), bas)
-	for sd: float in [-1.0, 1.0]:
-		kit_box(k, p, f.call(c + bas * Vector3(sd * (w * 0.5 - 0.01), 0, 0)), Vector3(0.02, 0.18, 0.14), col, bas)
-	kit_box(k, p, f.call(c - bas.y * 0.08), Vector3(w - 0.04, 0.02, 0.14), col.darkened(0.15), bas, true)
+	# (Dec 20: one closed tray: outside and bottom, the rim round the top, the inside walls down to the soil (heaven) or
+	# the floor (hell). Same size, boards 2 cm, same colours. It was five boxes standing on each other and a loose soil
+	# sheet, whose open feet and back showed (54 triangles; now 28).)
+	var hx := w * 0.5
+	var ix := hx - 0.02
+	var yi := 0.07 if hv else -0.07
+	var P := func(x: float, y: float, z: float) -> Vector3: return f.call(c + bas * Vector3(x, y, z))
+	var X := bas.x
+	var Y := bas.y
+	var Z := bas.z
+	var rim := col.lightened(0.04)
+	var bk := col.darkened(0.1)
+	var faces := [
+		[P.call(-hx, -0.09, 0.09), P.call(hx, -0.09, 0.09), P.call(hx, 0.09, 0.09), P.call(-hx, 0.09, 0.09), col, Z],
+		[P.call(-hx, -0.09, -0.09), P.call(hx, -0.09, -0.09), P.call(hx, 0.09, -0.09), P.call(-hx, 0.09, -0.09), bk, -Z],
+		[P.call(hx, -0.09, -0.09), P.call(hx, -0.09, 0.09), P.call(hx, 0.09, 0.09), P.call(hx, 0.09, -0.09), col, X],
+		[P.call(-hx, -0.09, -0.09), P.call(-hx, -0.09, 0.09), P.call(-hx, 0.09, 0.09), P.call(-hx, 0.09, -0.09), col, -X],
+		[P.call(-hx, -0.09, -0.09), P.call(hx, -0.09, -0.09), P.call(hx, -0.09, 0.09), P.call(-hx, -0.09, 0.09), col, -Y],
+		[P.call(-hx, 0.09, 0.09), P.call(hx, 0.09, 0.09), P.call(ix, 0.09, 0.07), P.call(-ix, 0.09, 0.07), rim, Y],
+		[P.call(-hx, 0.09, -0.09), P.call(hx, 0.09, -0.09), P.call(ix, 0.09, -0.07), P.call(-ix, 0.09, -0.07), bk.lightened(0.04), Y],
+		[P.call(hx, 0.09, 0.09), P.call(hx, 0.09, -0.09), P.call(ix, 0.09, -0.07), P.call(ix, 0.09, 0.07), rim, Y],
+		[P.call(-hx, 0.09, 0.09), P.call(-hx, 0.09, -0.09), P.call(-ix, 0.09, -0.07), P.call(-ix, 0.09, 0.07), rim, Y],
+		[P.call(-ix, yi, 0.07), P.call(ix, yi, 0.07), P.call(ix, 0.09, 0.07), P.call(-ix, 0.09, 0.07), col, -Z],
+		[P.call(-ix, yi, -0.07), P.call(ix, yi, -0.07), P.call(ix, 0.09, -0.07), P.call(-ix, 0.09, -0.07), bk, Z],
+		[P.call(ix, yi, -0.07), P.call(ix, yi, 0.07), P.call(ix, 0.09, 0.07), P.call(ix, 0.09, -0.07), col, -X],
+		[P.call(-ix, yi, -0.07), P.call(-ix, yi, 0.07), P.call(-ix, 0.09, 0.07), P.call(-ix, 0.09, -0.07), col, X],
+		[P.call(-ix, yi, -0.07), P.call(ix, yi, -0.07), P.call(ix, yi, 0.07), P.call(-ix, yi, 0.07), SOIL if hv else rim, Y],
+	]
+	for e: Array in faces:
+		k.grp(p)
+		k.quad(p, e[0], e[1], e[2], e[3], e[4], e[5])
 	var ms: SurfaceTool = k.st("gilt" if hv else "iron")
 	for sd: float in [-1.0, 1.0]:
 		if not hv and sd > 0.0:
@@ -1184,7 +1288,6 @@ static func kit_window_box(k, f: Callable, sill: Vector3, n: Vector3, w: float, 
 		k.bar(ms, f.call(c + bas * Vector3(x, -0.095, 0) - n * 0.118), f.call(c + bas * Vector3(x, -0.095, 0) + n * 0.09), 0.009, GOLD if hv else RUST, 5)
 	if hv:
 		kit_box(k, k.st("gilt"), f.call(c + Vector3.UP * 0.088 + n * 0.091), Vector3(w + 0.01, 0.014, 0.008), GOLD, bas, true)
-		k.quad(p, f.call(c + bas * Vector3(-w * 0.47, 0.07, -0.07)), f.call(c + bas * Vector3(w * 0.47, 0.07, -0.07)), f.call(c + bas * Vector3(w * 0.47, 0.07, 0.07)), f.call(c + bas * Vector3(-w * 0.47, 0.07, 0.07)), SOIL, Vector3.UP)
 		var nl := int(w / 0.3)
 		for i in nl:
 			var x := ((float(i) + 0.5) / nl - 0.5) * w * 0.85
@@ -1396,7 +1499,8 @@ static func kit_shutter(k, f: Callable, hinge: Vector3, u: Vector3, n: Vector3, 
 		k.board(p, f.call(at.call(bw * 0.5 + i * (bw + 0.004), hh * 0.5, 0.012)), Vector3(bw, hh, 0.02), col.darkened(0.04 * (i % 2)), bas, 0.004)
 	for yy: float in [0.15, h - 0.15]:
 		k.board(p, f.call(at.call(w * 0.5, yy, 0.03)), Vector3(w - 0.04, 0.07, 0.016), col.darkened(0.08), bas, 0.004)
-		kit_box(k, ms, f.call(at.call(w * 0.32, yy, 0.0405)), Vector3(w * 0.6, 0.03, 0.005), mc, bas)
+		# (the strap's back laid against the rail; closed too (Dec 20): at the hinge it runs past the rail's end)
+		kit_box(k, ms, f.call(at.call(w * 0.32, yy, 0.0405)), Vector3(w * 0.6, 0.005, 0.03), mc, Basis(bas.x, bas.z, -bas.y), true)
 		k.bar(ms, f.call(at.call(-0.006, yy - 0.035, 0.016)), f.call(at.call(-0.006, yy + 0.035, 0.016)), 0.009, mc, 6)
 
 
@@ -1417,8 +1521,21 @@ static func kit_remesh(cache: Dictionary, src: ArrayMesh, tag: String, hv: bool,
 				for i in verts.size():
 					idx.append(i)
 			var ni := PackedInt32Array()
+			# (keep(centre), keep(centre, normal) or keep(centre, normal, colour): the normal the way the face looks)
+			var na := keep.get_argument_count()
+			var cols: PackedColorArray = arrays[Mesh.ARRAY_COLOR] if arrays[Mesh.ARRAY_COLOR] != null else PackedColorArray()
 			for t in range(0, idx.size(), 3):
-				if keep.call((verts[idx[t]] + verts[idx[t + 1]] + verts[idx[t + 2]]) / 3.0):
+				var a := verts[idx[t]]
+				var b := verts[idx[t + 1]]
+				var c := verts[idx[t + 2]]
+				var ok: bool
+				if na <= 1:
+					ok = keep.call((a + b + c) / 3.0)
+				elif na == 2:
+					ok = keep.call((a + b + c) / 3.0, (c - a).cross(b - a).normalized())
+				else:
+					ok = keep.call((a + b + c) / 3.0, (c - a).cross(b - a).normalized(), cols[idx[t]] if cols.size() > 0 else Color.WHITE)
+				if ok:
 					ni.append(idx[t])
 					ni.append(idx[t + 1])
 					ni.append(idx[t + 2])

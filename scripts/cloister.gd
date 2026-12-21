@@ -657,7 +657,9 @@ static func _room_roof(b, HB, col: Color) -> float:
 		var L := e.distance_to(r) + th * RP * 0.5
 		var cc := (e + r) * 0.5 + nrm * th * 0.5 + dir * th * RP * 0.25
 		b.box(HB.ROOF, cc, Vector3(length - (0.008 if sg < 0.0 else 0.0), th, L), col, true, bas)
-	b.box(HB.TRIM, Vector3(0, ridge + th / cos(atan(RP)) + 0.02, zc), Vector3(0.36, 0.22, length + 0.04), col.darkened(0.3), false)
+	var cy := ridge + th / cos(atan(RP)) + 0.02
+	b.box(HB.TRIM, Vector3(0, cy, zc), Vector3(0.36, 0.22, length + 0.04), col.darkened(0.3), false)
+	b.solid(Vector3(-0.18, ridge + 0.02, zc - length * 0.5 - 0.02), Vector3(0.18, cy + 0.11, zc + length * 0.5 + 0.02))   # (solid to its top, as Bld.gable_roof's: Dec 20)
 	# courses
 	var sl := sqrt(1.0 + RP * RP)
 	var total := (half + ROH) * sl
