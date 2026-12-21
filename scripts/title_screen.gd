@@ -9,6 +9,7 @@ extends CanvasLayer
 
 const TitleArt = preload("res://scripts/title_art.gd")
 const TitleStage = preload("res://scripts/title_stage.gd")
+const FirstDraw = preload("res://scripts/first_draw.gd")
 const Bodies = preload("res://scripts/bodies.gd")
 
 var main: Node                  # main.gd
@@ -85,8 +86,17 @@ func build_stage() -> void:
 		return
 	stage = TitleStage.new()
 	_vp.add_child(stage)
+	_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS   # (drawing before anything is in it: first_draw.gd)
 	_refresh_bodies()   # (bodies build in the background meanwhile: body_builder.gd)
 	await stage.build_set()
+	var chase: Node = load("res://scripts/title_chase.gd").new(main)   # (Dec 11: the angel chases the demon now and then)
+	stage.add_child(chase)
+	FirstDraw.hide(chase)
+	await FirstDraw.reveal([stage], _vp)
+	_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED   # (until it is shown: _set_on)
+	for rig in stage.find_children("*", "Node3D", true, false):   # (bodies still being made: each its own first draw)
+		if rig.has_signal("body_ready") and str(rig.get("pending")) != "":
+			rig.body_ready.connect(_body_came.bind(rig), CONNECT_ONE_SHOT)
 	_built = true
 
 
@@ -100,7 +110,8 @@ func _refresh_bodies() -> void:
 
 
 # (Dec 18: nothing is drawn until the whole set stands. Drawn part by part, each part's new shaders were compiled one lot
-# after another with the game stopped; added undrawn, the graphics driver works on all of them at once.)
+# after another with the game stopped; added undrawn, the graphics driver works on all of them at once. Dec 20: and then
+# shown a few at a time, first_draw.gd: all at once, the first start after an update stood still for ~10 s.)
 var _built := false
 var _held := false   # a loading screen covers it (main._when_map_ready): the 3D isn't drawn meanwhile
 
@@ -152,6 +163,15 @@ func _place_logo(s: Vector2, right_edge: float) -> void:
 		left = right_edge - h * TitleArt.WORDMARK_ASPECT
 	_logo.position = Vector2(left, s.y * LOGO_TOP)
 	_logo.size = Vector2(h * TitleArt.WORDMARK_ASPECT, h)
+
+
+# A body has taken its stand-in's place: hidden till its pipelines are there (new ones, together, stopped a frame for 9 s).
+func _body_came(rig: Node3D) -> void:
+	if not FirstDraw.fresh:
+		return
+	FirstDraw.hide(rig)
+	await FirstDraw.reveal([rig], _vp)
+	_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if _on and not _held else SubViewport.UPDATE_DISABLED
 
 
 # Covered by a loading screen (Dec 20): drawing the set nobody sees only took time from the map being built.

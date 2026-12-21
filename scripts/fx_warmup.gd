@@ -17,6 +17,9 @@ const VacuumSounds = preload("res://scripts/vacuum_sounds.gd")
 const BlessingSounds = preload("res://scripts/blessing_sounds.gd")
 const Blessings = preload("res://scripts/blessings.gd")
 const ChapelBell = preload("res://scripts/chapel_bell.gd")
+const OffMain = preload("res://scripts/off_main.gd")
+const FirstDraw = preload("res://scripts/first_draw.gd")
+const FrameProbe = preload("res://scripts/frame_probe.gd")
 
 const VORTEX_SHADERS := ["core", "debris", "ground", "halo", "shell", "streak"]
 
@@ -233,6 +236,8 @@ const WARM_SCRIPTS := [
 ]
 static var _shaders_started := false
 static var loading := false   # (its scripts loading on other threads: main.close_game waits for them)
+static var under_screen := false   # main.gd: a loading screen is up, nobody minds what is drawn behind it
+static var busy := false           # drawing them now (the loading screen stays up until it is done)
 
 
 # Every effect shader drawn once, unseen, so the graphics card has them all ready before a round needs one.
@@ -250,7 +255,9 @@ static func shaders(camera: Camera3D) -> void:
 		await main.boot_done
 	loading = true
 	for path in WARM_SCRIPTS:
+		FrameProbe.note("ask " + path)
 		ResourceLoader.load_threaded_request(path)
+		FrameProbe.note("")
 	var waiting := WARM_SCRIPTS.duplicate()
 	while not waiting.is_empty():
 		await tree.process_frame
@@ -258,10 +265,13 @@ static func shaders(camera: Camera3D) -> void:
 	loading = false
 	for path in WARM_SCRIPTS:
 		if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_LOADED:
+			FrameProbe.note("get " + path)
 			ResourceLoader.load_threaded_get(path)   # (hands it over: load() finds it in the cache from now on)
+			FrameProbe.note("")
 	var bb: GDScript = load("res://scripts/body_builder.gd")
-	while not bb.predraw_ok or Time.get_ticks_msec() - int(bb.last_input_ms) < int(bb.quiet_ms):
+	while not under_screen and (not bb.predraw_ok or Time.get_ticks_msec() - int(bb.last_input_ms) < int(bb.quiet_ms)):
 		await tree.process_frame
+	busy = true
 	var view := SubViewport.new()
 	view.name = "FxFirstDraw"
 	view.size = Vector2i(16, 16)
@@ -281,16 +291,24 @@ static func shaders(camera: Camera3D) -> void:
 	print("[fx] every effect drawn once, out of sight (%d ms, in a quiet moment of the menus)" % (Time.get_ticks_msec() - t))
 	await tree.process_frame
 	view.queue_free()
+	busy = false
 
 
 static func _draw_all(camera: Camera3D) -> void:
 	# (the textures made in code too: small, but no reason to make them mid-fight)
-	Fire._scorch_textures()
-	Effects._scorch_tex()
+	# (Dec 20: the materials are made on a worker, the things to draw a few a frame, and then they are shown a few at a
+	# time, first_draw.gd. In one go this was a frame of 4-5 s, and another of 12-17 s when the pipelines were cold: the
+	# two longest freezes behind the loading screen.)
+	var mats: Array = await OffMain.run(func():
+		Fire._scorch_textures()
+		Effects._scorch_tex()
+		return _materials(), "effects")
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE * 0.002
 	var dots := []
-	for m in _materials():
+	_slice = Time.get_ticks_usec()
+	FrameProbe.note("effects")
+	for m in mats:
 		var mi := MeshInstance3D.new()
 		mi.mesh = quad
 		mi.material_override = m
@@ -299,6 +317,7 @@ static func _draw_all(camera: Camera3D) -> void:
 		camera.add_child(mi)
 		mi.position = Vector3(0, 0, -0.3)
 		dots.append(mi)
+		await _rest(mi)
 	# The shared flame (flame_fx.gd, Dec 14: every prop's and building's fire): its own vertex layout (UV2, COLOR),
 	# so drawn on a real flame mesh, once per palette, not on the quad.
 	var flame_fx: GDScript = load("res://scripts/flame_fx.gd")
@@ -308,6 +327,7 @@ static func _draw_all(camera: Camera3D) -> void:
 		camera.add_child(fl)
 		fl.position = Vector3(0, 0, -0.3)
 		dots.append(fl)
+		await _rest(fl)
 	# One of every thing that gets thrown, really built and held still, tiny, in front of the camera. (Ted,
 	# Nov 28: the first Vacuum Orb of a game still froze it. The orb's own shader, the Blessed Water's and the
 	# plain glowing materials were never in the list above: only the sprite and the ribbon were.) And the
@@ -332,6 +352,7 @@ static func _draw_all(camera: Camera3D) -> void:
 		shot.set_physics_process(false)   # (it never flies, hits anything or makes a sound)
 		for l in shot.find_children("*", "Light3D", true, false):
 			l.free()   # (no flash of light on whatever is in front of us)
+		await _rest(held)
 	for name in ["streak", "debris"]:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -350,6 +371,7 @@ static func _draw_all(camera: Camera3D) -> void:
 		camera.add_child(mmi)
 		mmi.position = Vector3(0, 0, -0.3)
 		dots.append(mmi)
+		await _rest(mmi)
 	# (a flying demon's fire and every flame kind with a look of its own (Effects.FLAME_LOOKS: the hearts, magma, the
 	# deep's glow): drawn on a MultiMesh with colours and custom data in a game, so warm them that way too; the plain
 	# quad above draws them once already, being in Effects.SHADERS. Ages of 1 and no jet power: compiled and drawn,
@@ -373,34 +395,59 @@ static func _draw_all(camera: Camera3D) -> void:
 		camera.add_child(fmi)
 		fmi.position = Vector3(0, 0, -0.3)
 		dots.append(fmi)
+		await _rest(fmi)
 	var glass := MeshInstance3D.new()   # (a broken window's hole: main.gd)
 	glass.mesh = quad
 	glass.material_override = load("res://scripts/main.gd").glass_material()
 	camera.add_child(glass)
 	glass.position = Vector3(0, 0, -0.3)
 	dots.append(glass)
+	await _rest(glass)
 	# (Dec 10: the Frost Demon's trail and the Water Elemental's drips, on MultiMeshes as in a game; Dec 14: the Rainbow
 	# Keeper's rainbow trail)
 	for fx_path in ["res://scripts/tall/frost_trail.gd", "res://scripts/tall/drip_fx.gd", "res://scripts/tall/rainbow_trail.gd",
 			"res://scripts/foam_spray.gd", "res://scripts/set_auras.gd", "res://scripts/dragon_breath.gd",
 			"res://scripts/liquid_fire.gd", "res://scripts/blind_powder.gd"]:   # (Dec 18: the demons' two new skills) (Dec 16: the fire extinguisher's foam; full-set auras; the Infernal Dragon's breath)
-		var w: Node3D = load(fx_path).warm_node()
+		var w: Node3D = await OffMain.run(func(): return load(fx_path).warm_node(), "effect")   # (the auras' takes 0.8 s)
 		camera.add_child(w)
 		w.position = Vector3(0, 0, -0.3)
 		dots.append(w)
+		await _rest(w)
 	# (Dec 13: the demon's transformation poof, transform_fx.gd, on its MultiMesh as in a game)
 	var poof: Node3D = load("res://scripts/transform_fx.gd").warm_node()
 	camera.add_child(poof)
 	poof.position = Vector3(0, 0, -0.3)
 	dots.append(poof)
+	await _rest(poof)
 	# (Dec 14: the Hatred Neutralizer's pulse and quench, neutralize_fx.gd, on their MultiMeshes as in a game)
 	var neut: Node3D = load("res://scripts/neutralize_fx.gd").warm_node()
 	camera.add_child(neut)
 	neut.position = Vector3(0, 0, -0.3)
 	dots.append(neut)
+	await _rest(neut)
+	FrameProbe.note("")
+	await FirstDraw.reveal(dots, camera.get_viewport() as SubViewport)
+	FrameProbe.note("")
 	var tree := camera.get_tree()
 	for i in 4:
 		await tree.process_frame
 	for d in dots:
 		if is_instance_valid(d):
 			d.queue_free()
+
+
+static var _slice := 0
+static var _count := 0
+static var _pace := [1]
+
+
+# Just put in: not drawn yet. The next frame if this one has had enough.
+static func _rest(n: Node) -> void:
+	FirstDraw.hide(n)
+	_count += 1
+	if _count >= _pace[0] or Time.get_ticks_usec() - _slice > 6000:
+		FrameProbe.note("")
+		await FirstDraw.pace(_pace, n.get_viewport() as SubViewport)
+		FrameProbe.note("effects")
+		_count = 0
+		_slice = Time.get_ticks_usec()

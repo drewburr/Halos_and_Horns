@@ -41,6 +41,8 @@ const SenseCherub = preload("res://scripts/sense_cherub.gd")
 const Bodies = preload("res://scripts/bodies.gd")
 const BgTasks = preload("res://scripts/bg_tasks.gd")
 const OffMain = preload("res://scripts/off_main.gd")
+const MapCache = preload("res://scripts/map_cache.gd")
+const FirstDraw = preload("res://scripts/first_draw.gd")
 const Graphics = preload("res://scripts/graphics.gd")
 const Lamp = preload("res://scripts/lamp.gd")
 const Portal = preload("res://scripts/portal.gd")
@@ -326,6 +328,7 @@ func _ready() -> void:
 		# Headless (the tests) never awaits: _boot_step returns at once and all of this runs in one go, as before.)
 		loading = LoadingScreen.new()
 		add_child(loading)
+		_loading_up(true)
 		for f in [set_process, set_physics_process, set_process_input, set_process_unhandled_input]:
 			f.call(false)
 		_boot_ms = Time.get_ticks_msec()
@@ -411,7 +414,6 @@ func _ready() -> void:
 		title_screen.main = self
 		add_child(title_screen)
 		await title_screen.build_stage()
-		title_screen.stage.add_child(load("res://scripts/title_chase.gd").new(self))   # (Dec 11: the angel chases the demon now and then)
 		await _boot_step(0.88, "settle")
 	_handle_command_line()
 	updater = Updater.new()
@@ -439,6 +441,17 @@ var title_screen: CanvasLayer = null # the title screen's backdrop and logo (nev
 var _boot_ms := 0
 
 
+# A loading screen is up (or gone). The main thread has little else to do, so it answers the worker for most of a frame
+# (off_main.gd). And physics stands still: it shares its sums out over the engine's thread pool and waited there behind
+# the pipelines being made, up to 6.5 s in one frame (Dec 20). Nobody is playing.
+var _still := false
+
+func _loading_up(on: bool) -> void:
+	_still = on
+	OffMain.serve_ms = 14.0 if on else 3.0
+	PhysicsServer3D.set_active(not on)
+
+
 # One startup step done: the loading screen gets a couple of frames and its bar moves. Headless: nothing, no wait.
 func _boot_step(fraction: float, what: String) -> void:
 	FrameProbe.note("")
@@ -459,6 +472,7 @@ func _finish_loading() -> void:
 	if loading != null:
 		loading.finish()
 		loading = null
+		_loading_up(false)
 		if title_screen != null and title_screen.visible:
 			title_screen.reveal()
 	if _map_later != "":
@@ -471,7 +485,7 @@ func _finish_loading() -> void:
 # and only while nobody touches the mouse or keys, _map_work makes each kind of piece once (that is where the time
 # goes: every kind keeps its mesh, so the real build after it is quick), then builds the map a few pieces a frame.
 # Leaving Creative does the same. Practice or Host pressed before it's done: _when_map_ready puts the loading screen up for what is left.
-# All on the main thread: the building scripts share caches with the title's set and the characters.
+# The making is on a worker, one piece of work at a time (off_main.gd), putting them in on the main thread.
 # Runs with command line options, the render tools and headless runs build it at once, as before.
 signal _map_tick                # _process lets _map_work go on for another slice
 const MAP_QUIET_MS := 1200      # no input for this long before a slice (a big building can take a second)
@@ -479,6 +493,7 @@ const MAP_HURRY_US := 25000    # a slice under the loading screen (Dec 20: was 4
 var _map_later := ""            # not "" while the remembered map isn't (all) there
 var _map_token := 0             # counts up when another map is loaded: the work under way stops
 var _map_hurry := false         # somebody is waiting for it
+var _map_go := false            # its worker may make another piece (_tick_map_later, every frame)
 var _map_done := 0.0            # how far it is, 0..1
 var _map_slice := 0             # when this frame's slice started (usec)
 var _map_rest := 0              # no slice before this (usec)
@@ -493,10 +508,10 @@ func map_pending() -> bool:
 
 
 func _tick_map_later() -> void:
-	if _map_later == "" or _closing:
-		return
-	if not _map_hurry and (mode != "menu" or wardrobe.visible or controls_panel.visible
-			or Time.get_ticks_msec() - Bodies.BodyBuilder.last_input_ms < MAP_QUIET_MS):
+	# (the worker reads it: set once a frame, not cleared and set again)
+	_map_go = _map_later != "" and not _closing and (_map_hurry or (mode == "menu" and not wardrobe.visible
+			and not controls_panel.visible and Time.get_ticks_msec() - Bodies.BodyBuilder.last_input_ms >= MAP_QUIET_MS))
+	if not _map_go:
 		return
 	if not _map_hurry and Time.get_ticks_usec() < _map_rest:   # (behind the menu only: under the loading screen a rest
 		return                                                  # only stood the build still, Dec 20)
@@ -534,45 +549,79 @@ func _map_work() -> void:
 		await _map_tick
 		if token != _map_token:
 			return
-	var m := {}
-	var path := ""
-	for i in paths.size():
-		if m.is_empty() and texts[i] != "":
-			m = MapData.from_text(texts[i])
-			path = paths[i]
-	if _editor_gd == null:
-		_editor_gd = load("res://scripts/editor.gd")   # (Creative's, ready for when it's opened)
+	Models.entry("")   # (its catalog, read here first: the worker reads it too)
+	var read: Array = await OffMain.run(func() -> Array:
+		for i in paths.size():
+			var got := MapData.from_text(texts[i])
+			if not got.is_empty():
+				return [got, paths[i]]
+		return [{}, ""], "remembered map", true)
+	if token != _map_token:
+		return
+	var m: Dictionary = read[0]
+	var path: String = read[1]
 	if m.is_empty() or path == map_path:   # (the built-in one, already here)
 		_map_later = ""
+		_read_editor()
 		return
 	var t := Time.get_ticks_msec()
-	var todo := {}
-	for p in m["pieces"]:
-		if p["type"] in ["building", "model"]:
-			todo["%s %s %s %s" % [p.get("kind", ""), p.get("model", ""), p.get("look", 0), p.get("size", "")]] = p
-	var festive: bool = m["weather"] == "snow"
+	var made := {}
+	# The pieces are made on a worker (Dec 20: here, one could hold the game still for 5 s, the loading screen with it).
 	var n := 0
-	for p: Dictionary in todo.values():
-		n += 1
-		_map_done = 0.85 * n / todo.size()
-		if _map_slice_over():
-			await _map_tick
-			if token != _map_token:
-				return
-		FrameProbe.note("piece " + str(p.get("kind", p.get("model", ""))))
-		var was := Models.festive
-		Models.festive = festive
-		if p["type"] == "building":
-			HollowBuildings.make(p["kind"], int(p.get("look", 0)), p.get("sign")).free()
-		else:
-			Models.make_structure(p["model"], MapData.vec(p["size"]) if p.has("size") else Vector3.ONE, int(p.get("look", 0))).free()
-		Models.festive = was
+	while n < m["pieces"].size():
+		if not _map_go:
+			await _map_tick   # (the menu is quiet, or somebody waits for the map)
+		if token == _map_token:
+			var got = await OffMain.run(_warm_pieces.bind(m["pieces"], m.get("terrain", {}), m["weather"] == "snow", n, token, made), "map pieces", true)
+			n = got if got is int else m["pieces"].size()   # (a script error there: the build below makes the rest)
+			_map_done = 0.85 * n / m["pieces"].size()
+		if token != _map_token:
+			_free_made(made)
+			return
 	var t2 := Time.get_ticks_msec()
+	_premade = made
 	await load_map(m, path, true)
+	_free_made(made)   # (none left, unless the build was dropped)
 	if token != _map_token:
 		return
 	_map_later = ""
-	print("boot: map \"%s\" ready behind the menu (pieces %d ms, build %d ms)" % [map_data["name"], t2 - t, Time.get_ticks_msec() - t2])
+	print("boot: map \"%s\" ready behind the menu (pieces %d ms, build %d ms; %d kinds from disk, %d kept there)" % [map_data["name"], t2 - t, Time.get_ticks_msec() - t2, MapCache.hits, MapCache.misses])
+	_read_editor()
+
+
+# Creative's script, ready for when it's opened: read once nobody waits for anything (it takes half a second).
+func _read_editor() -> void:
+	if _map_hurry:
+		await get_tree().create_timer(5.0).timeout
+	if _editor_gd == null and mode == "menu" and not _closing:
+		_editor_gd = load("res://scripts/editor.gd")
+
+
+# The map drawn once behind the loading screen, a little at a time (first_draw.gd), in a small view from above: the round's
+# first frame would otherwise wait for every pipeline it needs, just as the loading screen goes.
+func _draw_ahead() -> void:
+	if DisplayServer.get_name() == "headless" or world_root == null:
+		return
+	var view := SubViewport.new()
+	view.name = "MapFirstDraw"
+	view.size = Vector2i(256, 144)   # (at 16 px, glow and ambient shade had levels of no size: an engine error a frame)
+	view.msaa_3d = get_viewport().msaa_3d
+	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var cam := Camera3D.new()
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.size = MAP_HALF * 2.4
+	cam.far = 400.0
+	cam.position = Vector3(0, 60, 0)
+	cam.rotation.x = -PI / 2
+	view.add_child(cam)
+	# (everything in the game's own world: the map, and the player, the weather and the rest that hang on this node)
+	var all := get_children().filter(func(c): return c != title_screen and c != _map_screen)
+	for c in all:
+		FirstDraw.hide(c)
+	add_child(view)   # (the game's own world: it has none of its own)
+	cam.current = true
+	await FirstDraw.reveal(all, view)
+	view.queue_free()
 
 
 # Practice and Host go through here: at once when the map is there, else behind the loading screen.
@@ -585,12 +634,18 @@ func _when_map_ready(go: Callable) -> void:
 		_map_screen = LoadingScreen.new()
 		add_child(_map_screen)
 		_map_hurry = true
+		_loading_up(true)
+		FxWarmup.under_screen = true
 		if title_screen != null:
 			title_screen.hold(true)
-		while _map_later != "" and mode == "menu":
+		while (_map_later != "" or FxWarmup.busy) and mode == "menu":
 			_map_screen.step(_map_done, "map")
 			await get_tree().process_frame
+		if mode == "menu":
+			await _draw_ahead()
 		_map_hurry = false
+		_loading_up(false)
+		FxWarmup.under_screen = false
 		if title_screen != null:
 			title_screen.hold(false)
 		_map_screen.finish()
@@ -1200,7 +1255,7 @@ func load_map(map: Dictionary, path := "", sliced := false) -> void:
 		_drop_map_later()
 	OffMain.wait()   # (the title set still being built on a worker at start-up shares the building scripts' caches)
 	var token := _map_token
-	map_data = MapData.clean(map)
+	map_data = map if sliced else MapData.clean(map)   # (_map_work's is clean already: MapData.from_text)
 	map_path = path
 	_map_sig = MapData.disk_sig(path) if path != "" and not path in MapData.BUILT_IN else ""
 	MAP_HALF = map_data["size"]
@@ -1323,6 +1378,114 @@ func _add_puddles(half: float) -> void:
 		placed += 1
 
 
+# A piece of a map of one of these types, all but in it: the one way they are made, whoever asks. Touches
+# neither the tree nor this node, so a worker may do it (_warm_pieces).
+# (map_cache.gd puts back what the scripts made of it in an earlier run, or keeps what they make now.)
+static func _piece_node(p: Dictionary, terrain: Dictionary) -> Node3D:
+	return MapCache.piece(p, _make_piece.bind(p, terrain))
+
+
+static func _make_piece(p: Dictionary, terrain: Dictionary) -> Node3D:
+	var pos := MapData.vec(p["pos"])
+	match p["type"]:
+		"ground":
+			var gb := GroundBlock.from_piece(p)
+			gb.position = pos
+			gb.rotation = MapData.rot_rad(p)
+			Drape.ground(gb, gb.transform, terrain)   # (lies on the hills: Dec 2)
+			return gb
+		"building":
+			var hb := HollowBuildings.make(p["kind"], int(p.get("look", 0)), p.get("sign"))   # (the shop's own name)
+			hb.position = pos
+			hb.rotation = MapData.rot_rad(p)
+			if p["kind"] == "palm" and hb.has_node("Coconuts"):
+				hb.get_node("Coconuts").free()   # (in a game its coconuts are real props: PLACED_PROPS)
+			hb.scale = MapData.vec(p["size"]) if p.has("size") else Vector3.ONE
+			if p.has("color") and p["kind"] in HollowBuildings.CURBS:
+				Models.tint(hb, Color(p["color"]), int(p.get("look", 0)))
+			elif p.has("color") and p["kind"] in HollowBuildings.PLAYGROUND:
+				HollowBuildings.Playground.paint(hb, Color(p["color"]))
+			elif p.has("color") and p["kind"] in HollowBuildings.RIDES:
+				HollowBuildings.Rides.recolor(hb, Color(p["color"]))
+			elif p.has("color") and p["kind"] in ["disco_ball", "disco_ball_stand"]:
+				HollowBuildings.Disco.recolor(hb, Color(p["color"]))
+			if p.get("still", false) == true and p["kind"] in HollowBuildings.RIDES:
+				HollowBuildings.Rides.set_still(hb, true)   # (Ted, Dec 10: a ride that stands still)
+			if p.get("dry", false) == true and p["kind"] in HollowBuildings.FOUNTAINS:
+				HollowBuildings.Playground.set_flowing(hb, false)   # (Ted, Dec 10: a fountain turned off)
+			if p["kind"] == "darkhouse":
+				HollowBuildings.Darkhouse.set_beam(hb, p.get("beam", "dark"))   # (Ted, Dec 15: darkness or flames)
+			return hb
+		"model":
+			var sc: Vector3 = MapData.vec(p["size"]) if p.has("size") else Vector3.ONE
+			Models.set_style(p)
+			var body := Models.make_row(p["model"], sc, int(p.get("repeat", 1)), int(p.get("repeat2", 1)), int(p.get("look", 0)),
+					not p.has("color"), MapData.rot_rad(p).y)   # (long rows drawn as one batch: Models._batched_row)
+			Models.set_style({})
+			if p.has("color"):
+				if Models.is_rug(p["model"]):
+					Models.recolor(body, Color(p["color"]))   # a rug in its chosen colour
+				else:
+					Models.tint(body, Color(p["color"]), int(p.get("look", 0)))
+			if p.get("lights", false):
+				body.add_child(Models.car_lights(p["model"], sc))
+			body.position = pos
+			body.rotation = MapData.rot_rad(p)
+			return body
+		"bouncy", "bouncy_super":
+			var b := Bouncy.new()
+			b.super_bouncy = p["type"] == "bouncy_super"
+			b.skin = int(p.get("look", 0))
+			b.build()
+			b.position = pos
+			return b
+		"shrine":
+			var sh := Shrine.new()
+			sh.build()
+			sh.position = pos
+			return sh
+	return null
+
+
+# The piece nodes a sliced build's worker made ahead, by their place in the map's list. Any that isn't there (or isn't
+# that piece's) is made on the spot: the map comes out the same either way.
+const MADE_AHEAD := ["ground", "building", "model", "shrine", "bouncy", "bouncy_super"]
+var _premade := {}   # number of the piece (from 1) -> [the piece, its node]
+
+
+func _premade_node(number: int, p: Dictionary) -> Node3D:
+	var e = _premade.get(number)
+	if e != null and e[1] != null and e[0] == p:
+		_premade.erase(number)
+		return e[1]
+	return _piece_node(p, map_data.get("terrain", {}))
+
+
+static func _free_made(made: Dictionary) -> void:
+	for e in made.values():
+		if is_instance_valid(e[1]):
+			e[1].free()
+	made.clear()
+
+
+# On a worker (_map_work): makes the piece nodes from number `from` on, for a moment, into `made`.
+# Stops early when the map is dropped or (behind the menu) somebody is using it. Gives back how far it got.
+func _warm_pieces(pieces: Array, terrain: Dictionary, festive: bool, from: int, token: int, made: Dictionary) -> int:
+	var was := Models.festive
+	Models.festive = festive
+	var i := from
+	var until := Time.get_ticks_msec() + 200
+	while i < pieces.size() and token == _map_token and _map_go and not BgTasks.stopping and Time.get_ticks_msec() < until:
+		var p: Dictionary = pieces[i]
+		i += 1
+		if p["type"] in MADE_AHEAD:
+			made[i] = [p, _piece_node(p, terrain)]
+			if p["type"] == "building":
+				HollowBuildings.size(p["kind"])   # (asked as it goes in; some kinds build their first look to know it)
+	Models.festive = was
+	return i
+
+
 # Ted's #28 (Dec 12): building a big map the first time (nothing cached yet) can take longer than the connection
 # waits; a frozen game sent nothing and was dropped back to the menu. Called from long loops: at most every 100 ms
 # it services the connection without acting on anything (the relay holds what came in; ENet only queues packets).
@@ -1345,8 +1508,11 @@ func keep_net_alive() -> void:
 func _build_map(sliced := false) -> void:
 	var token := _map_token
 	var built := 0
+	FrameProbe.note("old world" if sliced else "")
 	if world_root:
 		world_root.free()
+	if sliced:
+		FrameProbe.note("land")
 	world_root = Node3D.new()
 	world_root.name = "World"
 	add_child(world_root)
@@ -1363,7 +1529,12 @@ func _build_map(sliced := false) -> void:
 	_terrain_h = PackedFloat32Array()
 	if not map_data.get("terrain", {}).is_empty():
 		# hills (Ted, Dec 2: map templates): the terrain is the floor; a flat block well under it stops a fall
-		world_root.add_child(Terrain.make(map_data["terrain"], map_data["weather"] == "snow"))
+		var land := Terrain.make.bind(map_data["terrain"], map_data["weather"] == "snow")
+		var hills: Node3D = await OffMain.run(land, "land", true) if sliced else land.call()
+		if token != _map_token:
+			hills.free()
+			return
+		world_root.add_child(hills)
 		_terrain_h = Terrain.unpack(map_data["terrain"])
 		_add_block(Vector3(0, -3.5, 0), Vector3(half * 2 + 2, 1, half * 2 + 2), ground, Vector3.ZERO, false, false, "ground")
 	else:
@@ -1412,7 +1583,12 @@ func _build_map(sliced := false) -> void:
 		past.uv1_world_triplanar = true   # (the floor is centred on the origin, so its pattern carries on unbroken)
 		world_root.add_child(MapBarrier.ground_past(half, past))
 	# Scenery past the walls (hills, the sea, mountains, a city)
-	world_root.add_child(Backdrop.make(map_data["backdrop"], half, str(map_data.get("name", "")), 0.0 if _terrain_h.is_empty() else half + 1.5, ground))
+	var scenery := Backdrop.make.bind(map_data["backdrop"], half, str(map_data.get("name", "")), 0.0 if _terrain_h.is_empty() else half + 1.5, ground)
+	var far: Node3D = await OffMain.run(scenery, "scenery", true) if sliced else scenery.call()
+	if token != _map_token:
+		far.free()
+		return
+	world_root.add_child(far)
 	# The map's own pieces
 	var permanent_bouncies := 0
 	for p in map_data["pieces"]:
@@ -1433,50 +1609,24 @@ func _build_map(sliced := false) -> void:
 				_add_block(pos, MapData.vec(p["size"]), Color(p["color"]), MapData.rot_rad(p), true, p["type"] == "cylinder")
 			"shrine":
 				# The shrine: the only place to swap skills mid-round
-				shrine = Shrine.new()
+				shrine = _premade_node(built, p) if sliced else _piece_node(p, {})
 				world_root.add_child(shrine)
-				shrine.position = pos
 				structures.append([Vector2(pos.x, pos.z), 3.0])
 			"bouncy", "bouncy_super":
-				var b := Bouncy.new()
+				var b: Bouncy = _premade_node(built, p) if sliced else _piece_node(p, {})
 				b.bouncy_id = 1000 + permanent_bouncies
-				b.super_bouncy = p["type"] == "bouncy_super"
-				b.skin = int(p.get("look", 0))
 				permanent_bouncies += 1
 				world_root.add_child(b)
-				b.position = pos
 				structures.append([Vector2(pos.x, pos.z), 1.6])
 			"bouncy_once", "prop":
 				structures.append([Vector2(pos.x, pos.z), 1.6])   # (made fresh each round)
 			"ground":
-				var gb := GroundBlock.from_piece(p)
-				gb.position = pos
-				gb.rotation = MapData.rot_rad(p)
-				Drape.ground(gb, gb.transform, map_data.get("terrain", {}))   # (lies on the hills: Dec 2)
+				var gb: Node3D = _premade_node(built, p) if sliced else _piece_node(p, map_data.get("terrain", {}))
 				world_root.add_child(gb)
 				structures.append_array(GroundBlock.border_keep_clear(p))   # (no random props in a tall hedge or wall: Dec 14)
 			"building":
-				var hb := HollowBuildings.make(p["kind"], int(p.get("look", 0)), p.get("sign"))   # (the shop's own name)
-				hb.position = pos
-				hb.rotation = MapData.rot_rad(p)
-				if p["kind"] == "palm" and hb.has_node("Coconuts"):
-					hb.get_node("Coconuts").free()   # (in a game its coconuts are real props: PLACED_PROPS)
+				var hb: Node3D = _premade_node(built, p) if sliced else _piece_node(p, {})
 				var bscale: Vector3 = MapData.vec(p["size"]) if p.has("size") else Vector3.ONE
-				hb.scale = bscale
-				if p.has("color") and p["kind"] in HollowBuildings.CURBS:
-					Models.tint(hb, Color(p["color"]), int(p.get("look", 0)))
-				elif p.has("color") and p["kind"] in HollowBuildings.PLAYGROUND:
-					HollowBuildings.Playground.paint(hb, Color(p["color"]))
-				elif p.has("color") and p["kind"] in HollowBuildings.RIDES:
-					HollowBuildings.Rides.recolor(hb, Color(p["color"]))
-				elif p.has("color") and p["kind"] in ["disco_ball", "disco_ball_stand"]:
-					HollowBuildings.Disco.recolor(hb, Color(p["color"]))
-				if p.get("still", false) == true and p["kind"] in HollowBuildings.RIDES:
-					HollowBuildings.Rides.set_still(hb, true)   # (Ted, Dec 10: a ride that stands still)
-				if p.get("dry", false) == true and p["kind"] in HollowBuildings.FOUNTAINS:
-					HollowBuildings.Playground.set_flowing(hb, false)   # (Ted, Dec 10: a fountain turned off)
-				if p["kind"] == "darkhouse":
-					HollowBuildings.Darkhouse.set_beam(hb, p.get("beam", "dark"))   # (Ted, Dec 15: darkness or flames)
 				world_root.add_child(hb)
 				var hs := HollowBuildings.size(p["kind"]) * bscale
 				structures.append([Vector2(pos.x, pos.z), maxf(hs.x, hs.z) * 0.5])
@@ -1532,19 +1682,7 @@ func _build_map(sliced := false) -> void:
 			"model":
 				# A structure from the model catalog: solid in its real shape (doorways, stairs, arches)
 				var sc: Vector3 = MapData.vec(p["size"]) if p.has("size") else Vector3.ONE
-				Models.set_style(p)
-				var body := Models.make_row(p["model"], sc, int(p.get("repeat", 1)), int(p.get("repeat2", 1)), int(p.get("look", 0)),
-						not p.has("color"), MapData.rot_rad(p).y)   # (long rows drawn as one batch: Models._batched_row)
-				Models.set_style({})
-				if p.has("color"):
-					if Models.is_rug(p["model"]):
-						Models.recolor(body, Color(p["color"]))   # a rug in its chosen colour
-					else:
-						Models.tint(body, Color(p["color"]), int(p.get("look", 0)))
-				if p.get("lights", false):
-					body.add_child(Models.car_lights(p["model"], sc))
-				body.position = pos
-				body.rotation = MapData.rot_rad(p)
+				var body: Node3D = _premade_node(built, p) if sliced else _piece_node(p, {})
 				world_root.add_child(body)
 				GroundMix.track(body, p)   # (a grave's hole cuts the land)
 				# (Town buildings' windows are NOT registered for breaking any more: Sara, Dec 13, "In game play the
@@ -1813,6 +1951,7 @@ func _build_wardrobe() -> void:
 
 
 func _open_wardrobe() -> void:
+	OffMain.wait()   # (a map piece being made: the crowns are made with some of the same scripts)
 	_wardrobe_hid = menu_panel if menu_panel.visible else (lobby_panel if lobby_panel.visible else (pause_panel if pause_panel.visible else null))
 	if _wardrobe_hid:
 		_wardrobe_hid.visible = false
@@ -3037,11 +3176,13 @@ func close_game() -> void:
 		_save_settings()
 	BgTasks.stopping = true
 	Bodies.BodyBuilder.wind_down()
-	if Bodies.BodyBuilder.working() or BgTasks.pending() > 0 or FxWarmup.loading:
+	var saving := preload("res://scripts/cache_guard.gd").closing()   # (a pipeline cache save under way at quit: a hang)
+	if Bodies.BodyBuilder.working() or BgTasks.pending() > 0 or FxWarmup.loading or saving > 0:
 		AudioServer.set_bus_mute(0, true)
 		get_window().mode = Window.MODE_MINIMIZED   # (the main window can't be hidden)
 	var t := Time.get_ticks_msec()
-	while Bodies.BodyBuilder.working() or BgTasks.pending() > 0 or FxWarmup.loading:
+	while Bodies.BodyBuilder.working() or BgTasks.pending() > 0 or FxWarmup.loading or Time.get_ticks_msec() - t < saving \
+			or not preload("res://scripts/cache_guard.gd").drained():
 		if Time.get_ticks_msec() - t > 30000:
 			push_warning("closing: still busy after 30 s (body builder %s, %d background tasks): ending the game" % [Bodies.BodyBuilder.working(), BgTasks.pending()])
 			OS.kill(OS.get_process_id())
@@ -3839,9 +3980,12 @@ func _tick_barrier() -> void:
 func _process(delta: float) -> void:
 	_update_fps(delta)
 	_tick_map_later()
+	if _still and mode != "menu":
+		_loading_up(false)   # (joined a game from behind the loading screen: physics at once)
+	preload("res://scripts/cache_guard.gd").tick()
 	# (looks never drawn on this PC get their first draw, unseen, only while nobody is playing: body_builder.gd)
-	Bodies.BodyBuilder.predraw_ok = state == State.LOBBY and not (editor != null and (editor.active() or editor.testing))
-	Bodies.BodyBuilder.set_round(mode in ["practice", "online"] and state != State.LOBBY)
+	Bodies.BodyBuilder.predraw_ok = state == State.LOBBY and _map_screen == null and not (editor != null and (editor.active() or editor.testing))
+	Bodies.BodyBuilder.set_round(_map_screen != null or mode in ["practice", "online"] and state != State.LOBBY)
 	_tick_views()
 	if _blind_after_linger and player.linger_left <= 0.0:
 		_blind_after_linger = false
