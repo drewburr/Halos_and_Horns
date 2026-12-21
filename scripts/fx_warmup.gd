@@ -100,6 +100,7 @@ static func _materials() -> Array:
 	mats.append(load("res://scripts/tall/jess_head.gd").fire_material())
 	# (town buildings' window insides: one shader for every room kind, Dec 13)
 	mats.append(load("res://scripts/town_windows.gd").inside_material())
+	mats.append_array(load("res://scripts/rooftop_units.gd").materials())   # (the town roofs' air conditioners: Dec 21)
 	# (the Demon School's flying aeroplanes, their smoke, the chalk outline and the burning runes)
 	var school_extras = load("res://scripts/demon_school_extras.gd")
 	for n in ["xs_planes", "xs_smoke", "xs_chalk", "xs_plaster", "xs_tongue", "xs_rune"]:

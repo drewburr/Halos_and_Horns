@@ -706,10 +706,17 @@ static func stand_cake(food: SurfaceTool, china: SurfaceTool, brass: SurfaceTool
 	rose(food, Transform3D(Basis(), at + Vector3(0, top, 0)), 0.05, _c(0.98, 0.95, 0.9, ICING) if kind == 1 else _c(0.97, 0.7, 0.78, ICING))
 
 
+const TOWER_LIFT := 0.1   # how much taller the cupcake tower's foot is, to clear the window's inside ledge
+
+
 # The grand cupcake tower in the left window: three gilded china tiers on a turned brass column, cupcakes all
 # round each, a big one crowning it.
 static func cupcake_tower(food: SurfaceTool, china: SurfaceTool, brass: SurfaceTool, at: Vector3, look: int) -> void:
-	P.lathe(china, [[0.24, 0.0, WHITE], [0.25, 0.02], [0.2, 0.06], [0.08, 0.1], [0.0, 0.1]], at, 18)
+	# (Ted, Dec 21: "clipping through the windowsill": the lowest plate is wider than the board has room for in front of the
+	# screen's middle post, and stood at the very height of the window's inside ledge, 14 cm deep. Its foot is a taller
+	# pedestal now, TOWER_LIFT more, so the plate and its cupcakes stand well clear over the ledge.)
+	P.lathe(china, [[0.24, 0.0, WHITE], [0.25, 0.02], [0.18, 0.055], [0.075, 0.1 + TOWER_LIFT], [0.0, 0.1 + TOWER_LIFT]], at, 18)
+	at += Vector3.UP * TOWER_LIFT
 	var tiers := [[0.46, 0.12, 14], [0.35, 0.44, 11], [0.24, 0.74, 8]]   # (Quirky, Dec 7: twice the cupcakes, 34 with the top one)
 	P.lathe(brass, [[0.0, 0.09, GOLD], [0.05, 0.09], [0.042, 0.15], [0.064, 0.22], [0.036, 0.3], [0.032, 0.42], [0.036, 0.6], [0.03, 0.7],
 			[0.028, 0.96], [0.055, 0.98], [0.0, 0.995]], at, 10)
