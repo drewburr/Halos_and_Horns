@@ -2,7 +2,7 @@
 # first time, in one frame: 88 kinds on Battleground, 1.8 s of standing still right as the loading screen went (and for
 # a host, the connection with it). Every kind keeps its meshes, so a kind made once costs next to nothing after.
 # Nothing in the game hangs on this: what is made here is thrown away, and a kind not made yet is made by the round
-# as before. (tests/test_props_ahead.gd: the round's props come out the same.)
+# as before. (tests/test_map_same.gd: the round's props come out the same.)
 #   main._map_work            behind the loading screen or the quiet menus, on a worker: `make`
 #   main._process             in the menus and the lobby, one kind now and then (guests' maps, changed maps): `tick`
 # (No class_name: use it through `const PropsAhead = preload("res://scripts/props_ahead.gd")`.)
