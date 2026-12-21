@@ -196,6 +196,11 @@ func _take() -> void:
 		_held.append(ev)
 		if ev[0] == "data" and ev[3] != 0:
 			_loose += 1
+	# A host alone in the room is sent no events at all, only the relay's answers to ENet's pings (two a second): for a
+	# host those count too. (Dec 21: "nothing came through for 10987 seconds" was just how long the room had been open.)
+	# Not for a joined player: there quiet means the host's game, which the relay's answers say nothing about.
+	if client.is_host and client._conn != null and client._conn.pop_statistic(ENetConnection.HOST_TOTAL_RECEIVED_PACKETS) > 0:
+		heard_ms = Time.get_ticks_msec()
 	client.flush()
 	if _loose > MAX_LOOSE and not client.is_host:
 		var kept := []
