@@ -102,6 +102,7 @@ func _refresh_bodies() -> void:
 # (Dec 18: nothing is drawn until the whole set stands. Drawn part by part, each part's new shaders were compiled one lot
 # after another with the game stopped; added undrawn, the graphics driver works on all of them at once.)
 var _built := false
+var _held := false   # a loading screen covers it (main._when_map_ready): the 3D isn't drawn meanwhile
 
 
 func _wanted() -> bool:
@@ -116,7 +117,7 @@ func showing() -> bool:
 func _set_on(on: bool) -> void:
 	_on = on
 	visible = on
-	_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
+	_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on and not _held else SubViewport.UPDATE_DISABLED
 	stage.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
 	main.get_viewport().disable_3d = on
 	if on:
@@ -151,6 +152,13 @@ func _place_logo(s: Vector2, right_edge: float) -> void:
 		left = right_edge - h * TitleArt.WORDMARK_ASPECT
 	_logo.position = Vector2(left, s.y * LOGO_TOP)
 	_logo.size = Vector2(h * TitleArt.WORDMARK_ASPECT, h)
+
+
+# Covered by a loading screen (Dec 20): drawing the set nobody sees only took time from the map being built.
+func hold(on: bool) -> void:
+	_held = on
+	if _on:
+		_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED if on else SubViewport.UPDATE_ALWAYS
 
 
 # The logo's entrance: letters rise into place, the halo drops on, the horns grow.

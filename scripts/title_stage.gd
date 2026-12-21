@@ -10,6 +10,8 @@ const GroundBlock = preload("res://scripts/ground_block.gd")
 const Backdrop = preload("res://scripts/backdrop.gd")
 const PropLib = preload("res://scripts/prop_library.gd")
 const Effects = preload("res://scripts/effects.gd")
+const FrameProbe = preload("res://scripts/frame_probe.gd")
+const OffMain = preload("res://scripts/off_main.gd")
 
 var still := false                  # a still picture (make_splash): no drifting, no gags
 var angel: Node3D
@@ -131,10 +133,32 @@ func _ready() -> void:
 		add_child(_pumpkin)
 
 
-# The set itself (ground, hills, chapel, Den), a piece per frame or two, so the loading screen keeps moving while it's
-# built (main's "title" startup step awaits this).
+# The set itself (ground, hills, chapel, Den), each part built on a worker thread (OffMain.run) and put in on the
+# main thread, so the loading screen keeps moving while it is built (main's "title" startup step awaits this). (Dec 20:
+# built here, the chapel and the Den held the loading screen still for 0.4 and 0.8 s each.)
 func build_set() -> void:
 	_beat_ms = Time.get_ticks_msec()
+	var ground: Node3D = await OffMain.run(_make_ground, "title ground")
+	add_child(ground)
+	await _beat("ground")
+	add_child(await OffMain.run(func(): return Backdrop.make("hills", 40.0, "splash", 0.0), "title hills"))
+	await _beat("backdrop")
+	var chapel: Node3D = await OffMain.run(func(): return HollowBuildings.make("chapel", 0), "title chapel")
+	chapel.position = CHAPEL_AT
+	chapel.rotation_degrees.y = CHAPEL_YAW
+	add_child(chapel)
+	await _beat("chapel")
+	var den: Node3D = await OffMain.run(func(): return HollowBuildings.make("den", 0), "title den")
+	den.position = DEN_AT
+	den.rotation_degrees.y = DEN_YAW
+	add_child(den)
+	await _beat("den")
+
+
+# The ground under the set (off the main thread: not in the tree yet).
+static func _make_ground() -> Node3D:
+	var holder := Node3D.new()
+	holder.name = "Ground"
 	var base := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(400, 400)
@@ -143,26 +167,14 @@ func build_set() -> void:
 	bm.albedo_color = Color(0.3, 0.36, 0.24)
 	base.material_override = bm
 	base.position.y = LAND_TOP - 0.2   # (under the blocks' bottoms: never level with any face)
-	add_child(base)
+	holder.add_child(base)
 	# (a block's position is its bottom: each is 0.1 thick, set so its top is PATH_TOP / LAND_TOP)
 	for g in [["grass", Vector3(-30, LAND_TOP - 0.1, -20), Vector3(60, 0.1, 80)], ["hell_cinders", Vector3(30, LAND_TOP - 0.1, -20), Vector3(60, 0.1, 80)],
 			["earth", Vector3(0, PATH_TOP - 0.1, -10), Vector3(PATH_HALF * 2.0, 0.1, 60)]]:
 		var gb := GroundBlock.make(g[0], g[2])
 		gb.position = g[1]
-		add_child(gb)
-	await _beat("ground")
-	add_child(Backdrop.make("hills", 40.0, "splash", 0.0))
-	await _beat("backdrop")
-	var chapel := HollowBuildings.make("chapel", 0)
-	chapel.position = CHAPEL_AT
-	chapel.rotation_degrees.y = CHAPEL_YAW
-	add_child(chapel)
-	await _beat("chapel")
-	var den := HollowBuildings.make("den", 0)
-	den.position = DEN_AT
-	den.rotation_degrees.y = DEN_YAW
-	add_child(den)
-	await _beat("den")
+		holder.add_child(gb)
+	return holder
 
 
 var _beat_ms := 0
@@ -201,8 +213,10 @@ static func ground_y(p: Vector3) -> float:
 
 
 func _beat(what: String) -> void:
+	FrameProbe.note("")
 	print("title stage: %s %d ms" % [what, Time.get_ticks_msec() - _beat_ms])
 	await get_tree().process_frame
+	FrameProbe.note("title after " + what)
 	_beat_ms = Time.get_ticks_msec()
 
 
