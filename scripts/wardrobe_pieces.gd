@@ -230,6 +230,8 @@ static func source_hash(j: Dictionary) -> String:
 	var all := PackedStringArray(["style %d" % STYLE, "show %s" % show])
 	if show == "head":
 		all.append("head style %d" % HEAD_STYLE)
+	if role == "demon" and show in ["upper", "all"]:
+		all.append("wings open")   # (Dec 20: outfit_thumbs.gd shoot)
 	for n in names:
 		all.append(n)
 		all.append(_source(n))

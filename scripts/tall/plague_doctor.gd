@@ -728,6 +728,7 @@ const T_WRIST := 2.0 / 3.0
 static func wings(_skin := "") -> Node3D:
 	var n := Node3D.new()
 	n.name = "Wings"
+	n.set_meta("fold", {"back": 0.08})   # (shut, wing_fold.gd: clear of his tail's root)
 	var mat := K.material("plague_doctor_wing", WING_SHADER.replace("$NOISE", PL.NOISE).replace("$CONSTS", PL.consts()))
 	for side: float in [-1.0, 1.0]:
 		var wing := Node3D.new()

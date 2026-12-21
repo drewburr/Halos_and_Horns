@@ -56,6 +56,7 @@ var anim: AnimationPlayer
 var wings: Node3D
 var role := "angel"
 var flying := false              # set by whoever owns it (demons flying)
+var wings_open := false          # the Wardrobe's: a demon's wings spread to be seen (in the game they shut standing still)
 var crouching := false           # sneaking: knees bent, low and leaning (crouch_modifier.gd)
 var _crouch: Node
 var tall := false                 # a tall body (scripts/tall_rig.gd): set before setup()

@@ -246,14 +246,15 @@ static func _tube(st: SurfaceTool, pts: Array, radii: Array, col: Color, m: Vect
 				for k in order:
 					st.set_color(q[k][1])
 					st.add_vertex(q[k][0])
-	# close the thick end (the shoulder root, inside the body anyway) with a cap
+	# close the thick end with a cap, facing out as the sides do (Dec 20: it faced in, so the wrist's knuckle showed
+	# hollow from above on the shut wing)
 	if radii[0] > 0.0:
 		var c0: Vector3 = pts[0] * m
 		for j in sides:
 			var pa: Vector3 = rings[0][j][0]
 			var pb: Vector3 = rings[0][j + 1][0]
 			var tdir: Vector3 = (pts[0] - pts[1]) * m
-			var order := [c0, pa, pb] if (pa - c0).cross(pb - c0).dot(tdir) > 0.0 else [c0, pb, pa]
+			var order := [c0, pa, pb] if (pa - c0).cross(pb - c0).dot(tdir) < 0.0 else [c0, pb, pa]
 			for p in order:
 				st.set_color(col)
 				st.add_vertex(p)

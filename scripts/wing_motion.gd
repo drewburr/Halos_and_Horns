@@ -21,6 +21,8 @@
 # trailing edge turned back, so the wing faces the air), and the elbow and wrist folds, the twist toward the tip and the
 # feathers' trail. Blended from:
 #   standing about    folded, breathing; now and then a settle (a small lift, a rustle of the feathers) or a stretch
+#                     (demons: SHUT down the back, standing and crouched: wing_fold.gd's shape, raised by _fold; open in
+#                     the Wardrobe, rig.wings_open)
 #   on the move       folded in tight and tucked (crouching: tighter and lower), the feathers stirring with the speed
 #   in the air        spread and gliding, a slow soar; a fast drop sweeps them up and back
 #   flying (demons)   steady beats: a downstroke spread wide with the leading edge pitched down, an upstroke folded at
@@ -30,6 +32,7 @@
 # deeper fold on the upstroke, the fingers closing, the skin billowing.
 extends RefCounted
 
+const WingFold = preload("res://scripts/wing_fold.gd")
 const META := "wing_rig"
 
 # Bursts (Ted, Dec 6: "make the wings of angels flap a bit, when they jump, or especially when a dash or holy leap are
@@ -45,8 +48,13 @@ const PARENT := [-1, 0, 0, 2, 2, 4]
 enum { B_ARM, B_ARM_T, B_FORE, B_FORE_T, B_HAND, B_HAND_T }
 enum { P_SWEEP, P_LIFT, P_PITCH, P_ELBOW, P_WRIST, P_TWIST, P_TRAIL }
 const NP := 7
-# A demon standing still (sweep, lift, pitch, elbow, wrist): _ground_pose
-static var CLOSED := [1.1, -0.2, 0.05, 1.6, 2.0]   # (Dec 20: picked from four tried on the dragon, Krampus, Frost Demon, Gloat Imp)
+# A demon standing or crouched: its wings are shut (Ted, Dec 19). The joints only go about where the run has them; the
+# folding itself is wing_fold.gd's shape, raised by _fold (sweep, lift, pitch, elbow, wrist).
+const SHUT := [0.82, -0.06, 0.05, 0.5, 0.7]
+# Fins built in sections (Deep Lure's lionfish fans: no shape, the joints alone shut them, each fan sliding over the next)
+const SHUT_FINS := [1.13, -0.2, 0.05, 1.68, 2.12]
+# ...and standing in the Wardrobe: spread wide to be seen
+const OPEN := [0.42, 0.16, 0.04, 0.05, 0.05]
 
 static var _skinned_cache := {}
 
@@ -86,6 +94,11 @@ var _chest_mean := Quaternion.IDENTITY
 var _to_model := Basis.IDENTITY
 var _model_known := false
 var _started := false
+var _fold := 0.0                   # how shut a demon's wings are (0 open .. 1 wing_fold.gd's shape)
+var _fold_set := -1.0              # ...as last given to the meshes
+var _shown_open := false
+var _fins := false                 # no wing here can take that shape: SHUT_FINS
+var _rustle := 0.0                 # a shut wing easing open a crack (the settle)
 var _jointed := false
 
 
@@ -285,6 +298,7 @@ func _init(rig_node: Node, wings_node: Node3D) -> void:
 		_wings.append(entry)
 	if not styled:
 		_style = "rigid"
+	_fins = not _wings.any(func(e): return e.has("tagged") or (e.has("chain") and e["chain"]["kind"] == "feather"))
 	var skel: Skeleton3D = rig_node.get("_sk") if rig_node else null
 	if skel:
 		_chest = skel.find_bone("chest")
@@ -317,9 +331,84 @@ func _make_joints() -> void:
 	for e in _wings:
 		if e.has("tagged"):
 			var sk := articulate(e["node"], e["side"])
+			if sk != null and _demon():
+				e["shut"] = _add_fold(e["node"], sk, e["side"])
 			if sk != null:
 				e["sk"] = sk
 				e["axes"] = sk.get_meta("axes")
+		elif e.has("chain") and _demon() and e["chain"]["kind"] == "feather":
+			e["shut"] = _add_feather_fold(e)
+
+
+# The shut wing's shape (wing_fold.gd) on a jointed wing's meshes, worked out in the SHUT pose. [the meshes that got it]
+func _add_fold(wing: Node3D, sk: Skeleton3D, side: float) -> Array:
+	var fit := WingFold.fit_of(wing.get_parent())
+	var p := _pose_of(SHUT[0], SHUT[1], SHUT[2], SHUT[3], SHUT[4])
+	var b := _shoulder(p)
+	_set_joints(sk, side, _joint_quats(sk.get_meta("axes"), p, b, NO_LAG, _style == "membrane"))
+	for i in 4:
+		var ft := sk.find_bone("finger%d_t" % i)
+		if ft >= 0:   # (wing_fold.gd close_fingers: each finger's far half turns as the hand's)
+			sk.set_bone_pose_rotation(ft, sk.get_bone_pose_rotation(B_HAND_T))
+	var poses := []
+	for i in sk.get_bone_count():
+		poses.append(sk.get_bone_global_pose(i) * sk.get_bone_global_rest(i).affine_inverse())
+	var out := []
+	for mi in sk.get_children():
+		if mi is MeshInstance3D and (mi as MeshInstance3D).mesh is ArrayMesh and mi.has_meta("wing_desc"):
+			var d: Array = mi.get_meta("wing_desc")
+			var overrides := []
+			for s in mi.get_surface_override_material_count():
+				overrides.append(mi.get_surface_override_material(s))
+			if not sk.has_meta("fold_bones"):
+				sk.set_meta("fold_bones", [WingFold.bones_of(d[0], d[1], fit), _mirror_basis(b, side)])
+			mi.mesh = WingFold.shaped(mi.mesh, d[0], d[1], side, fit, poses, _mirror_basis(b, side))
+			for s in mini(overrides.size(), mi.get_surface_override_material_count()):
+				mi.set_surface_override_material(s, overrides[s])
+			out.append(mi)
+	return out
+
+
+# The same for a wing of feathers in sections: each section's own mesh gets the shape.
+func _add_feather_fold(e: Dictionary) -> Array:
+	var ch: Dictionary = e["chain"]
+	var side: float = e["side"]
+	var wing: Node3D = e["node"]
+	var p := _pose_of(SHUT[0], SHUT[1], SHUT[2], SHUT[3], SHUT[4])
+	var b := _shoulder(p)
+	_turn_sections(ch, side, _joint_quats(ch["axes"], p, b, NO_LAG, false))
+	var m := Vector3(side, 1.0, 1.0)
+	var at := Transform3D(_mirror_basis(b, side) * (e["basis0"] as Basis), Vector3.ZERO)
+	var joints := [Vector3.ZERO, (ch["nodes"][1] as Node3D).position * m, ((ch["nodes"][1] as Node3D).position + (ch["nodes"][2] as Node3D).position) * m]
+	var far: Vector3 = wing.get_meta("hand_end", joints[2] + (joints[2] - joints[1]) * 0.6)
+	var fit := WingFold.fit_of(wing.get_parent())
+	var out := []
+	for k in 3:
+		var n: Node3D = ch["nodes"][k]
+		at = at * n.transform
+		for mi in n.get_children():
+			if mi is MeshInstance3D and (mi as MeshInstance3D).mesh is ArrayMesh:
+				mi.mesh = WingFold.feathers(mi.mesh, k, joints, far, side, fit, at * (mi as MeshInstance3D).transform)
+				out.append(mi)
+	return out
+
+
+const NO_LAG := [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, 0.0]
+
+
+static func _turn_sections(ch: Dictionary, side: float, q: Array) -> void:
+	# (no feather twins here: the arm takes a little of the trailing flutter, the hand half the tip's lag)
+	var arm_q: Quaternion = Quaternion.IDENTITY.slerp(q[0], 0.5)
+	var hand_q: Quaternion = (q[3] as Quaternion) * Quaternion.IDENTITY.slerp(q[4], 0.6)
+	var turns := [arm_q, q[1], hand_q]
+	for i in 3:
+		(ch["nodes"][i] as Node3D).basis = Basis(_mirror_q(turns[i], side)) * (ch["basis0"][i] as Basis)
+
+
+static func _set_joints(sk: Skeleton3D, side: float, q: Array) -> void:
+	sk.set_bone_pose_rotation(B_ARM, Quaternion.IDENTITY)
+	for i in 5:
+		sk.set_bone_pose_rotation([B_ARM_T, B_FORE, B_FORE_T, B_HAND, B_HAND_T][i], _mirror_q(q[i], side))
 
 
 # A wing built in span sections instead (lightkeeper.gd, deeplure.gd): "Arm" under the wing node, its child "Forearm"
@@ -390,6 +479,10 @@ static func articulate(wing: Node3D, side: float) -> Skeleton3D:
 			mi.set_surface_override_material(s, overrides[s])
 		mi.skin = skin
 		mi.skeleton = NodePath("..")
+		if desc["kind"] == "membrane":
+			mi.set_meta("wing_desc", [desc, sc.x])
+	if wing.has_meta("close_fingers"):
+		WingFold.close_fingers(sk, side, desc, sc.x)
 	return sk
 
 
@@ -416,7 +509,23 @@ static func _skinned(src: Mesh, desc: Dictionary, side: float, xf: Transform3D) 
 		if desc["kind"] == "feather":
 			wts = _feather_weights(right, arr[Mesh.ARRAY_INDEX], j, span)
 		else:
-			wts = _membrane_weights(right, j, desc.get("fingers", []), span)
+			# (each place once: the triangles share few points)
+			var seen := {}
+			var once := PackedVector3Array()
+			var at := PackedInt32Array()
+			at.resize(n)
+			for i in n:
+				var k = seen.get(right[i])
+				if k == null:
+					k = once.size()
+					seen[right[i]] = k
+					once.append(right[i])
+				at[i] = k
+			var w1 := _membrane_weights(once, j, desc.get("fingers", []), span)
+			wts = []
+			wts.resize(n)
+			for i in n:
+				wts[i] = w1[at[i]]
 		var bones := PackedInt32Array()
 		var weights := PackedFloat32Array()
 		bones.resize(n * 4)
@@ -694,11 +803,19 @@ func update(delta: float, grounded: bool, own: bool, pos: Vector3) -> void:
 		target = _mix(target, _beat_pose(_phase, amp, bat), beat_w)
 	# smoothing (quick while beating: the beat itself is the motion)
 	var follow := minf(1.0, delta * (30.0 if beat_w > 0.05 else 12.0))
+	if _show_open() != _shown_open:
+		_shown_open = not _shown_open
+		_started = false   # (at once: a picture is taken a few frames later)
 	if not _started:
 		_started = true
 		follow = 1.0
 	for i in NP:
 		_pose[i] = lerpf(_pose[i], target[i], follow)
+	if _demon():
+		# (shut standing about and crouched, open on the move, in the air, beating: the same weights as the pose's)
+		var shut := 0.0 if _show_open() else lerpf(1.0 - _move_w, 1.0, _tuck_w) * (1.0 - _air_w) * (1.0 - beat_w)
+		_fold = lerpf(_fold, shut * (1.0 - _rustle), follow)
+		_shut_wings()
 	_remember(delta)
 	# the shoulders, and the joints
 	var calm := _calm_basis(delta, grounded and not flying)
@@ -714,19 +831,11 @@ func update(delta: float, grounded: bool, own: bool, pos: Vector3) -> void:
 		node.basis = calm * _mirror_basis(b, side) * (e["basis0"] as Basis)
 		if e["sk"] != null:
 			var q := _joint_quats(e["axes"], p, b, lag, bat)
-			var sk: Skeleton3D = e["sk"]
-			sk.set_bone_pose_rotation(B_ARM, Quaternion.IDENTITY)
-			for i in 5:
-				sk.set_bone_pose_rotation([B_ARM_T, B_FORE, B_FORE_T, B_HAND, B_HAND_T][i], _mirror_q(q[i], side))
+			_set_joints(e["sk"], side, q)
 		elif e.has("chain"):
 			var ch: Dictionary = e["chain"]
 			var q := _joint_quats(ch["axes"], p, b, lag, bat)
-			# (no feather twins here: the arm takes a little of the trailing flutter, the hand half the tip's lag)
-			var arm_q: Quaternion = Quaternion.IDENTITY.slerp(q[0], 0.5)
-			var hand_q: Quaternion = (q[3] as Quaternion) * Quaternion.IDENTITY.slerp(q[4], 0.6)
-			var turns := [arm_q, q[1], hand_q]
-			for i in 3:
-				(ch["nodes"][i] as Node3D).basis = Basis(_mirror_q(turns[i], side)) * (ch["basis0"][i] as Basis)
+			_turn_sections(ch, side, q)
 		if e.has("pair"):
 			# the upper pair a touch ahead of the shoulder, the lower one trailing it (the stroke and sweep as the wing
 			# sees them, as for the joints' lag)
@@ -739,6 +848,18 @@ func update(delta: float, grounded: bool, own: bool, pos: Vector3) -> void:
 				var k := -0.35 if i == 0 else 1.1
 				var q := Quaternion(stroke_ax, clampf(behind.x * k, -0.45, 0.45)) * Quaternion(sweep_ax, clampf(-behind.y * k, -0.3, 0.3))
 				(pr["nodes"][i] as Node3D).basis = Basis(_mirror_q(q, side)) * (pr["basis0"][i] as Basis)
+
+
+# The shape on the wings, as shut as they are now (only when it changes).
+func _shut_wings() -> void:
+	if absf(_fold - _fold_set) < 0.001:
+		return
+	_fold_set = _fold if _fold > 0.001 else 0.0
+	for e in _wings:
+		for mi: MeshInstance3D in e.get("shut", []):
+			mi.set_blend_shape_value(0, _fold_set)
+		if e["sk"] != null:
+			(e["sk"] as Skeleton3D).set_meta("shut", _fold_set)
 
 
 static func _mix(a: PackedFloat32Array, b: PackedFloat32Array, k: float) -> PackedFloat32Array:
@@ -759,9 +880,18 @@ func _pose_of(sweep: float, lift: float, pitch: float, elbow: float, wrist: floa
 	return PackedFloat32Array([sweep, lift, pitch, elbow, wrist, twist, trail])
 
 
-# Wings that stay shut standing still: a demon's own body (a possessed prop has no wings to drive).
-func _closed() -> bool:
+# Demons' wings shut when they stand still or crouch (Ted, Dec 19); angels' never do.
+func _demon() -> bool:
 	return rig != null and str(rig.get("role")) == "demon"
+
+
+# The Wardrobe shows them open (Ted, Dec 20: "so you can see what they're supposed to look like").
+func _show_open() -> bool:
+	return rig != null and rig.get("wings_open") == true
+
+
+func _closed() -> bool:
+	return _demon() and not _show_open()
 
 
 # Standing about (folded, breathing, a settle or a stretch now and then), on the move (folded in tight), crouching
@@ -773,17 +903,23 @@ func _ground_pose(delta: float, speed: float) -> PackedFloat32Array:
 	if _closed():
 		# (Ted, Dec 19: "all of them should stay closed wings when stationary": a demon standing about keeps its wings
 		# folded and tucked, breathing; they open when it moves, jumps or flies, as before)
-		var c := CLOSED
-		idle = _pose_of(c[0], c[1] + 0.02 * breath, c[2], c[3] + 0.03 * breath, c[4] + 0.03 * breath, 0.0, 0.02 * breath)
+		idle = _pose_of(SHUT[0], SHUT[1] + 0.016 * breath, SHUT[2] + 0.012 * breath, SHUT[3], SHUT[4])
+		if _fins:
+			idle = _pose_of(SHUT_FINS[0], SHUT_FINS[1] + 0.02 * breath, SHUT_FINS[2], SHUT_FINS[3] + 0.03 * breath, SHUT_FINS[4] + 0.03 * breath, 0.0, 0.02 * breath)
+	elif _demon():
+		idle = _pose_of(OPEN[0], OPEN[1] + 0.03 * breath, OPEN[2], OPEN[3] + 0.03 * breath, OPEN[4] + 0.03 * breath, 0.0, 0.02 * breath)
 	var run := _pose_of(0.82, -0.06, 0.05, 0.42 if not bat else 0.5, 0.55 if not bat else 0.7, 0.0,
 			0.06 + 0.05 * sin(_t * TAU * 5.5) * smoothstep(2.0, 9.0, speed))
 	var tuck := _pose_of(0.9, -0.22, 0.02, 0.55 if not bat else 0.62, 0.7 if not bat else 0.85, 0.0, 0.02)
 	if _closed():
-		tuck = _pose_of(CLOSED[0], CLOSED[1] - 0.1, CLOSED[2], CLOSED[3], CLOSED[4], 0.0, 0.02)   # (crouched: as shut, lower)
+		tuck = _pose_of(SHUT[0], SHUT[1], SHUT[2], SHUT[3], SHUT[4])
+		if _fins:
+			tuck = _pose_of(SHUT_FINS[0], SHUT_FINS[1] - 0.06, SHUT_FINS[2], SHUT_FINS[3], SHUT_FINS[4], 0.0, 0.02)
 	idle = _mix(idle, run, _move_w)
 	idle = _mix(idle, tuck, _tuck_w)
 	# a settle or a stretch, standing still
 	_side_pose = [_zero(), _zero()]
+	_rustle = 0.0
 	var still := 1.0 - _move_w
 	_event_in -= delta
 	if _event == "" and _event_in <= 0.0:
@@ -805,8 +941,12 @@ func _ground_pose(delta: float, speed: float) -> PackedFloat32Array:
 				# a small lift and half-open, a rustle of the feathers, settling back
 				var up := sin(PI * minf(f / 0.55, 1.0))
 				var env := smoothstep(0.0, 0.25, f) * (1.0 - smoothstep(0.6, 1.0, f))
-				add = _pose_of(-0.08 * env, 0.14 * up, 0.04 * env, -0.12 * env, -0.18 * env, 0.0,
-						0.1 * sin(_event_t * TAU * 9.0) * smoothstep(0.3, 0.45, f) * (1.0 - smoothstep(0.75, 1.0, f)))
+				var shake := sin(_event_t * TAU * 9.0) * smoothstep(0.3, 0.45, f) * (1.0 - smoothstep(0.75, 1.0, f))
+				add = _pose_of(-0.08 * env, 0.14 * up, 0.04 * env, -0.12 * env, -0.18 * env, 0.0, 0.1 * shake)
+				if _closed() and not _fins:
+					# (shut: a small shrug, the fingers easing open a crack and closing again)
+					add = _pose_of(0.0, 0.05 * up, 0.03 * up, 0.0, 0.0)
+					_rustle = maxf(0.0, 0.09 * up + 0.012 * shake) * still
 			else:
 				# the stretch: out and up, held, one slow beat, folded back with a shake
 				var open := smoothstep(0.0, 0.3, f) * (1.0 - smoothstep(0.72, 0.95, f))
