@@ -4,11 +4,12 @@
 #     crown and its own blessing/flame; skin ignored) of a character listed in BONUSES, worn on that character's team.
 #   - **Never stacks:** five players in the Infernal Dragon set give its bonus once. Different sets combine
 #     (their numbers multiply / add).
-#   - **For the round:** worked out once, as the round starts, from who starts on each team. Players caught, joining
-#     or changing outfit later don't change it.
-#   - **The host decides** (`compute` in net_game.start_round, or the practice game from the player's own outfit) and
-#     sends the list of set ids with the round start (net_game `s_set_bonuses`, right after `s_rules`), so every game
-#     uses the same numbers. Nothing in it says who wears what: just which sets are in play.
+#   - **What is worn now** (Ted, Dec 20: "the effects should always stay current with who is wearing which outfit.
+#     Otherwise, people could stack buffs easily"; it used to be fixed for the round as it started): worked out as the
+#     round starts and again whenever somebody changes outfit, is caught, joins or leaves.
+#   - **The host decides** (`compute` in net_game._sets_worn, or the practice game from the player's own outfit) and
+#     sends the list of set ids with the round start (net_game `s_set_bonuses`, right after `s_rules`) and at each
+#     change, so every game uses the same numbers. Nothing in it says who wears what: just which sets are in play.
 #   - **Where the numbers go:** through the helpers that already carry the Custom rules (Skills.cooldown,
 #     Skills.<reach>(), PowerUps.duration / burst_radius / vanish_time / heal_amount): `mult(key)` and `plus(key)`.
 #     A bonus on the other team's skill (Water Elemental: angels' dash punch) is just a number on that skill.
@@ -16,7 +17,7 @@
 #     shimmer where an invisible demon (in its own form, never a disguised one) is within SAINT_RANGE, sent to that
 #     player alone as rough places, no ids (`shimmer_plan`); and demons' minions that come within LANTERN_RADIUS of a
 #     Lantern Guide's wearer dissipate (`lantern_spots`).
-#   - The HUD lists the round's bonuses by set name for a few seconds as it starts (`main_tick`).
+#   - The HUD lists the bonuses by set name for a few seconds as the round starts and when they change (`main_tick`).
 # Every number is a first guess (Ted: "Every number is a first guess"). Rule: GameRules "set_bonuses" (General tab).
 # (No class_name: use it through `const SetBonuses = preload("res://scripts/set_bonuses.gd")`.)
 extends RefCounted
@@ -61,7 +62,7 @@ const LANTERN_RADIUS := 6.0       # m: minions this near a Lantern Guide's weare
 const HUD_TIME := 10.0            # s the list stays up as a round starts...
 const HUD_FADE := 1.5             # ...and fades in / out this fast (alpha a second)
 
-static var active: Array = []     # character ids in play this round (same on every game: the host's list)
+static var active: Array = []     # character ids in play right now (same on every game: the host's list)
 
 static var _hud: Label
 static var _hud_left := 0.0
@@ -245,7 +246,7 @@ static func _tick_hud(main, delta: float) -> void:
 	var in_round: bool = main.state == main.State.HIDING or main.state == main.State.HUNTING
 	if _hud_left > 0.0 and in_round:
 		_hud_left -= delta
-		_hud.text = "Set bonuses this round:\n" + "\n".join(lines())
+		_hud.text = "Set bonuses now:\n" + "\n".join(lines())
 	var want := 0.9 if _hud_left > 0.0 and in_round and not active.is_empty() else 0.0
 	_hud.modulate.a = move_toward(_hud.modulate.a, want, HUD_FADE * delta)
 	_hud.visible = _hud.modulate.a > 0.0

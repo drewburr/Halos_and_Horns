@@ -1849,6 +1849,17 @@ func set_outfits(o: Dictionary, now := true) -> void:
 		_apply_own_look()
 	if net:
 		net.send_outfits(outfits)
+	elif mode == "practice" and state != State.LOBBY:
+		set_bonuses_changed(SetBonuses.compute([[role, outfits[role]]]))   # (practice: only our own outfit wears a set)
+
+
+# The full sets in play changed (or a round begins): the numbers, the line on screen and the list under the roster.
+func set_bonuses_changed(list) -> void:
+	if state in [State.HIDING, State.HUNTING] and SetBonuses.clean(list) == SetBonuses.active:
+		return   # (nothing new: the line on screen isn't shown again)
+	SetBonuses.set_active(list)
+	if scoreboard_panel.visible:
+		_fill_aura_list()
 
 
 # Your body in its new look once it's built (scripts/body_builder.gd): the one you have stays on till then.
@@ -6684,7 +6695,7 @@ func _fill_aura_list() -> void:
 		return
 	_scoreboard_auras.add_child(HSeparator.new())
 	var title := Label.new()
-	title.text = "AURA EFFECTS THIS ROUND"
+	title.text = "AURA EFFECTS RIGHT NOW"
 	title.add_theme_font_size_override("font_size", 20)
 	title.add_theme_color_override("font_color", Color(0.85, 0.8, 1.0))
 	_scoreboard_auras.add_child(title)
@@ -6700,7 +6711,7 @@ func _fill_aura_list() -> void:
 			_scoreboard_auras.add_child(l)
 	if rows.is_empty():
 		var none := Label.new()
-		none.text = "None: nobody started the round in a full set that gives one."
+		none.text = "None: nobody is wearing a full set that gives one."
 		none.add_theme_color_override("font_color", Color(0.75, 0.75, 0.8))
 		_scoreboard_auras.add_child(none)
 

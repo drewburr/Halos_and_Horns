@@ -41,7 +41,7 @@ fi
 for n in Ava Ben Cal Dee; do
 	extra=""
 	[ "$n" = "Dee" ] && extra="--cheat=teleport,fly --skills=teleport,fly"
-	[ "$n" = "Ava" ] && extra="--skills=cherub,vacuum --say=hello_everyone --cheat=claim --wear-set=GlassSaint"
+	[ "$n" = "Ava" ] && extra="--skills=cherub,vacuum --say=hello_everyone --cheat=claim --wear-set=GlassSaint --swap-look"
 	[ "$n" = "Cal" ] && extra="--skills=dash,leap"
 	[ "$n" = "Ben" ] && extra="--skills=${BEN_SKILLS:-fire,minion} --sayteam=demons_only_secret --kaboom --wear-set=InfernalDragon"
 	timeout 240 "$GODOT" --headless -- --join=$JOIN $NET --name=$n --autobot --quit-after-round $extra > "$OUT/$n.log" 2>&1 &
@@ -85,6 +85,12 @@ fi
 check "set bonuses: the host found Ava's Saint set and Ben's Dragon set (once each)" "grep -q 'set bonuses: GlassSaint, InfernalDragon$' '$OUT/host.log'"
 for n in Ava Ben Cal Dee; do
 	check "...and $n's game got the same list" "grep -q '\[net\] set bonuses: GlassSaint, InfernalDragon$' '$OUT/$n.log'"
+done
+# Ava changes out of the Saint set 4 s into the round: its bonus goes with it, on every game (Ted, Dec 20). (Ben's
+# Dragon may have been caught by then on a slow PC: then there's none left.)
+check "Ava changed outfit mid-round and the host dropped the Saint's bonus" "grep -q 'BOT Ava: changing outfit' '$OUT/Ava.log' && grep -qE 'set bonuses now: (InfernalDragon|none)$' '$OUT/host.log'"
+for n in Ava Ben Cal Dee; do
+	check "...and $n's game heard" "grep -qE '\[net\] set bonuses: (InfernalDragon|none)$' '$OUT/$n.log'"
 done
 check "everyone gets everyone's outfits" "grep -q 'outfits for [1-9]' '$OUT/Ava.log'"
 check "the roster shows chosen skills" "grep -q 'Ava(angel,[0-9]*ms,Alarm Cherub+Vacuum Orb)' '$OUT/Ben.log'"

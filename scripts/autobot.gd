@@ -82,6 +82,16 @@ func _physics_process(delta: float) -> void:
 				_used["give-sense"] = true
 				main.give_powerup(id, "sense", Vector3.ZERO)
 				break
+	# Change outfit 4 s into the round, while the demons hide (the bots' hunts can be over in a second or two) (--swap-look: out of the full set --wear-set put us in; the bonuses must follow).
+	if options.has("swap-look") and not _used.has("swap-look") and main.net \
+			and main.state in [main.State.HIDING, main.State.HUNTING] and _worn_time > 4.0:
+		_used["swap-look"] = true
+		log_line("changing outfit")
+		var plain: Dictionary = main.outfits.duplicate(true)
+		for team in ["angel", "demon"]:
+			plain[team] = main.Characters.default_outfit(team)
+		main.set_outfits(plain)
+	_worn_time = _worn_time + delta if main.state in [main.State.HIDING, main.State.HUNTING] else 0.0
 	# Quit a couple of seconds after the round ends (--quit-after-round).
 	if main.state == main.State.ENDED and not _logged_end:
 		_logged_end = true

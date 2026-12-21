@@ -305,6 +305,7 @@ func _on_peer_disconnected(id: int) -> void:
 		for other in _client_ids():
 			s_remove.rpc_id(other, rec["eid"])
 		_broadcast_count()
+		_refresh_set_bonuses()
 		_check_round_over()
 	_broadcast_lobby()
 
@@ -545,8 +546,8 @@ func start_round() -> void:
 	phase = "hiding"
 	phase_time = 3.0 if test_round else hide_time   # (a test round from Creative skips the wait)
 	looks = _looks()   # (before the host's own copies of everyone are made: built once, in the right look)
-	# (full-set team bonuses: from who starts on which team, for the whole round; sent with the round start)
-	SetBonuses.set_active(SetBonuses.compute(ids.map(func(i): return [peers[i]["role"], peers[i].get("outfits", _clean_outfits({}))[peers[i]["role"]]])))
+	# (full-set team bonuses: from who wears what on which team; sent with the round start, and again whenever it changes)
+	SetBonuses.set_active(_sets_worn())
 	print("[host] set bonuses: %s" % (", ".join(SetBonuses.active) if not SetBonuses.active.is_empty() else "none"))
 	for id in ids:
 		_send_round_start(id)
@@ -724,7 +725,7 @@ func s_powers(list: Array) -> void:
 # The round's full-set team bonuses (set_bonuses.gd): which sets are in play, nothing about who wears them.
 @rpc("authority", "call_remote", "reliable")
 func s_set_bonuses(list: Array) -> void:
-	SetBonuses.set_active(list)
+	main.set_bonuses_changed(list)
 	print("[net] set bonuses: %s" % (", ".join(SetBonuses.active) if not SetBonuses.active.is_empty() else "none"))
 
 
@@ -903,7 +904,34 @@ func _looks() -> Dictionary:
 	return out
 
 
+# The full sets worn right now by everyone in the round, on the team they're on now (SetBonuses.compute's list).
+func _sets_worn() -> Array:
+	var worn := []
+	for id in peers:
+		var rec: Dictionary = peers[id]
+		if rec["in_round"] and rec["role"] != "":
+			worn.append([rec["role"], rec.get("outfits", _clean_outfits({}))[rec["role"]]])
+	return SetBonuses.compute(worn)
+
+
+# Someone changed outfit, changed sides, came or went: the bonuses follow what is worn now (Ted, Dec 20: "the effects
+# should always stay current with who is wearing which outfit. Otherwise, people could stack buffs easily"). Only the
+# list of sets goes out, as ever, never whose changed.
+func _refresh_set_bonuses() -> void:
+	if not is_host or not phase in ["hiding", "hunting"]:
+		return
+	var worn := _sets_worn()
+	if worn == SetBonuses.active:
+		return
+	print("[host] set bonuses now: %s" % (", ".join(worn) if not worn.is_empty() else "none"))
+	main.set_bonuses_changed(worn)
+	for id in _client_ids():
+		if peers[id]["in_round"]:
+			s_set_bonuses.rpc_id(id, worn)
+
+
 func _send_looks() -> void:
+	_refresh_set_bonuses()
 	var looks := _looks()
 	_apply_looks(looks)
 	for id in _client_ids():
