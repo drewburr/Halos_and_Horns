@@ -19,8 +19,8 @@ const Sfx = preload("res://scripts/sfx.gd")
 const Models = preload("res://scripts/models.gd")
 
 # How it carries (first guesses, nobody has heard them: clearly heard at 25 m, about 21 dB down; gone by 70 m;
-# and a handful at once, close by, well under full scale. All fifteen in one spot add up to 1.24 of it on the loudest
-# beat, measured on the stems, Dec 20: the twelve before were already at 1.10).
+# and a handful at once, close by, well under full scale. All fifteen in one spot add up to 0.71 of it on the loudest
+# beat, measured on the stems, Dec 21).
 const VOLUME_DB := -9.0
 const UNIT_SIZE := 10.0
 const MAX_DISTANCE := 70.0

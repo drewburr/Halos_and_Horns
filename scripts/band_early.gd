@@ -1,7 +1,7 @@
 # The band's older instruments (Ted, Dec 20: "How would you feel about adding bag-pipes to the instruments, as well as
 # one or two 'older' instruments like a lute or harpsichord or something?"): bagpipes, a lute lying on a cushion and a
 # wing-shaped harpsichord with its lid up. Built with band.gd's kit into its buckets ("part|material"); what they
-# play is in band_music.gd, their voices in band_voices.gd.
+# play is in band_music.gd, their recordings in assets/band.
 #
 # Moving parts (band.gd ANIMS): the pipes' bag is squeezed and lets go, the drones and the chanter riding on it; the
 # lute rocks on its round back in the cushion, its strings (three pairs of courses) shivering in turn; the

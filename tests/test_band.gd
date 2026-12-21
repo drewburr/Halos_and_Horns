@@ -4,8 +4,9 @@
 #   (add  -- --save=C:/some/folder  to also write every stem, and each song mixed, as .wav files to listen to)
 # Every instrument is a prop that fits its box, stays in the triangle budget, is listed under Music and has an
 # E action; the clock sums; every song has a part for every instrument on one tempo grid and one set of
-# chords; every stem renders the right length without clipping; and instruments switched on at different
-# moments are playing the same song at the same place, and stop when switched off.
+# chords; every stem renders the right length without clipping (the bagpipes', lute's and harpsichord's are shipped
+# recorded: they loop, start anywhere, and were made from the parts as they are now); and instruments switched on at
+# different moments are playing the same song at the same place, and stop when switched off.
 extends SceneTree
 
 const PropLib = preload("res://scripts/prop_library.gd")
@@ -14,6 +15,7 @@ const Band = preload("res://scripts/band.gd")
 const BandMusic = preload("res://scripts/band_music.gd")
 const Models = preload("res://scripts/models.gd")
 const PaletteCats = preload("res://scripts/palette_cats.gd")
+const BandParts = preload("res://tools/band_parts.gd")
 
 const PROP_TRIANGLES := 14000
 
@@ -48,6 +50,16 @@ func wait_for(ready: Callable, most := 12.0) -> bool:
 			return true
 		await physics_frame
 	return ready.call()
+
+
+# What a stem sounds like from `from` (s) on, as the mixer plays it: one frame for each of its own (the hair
+# over keeps a rounding from making it a shade less than one).
+func played(st: AudioStream, rate: int, from: float, frames_wanted: int) -> PackedVector2Array:
+	var pb := st.instantiate_playback()
+	pb.start(from)
+	var out := pb.mix_audio(AudioServer.get_mix_rate() / rate * 1.000001, frames_wanted)
+	pb.stop()
+	return out
 
 
 # Whether these are all sounding, on one song, within `near` seconds of each other.
@@ -230,6 +242,8 @@ func _run() -> void:
 	var mixes := {}
 	for s in songs:
 		for inst: String in BandMusic.INSTRUMENTS:
+			if inst in BandMusic.RECORDED:
+				continue
 			var ms0 := Time.get_ticks_msec()
 			var wav := BandMusic.render(inst, s)
 			slowest = maxi(slowest, Time.get_ticks_msec() - ms0)
@@ -264,22 +278,65 @@ func _run() -> void:
 				for i in BandMusic.FRAMES:
 					mix[i] += data.decode_s16(i * 2) / 32768.0
 				mixes[s] = mix
-	check(bad_stems.is_empty(), "all %d stems render: %.0f s each, mono, looping, as loud as it should sound beside the others, never clipping, never silent, no click at the loop %s" % [songs * BandMusic.INSTRUMENTS.size(), BandMusic.SONG_LENGTH, bad_stems.slice(0, 4)])
-	# the three that play from recordings: every note of theirs is there, or a semitone or two off at most
-	var Voices: GDScript = BandMusic.Voices
-	for inst: String in Voices.INSTS:
-		var tape: AudioStreamWAV = load("res://assets/band/%s.wav" % inst)
-		var far := []
-		for s in songs:
-			for e: Array in BandMusic.events(s, inst):
-				for m: int in e[2]:
-					if absi(int(Voices._near(inst, "", m)[1]) - m) > 3 and not m in far:
-						far.append(m)
-		var ends := 0
-		for at: Array in Voices.Bank.AT[inst].values():
-			ends = maxi(ends, int(at[0]) + int(at[1]))
-		check(tape != null and tape.format == AudioStreamWAV.FORMAT_16_BITS and tape.mix_rate == BandMusic.RATE and not tape.stereo and tape.data.size() == ends * 2 and far.is_empty(),
-				"%s: its recording is imported uncompressed and has a note near each one it plays %s" % [inst, far])
+	check(bad_stems.is_empty(), "all %d stems render: %.0f s each, mono, looping, as loud as it should sound beside the others, never clipping, never silent, no click at the loop %s" % [songs * (BandMusic.INSTRUMENTS.size() - BandMusic.RECORDED.size()), BandMusic.SONG_LENGTH, bad_stems.slice(0, 4)])
+	# the three that are shipped recorded (tools/band_stems.py): judged as the mixer plays them
+	const REC_RATE := 44100
+	var rec_frames := int(BandMusic.SONG_LENGTH) * REC_RATE
+	var made: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/band_stems.json"))
+	var stale := []
+	var bad_recorded := []
+	for s in songs:
+		for inst: String in BandMusic.RECORDED:
+			var nm := "%s_%s" % [BandMusic.SONGS[s]["id"], inst]
+			if made.get(nm, "") != BandParts.mark(inst, s):
+				stale.append(nm)
+			var st := BandMusic.recording(inst, s) as AudioStreamOggVorbis
+			if st == null:
+				bad_recorded.append("%s missing" % nm)
+				continue
+			var rate := st.packet_sequence.sampling_rate
+			var turn := played(st, REC_RATE, 0.0, rec_frames + 40000)   # (once round, and on into the next)
+			var heard := PackedFloat32Array()
+			heard.resize(rec_frames)
+			var peak := 0.0
+			var wide := 0.0
+			for i in rec_frames:
+				var f := turn[i]
+				heard[i] = f.x
+				peak = maxf(peak, absf(f.x))
+				wide = maxf(wide, absf(f.x - f.y))
+			var loud := BandMusic.loudness(heard, REC_RATE)
+			var seam := 0.0
+			for i in range(rec_frames - 40, rec_frames + 40):
+				seam = maxf(seam, absf(turn[i + 1].x - turn[i].x))
+			# (round again, and dropped in on at 20 s: the same sound, give or take the first moments of a start)
+			var again := 0.0
+			for i in range(2000, 40000):
+				again = maxf(again, absf(turn[rec_frames + i].x - turn[i].x))
+			var mid := played(st, REC_RATE, 20.0, 20000)
+			var dropped := 0.0
+			for i in range(2000, 20000):
+				dropped = maxf(dropped, absf(mid[i].x - turn[20 * REC_RATE + i].x))
+			if rate != REC_RATE or absf(st.get_length() - BandMusic.SONG_LENGTH) > 0.5 / REC_RATE or not st.loop or st.loop_offset != 0.0 or wide > 0.0001 \
+					or peak >= 0.98 or absf(loud - float(BandMusic.LOUD[inst])) > 0.3 or seam > 0.15 or again > 0.01 or dropped > 0.01:
+				bad_recorded.append("%s rate %d length %.5f loop %s wide %.4f peak %.2f loud %.1f seam %.3f again %.4f dropped %.4f" % [nm, rate, st.get_length(), st.loop, wide, peak, loud, seam, again, dropped])
+			if s == now_song or s == next_song:
+				BandMusic.put(inst, s, st)
+			if save_dir != "":
+				var bytes := PackedByteArray()
+				bytes.resize(rec_frames * 2)
+				var mix: PackedFloat32Array = mixes[s]
+				for i in rec_frames:
+					bytes.encode_s16(i * 2, int(clampf(heard[i], -1.0, 1.0) * 32767.0))
+					mix[i / 2] += heard[i] * 0.5
+				mixes[s] = mix
+				var copy := AudioStreamWAV.new()
+				copy.format = AudioStreamWAV.FORMAT_16_BITS
+				copy.mix_rate = REC_RATE
+				copy.data = bytes
+				copy.save_to_wav(save_dir.path_join(nm + ".wav"))
+	check(bad_recorded.is_empty(), "the %d recorded stems are right: %.0f s each, mono, as loud as they should sound, never clipping, going round without a click and starting anywhere %s" % [songs * BandMusic.RECORDED.size(), BandMusic.SONG_LENGTH, bad_recorded.slice(0, 4)])
+	check(stale.is_empty() and made.size() == songs * BandMusic.RECORDED.size(), "...and were played from the parts as they are written now (if not: tools/band_stems.py) %s" % [stale])
 	check(slowest < 6000, "...each in a moment (the slowest: %d ms; they are made in the background)" % slowest)
 	for s: int in mixes:   # (the whole band together, for listening: a third of each so the sum cannot clip)
 		var mix: PackedFloat32Array = mixes[s]
@@ -297,6 +354,12 @@ func _run() -> void:
 	var back := BandMusic._load_cache("tuba", now_song)
 	check(back != null and back.data == kept.data and back.loop_mode == AudioStreamWAV.LOOP_FORWARD and "_v%d" % BandMusic.VERSION in BandMusic.cache_path("tuba", now_song),
 			"a stem is kept on disk and read back the same (%s)" % BandMusic.cache_path("tuba", now_song))
+	# (asked for in the game, a recorded one is loaded off the main thread and nothing is written to the cache)
+	var later := (now_song + 2) % songs
+	BandMusic._queue = [["lute", later]]
+	BandMusic._working = true
+	WorkerThreadPool.wait_for_task_completion(WorkerThreadPool.add_task(BandMusic._work))
+	check(BandMusic.stem("lute", later) is AudioStreamOggVorbis and not FileAccess.file_exists(BandMusic.cache_path("lute", later)), "a recorded stem is fetched in the background as it is, never rendered or cached")
 	check(not BandMusic.auto and BandMusic._queue.is_empty() and not BandMusic._working, "nothing is rendered behind a headless game's back")
 	check(BandMusic.stem("tuba", (now_song + 2) % songs) == null if songs > 2 else true, "a stem that is not made yet is simply not there")
 
@@ -385,6 +448,22 @@ func _run() -> void:
 			await frames(5)
 		check(back_in, "...and it comes back in where the band is, not where it left off (the tuba leads now)")
 		fiddle.free()
+		# The recorded ones keep step with the synthesized ones.
+		var old_ones := []
+		for nm: String in ["band_lute", "band_harpsichord", "band_bagpipes"]:
+			var v: Node3D = PropLib.make_visual(nm)
+			root.add_child(v)
+			v.position = Vector3(46, 0, 42 + old_ones.size() * 2)
+			PropAnims.press(v, nm, 1)
+			old_ones.append(v)
+			await frames(13)
+		var whole := [bt] + old_ones.map(func(v): return _band_of(v))
+		await wait_for(func(): return together(whole, BandMusic.TOLERANCE))
+		await frames(60)
+		await wait_for(func(): return together(whole, BandMusic.TOLERANCE))
+		check(together(whole, BandMusic.TOLERANCE) and whole[1]._asp.stream == BandMusic.stem("lute", whole[1].song), "the lute, the harpsichord and the bagpipes play in step with the tuba (%s ms off it)" % [whole.slice(1).map(func(b): return snappedf(b.wander() * 1000.0, 0.1))])
+		for v: Node3D in old_ones:
+			v.free()
 	# One placed on a map already playing.
 	var placed_type := PropLib.with_state("band_tuba", 1)
 	var placed: Node3D = PropLib.make_visual(placed_type)
@@ -396,7 +475,7 @@ func _run() -> void:
 	for v: Node3D in [snare, tuba, squeeze, placed]:
 		v.free()
 
-	# ---- the older instruments (Dec 20: band_early.gd, band_voices.gd) ----
+	# ---- the older instruments (Dec 20: band_early.gd) ----
 	var early := {}
 	for nm: String in ["band_bagpipes", "band_lute", "band_harpsichord"]:
 		var v: Node3D = PropLib.make_visual(nm)
@@ -429,25 +508,11 @@ func _run() -> void:
 		check(not b.on and home, "...and it goes back to rest")
 	for nm: String in early:
 		early[nm].free()
-	# The bagpipes' drones: always a note of the bar's chord, the whole loop covered, never a gap.
+	# The bagpipes' drones never change (Ted chose it so): what they hold has to be the note the song calls home.
 	for s in songs:
-		var segs := BandMusic._drone_segs(s, BandMusic.NOTE[BandMusic.SONGS[s]["parts"]["bagpipes"]["home"]])
-		var at := 0.0
-		var sour := []
-		for sg: Array in segs:
-			if absf(float(sg[0]) - at) > 0.001:
-				sour.append("gap at %.2f" % at)
-			at = float(sg[0]) + float(sg[1])
-			var song: Dictionary = BandMusic.SONGS[s]
-			var bar_sec := float(song["beats"]) * 60.0 / float(song["bpm"])
-			var t := float(sg[0]) + 0.01
-			while t < at:
-				var halves: PackedStringArray = (song["chords"][int(t / bar_sec)] as String).split("/")
-				var ch: Array = BandMusic._chord(halves[mini(int(fposmod(t, bar_sec) / bar_sec * halves.size()), halves.size() - 1)])
-				if not posmod(int(sg[2]) - int(ch[0]), 12) in ch[1]:
-					sour.append("%d at %.2f" % [sg[2], t])
-				t += 0.25
-		check(sour.is_empty() and absf(at - BandMusic.SONG_LENGTH) < 0.001, "\"%s\": the drones hold a note of every bar's chord, right round the loop %s" % [BandMusic.SONGS[s]["name"], sour.slice(0, 3)])
+		var song: Dictionary = BandMusic.SONGS[s]
+		var root_note: int = BandMusic._chord((song["chords"][0] as String).split("/")[0])[0]
+		check(BandParts.home(s) == root_note, "\"%s\": the drones hold its home note" % song["name"])
 
 	# ---- a demon as an instrument, in a practice round ----
 	main.role = "demon"

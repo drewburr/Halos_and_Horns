@@ -3,9 +3,12 @@
 # song would only play the component of the music that corresponds to the instrument/prop that the demon is").
 #
 # Every song is written here as note patterns, one PART per instrument, and each instrument's part is
-# synthesized in code into its own "stem" (all original, like music.gd; the bagpipes, the lute and the harpsichord
-# play from recorded notes: band_voices.gd). A stem is rendered once,
+# synthesized in code into its own "stem" (all original, like music.gd). A stem is rendered once,
 # in a background thread, and kept in user://band_cache/ (bump VERSION after changing a song or a sound).
+#
+# The bagpipes, the lute and the harpsichord (RECORDED) are not synthesized: their stems are finished performances of
+# the parts written here, played from real recordings by tools/band_stems.py and shipped in assets/band (its README).
+# After changing one of THEIR parts, or a song's chords or tempo, run that tool: test_band.gd fails until it is done.
 #
 # Staying together needs no network at all: the song and the place in it come from the wall clock.
 #     song     = floor(unix time / SONG_SLOT) mod the number of songs
@@ -23,8 +26,6 @@
 #                t tambourine hit, j jingle.  k+c: both at once.
 extends RefCounted
 
-const Voices = preload("res://scripts/band_voices.gd")   # (the bagpipes, the lute and the harpsichord)
-
 const RATE := 22050
 const VERSION := 4                    # bump after changing any song or instrument
 const CACHE_DIR := "user://band_cache"
@@ -38,6 +39,7 @@ const TABLE := 1024
 const INSTRUMENTS := ["bass", "guitar", "violin", "trumpet", "tuba", "accordion", "organ", "xylophone", "snare",
 		"bassdrum", "tambourine", "synth", "bagpipes", "lute", "harpsichord"]
 const PERCUSSION := ["snare", "bassdrum", "tambourine"]
+const RECORDED := ["bagpipes", "lute", "harpsichord"]   # (stems shipped finished: assets/band)
 # How loud each stem SOUNDS (K-weighted, as broadcasters measure it: dB; -21 is twice as strong as -27). They were set by
 # their highest peaks until Dec 21, which left the tuba 5 dB louder than the synth; Ted: "make sure they match well in
 # volume, and still sound beautiful together", and the lot "turned down a tad" (3 dB). A drum is all peaks: it cuts
@@ -54,7 +56,7 @@ const QUALITY := {"": [0, 4, 7], "m": [0, 3, 7], "7": [0, 4, 7, 10], "m7": [0, 3
 static var SONGS: Array = _songs()
 
 static var auto := DisplayServer.get_name() != "headless"   # (tests and servers: nothing to hear, render nothing)
-static var _stems := {}       # "inst:song" -> AudioStreamWAV
+static var _stems := {}       # "inst:song" -> AudioStream
 static var _queue: Array = []
 static var _queued := {}
 static var _lock := Mutex.new()
@@ -111,14 +113,14 @@ static func want(inst: String) -> void:
 
 
 # The stem if it is ready (null until then: the instrument simply comes in when it is).
-static func stem(inst: String, song: int) -> AudioStreamWAV:
+static func stem(inst: String, song: int) -> AudioStream:
 	_lock.lock()
-	var w: AudioStreamWAV = _stems.get("%s:%d" % [inst, song])
+	var w: AudioStream = _stems.get("%s:%d" % [inst, song])
 	_lock.unlock()
 	return w
 
 
-static func put(inst: String, song: int, wav: AudioStreamWAV) -> void:
+static func put(inst: String, song: int, wav: AudioStream) -> void:
 	_lock.lock()
 	_stems["%s:%d" % [inst, song]] = wav
 	_lock.unlock()
@@ -136,8 +138,8 @@ static func _work() -> void:
 		_lock.unlock()
 		var inst: String = job[0]
 		var song: int = job[1]
-		var wav := _load_cache(inst, song)
-		if wav == null:
+		var wav: AudioStream = recording(inst, song) if inst in RECORDED else _load_cache(inst, song)
+		if wav == null and not inst in RECORDED:
 			wav = render(inst, song)
 			if wav != null and not _stop:
 				_save_cache(inst, song, wav)
@@ -146,6 +148,11 @@ static func _work() -> void:
 			_stems["%s:%d" % [inst, song]] = wav
 		_queued.erase("%s:%d" % [inst, song])
 		_lock.unlock()
+
+
+# The finished stem of one that is not synthesized: SONG_LENGTH long and looping, as it was imported. Any thread.
+static func recording(inst: String, song: int) -> AudioStreamOggVorbis:
+	return load("res://assets/band/%s_%s.ogg" % [SONGS[song]["id"], inst])
 
 
 # Quitting must not wait for a half-made stem: a node under the root says when the tree is going.
@@ -390,6 +397,7 @@ static func onsets(song: int, inst: String) -> Array:
 
 # One instrument's part of one song as a mono looping stem, exactly FRAMES long (tails that run past the end
 # wrap round to the start, so the loop is seamless). Pure maths: any thread. Null if the game is quitting.
+# (Not for the RECORDED ones: they have no voice here.)
 static func render(inst: String, song: int) -> AudioStreamWAV:
 	var buf := render_buffer(inst, song)
 	if buf.is_empty():
@@ -415,11 +423,7 @@ static func render_buffer(inst: String, song: int) -> PackedFloat32Array:
 	var tables := {"rng": rng}
 	if inst == "synth" and not _synth(song, out, tables):
 		return PackedFloat32Array()
-	elif inst in Voices.INSTS:
-		var home: int = NOTE.get((SONGS[song]["parts"][inst] as Dictionary).get("home", "c"), 0)
-		if not Voices.play(inst, events(song, inst), _drone_segs(song, home) if inst == "bagpipes" else [], home, out, rng, func() -> bool: return _stop):
-			return PackedFloat32Array()
-	for e: Array in (events(song, inst) if inst != "synth" and not inst in Voices.INSTS else []):
+	for e: Array in (events(song, inst) if inst != "synth" else []):
 		if _stop:
 			return PackedFloat32Array()
 		var start := int(round(float(e[0]) * RATE))
@@ -454,19 +458,19 @@ static func render_buffer(inst: String, song: int) -> PackedFloat32Array:
 
 # How loud a stem sounds, in dB (ITU-R BS.1770: the ear's own curve, then the power of every 0.4 s, leaving out the
 # rests: an instrument that plays half the time is as loud as it is while it plays).
-static func loudness(x: PackedFloat32Array) -> float:
-	var w := tan(PI * 1681.9745 / RATE)
+static func loudness(x: PackedFloat32Array, rate := RATE) -> float:
+	var w := tan(PI * 1681.9745 / rate)
 	var a0 := 1.0 + w / 0.7071752 + w * w
 	var b0 := (1.5848647 + 1.2587209 * w / 0.7071752 + w * w) / a0
 	var b1 := 2.0 * (w * w - 1.5848647) / a0
 	var b2 := (1.5848647 - 1.2587209 * w / 0.7071752 + w * w) / a0
 	var a1 := 2.0 * (w * w - 1.0) / a0
 	var a2 := (1.0 - w / 0.7071752 + w * w) / a0
-	var v := tan(PI * 38.135471 / RATE)
+	var v := tan(PI * 38.135471 / rate)
 	var c0 := 1.0 + v / 0.5003270 + v * v
 	var c1 := 2.0 * (v * v - 1.0) / c0
 	var c2 := (1.0 - v / 0.5003270 + v * v) / c0
-	var step := RATE / 10
+	var step := rate / 10
 	var tenths := PackedFloat64Array()
 	var sum := 0.0
 	var s1 := 0.0
@@ -499,27 +503,6 @@ static func loudness(x: PackedFloat32Array) -> float:
 		mean = heard.reduce(func(p, q): return p + q, 0.0) / heard.size()
 		gate = maxf(gate, mean * 0.1)
 	return -0.691 + 10.0 * log(mean) / log(10.0)
-
-
-# What the bagpipes' drones hold through a song: [[start s, length s, pitch class], ...]. The key's home note while
-# the bar's chord has it, else its fifth, else the chord's own root: a drone that is always in the harmony.
-static func _drone_segs(song: int, home: int) -> Array:
-	var s: Dictionary = SONGS[song]
-	var bar := 60.0 / float(s["bpm"]) * int(s["beats"])
-	var chords: Array = s["chords"]
-	var segs := []
-	for b in int(s["bars"]):
-		var names := (chords[b % chords.size()] as String).split("/")
-		for j in names.size():
-			var ch := _chord(names[j])
-			var tones := (ch[1] as Array).map(func(iv): return (int(ch[0]) + int(iv)) % 12)
-			var pc: int = home if home in tones else (home + 7) % 12 if (home + 7) % 12 in tones else int(ch[0])
-			var seg := bar / names.size()
-			if not segs.is_empty() and segs[segs.size() - 1][2] == pc:
-				segs[segs.size() - 1][1] += seg
-			else:
-				segs.append([b * bar + j * seg, seg, pc])
-	return segs
 
 
 # The instrument's own body, which every note it plays is heard through: resonances [Hz, how sharp, dB]. A note's
@@ -1153,10 +1136,10 @@ static func _songs() -> Array:
 				"f5 - - e5 d5 -", "bb4 - - a4 g4 -", "a4 - c#5 - e5 -", "d5 - - - - .",
 				"a5 - - g5 f5 -", "e5 - - - g5 -", "f5 - a5 - f5 -", "g5 - - f5 e5 -",
 				"f5 - - - d5 -", "g5 - bb4 - d5 -", "c#5 - e5 - g5 e5", "d5 - - - - ."]},
-			"lute": {"lo": 45, "clo": 62, "bars": ["1+a b c d c b", "1+c a b c d b", "1+a c d c b a", "1+d c b 5 b c"],
-				"over": {7: "1+a b c d a^ d", 15: "1+a c d b^ d c", 23: "1+x a c d - ."}},
-			"harpsichord": {"lo": 38, "clo": 69, "bars": ["1+d! c 5+b c 5+a b", "1+a! b 5+c b 5+d c", "1+d! c b a 5+b c", "1+a b c d c! b"],
-				"over": {7: "1+x a b c d c", 15: "1+x d c b a .", 23: "1+x d c b a! ."}},
+			"lute": {"lo": 45, "clo": 57, "bars": ["1+a - c d - c", "1 b c - d b", "1+a - b d - c", "1+c b a - b c",
+				"1+a - c d c b", "1 c d - b c", "1+b - d c - b", "1+x - - d c b"], "over": {15: "1+x - - 5 a b", 23: "1+x - - - - ."}},
+			"harpsichord": {"lo": 38, "clo": 63, "bars": ["1+d! - c b c -", "1+a b c - d -", "1+d! - b c 5+b -", "1+c b a b c d",
+				"1+d! - c b c b", "1 a b - 5+c d", "1+d! - c - b c", "1+x - d c b -"], "over": {15: "1+x - - d c b", 23: "1+x - d! - - ."}},
 		}})
 
 	# 2. "Pitchfork Parade": G minor, a brass-band march that brightens to B flat. The trumpet leads here.
@@ -1195,8 +1178,12 @@ static func _songs() -> Array:
 				"d5 - - eb5 f5 - - d5 bb4 - - - d5 - f5 -", "f#5 - - a5 d5 - - c5 a4 - - - - - . .",
 				"bb4 - - g4 d5 - - bb4 g5 - - - d5 - bb4 -", "g5 - - eb5 c5 - - eb5 g5 - - - eb5 - c5 -",
 				"a5 - - f#5 d5 - - f#5 a5 - - - f#5 - d5 -", "g5 - - d5 bb4 - - g4 a4 - - d5 f#5 - . ."]},
-			"lute": {"res": 4, "lo": 43, "clo": 62, "bars": ["1+a . b . c . d c b . c . 5+a . b .", "1+c . d . b . c b a . b . 5+c . b a"]},
-			"harpsichord": {"res": 4, "lo": 38, "clo": 67, "bars": ["1+x . d c b . c . 5+d! . c b c . d .", "1+x . a b c . b . 5+a . b c d c b a"]},
+			"lute": {"res": 4, "lo": 43, "clo": 58, "bars": [
+				"1+a - - b c - - d c - b - 5+a - b c", "1+c - d - b - c b a - - b 5+c - - -",
+				"1+a - - b c - d - b c d - 5+c - b -", "1+x - - - c - b - 5+a b c b a - - -"]},
+			"harpsichord": {"res": 4, "lo": 38, "clo": 62, "bars": [
+				"1+x - - c d! - c - 5+b - c - d - - c", "1+x - - b c - b a 5+b - - - d - c b",
+				"1+x - - c d! - c b 5+c - b - c - d -", "1+x - d c b c b a 5+x - - - - - . ."]},
 		}})
 
 	# 3. "Slink": a twelve-bar minor blues in A, swung, on tiptoe. Trumpet calls, fiddle answers, the bass walks.
@@ -1234,8 +1221,10 @@ static func _songs() -> Array:
 				"e5 - g5 a5 - - g5 - e5 c5 - -", "a4 - - - - - - - . . . .",
 				"c5 - - f5 - - a5 - - eb5 - -", "b4 - - e5 - - g#5 - - d5 - -",
 				"e5 - - - - d5 c5 - - a4 - -", "b4 - - - - - g#4 - - . . ."]},
-			"lute": {"lo": 45, "clo": 60, "bars": ["1+a . c d . b 5+c . b a . c", "1+d . b c . a 1+b . c d c b"]},
-			"harpsichord": {"lo": 38, "clo": 67, "bars": ["1+a . d c . b 5+d! . c b . a", "1+d . c d . a^ 5+c . b a! . b"]},
+			"lute": {"lo": 45, "clo": 57, "bars": [
+				"1+a - c d - b 5+c - - a - c", "1+d - b c - - 1+b - c d c b", "1+a - c - - d 5+c - b a - -", "1+x - - - - c 5+d - b c - a"]},
+			"harpsichord": {"lo": 38, "clo": 62, "bars": [
+				"1+a - d c - b 5+d! - - b - a", "1+d - - c - a^ 5+c - b a - b", "1+a - d c - - 5+b - c d! - c", "1+x - - - - b 5+c d c b - -"]},
 		}})
 
 	# 4. "Pandemonium Polka": C major and far too fast, with a turn through A minor. The fiddle saws away.
@@ -1276,7 +1265,8 @@ static func _songs() -> Array:
 				"c5 - e5 - a5 - e5 -", "f5 - d5 - a4 - d5 -", "e5 - d5 - b4 - g#4 -", "g4 - b4 - d5 - f5 -",
 				"g5 - e5 c5 g5 - e5 -", "c5 e5 g5 - e5 - . .", "f5 - d5 b4 g5 - d5 -", "b4 d5 g5 - d5 - . .",
 				"a5 - f5 - c5 - f5 -", "g5 - e5 - c5 - e5 -", "d5 - f5 - g5 f5 d5 b4", "c5 - - - - - . ."]},
-			"lute": {"lo": 43, "clo": 60, "bars": _rep("1+a c b c 5+d c b c", 8) + _rep("1+a b c d 5+c b a b", 8) + _rep("1+a c b c 5+d c b c", 7) + ["1+x a b c 1+d - . ."]},
-			"harpsichord": {"lo": 36, "clo": 67, "bars": ["1+a d c d 5+b d c d", "1+a d c d 5+b d c d", "1+d c b a 5+b c d c", "1+d c b a 5+x . x ."]},
+			"lute": {"lo": 43, "clo": 57, "bars": ["1+a c b - 5+d - b c", "1+a - c b 5+d c b -", "1+a c b c 5+d - c -", "1+b - c - 5+x - - -"],
+				"over": {23: "1+x - - - 1+d - . ."}},
+			"harpsichord": {"lo": 36, "clo": 62, "bars": ["1+a d c d 5+b - c -", "1+a - c d 5+b d c -", "1+d c b a 5+b - d -", "1+d! - b - 5+x - x -"]},
 		}})
 	return songs
