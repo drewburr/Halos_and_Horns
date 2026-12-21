@@ -29,6 +29,8 @@ extends RefCounted
 const BK = preload("res://scripts/holy_houses/bird_kit.gd")
 const LK = preload("res://scripts/holy_houses/lantern_kit.gd")
 const HH = preload("res://scripts/holy_houses.gd")
+# hell: the town walls are long quads cut round the windows; cut them where they sag too (holy_houses.gd _sliced)
+const SLUMP_SLICED := true
 const TBP := "res://scripts/town_buildings.gd"
 
 const ZF := 2.362

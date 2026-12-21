@@ -57,10 +57,33 @@ static func build(k, hv: bool, look: int) -> void:
 	var C := LM.pal(hv, look)
 	_flume(k, hv, C, rng)
 	_pool(k, hv, C, rng)
+	_backing(k, hv)
 	if hv:
 		_heaven(k, C, rng)
 	else:
 		_hell(k, C, rng, look)
+
+
+# (Dec 20, Ted saw a see-through slit on the Hellish mill.) The base's framed storeys (refined_village_b.gd `_framed`)
+# leave ~1 cm gaps beside the window and door posts (the casement and the door are narrower than their openings, and
+# a side panel under 2 cm isn't drawn), in both looks: where one lined up with an opening across the mill, sky showed
+# through. A dark sheet 1 cm inside the posts behind each framed wall (2.9..7.05): a gap shows shade now. Closed cards
+# (backs on the same corners), meeting at the corners.
+static func _backing(k, hv: bool) -> void:
+	var p: SurfaceTool = k.st("paint")
+	var col := Color(0.09, 0.075, 0.06) if hv else Color(0.035, 0.03, 0.028)
+	var i := 0.15
+	var xa := -2.62 + i
+	var xb := 2.62 - i
+	var za := -0.5 + i
+	var zb := 2.68 - i
+	for w: Array in [[Vector3(xa, 0, zb), Vector3(xb, 0, zb), Vector3.BACK], [Vector3(xb, 0, za), Vector3(xa, 0, za), Vector3.FORWARD],
+			[Vector3(xb, 0, zb), Vector3(xb, 0, za), Vector3.RIGHT], [Vector3(xa, 0, za), Vector3(xa, 0, zb), Vector3.LEFT]]:
+		var a: Vector3 = w[0]
+		var b: Vector3 = w[1]
+		for n: Vector3 in [w[2], -w[2]]:
+			k.grp(p)
+			k.quad(p, a + Vector3.UP * 2.9, b + Vector3.UP * 2.9, b + Vector3.UP * 7.05, a + Vector3.UP * 7.05, col, n)
 
 
 # Hell: buckets knocked out of the wheel.
