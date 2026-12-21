@@ -138,6 +138,7 @@ static func _materials() -> Array:
 	mats.append_array(load("res://scripts/holy_lights.gd").materials())   # (heavenly and hellish lights: Dec 13)
 	mats.append_array(load("res://scripts/wayside_shrine.gd").materials())   # (the wayside shrine, Dec 13)
 	mats.append_array(load("res://scripts/cloud_houses.gd").materials())   # (the cloud houses, Dec 13)
+	mats.append(load("res://scripts/cobweb.gd").material())   # (cobwebs on the Hellish buildings, Dec 20)
 	mats.append_array(load("res://scripts/brimstone_forge.gd").materials())   # (the brimstone forge, Dec 13)
 	mats.append_array(load("res://scripts/pearly_checkpoint.gd").materials())   # (the Pearly Gates checkpoint, Dec 13)
 	mats.append(load("res://scripts/tall/eq_halo.gd").material())   # (DJ Sqrltail_'s equalizer halo, Dec 13)

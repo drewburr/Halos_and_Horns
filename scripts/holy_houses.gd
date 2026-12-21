@@ -23,6 +23,7 @@
 extends RefCounted
 
 const BK = preload("res://scripts/holy_houses/bird_kit.gd")
+const CW = preload("res://scripts/cobweb.gd")
 const LK = preload("res://scripts/holy_houses/lantern_kit.gd")
 const PG = preload("res://scripts/playground.gd")
 const RM = preload("res://scripts/refined_models.gd")
@@ -195,6 +196,8 @@ static func make(kind: String, look := 0) -> Node3D:
 		mi.material_override = pair.material(e[0]) if str(e[0]).begins_with("own_") else _mat(e[0])
 		if str(e[0]).begins_with("lk_"):
 			LK.dress(mi, e[0])
+		elif e[0] == "cobweb":
+			CW.dress(mi)
 		root.add_child(mi)
 	if _has(pair, "adjust"):
 		pair.adjust(root, hv, look)
@@ -907,6 +910,8 @@ static func _mat(m: String) -> Material:
 		return _mats[m]
 	if m.begins_with("lk_"):   # (the shared lantern's own parts)
 		return LK.material(m)
+	if m == "cobweb":
+		return CW.material(m)
 	if m.begins_with("bk_"):   # (the shared bird's)
 		return BK.material(m)
 	var out: Material

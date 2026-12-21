@@ -28,6 +28,7 @@
 extends RefCounted
 
 const LK = preload("res://scripts/holy_houses/lantern_kit.gd")
+const CW = preload("res://scripts/cobweb.gd")
 const HH = preload("res://scripts/holy_houses.gd")
 const RM = preload("res://scripts/refined_models.gd")
 const RF = preload("res://scripts/holy_houses/rotten_food.gd")
@@ -966,7 +967,7 @@ static func _stall_hell(k, rng: RandomNumberGenerator) -> void:
 	_flies(k, Vector3(x + 0.17, STALL_TOP + 0.029, -0.8), Vector2(0.03, 0.35), 4, rng)
 	for bx: float in [3.6, 4.85]:
 		_ristra(k, Vector3(bx, STALL_BEAM - 0.005, 0.2), rng.randf_range(0.45, 0.65), rng)
-	_cobweb(k, Vector3(5.15 - 0.075, STALL_BEAM - 0.005, 0.2), -1.0, rng)
+	CW.web(k, F(Vector3(5.15 - 0.075, STALL_BEAM - 0.005, 0.2)), Vector3.LEFT, Vector3.DOWN, 0.34, 0.36)
 
 
 # A ristra: ember peppers tied up a string, hanging from top.
@@ -981,27 +982,11 @@ static func _ristra(k, top: Vector3, len: float, rng: RandomNumberGenerator) -> 
 		RF.pepper(k, p + (out * 0.6 + Vector3.DOWN).normalized() * 0.066, 0.024, rng, (out * 0.6 + Vector3.DOWN).normalized(), 5)
 
 
-static func _cobweb(k, corner: Vector3, sg: float, rng: RandomNumberGenerator) -> void:
-	var st: SurfaceTool = k.st("paint")
-	var col := Color(0.8, 0.79, 0.76)
-	var L := 0.22
-	for i in 5:
-		var a := lerpf(0.0, PI * 0.5, float(i) / 4.0)
-		_bar(k, st, corner, corner + Vector3(sg * cos(a), -sin(a), 0) * L * (1.0 if i > 0 and i < 4 else 0.85), 0.0018, col, 3)
-	for ring in 3:
-		var rr := L * (0.3 + 0.25 * ring)
-		var pts := []
-		for i in 9:
-			var a := lerpf(0.12, PI * 0.5 - 0.12, float(i) / 8.0)
-			pts.append(corner + Vector3(sg * cos(a), -sin(a), 0) * rr * (1.0 - 0.12 * sin(float(i) / 8.0 * PI)))
-		_tube(k, st, pts, 0.0015, col, 3)
-
-
 static func _pavilion_hell(k, rng: RandomNumberGenerator) -> void:
 	for bx: float in [0.1, 1.0 - 0.3, 1.9]:
 		_ristra(k, Vector3(bx, PAV_BEAM - 0.005, PAV_Z), rng.randf_range(0.35, 0.5), rng)
-	_cobweb(k, Vector3(-0.4 + 0.075, PAV_BEAM - 0.005, PAV_Z), 1.0, rng)
-	_cobweb(k, Vector3(2.4 - 0.075, PAV_BEAM - 0.005, PAV_Z), -1.0, rng)
+	CW.web(k, F(Vector3(-0.4 + 0.075, PAV_BEAM - 0.005, PAV_Z)), Vector3.RIGHT, Vector3.DOWN, 0.36, 0.34)
+	CW.web(k, F(Vector3(2.4 - 0.075, PAV_BEAM - 0.005, PAV_Z)), Vector3.LEFT, Vector3.DOWN, 0.3, 0.34)
 	# the demons' table: a gourd lantern and a tipped goblet, a slick of black under it
 	RF.gourd(k, Vector3(1.0, 4.19 + 0.002, -1.2), 0.12, rng, Vector3(0, 0, 1))
 	var ir: SurfaceTool = k.st("iron")
@@ -1076,8 +1061,6 @@ static func _ground_hell(k, look: int, rng: RandomNumberGenerator) -> void:
 	_box(k, sh, Vector3(4.3, 0.013, 2.75), Vector3(0.65, 0.022, 0.08), bc, Basis(Vector3.UP, 0.5), 0.003)
 	_box(k, sh, Vector3(3.3, 0.013, 2.6), Vector3(0.45, 0.022, 0.08), bc.darkened(0.1), Basis(Vector3.UP, -0.9), 0.003)
 	_box(k, sh, Vector3(4.33, 0.035, 2.72), Vector3(0.4, 0.022, 0.08), bc.darkened(0.2), Basis(Vector3.UP, -0.3) * Basis(Vector3.RIGHT, 0.1), 0.003)
-	# a cobweb in the corner between the left awning pole and its stay
-	_cobweb(k, Vector3(-POLE_X + 0.06, 2.6, POLE_Z), 1.0, rng)
 
 
 static func _rat(k, at: Vector3, face: Vector3, look: int) -> void:

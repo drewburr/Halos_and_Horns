@@ -30,6 +30,7 @@ extends RefCounted
 
 const BK = preload("res://scripts/holy_houses/bird_kit.gd")
 const LK = preload("res://scripts/holy_houses/lantern_kit.gd")
+const CW = preload("res://scripts/cobweb.gd")
 const HH = preload("res://scripts/holy_houses.gd")
 const CC = preload("res://scripts/crooked_crypt.gd")
 
@@ -422,12 +423,12 @@ static func _hell(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	# the door: chained and padlocked, cobwebbed, the sickly lantern askew; the sign hanging by one chain
 	_door_chain(k, C)
 	for sg: float in [-1.0, 1.0]:
-		cobweb(k, F(Vector3(-1.8 + sg * 0.4, 3.04, Z1 + 0.075)), Vector3(-sg, 0, 0), Vector3.DOWN, 0.24, C, rng)
+		web(k, F(Vector3(-1.8 + sg * 0.4, 3.038, Z1 + 0.012)), Vector3(-sg, 0, 0), Vector3.DOWN, 0.3, rng)
 	lantern(k, Transform3D(Basis(Vector3.RIGHT, Vector3.UP, Vector3.BACK), F(Vector3(-1.1, 2.95, Z1 + 0.02))), false, C)
 	_sign(k, C, false, rng)
 	# cobwebs in the drying loft's front bays (between post and plate)
 	for e: Array in [[-2.41, 1.0], [-1.1, 1.0], [0.21, -1.0]]:
-		cobweb(k, F(Vector3(e[0] + e[1] * 0.09, 5.73, Z1 + 0.02)), Vector3(e[1], 0, 0), Vector3.DOWN, 0.42, C, rng)
+		web(k, F(Vector3(e[0] + e[1] * 0.09, 5.72, Z1 - 0.025)), Vector3(e[1], 0, 0), Vector3.DOWN, 0.5, rng)
 	# the roof: a burnt hole in the front slope, slates slipped; the lean-to's shingles torn off over the bench
 	_roof_hole(k, C, rng)
 	for s: Array in [[-2.2, 0.5, 0.3, 1.0], [-0.2, 0.9, -0.4, 1.0], [-1.9, 1.3, 0.5, -1.0], [-0.6, 0.6, -0.2, -1.0], [0.0, 1.35, 0.7, -1.0]]:
@@ -657,7 +658,6 @@ static func pal(hv: bool, look: int) -> Dictionary:
 		"dead2": Color(0.3, 0.2, 0.12),
 		"bone": Color(0.78, 0.71, 0.56),
 		"bird": Color(0.06, 0.06, 0.075),
-		"web": Color(0.6, 0.59, 0.56),
 		"slate": [Color(0.25, 0.21, 0.2), Color(0.42, 0.12, 0.09)][look],
 		"stone": [Color(0.33, 0.28, 0.27, 0.2), Color(0.52, 0.2, 0.15, 0.2)][look],
 		"char": Color(0.07, 0.055, 0.05),
@@ -987,23 +987,12 @@ static func broom(k, foot: Vector3, top: Vector3, C: Dictionary) -> void:
 	k.torus(st, foot + d * 0.3, d, 0.035, 0.007, Color(0.5, 0.36, 0.22), 12, 4)
 
 
-# A cobweb across a corner: radial threads from it between edge directions ea and eb, sagging rings across them.
-static func cobweb(k, corner: Vector3, ea: Vector3, eb: Vector3, L: float, C: Dictionary, rng: RandomNumberGenerator) -> void:
-	var st: SurfaceTool = k.st("paint")
-	var col: Color = C["web"]
-	ea = ea.normalized()
-	eb = eb.normalized()
-	for i in 5:
-		var d := ea.slerp(eb, float(i) / 4.0)
-		k.bar(st, corner, corner + d * L * (1.0 if i > 0 and i < 4 else 0.8), 0.0018, col, 3)
-	for ring in 3:
-		var rr := L * (0.3 + 0.25 * ring) * rng.randf_range(0.9, 1.05)
-		var pts := []
-		for i in 9:
-			var t := lerpf(0.08, 0.92, float(i) / 8.0)
-			var sag := 1.0 - 0.12 * sin(float(i) / 8.0 * PI)
-			pts.append(corner + ea.slerp(eb, t) * rr * sag)
-		k.tube(st, pts, 0.0015, col, 3)
+# A cobweb L long both ways (cobweb.gd). The three draws are the old web's: without them everything scattered after it
+# (slates, rubble, birds) would land somewhere else.
+static func web(k, corner: Vector3, ea: Vector3, eb: Vector3, L: float, rng: RandomNumberGenerator, out := Vector3.ZERO) -> void:
+	for i in 3:
+		rng.randf()
+	CW.web(k, corner, ea, eb, L, L, out)
 
 
 # A plume of soot up a wall over an opening: dark at the opening's head, thinning and widening as it rises, ragged at

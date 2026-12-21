@@ -23,6 +23,7 @@
 # lumbermill.gd.
 extends RefCounted
 
+const CW = preload("res://scripts/cobweb.gd")
 const HH = preload("res://scripts/holy_houses.gd")
 const LM = preload("res://scripts/holy_houses/lumbermill.gd")
 const WM = preload("res://scripts/holy_houses/windmill.gd")
@@ -423,8 +424,8 @@ static func _hell(k, C: Dictionary, rng: RandomNumberGenerator, look: int) -> vo
 	# a cobweb between two of the wheel's arms, one under the trestle's cap
 	var a1 := 0.2 + TAU * 4.0 / 8.0
 	var a2 := 0.2 + TAU * 5.0 / 8.0
-	LM.cobweb(k, WC + Vector3(cos((a1 + a2) * 0.5), sin((a1 + a2) * 0.5), 0) * 0.42 + Vector3(0, 0, WZ0 - 0.1), Vector3(cos(a1), sin(a1), 0), Vector3(cos(a2), sin(a2), 0), 0.9, C, rng)
-	LM.cobweb(k, Vector3(TX, FY - 0.15, ZC + 0.35), Vector3.DOWN, Vector3.FORWARD, 0.35, C, rng)
+	LM.web(k, WC + Vector3(cos((a1 + a2) * 0.5), sin((a1 + a2) * 0.5), 0) * (0.08 / sin((a2 - a1) * 0.5)) + Vector3(0, 0, WZ0 - 0.03), Vector3(cos(a1), sin(a1), 0), Vector3(cos(a2), sin(a2), 0), 1.2, rng)
+	LM.web(k, Vector3(TX, FY - 0.15, ZC + 0.35), Vector3.DOWN, Vector3.FORWARD, 0.4, rng)
 	# the skull set in the pier's back; ravens on the ridge, the flume, the stair's newel post
 	CC._skull(k.st("own_skull"), Vector3(0, 2.95, PZ0), Vector3.FORWARD, 1.1, C["bone"], 1)
 	LM.bird(k, Vector3(-1.6, 9.295, 1.42), Vector3(0.6, 0, 0.8), 1.3, true, C)

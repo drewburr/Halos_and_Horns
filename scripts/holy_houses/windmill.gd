@@ -22,6 +22,7 @@
 # (birds, lanterns, shutters, planters, rags...) are the mills' kit in lumbermill.gd.
 extends RefCounted
 
+const CW = preload("res://scripts/cobweb.gd")
 const HH = preload("res://scripts/holy_houses.gd")
 const LM = preload("res://scripts/holy_houses/lumbermill.gd")
 const CC = preload("res://scripts/crooked_crypt.gd")
@@ -418,8 +419,8 @@ static func _hell(k, C: Dictionary, rng: RandomNumberGenerator, look: int) -> vo
 		var a := deg_to_rad(45.0 * (i + 1))
 		var out := Vector3(cos(a), 0, sin(a))
 		var side := Vector3.UP.cross(out)
-		var corner := Vector3(0, 1.93, MZ) + out * (1.8 * cos(PI / 8.0) + 0.02) + side * 0.13
-		LM.cobweb(k, F(corner), out, Vector3.DOWN + out * 0.08, 0.32, C, rng)
+		var corner := Vector3(0, 1.938, MZ) + out * (1.8 * cos(PI / 8.0) + 0.008) + side * 0.13
+		LM.web(k, F(corner), out, Vector3.DOWN + out * 0.055, 0.36, rng)
 	# ravens: on the left sail's stock, the rail at the back, the crate
 	LM.bird(k, F(_sp(2, 2.7, 0.0, 0.0) + Vector3.UP * 0.079), Vector3(-1.0, 0, 0.0), 1.3, true, C)
 	var a6 := deg_to_rad(45.0 * 7)

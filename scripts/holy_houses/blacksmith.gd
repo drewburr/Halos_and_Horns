@@ -23,6 +23,7 @@ extends RefCounted
 
 const BK = preload("res://scripts/holy_houses/bird_kit.gd")
 const LK = preload("res://scripts/holy_houses/lantern_kit.gd")
+const CW = preload("res://scripts/cobweb.gd")
 const HH = preload("res://scripts/holy_houses.gd")
 const FlameFX = preload("res://scripts/flame_fx.gd")
 
@@ -123,7 +124,6 @@ static func _colors(hv: bool, look: int) -> Dictionary:
 		"dead2": Color(0.3, 0.2, 0.12),
 		"bone": Color(0.76, 0.69, 0.55),
 		"bat": Color(0.07, 0.06, 0.065),
-		"web": Color(0.8, 0.79, 0.76),
 		"slate": [Color(0.25, 0.21, 0.2), Color(0.42, 0.12, 0.09)][look],
 		"stone": [Color(0.33, 0.28, 0.27, 0.2), Color(0.52, 0.2, 0.15, 0.2)][look],
 		"char": Color(0.06, 0.05, 0.045),
@@ -338,22 +338,6 @@ static func _chain(k, st: SurfaceTool, path: Array, big: float, r: float, col: C
 		var side := d.cross(Vector3.UP if absf(d.y) < 0.9 else Vector3.RIGHT).normalized()
 		var ax := side if i % 2 == 0 else d.cross(side).normalized()
 		k.torus(st, F((a + b) * 0.5), ax, big, r, col.darkened(0.08 * (i % 2)), 8, 3)
-
-
-# A cobweb in a corner: radial threads from it between edge directions da and db (in one plane), sagging rings.
-static func _cobweb(k, corner: Vector3, da: Vector3, db: Vector3, L: float, col: Color) -> void:
-	var st: SurfaceTool = k.st("paint")
-	for i in 5:
-		var t := float(i) / 4.0
-		var d := da.slerp(db, t)
-		_bar(k, st, corner, corner + d * L * (1.0 if i > 0 and i < 4 else 0.8), 0.0017, col, 3)
-	for ring in 3:
-		var rr := L * (0.3 + 0.24 * ring)
-		var pts := []
-		for i in 9:
-			var t := lerpf(0.06, 0.94, float(i) / 8.0)
-			pts.append(corner + da.slerp(db, t) * rr * (1.0 - 0.12 * sin(t * PI)))
-		_tube(k, st, pts, 0.0014, col, 3)
 
 
 # ================================================================ heaven
@@ -607,7 +591,7 @@ static func _sign(k, C: Dictionary, hv: bool) -> void:
 	# bats hanging under the bracket, a cobweb in its corner
 	for z: float in [1.47, 1.585]:
 		_bat(k, Vector3(x, 2.133, z), C)
-	_cobweb(k, Vector3(x, 2.13, ZT + 0.018), Vector3.DOWN, Vector3.BACK, 0.1, C["web"])
+	CW.web(k, F(Vector3(x, 2.13, ZT + 0.018)), Vector3.DOWN, Vector3.BACK, 0.2, 0.16)
 
 
 # A bat hanging by its feet from `at`, wings folded round it, facing +x.
@@ -715,7 +699,7 @@ static func _hell(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	# the back window: one shutter hanging off its top hinge, the other fallen; a cobweb in its corner
 	_shutter(k, _frame(Vector3(-2.07 - 0.358, 0.0, ZBT), Vector3(-1, 0, 0), Vector3(0, 0, -1), -0.42, Vector2(0.0, 1.75)), 1.15, 1.9, C, false, true)
 	_fallen_shutter(k, Vector3(-1.5, 0.0, -4.15), 1.2, C)
-	_cobweb(k, Vector3(-1.727, 1.893, -3.655), Vector3.LEFT, Vector3.DOWN, 0.17, C["web"])
+	CW.web(k, F(Vector3(-1.727, 1.893, -3.655)), Vector3.LEFT, Vector3.DOWN, 0.26, 0.28, Vector3.FORWARD)
 	_woodpile(k, C, false, rng)
 	# what the smith makes now: manacles, a collar and chain on the bay right of the door; more chain in a heap
 	_hell_work(k, C)

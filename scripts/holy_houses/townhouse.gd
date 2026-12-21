@@ -26,6 +26,7 @@
 extends RefCounted
 
 const LK = preload("res://scripts/holy_houses/lantern_kit.gd")
+const CW = preload("res://scripts/cobweb.gd")
 const HH = preload("res://scripts/holy_houses.gd")
 const RM = preload("res://scripts/refined_models.gd")
 
@@ -171,10 +172,10 @@ static func _hell(k, look: int, rng: RandomNumberGenerator) -> void:
 	_roof_damage(k, rng)
 	_broken_vane(k)
 	# cobwebs: in two shut windows' reveals and under the hood
-	_web(k, _p("front", -2.4 - 0.594, 5.8 - 0.006, -0.02), Vector3.RIGHT, Vector3.DOWN, 0.2, 0.17, Vector3.BACK)
-	_web(k, _p("right", 0.594, 5.8 - 0.006, -0.02), Vector3.FORWARD, Vector3.DOWN, 0.18, 0.15, Vector3.RIGHT)
-	_web(k, Vector3(0.958, 2.944, 3.625), Vector3.RIGHT, Vector3.DOWN, 0.28, 0.24, Vector3.BACK)
-	_web(k, Vector3(3.042, 2.944, 3.625), Vector3.LEFT, Vector3.DOWN, 0.22, 0.2, Vector3.BACK)
+	CW.web(k, _p("front", -2.4 - 0.594, 5.8 - 0.006, -0.02), Vector3.RIGHT, Vector3.DOWN, 0.2, 0.17, Vector3.BACK)
+	CW.web(k, _p("right", 0.594, 5.8 - 0.006, -0.02), Vector3.FORWARD, Vector3.DOWN, 0.18, 0.15, Vector3.RIGHT)
+	CW.web(k, Vector3(0.958, 2.944, 3.625), Vector3.RIGHT, Vector3.DOWN, 0.28, 0.24, Vector3.BACK)
+	CW.web(k, Vector3(3.042, 2.944, 3.625), Vector3.LEFT, Vector3.DOWN, 0.22, 0.2, Vector3.BACK)
 
 
 static func _hell_door(k, look: int, rng: RandomNumberGenerator) -> void:
@@ -597,28 +598,6 @@ static func _rubble(k, look: int, rng: RandomNumberGenerator) -> void:
 	k.lathe(p, [[0.0, 0.0, Color(0.06, 0.05, 0.05)], [0.13, 0.0, pot.darkened(0.12)], [0.12, 0.05, pot], [0.1, 0.3], [0.12, 0.34], [0.12, 0.36, pot.darkened(0.3)], [0.08, 0.36, Color(0.06, 0.05, 0.05)], [0.07, 0.2], [0.0, 0.2]], 12, Vector3(4.28, 0.13, 2.6), Callable(), _yb(Vector3(0.1, 0.02, -1.0)))
 	for i in 3:
 		k.cbox(p, Vector3(4.22 + i * 0.05, 0.01, 2.15 - i * 0.12), Vector3(0.09, 0.012, 0.06), 0.003, pot, Basis(Vector3.UP, i * 1.1))
-
-
-# A cobweb in a corner: c the corner, e1 / e2 the two edges it is strung along (a1, a2 long), facing `nrm`.
-static func _web(k, c: Vector3, e1: Vector3, e2: Vector3, a1: float, a2: float, _nrm: Vector3) -> void:
-	var p: SurfaceTool = k.st("paint")
-	var col := Color(0.72, 0.71, 0.68)
-	var n := 5
-	var ends := []
-	for i in n:
-		var t := float(i) / (n - 1)
-		var a := t * PI * 0.5
-		ends.append(c + e1 * cos(a) * a1 * (0.85 + 0.15 * sin(t * 5.0)) + e2 * sin(a) * a2)
-	for e: Vector3 in ends:
-		k.tube(p, [c, e], 0.0012, col, 3, false)
-	for f: float in [0.3, 0.5, 0.7, 0.9]:
-		var pts := []
-		for e: Vector3 in ends:
-			pts.append(c.lerp(e, f))
-		for i in pts.size() - 1:
-			var m: Vector3 = ((pts[i] as Vector3) + (pts[i + 1] as Vector3)) * 0.5
-			m = c.lerp(m, 0.93)
-			k.tube(p, [pts[i], m, pts[i + 1]], 0.001, col, 3, false)
 
 
 # ---------------------------------------------------------------- materials

@@ -28,6 +28,7 @@ extends RefCounted
 
 const BK = preload("res://scripts/holy_houses/bird_kit.gd")
 const LK = preload("res://scripts/holy_houses/lantern_kit.gd")
+const CW = preload("res://scripts/cobweb.gd")
 const HH = preload("res://scripts/holy_houses.gd")
 # hell: the town walls are long quads cut round the windows; cut them where they sag too (holy_houses.gd _sliced)
 const SLUMP_SLICED := true
@@ -323,8 +324,8 @@ static func _hell(k, look: int, rng: RandomNumberGenerator) -> void:
 	boards(k, F, 1.8 - 0.55, 1.8 + 0.55, [4.32, 4.62, 4.94, 5.24], 0.012, rng, -1)
 	hanging_box(k, F, -1.8, 3.836, 1.0, rng)
 	window_box(k, F, 0.0, 3.836, 1.0, Color(0.2, 0.14, 0.11), false, rng)
-	web(k, P(F, -0.38 + 0.005, 5.39 - 0.006, -0.04), Vector3.RIGHT, Vector3.DOWN, 0.2, 0.16)
-	web(k, P(F, L1 - 0.005, 2.247 - 0.006, -0.08), Vector3.LEFT, Vector3.DOWN, 0.24, 0.2)
+	CW.web(k, P(F, -0.38 + 0.005, 5.39 - 0.006, -0.04), Vector3.RIGHT, Vector3.DOWN, 0.2, 0.16)
+	CW.web(k, P(F, L1 - 0.005, 2.247 - 0.006, -0.08), Vector3.LEFT, Vector3.DOWN, 0.24, 0.2)
 	# dead brambles up the right side and the left
 	climber(k, right(XW), -1.7, 0.6, 5.0, false, rng)
 	climber(k, left(XW), 1.2, 0.5, 2.8, false, rng)
@@ -332,7 +333,7 @@ static func _hell(k, look: int, rng: RandomNumberGenerator) -> void:
 	var Bk := back(ZB)
 	boards(k, Bk, -2.25, -0.95, [0.55, 0.95, 1.38, 1.8], 0.03, rng, 2)
 	_dead_heap(k, P(Bk, 0.9, 0.0, 0.45), rng)
-	web(k, P(Bk, -2.1 + 0.005, 2.2 - 0.006, -0.06), Vector3.LEFT, Vector3.DOWN, 0.2, 0.16)
+	CW.web(k, P(Bk, -2.1 + 0.005, 2.2 - 0.006, -0.06), Vector3.LEFT, Vector3.DOWN, 0.2, 0.16)
 	# rubble at the foot (clear of the doorway and the staging), fallen coping stones
 	var spots := []
 	for i in 14:
@@ -645,27 +646,6 @@ static func climber(k, f: Dictionary, u0: float, half: float, top: float, hv: bo
 # tilt: the lantern leaning on a loosened arm (hell).
 static func wall_lantern(k, f: Dictionary, u: float, y: float, d0: float, hv: bool, lit: bool, tilt: float) -> void:
 	LK.wall(k, P(f, u, y, d0), f["n"], "holy" if hv else "hell", lit, clampf(tilt, -0.5, 0.12))
-
-
-# A cobweb in a corner c, strung along e1 and e2 (a1, a2 long).
-static func web(k, c: Vector3, e1: Vector3, e2: Vector3, a1: float, a2: float) -> void:
-	var p: SurfaceTool = k.st("paint")
-	var col := Color(0.72, 0.71, 0.68)
-	var n := 5
-	var ends := []
-	for i in n:
-		var t := float(i) / (n - 1)
-		var a := t * PI * 0.5
-		ends.append(c + e1 * cos(a) * a1 * (0.85 + 0.15 * sin(t * 5.0)) + e2 * sin(a) * a2)
-	for e: Vector3 in ends:
-		k.tube(p, [c, e], 0.0012, col, 3, false)
-	for fr: float in [0.3, 0.5, 0.7, 0.9]:
-		var pts := []
-		for e: Vector3 in ends:
-			pts.append(c.lerp(e, fr))
-		for i in pts.size() - 1:
-			var m: Vector3 = c.lerp(((pts[i] as Vector3) + (pts[i + 1] as Vector3)) * 0.5, 0.93)
-			k.tube(p, [pts[i], m, pts[i + 1]], 0.001, col, 3, false)
 
 
 # Rubble at ground spots: bricks and half bricks, broken coping, ash lumps.

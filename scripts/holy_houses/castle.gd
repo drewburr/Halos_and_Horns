@@ -1418,23 +1418,6 @@ static func kit_bird(k, f: Callable, feet: Vector3, face: Vector3, sc: float, ra
 	BK.bird(k, f.call(feet), face, sc, raven)
 
 
-# A cobweb across a corner: c the corner, e1 / e2 the two edges it is strung along.
-static func kit_web(k, f: Callable, c: Vector3, e1: Vector3, e2: Vector3, a1: float, a2: float) -> void:
-	var p: SurfaceTool = k.st("paint")
-	var col := Color(0.74, 0.73, 0.7)
-	var ends := []
-	for i in 5:
-		var a := float(i) / 4.0 * PI * 0.5
-		ends.append(c + e1 * cos(a) * a1 + e2 * sin(a) * a2)
-	for e: Vector3 in ends:
-		k.tube(p, [f.call(c), f.call(e)], 0.0015, col, 3, false)
-	for fr: float in [0.35, 0.6, 0.85]:
-		for i in 4:
-			var a := c.lerp(ends[i], fr)
-			var b := c.lerp(ends[i + 1], fr)
-			k.tube(p, [f.call(a), f.call(c.lerp((a + b) * 0.5, 0.94)), f.call(b)], 0.0012, col, 3, false)
-
-
 # Planks nailed across a window (c: the opening's middle on the face, u along, n out; w x h the opening): two or
 # three boards across, a diagonal over them in its own layer, each cut to length, nail heads.
 static func kit_boards(k, f: Callable, c: Vector3, u: Vector3, n: Vector3, w: float, h: float, rng: RandomNumberGenerator) -> void:

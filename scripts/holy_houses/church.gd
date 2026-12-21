@@ -23,6 +23,7 @@ extends RefCounted
 
 const BK = preload("res://scripts/holy_houses/bird_kit.gd")
 const LK = preload("res://scripts/holy_houses/lantern_kit.gd")
+const CW = preload("res://scripts/cobweb.gd")
 const HH = preload("res://scripts/holy_houses.gd")
 
 # _fit's scale and shift for this model (measured on the built model)
@@ -57,7 +58,6 @@ const LEAF := Color(0.26, 0.48, 0.21)
 const LEAF2 := Color(0.34, 0.57, 0.27)
 const SOIL := Color(0.29, 0.2, 0.13)
 const DEAD := Color(0.25, 0.2, 0.15)
-const WEB := Color(0.8, 0.79, 0.76)
 const BIRD := Color(0.06, 0.06, 0.075)
 
 # the hell spire's crack and lean (raw space): above LEAN_Y it turns by LEAN_MAX toward LEAN_DIR
@@ -559,8 +559,8 @@ static func _hell(k, look: int, rng: RandomNumberGenerator) -> void:
 		rng.randf()
 	_fallen_bell(k)
 	_snapped_chain(k)
-	_cobweb(k, Vector3(TH, 2.15, 2.4), 1.0)
-	_cobweb(k, Vector3(-TH, 1.7, 2.4), -1.0)
+	CW.web(k, F(Vector3(TH, 2.35, 2.4)), Vector3(1.0, -0.8, 0.0), Vector3(0.0, -1.0, 1.0), 0.36, 0.34)
+	CW.web(k, F(Vector3(-TH, 1.9, 2.4)), Vector3(-1.0, -1.0, 0.0), Vector3(0.0, -0.8, 1.0), 0.34, 0.36)
 	_raven_spots(k)
 	# the spire: cracked and leaning (adjust), its slates burst at the crack, holes; the rod bent; the orb fallen
 	_spire_damage(k, look, rng)
@@ -646,27 +646,6 @@ static func _snapped_chain(k) -> void:
 	var pl := Vector3(-0.6, 0.03, 3.44)
 	_box(k, ir, pl, Vector3(0.1, 0.06, 0.12), RUST.darkened(0.2), Basis(Vector3.UP, 0.4), 0.01)
 	_tube(k, ir, [pl + Vector3(-0.03, 0.03, 0.02), pl + Vector3(-0.03, 0.08, 0.03), pl + Vector3(0.02, 0.1, 0.05), pl + Vector3(0.05, 0.07, 0.07)], 0.009, IRON, 6)
-
-
-# A cobweb in the re-entrant corner between the tower's side (x = ±TH) and the west front (z = 2.4).
-static func _cobweb(k, corner: Vector3, sx: float) -> void:
-	var st: SurfaceTool = k.st("paint")
-	var ea := Vector3(sx, 0, 0)    # along the west front
-	var eb := Vector3(0, 0, 1)     # along the tower's side
-	var c := corner + ea * 0.006 + eb * 0.006
-	var dirs := []
-	for i in 6:
-		var a := lerpf(0.0, PI * 0.5, i / 5.0)
-		dirs.append((ea * cos(a) + eb * sin(a)) * 0.24 + Vector3.DOWN * 0.13 * sin(PI * i / 5.0) + Vector3.DOWN * 0.04)
-	dirs.append(Vector3.DOWN * 0.26)
-	for d: Vector3 in dirs:
-		_bar(k, st, c, c + d, 0.0016, WEB, 3)
-	for ring in 3:
-		var rr := 0.3 + 0.25 * ring
-		var pts := []
-		for i in 6:
-			pts.append(c + (dirs[i] as Vector3) * rr + Vector3.DOWN * 0.012 * ring)
-		_tube(k, st, pts, 0.0014, WEB, 3)
 
 
 static func _raven_spots(k) -> void:
