@@ -356,7 +356,7 @@ static func _tune_light(l: Light3D) -> void:
 
 
 static func _tune(gi: GeometryInstance3D) -> void:
-	if not enabled or gi is Label3D:
+	if not enabled or gi is Label3D or gi.has_meta("keep_far"):   # (foam and clouds hide things: Dec 21)
 		return
 	var piece := _piece_of(gi)
 	if piece == null or piece.name == "Backdrop" or piece.get_script() != null or piece.is_in_group("portal") or piece.is_in_group("map_effect"):

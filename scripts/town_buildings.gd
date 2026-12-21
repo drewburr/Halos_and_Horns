@@ -23,6 +23,7 @@
 extends RefCounted
 
 const G = preload("res://scripts/stone_glsl.gd")
+const Units = preload("res://scripts/rooftop_units.gd")   # (the air conditioners on some of the roofs: Dec 21)
 
 static var live := true
 
@@ -109,6 +110,7 @@ static func _build(root: Node3D, id: String) -> void:
 		var k := _kit()
 		var info := {}
 		_draw(k, info, L)
+		Units.draw(k, L, _deck_at.bind(L))
 		_meshes[L] = [_commit(k), info]
 	var made: Array = _meshes[L]
 	for part: Array in made[0]:
@@ -117,13 +119,19 @@ static func _build(root: Node3D, id: String) -> void:
 		mi.mesh = part[1]
 		mi.scale = Vector3.ONE * U
 		mi.material_override = _mat(part[0])
-		if part[0] in ["fine", "glass"]:
+		if part[0] in ["fine", "glass"] or str(part[0]).begins_with("unit"):   # (what is solid of a unit: roof_boxes)
 			mi.set_meta("no_collide", true)
 		if part[0] == "glass":
 			mi.set_meta("no_grime", true)
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if part[0] != "glass":
 			mi.set_meta("own_cracks", true)
+		if part[0] in ["unit_fine", "unit_fan"]:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.visibility_range_end = Units.FINE_END[clampi(load("res://scripts/graphics.gd").quality, 0, 2)]
+			mi.set_meta("no_grime", true)
+		if part[0] == "unit_fan":
+			mi.set_meta("extra", true)   # (its blades turn in their own shader: a tint drawn over them would stand still)
 		if part[0] == "body":
 			mi.set_meta("town", made[1])
 		root.add_child(mi)
@@ -184,6 +192,17 @@ static func core(id: String, extra_scale: Vector3) -> Array:
 	return out
 
 
+# The air conditioners' solid boxes, stretched with the building (Models.make_structure). Not in core(): that is the walls'.
+static func roof_boxes(id: String, extra_scale: Vector3) -> Array:
+	var out := []
+	if not live or not BUILDERS.has(id):
+		return out
+	var L := letter(id)
+	for b: AABB in Units.boxes(L, _deck_at.bind(L)):
+		out.append(AABB(b.position * extra_scale, b.size * extra_scale))
+	return out
+
+
 static func _cores(L: String) -> Array:
 	var s: Dictionary = SPEC[L]
 	var zb: float = s["zb"]
@@ -216,6 +235,14 @@ static func _top_n(n: int) -> float:
 	return 0.675 + STOREY * n
 
 
+# The roof deck's height at a place (H is two roofs).
+static func _deck_at(x: float, L: String) -> float:
+	for b: Array in SPEC[L]["blocks"]:
+		if x <= float(b[1]):
+			return _top_n(int(b[3])) - ROOF_DOWN
+	return 0.0
+
+
 # ---------------------------------------------------------------- the buildings, block by block
 
 # defs: per block of SPEC: "walls": a colour (alpha = kind) per storey; "rows": the window places along the front, per
@@ -245,9 +272,11 @@ static func _building(k: Dictionary, info: Dictionary, L: String, defs: Array) -
 		if bi > 0:
 			var nb: Array = blocks[bi - 1]
 			hide_l = [[zb - 1.0, -1.0, minf(zf, nb[2]), _top_n(int(nb[3]))]]
+			hide_l.append_array(_under_roof(nb, defs[bi - 1], 1.0))
 		if bi < blocks.size() - 1:
 			var nb: Array = blocks[bi + 1]
 			hide_r = [[-minf(zf, nb[2]), -1.0, -zb + 1.0, _top_n(int(nb[3]))]]
+			hide_r.append_array(_under_roof(nb, defs[bi + 1], -1.0))
 		var walls: Array = o["walls"]
 		var rows: Array = o["rows"]
 		var band_col: Color = o.get("band", _c(STONE, DRESSED))
@@ -315,6 +344,17 @@ static func _building(k: Dictionary, info: Dictionary, L: String, defs: Array) -
 		var n: int = bl[3]
 		_step_joint(k, bl[1], _top_n(n), minf(zl, zr), maxf(zl, zr), Vector3.LEFT if fwd == bi else Vector3.RIGHT,
 				(defs[back] as Dictionary).get("band", _c(STONE, DRESSED)), (defs[fwd]["walls"] as Array)[n - 1])
+
+
+# What a side wall leaves out where the neighbour's roof runs on past its set-back front to the cornice's line (F's middle):
+# the wall ends at that cornice's soffit. (Ted, Dec 21: "Building F has brick texture protruding through the roof": the
+# walls either side of the recess went on up to the parapet's top, 0.195 m of brick standing on the roof.)
+static func _under_roof(nb: Array, o: Dictionary, sg: float) -> Array:
+	var cz: float = o.get("cornice_z", nb[2])
+	if cz < float(nb[2]) + 0.01:
+		return []
+	var top := _top_n(int(nb[3]))
+	return [[minf(sg * float(nb[2]), sg * cz), top - TOP_BAND, maxf(sg * float(nb[2]), sg * cz), top]]
 
 
 # A house's front door: a panelled leaf (TownFronts hangs it) in a painted frame, set back in a brick reveal, a stone
@@ -849,7 +889,7 @@ static func _roof(k: Dictionary, x0: float, x1: float, z0: float, z1: float, top
 		var sg: float = side[1]
 		var inner := xs + sg * 0.27
 		_box(k, "body", Vector3(minf(xs, inner), y - 0.02, j0 - 0.001), Vector3(maxf(xs, inner), top - 0.06, j1 + 0.001), _c(STONE_D, PBRICK), [Vector3.DOWN, Vector3(-sg, 0, 0)])
-		_box(k, "body", Vector3(minf(xs, inner + sg * 0.03), top - 0.06, z0 + 0.25), Vector3(maxf(xs, inner + sg * 0.03), top, z1 - 0.25), cop, [Vector3.DOWN, Vector3(-sg, 0, 0)])
+		_box(k, "body", Vector3(minf(xs, inner + sg * 0.03), top - 0.06, z0 + 0.25), Vector3(maxf(xs, inner + sg * 0.03), top, z1 - 0.25), cop, [Vector3(-sg, 0, 0)])   # (its underside too: the inner lip stands 3 cm out)
 		# the flashing turned up the parapet's inner face
 		_box(k, "body", Vector3(minf(inner, inner + sg * 0.012), y - 0.01, j0), Vector3(maxf(inner, inner + sg * 0.012), y + 0.16, j1), _c(LEAD, ZINC), [Vector3.DOWN])
 	# a roof hatch, two vent pipes
@@ -1204,7 +1244,7 @@ static func _quad3(k: Dictionary, b: String, a: Vector3, c: Vector3, d: Vector3,
 # The buckets as meshes, in mesh units: [[bucket, ArrayMesh]...]
 static func _commit(k: Dictionary) -> Array:
 	var out := []
-	for b in ["body", "fine", "glass"]:
+	for b in ["body", "fine", "glass", "unit", "unit_fine", "unit_fan"]:
 		if not k.has(b):
 			continue
 		var bag: Array = k[b]
@@ -1232,6 +1272,8 @@ static var _mats := {}   # (materials by bucket, and their two Shaders under "@s
 
 
 static func _mat(b: String, clean := false) -> Material:
+	if b.begins_with("unit"):
+		return Units.material(b, clean)
 	var glass := b == "glass"
 	var key := ("glass" if glass else "body") + ("|clean" if clean and not glass else "")
 	if _mats.has(key):

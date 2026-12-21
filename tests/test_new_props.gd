@@ -32,6 +32,7 @@ func _run() -> void:
 	_sconces()
 	await _shelves()
 	_tools()
+	_medieval()
 	print("ALL PASS" if failures == 0 else "%d FAILED" % failures)
 	quit(1 if failures > 0 else 0)
 
@@ -99,6 +100,76 @@ func _shelves() -> void:
 		b.free()
 
 # Forty tools (Dec 20: tool_props.gd): budgets, sizes, targets, the palette, hooks, and what E does.
+func _medieval() -> void:
+	var PropLib = load("res://scripts/prop_library.gd")
+	var PropAnims = load("res://scripts/prop_anims.gd")
+	var Medieval = load("res://scripts/medieval_props.gd")
+	var Cats = load("res://scripts/palette_cats.gd")
+	var Sounds = load("res://scripts/prop_anim_sounds.gd")
+	var Targets = load("res://tools/prop_targets.gd")
+	var heavy := []
+	var off := []
+	var small := []
+	var unlisted := []
+	var differ := []
+	var still := []
+	var astray := []
+	var silent := []
+	for t: String in Medieval.SPECS:
+		var a: Node3D = PropLib.make_visual(t)
+		var b: Node3D = PropLib.make_visual(t)
+		root.add_child(a)
+		root.add_child(b)
+		if triangles(a) >= 14000:
+			heavy.append("%s %d" % [t, triangles(a)])
+		var box := AABB()
+		var first := true
+		for mi: MeshInstance3D in a.find_children("*", "MeshInstance3D", true, false):
+			if not mi.is_visible_in_tree():
+				continue
+			for v in mi.mesh.get_faces():
+				box = AABB(mi.global_transform * v, Vector3.ZERO) if first else box.expand(mi.global_transform * v)
+				first = false
+		var size: Vector3 = PropLib.dims(t)
+		if absf(box.size.x - size.x) > 0.012 or absf(maxf(box.size.y, 0.08) - size.y) > 0.012 or absf(box.size.z - size.z) > 0.012 or absf(box.get_center().x) > 0.006 or absf(box.get_center().z) > 0.006 or absf(box.position.y) > 0.004:
+			off.append("%s %s, box %s" % [t, box, size])
+		if Targets.shows(PropLib.TYPES[t]) < 0.15 or PropLib.is_small(t):
+			small.append("%s %.3f" % [t, Targets.shows(PropLib.TYPES[t])])
+		var cats: Array = Cats.cats(t)
+		if not PropLib.in_palette(t) or cats.size() != 2 or cats[0] != "Castle" or not Cats.ORDER.has(cats[1]):
+			unlisted.append("%s %s" % [t, cats])
+		var rest := _shown(a)
+		if rest != _shown(b):
+			differ.append(t)
+		var kind: String = Medieval.act(t)
+		if kind != "light":
+			var T: float = Medieval.TIME[kind]
+			PropAnims.press(a, t, 1)
+			var acts: Dictionary = a.get_node("PropAnim")._p["acts"]
+			Medieval.pose(t, acts, T * 0.31)
+			if _shown(a) == rest or PropAnims.verb(t) == "":
+				still.append(t)
+			Medieval.pose(t, acts, T)
+			if _shown(a) != rest:
+				astray.append(t)
+			for s: Array in Medieval.sounds(kind):
+				if (Sounds.get_sound(s[1]) as AudioStreamWAV).data.size() < 1000 or float(s[0]) >= T:
+					silent.append("%s %s" % [t, s])
+		a.free()
+		b.free()
+	check(Medieval.SPECS.size() == 20 and heavy.is_empty(), "twenty medieval props, each under 14,000 triangles %s" % [heavy])
+	check(off.is_empty(), "...each its collision box's own size, centred, on the ground %s" % [off])
+	check(small.is_empty(), "...and none near the size of the coin or the key (0.15 m2 or more to hit) %s" % [small])
+	check(unlisted.is_empty(), "all in Creative's Castle and in one more section %s" % [unlisted])
+	check(differ.is_empty(), "a real one and a disguise are the same %s" % [differ])
+	check(still.is_empty() and astray.is_empty(), "E moves every one but the candle stand, and each ends exactly as it began %s %s" % [still, astray])
+	check(silent.is_empty(), "every sound they make is there %s" % [silent])
+	var stand: Node3D = PropLib.make_visual("med_candles")
+	var lit: Array = stand.get_meta("flame_spots", [])
+	check(lit.size() == 7 and lit.all(func(p: Vector3) -> bool: return p.y > 1.4 and p.y < PropLib.dims("med_candles").y + 0.05), "seven flames, one at each wick of the candle stand %s" % [lit])
+	stand.free()
+
+
 func _tools() -> void:
 	var PropLib = load("res://scripts/prop_library.gd")
 	var PropAnims = load("res://scripts/prop_anims.gd")

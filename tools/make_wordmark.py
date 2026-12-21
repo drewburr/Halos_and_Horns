@@ -13,7 +13,7 @@
 #                                    repeating every FLOW_PERIOD px, each crack starting at its own random place, a
 #                                    branch carrying on from where it leaves), B the crack's own random number, A 1 on a
 #                                    crack. The sparks run down it (the Dec 11 way: Ted's "little sparks of fire going
-#                                    through" the streaks).
+#                                    through" the streaks). The horns have cracks of their own (Dec 21).
 # HORNS is written in her mock-up's own pixels (2048 x 1152; `G()` maps them onto the 1600 x 1400 picture), the gold
 # (GOLD) in the output's own pixels, so either can be checked straight against hers: `py tools/make_wordmark.py --check=<folder>` also writes the shapes
 # laid over a picture given with --ref=<png> (the mock-up itself is never shipped or copied: only measured).
@@ -467,10 +467,11 @@ def distances(mask_f):
 
 # ------------------------------------------------------------------ lava cracks in the stone (the Dec 11 way)
 
-def cracks(mask, box, seed):
+def cracks(mask, box, seed, count=95, step=9.0, wide=1.0):
     """lava cracks: jittered walks from inside the letters, branching; more of them, and wider, toward the letters'
     feet (as hers: the lower half is broken up and molten). Returns (core 0..1, flow u, flow id, on-crack) where the
-    flow says how far along its crack each pixel is (a branch carries on from where it leaves)."""
+    flow says how far along its crack each pixel is (a branch carries on from where it leaves). count, step, wide: how
+    many, how far each stride goes and how wide they are (the horns take finer ones than the letters)."""
     r = random.Random(seed)
     fr = random.Random(seed + 991)
     im, d = canvas()
@@ -481,7 +482,7 @@ def cracks(mask, box, seed):
     x0, y0, x1, y1 = box
     m8 = mask > 0.5
     made, tries = 0, 0
-    while made < 95 and tries < 12000:
+    while made < count and tries < 12000:
         tries += 1
         x = r.uniform(x0, x1)
         yr = r.random() ** 0.7          # (more starts low down)
@@ -491,24 +492,24 @@ def cracks(mask, box, seed):
         made += 1
         low = (y - y0) / (y1 - y0)
         ang = r.uniform(0, math.tau)
-        w = r.uniform(2.6, 4.2) + 4.0 * low * r.uniform(0.6, 1.0)
+        w = (r.uniform(2.6, 4.2) + 4.0 * low * r.uniform(0.6, 1.0)) * wide
         cid = fr.random()
         stack = [(x, y, ang, w, r.randint(6, 16), fr.uniform(0.0, FLOW_PERIOD))]
         while stack:
             x, y, ang, w, steps, run = stack.pop()
             for _ in range(steps):
                 ang += r.uniform(-0.5, 0.5)
-                nx, ny = x + math.cos(ang) * 9, y + math.sin(ang) * 9
+                nx, ny = x + math.cos(ang) * step, y + math.sin(ang) * step
                 d.line([(x * S, y * S), (nx * S, ny * S)], fill=255, width=max(1, int(w * S)))
                 for k in range(3):
                     ax, ay = x + (nx - x) * k / 3.0, y + (ny - y) * k / 3.0
                     bx, by = x + (nx - x) * (k + 1) / 3.0, y + (ny - y) * (k + 1) / 3.0
-                    u = ((run + 3.0 * k) % FLOW_PERIOD) / FLOW_PERIOD
+                    u = ((run + step / 3.0 * k) % FLOW_PERIOD) / FLOW_PERIOD
                     lw = max(2, int(round(w + 1)))
                     du.line([(ax, ay), (bx, by)], fill=u, width=lw)
                     di.line([(ax, ay), (bx, by)], fill=cid, width=lw)
                     don.line([(ax, ay), (bx, by)], fill=255, width=lw)
-                run += 9.0
+                run += step
                 x, y = nx, ny
                 w *= 0.93
                 if w < 0.8:
@@ -695,6 +696,15 @@ def main(out_dir):
     heat = heat + is_stone * 0.4 * np.clip((yrel - 0.5) * 1.8, 0, 1) * (0.4 + 0.9 * n1) * near_lava
     pool = 0.3 * np.clip(yrel - 0.7, 0, 1) * 2.2 * blur((n2 > 0.6).astype(np.float32), 3 * S) * erode(stone_m, 4 * S) * is_stone
     lava = np.clip(np.maximum(cr * (0.75 + 0.35 * np.clip(yrel, 0, 1)), np.clip(heat + pool, 0, 1)), 0, 1) * (1 - m_horn)
+    # the horns have the letters' lava too (Dec 21): finer cracks branching over them, more of them toward the root, and
+    # molten edges, hottest where they grow out of the H
+    ys, xs = np.nonzero(m_horn > 0.5)
+    horn_box = (xs.min() / S, ys.min() / S, xs.max() / S, ys.max() / S)
+    hcr, hfu, hfid, hfon = cracks(m_horn, horn_box, 23, count=34, step=5.0, wide=0.62)
+    h_low = np.clip((yy - horn_box[1]) / (horn_box[3] - horn_box[1]), 0, 1)
+    h_rim = np.clip(1 - np.maximum(distances(m_horn)[0], 0.0) / 6.0, 0, 1) ** 1.5 * (m_horn > 0.5)
+    h_heat = h_rim * (0.12 + 0.95 * h_low ** 1.3) * (0.6 + 0.8 * n1) + 0.35 * h_low * np.clip(blur(hcr, 4 * S) * 2.4, 0, 1)
+    lava = lava + np.clip(np.maximum(hcr * (0.8 + 0.3 * h_low), h_heat), 0, 1) * m_horn
 
     # ---- where the &'s fire burns: wispy tongues licking up and outward off the &'s left and right sides (as hers),
     # none over its middle
@@ -736,8 +746,12 @@ def main(out_dir):
     Image.fromarray((np.clip(fx, 0, 1) * 255 + 0.5).astype(np.uint8), "RGBA").save(os.path.join(out_dir, "wordmark_fx.png"))
     # (unfiltered data: one value per pixel, never an average of two places along a crack)
     on = fon & (down(m_horn) < 0.5)
+    h_on = hfon & (down(m_horn) >= 0.5)
+    fu, fid = np.where(h_on, hfu, fu), np.where(h_on, hfid, fid)
+    on = on | h_on
     q = np.where(on, np.clip((fu * 65535).round(), 0, 65535), 0).astype(np.int64)
-    flow = np.dstack([(q >> 8) & 255, q & 255, np.where(on, (fid * 255).round(), 0), np.where(on, 255, 0)]).astype(np.uint8)
+    blue = np.where(on, (fid * 255).round(), 0)
+    flow = np.dstack([(q >> 8) & 255, q & 255, blue, np.where(on, 255, 0)]).astype(np.uint8)
     Image.fromarray(flow, "RGBA").save(os.path.join(out_dir, "wordmark_flow.png"))
     print("wordmark written", out_dir)
 

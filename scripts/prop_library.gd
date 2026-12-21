@@ -22,6 +22,7 @@ const PenguinProp = preload("res://scripts/penguin_prop.gd")   # (Sarge the peng
 const PrinterProp = preload("res://scripts/printer_prop.gd")   # ("HP" the printer: Dec 11)
 const SundryProps = preload("res://scripts/sundry_props.gd")   # (Dec 13: the raccoon plushie, the pile of rubbish bags, the bakery aprons)
 const ToolProps = preload("res://scripts/tool_props.gd")   # (Dec 20: tools, contemporary and medieval)
+const MedievalProps = preload("res://scripts/medieval_props.gd")   # (Dec 21: cauldron, handcart, stall, lectern...)
 const FireExtinguisher = preload("res://scripts/fire_extinguisher.gd")   # (Dec 16: foam on E)
 const Bookshelves = preload("res://scripts/bookshelves.gd")   # (Dec 20: five styles, low and tall)
 
@@ -63,6 +64,7 @@ static func _build_types() -> Dictionary:
 	out.merge(PrinterProp.types())   # ("HP" the printer: Dec 11)
 	out.merge(SundryProps.types())   # (Dec 13: sundry_props.gd)
 	out.merge(ToolProps.types())   # (Dec 20: tool_props.gd)
+	out.merge(MedievalProps.types())   # (Dec 21: medieval_props.gd)
 	out.merge(FireExtinguisher.types())   # (Dec 16: the fire extinguisher)
 	out.merge(Bookshelves.types())   # (Dec 20)
 	for id in Models.ids("prop") + SMALL.filter(func(t): return "/" in t):
@@ -554,6 +556,7 @@ const ALL_ROUND := [
 		"restaurant/pot_A", "restaurant/pot_A_stew", "restaurant/pot_B", "restaurant/pot_B_stew",
 		"restaurant/pot_large", "restaurant/table_round_A", "restaurant/table_round_A_small",
 		"restaurant/table_round_B", "tool_nails",
+		"med_apples", "med_candles", "med_churn",   # (Dec 21)
 ]
 
 
@@ -722,6 +725,10 @@ static func _make_plain(type_name: String) -> Node3D:
 		var tv := ToolProps.make(type_name)
 		PropAnims.dress(tv, type_name)
 		return tv
+	if MedievalProps.has(type_name):   # (Dec 21)
+		var mdv := MedievalProps.make(type_name)
+		PropAnims.dress(mdv, type_name)
+		return mdv
 	if SundryProps.has(type_name):   # (Dec 13: sundry_props.gd)
 		var sv2 := SundryProps.make(type_name)
 		PropAnims.dress(sv2, type_name)

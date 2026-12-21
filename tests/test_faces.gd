@@ -28,6 +28,10 @@ const HB = preload("res://scripts/hollow_buildings.gd")
 const Models = preload("res://scripts/models.gd")
 const KNOWN = preload("res://tests/faces_known.gd")
 const PropLib = preload("res://scripts/prop_library.gd")
+const GroundBlock = preload("res://scripts/ground_block.gd")
+# world-border rows, normal and "+rough" (Dec 21); their looks are lengths of run, each a different row of houses
+const ROWS := ["border:border_cottages", "border:border_cottages+rough", "border:border_houses+rough"]
+const ROW_LENGTHS := [12.0, 20.0, 31.0, 13.0]
 
 const KINDS := ["chapel", "den", "classroom", "bakery", "music", "demon_store", "demon_school", "ruin",
 		"cottage", "townhouse", "shop", "barn", "tavern", "computer_shop", "pawn_shop", "forge", "laundromat", "crooked_crypt", "cloister", "lighthouse", "darkhouse", "halo_cafe", "butcher_shop",
@@ -93,6 +97,11 @@ const MODELS := ["halloween/crypt", "halloween/fence_pillar_broken",
 		"power_wheel_medieval", "power_wheel_modern"]
 # Props that use those helpers too (PropLib.make_visual; "prop:<type>", as --kinds= takes them).
 const PROPS := [
+		# (Dec 21: the medieval props, medieval_props.gd)
+		"prop:med_cauldron", "prop:med_dummy", "prop:med_handcart", "prop:med_stall", "prop:med_lectern", "prop:med_cage",
+		"prop:med_bucket", "prop:med_sack", "prop:med_apples", "prop:med_casks", "prop:med_rope", "prop:med_jar",
+		"prop:med_workbench", "prop:med_candles", "prop:med_banner", "prop:med_tankard", "prop:med_scarecrow", "prop:med_churn",
+		"prop:med_wheel", "prop:med_throne",
 		# (Dec 20: the tools, tool_props.gd)
 		"prop:tool_axe_felling", "prop:tool_axe_medieval", "prop:tool_axe_maul", "prop:tool_axe_block", "prop:tool_hammer_claw",
 		"prop:tool_hammer_sledge", "prop:tool_hammer_smith", "prop:tool_hammer_mallet", "prop:tool_pickaxe", "prop:tool_pickaxe_medieval",
@@ -192,7 +201,7 @@ func check(cond: bool, what: String) -> void:
 
 
 func _run() -> void:
-	var kinds: Array = KINDS + MODELS + PROPS
+	var kinds: Array = KINDS + MODELS + PROPS + ROWS
 	var looks := [0, 1, 2, 3]
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--kinds="):
@@ -224,6 +233,10 @@ func _run() -> void:
 			if kind.begins_with("prop:"):
 				b = Node3D.new()   # (a prop has no looks: looks 1-3 come out the same and are skipped)
 				b.add_child(PropLib.make_visual(kind.substr(5)))
+			elif kind.begins_with("border:"):
+				var rk: String = kind.substr(7).trim_suffix("+rough")
+				var rs: Vector3 = GroundBlock.DEFAULT_SIZES[rk]
+				b = GroundBlock.make(rk, Vector3(ROW_LENGTHS[look], rs.y, rs.z), Color.WHITE, 0, kind.ends_with("+rough"))
 			else:
 				b = Models.make_structure(kind, Vector3.ONE, look) if "/" in kind else HB.make(kind, look)
 			under = kind in UNDER_KINDS

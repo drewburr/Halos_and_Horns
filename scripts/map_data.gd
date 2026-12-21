@@ -354,6 +354,7 @@ static func clean(raw: Dictionary) -> Dictionary:
 		pieces = []
 	var shrines := 0
 	var effects := 0
+	var clouds := 0
 	for p in pieces.slice(0, MAX_PIECES):
 		if typeof(p) != TYPE_DICTIONARY or not p.get("type") in TYPES:
 			continue
@@ -407,8 +408,12 @@ static func clean(raw: Dictionary) -> Dictionary:
 			c["size"] = _arr(_vec(p.get("size"), 0.05, 400.0, Vector3.ONE))
 			c["color"] = _color(p.get("color"), "#a09080")
 		elif t == "ground":   # (Sara, Nov 25: grass, dirt, gravel, landscaping blocks)
-			c["size"] = _arr(_vec(p.get("size"), 0.1, 200.0, Vector3(4, 0.3, 4)))
 			c["look"] = int(_num(p.get("look"), 0.0, float(GroundBlock.KINDS.size() - 1), 0.0))
+			if GroundBlock.is_cloud(c):   # (walk-through clouds are dear to draw: so many a map, Dec 21)
+				clouds += 1
+				if clouds > GroundBlock.CloudBank.MAX_PER_MAP:
+					continue
+			c["size"] = _arr(GroundBlock.fit(GroundBlock.kind_of(c), _vec(p.get("size"), 0.1, 200.0, Vector3(4, 0.3, 4))))
 			if typeof(p.get("color")) == TYPE_STRING:
 				c["color"] = _color(p.get("color"), "#ffffff")   # a tint (Ted's wife, Nov 27)
 			# its Appearance (Sara, Dec 7): weathered (0, left out), clean, mossy, charred... as a structure's look;
@@ -416,6 +421,8 @@ static func clean(raw: Dictionary) -> Dictionary:
 			var wear := int(_num(p.get("wear"), 0.0, float(LOOKS - 1), 0.0))
 			if wear > 0 and GroundBlock.takes_wear(GroundBlock.KINDS.keys()[c["look"]]):
 				c["wear"] = wear
+			if typeof(p.get("rough")) == TYPE_BOOL and p["rough"] and GroundBlock.takes_rough(GroundBlock.kind_of(c)):
+				c["rough"] = true   # a border row gone to seed (Ted, Dec 21)
 			# a shape cut into squares, and a ragged edge (Ted, Dec 2: see ground_block.gd's shaped blocks)
 			var edge := _num(p.get("edge"), 0.0, 3.0, 0.0)
 			if edge > 0.0:
@@ -426,6 +433,15 @@ static func clean(raw: Dictionary) -> Dictionary:
 			var straight := int(_num(p.get("straight"), 0.0, 15.0, 0.0))   # sides that don't blend (bits N E S W: Ted, Dec 13)
 			if straight > 0:
 				c["straight"] = straight
+			if GroundBlock.takes_bend(GroundBlock.kind_of(c)):   # (a run that curves, or is cut to meet another: Ted, Dec 21, run_bend.gd)
+				var ends: Array = p["cut"] if typeof(p.get("cut")) == TYPE_ARRAY and p["cut"].size() == 2 else [0.0, 0.0]
+				var most: float = GroundBlock.RunBend.MOST_CUT
+				var fits: Array = GroundBlock.RunBend.fit(c["size"][0], c["size"][2], _num(p.get("bend"), -360.0, 360.0, 0.0),
+						_num(ends[0], -most, most, 0.0), _num(ends[1], -most, most, 0.0))
+				if absf(fits[0]) >= 0.01:
+					c["bend"] = snappedf(fits[0], 0.01)
+				if absf(fits[1]) >= 0.01 or absf(fits[2]) >= 0.01:
+					c["cut"] = [snappedf(fits[1], 0.01), snappedf(fits[2], 0.01)]
 			var cells = p.get("cells")
 			if typeof(cells) == TYPE_STRING and cells.length() > 0 and cells.length() <= GroundBlock.MAX_CELLS + 400:
 				var rows: PackedStringArray = cells.split("/")
@@ -572,6 +588,9 @@ static func clean(raw: Dictionary) -> Dictionary:
 			if rep2 > 1 and Models.is_flat(c["model"]):
 				c["repeat2"] = mini(rep2, MAX_GRID / maxi(rep, 1))   # and side by side (a floor pulled out)
 		elif t == "prop":
+			if typeof(p.get("prop")) == TYPE_STRING and "#" in p["prop"]:   # ("jack_o_lantern_grin#1": the palette once offered
+				p = p.duplicate()                                            # a map's lit copies as props of their own, Dec 21)
+				p["prop"] = p["prop"].get_slice("#", 0)
 			if not PropLib.TYPES.has(p.get("prop")):
 				continue
 			c["prop"] = p["prop"]
@@ -603,6 +622,15 @@ static func clean(raw: Dictionary) -> Dictionary:
 	if not has.call("demon_spawn"):
 		m["pieces"].append({"type": "demon_spawn", "pos": [0, 0.1, 0]})
 	return m
+
+
+# How many walk-through clouds these pieces hold (not counting the one with this id).
+static func clouds_in(pieces: Array, but := "") -> int:
+	var n := 0
+	for p: Dictionary in pieces:
+		if GroundBlock.is_cloud(p) and (but == "" or str(p.get("id", "")) != but):
+			n += 1
+	return n
 
 
 # One piece, checked the same way a loaded map's pieces are. {} if it isn't a valid piece.

@@ -552,8 +552,31 @@ static func is_structure(id: String) -> bool:
 	return entry(id).get("kind", "") == "structure"
 
 
+# Names of our own for models whose catalog name is another piece's too (Ted, Dec 21: no two rows of Creative's
+# palette may read the same; tests/test_creative_menus.gd checks).
+const LABELS := {
+	"dungeon/wall": "Wall (dungeon stone)", "restaurant/wall": "Wall (kitchen)",
+	"dungeon/wall_doorway": "Wall doorway (dungeon stone)", "restaurant/wall_doorway": "Wall doorway (kitchen)",
+	"dungeon/wall_half": "Wall half (dungeon stone)", "restaurant/wall_half": "Wall half (kitchen)",
+	"dungeon/wall_window_closed": "Wall window closed (dungeon stone)", "restaurant/wall_window_closed": "Wall window closed (kitchen)",
+	"dungeon/wall_window_open": "Wall window open (dungeon stone)", "restaurant/wall_window_open": "Wall window open (kitchen)",
+	"dungeon/pillar": "Pillar (dungeon)", "halloween/pillar": "Pillar (graveyard)", "halloween/shrine": "Stone shrine (graveyard)",
+	"halloween/candle": "Candle on a dish", "halloween/candle_melted": "Candle melted on a dish",
+	"halloween/candle_triple": "Candle triple on dishes", "halloween/candle_thin": "Candle thin on a dish",
+	"dungeon/plate": "Plate (pewter)", "restaurant/plate": "Plate (white)",
+	"dungeon/plate_small": "Plate small (pewter)", "restaurant/plate_small": "Plate small (white)",
+	"dungeon/table_medium": "Table medium (heavy planks)", "furniture/table_medium": "Table medium (turned legs)",
+	"dungeon/table_small": "Table small (heavy planks)", "furniture/table_small": "Table small (turned legs)",
+	"halloween/bench": "Bench (old plank)", "city/bench": "Park bench", "city/bush": "Bush in a pot",
+	"furniture/chair_A": "Chair A (blue cushion)", "restaurant/chair_A": "Chair A (orange, diner)",
+	"furniture/chair_B": "Chair B (blue cushion)", "restaurant/chair_B": "Chair B (plain wood)",
+	"furniture/chair_stool": "Stool (blue cushion)", "restaurant/chair_stool": "Stool (orange, diner)",
+	"restaurant/crate": "Crate (open, empty)",
+}
+
+
 static func label(id: String) -> String:
-	return entry(id).get("label", id)
+	return LABELS[id] if LABELS.has(id) else entry(id).get("label", id)
 
 
 static func category(id: String) -> String:
@@ -1529,6 +1552,12 @@ static func make_structure(id: String, extra_scale := Vector3.ONE, look := 0) ->
 	if id.begins_with("city/building"):
 		for core in _building_core(id, extra_scale):
 			body.add_child(core)
+		for ab: AABB in load("res://scripts/town_buildings.gd").roof_boxes(id, extra_scale):   # (the air conditioners on its roof: Dec 21)
+			var unit := CollisionShape3D.new()
+			unit.shape = BoxShape3D.new()
+			(unit.shape as BoxShape3D).size = ab.size
+			unit.position = ab.get_center()
+			body.add_child(unit)
 	if is_ladder(id):
 		body.add_child(Ladders().marker(id, size(id), extra_scale))
 	if Brush.MODELS.has(id):   # (water plants and the wheat: pushed through, Dec 20)

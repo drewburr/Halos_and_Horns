@@ -21,6 +21,7 @@ const BandMusic = preload("res://scripts/band_music.gd")
 const BandPlayer = preload("res://scripts/band_player.gd")
 const Bookshelves = preload("res://scripts/bookshelves.gd")
 const ToolProps = preload("res://scripts/tool_props.gd")
+const MedievalProps = preload("res://scripts/medieval_props.gd")
 
 # kind -> what the hint says ("E: <verb>")
 const VERBS := {
@@ -155,6 +156,8 @@ static func _build() -> Dictionary:
 	for id: String in ToolProps.SPECS:   # (Dec 20: the tools)
 		if ToolProps.act(id) != "":
 			t[id] = {"kind": ToolProps.act(id)}
+	for id: String in MedievalProps.SPECS:   # (Dec 21)
+		t[id] = {"kind": MedievalProps.act(id), "on": true}   # ("on": the candle stand is lit to begin with)
 	for id: String in Armoury.ROCKETS:
 		t[id] = {"kind": "rocket"}
 	for id: String in Band.SPECS:   # (the instruments: each plays its own part of the band's song, band_music.gd)
@@ -228,7 +231,7 @@ static func is_rocket(type_name: String) -> bool:
 
 
 static func verb(type_name: String) -> String:
-	return VERBS.get(kind(type_name), ToolProps.VERBS.get(kind(type_name), ""))
+	return VERBS.get(kind(type_name), ToolProps.VERBS.get(kind(type_name), MedievalProps.VERBS.get(kind(type_name), "")))
 
 
 # Called on every prop visual as it's built: things that look different from the start (a lit candle gets

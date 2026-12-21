@@ -38,6 +38,7 @@ const MODES := {
 	"x_pewter": 16, "x_iron": 17, "x_coin": 18, "x_steel": 19, "x_stoneware": 20, "x_plastic": 21, "x_print": 22, "x_apple": 23,
 	"x_snow": 24, "x_pitch": 25, "x_cork": 26, "x_stone": 27, "x_towel": 28, "x_macaron": 29, "x_meat": 30, "x_wood": 31, "x_enamel": 32, "x_corns": 33,
 	"x_plank": 34, "x_paint": 35, "x_bristle": 36, "x_hot": 37, "x_leather": 38, "x_bark": 39, "x_rings": 40,   # (Dec 20: the tools)
+	"x_cloth": 41, "x_straw": 42, "x_rope": 43, "x_clay": 44, "x_beam": 45,   # (Dec 21: medieval_props.gd)
 }
 
 static var _mats := {}
@@ -440,7 +441,7 @@ static func material(bucket: String) -> Material:
 		if b == "x_glass":
 			m.render_priority = 1   # (after what is in it)
 	else:
-		var two := b == "x_leaf"
+		var two := b in ["x_leaf", "x_cloth", "x_straw"]   # (thin things, seen from both sides)
 		if (_leaf if two else _solid) == null:
 			var sh := Shader.new()
 			sh.code = FS.SOLID.replace("NOISE", FS.NOISE).replace("CULL", "cull_disabled" if two else "cull_back")

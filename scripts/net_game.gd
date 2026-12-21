@@ -3505,6 +3505,8 @@ func _build_check(id: int, op) -> Dictionary:
 			var i: int = ed.index_of(pid)
 			if i < 0 and ed.map["pieces"].size() >= MapData.MAX_PIECES:
 				return {}
+			if MapData.GroundBlock.is_cloud(p) and MapData.clouds_in(ed.map["pieces"], pid) >= MapData.GroundBlock.CloudBank.MAX_PER_MAP:
+				return {}   # (so many walk-through clouds a map)
 			if p["type"] in ["shrine", "angel_spawn", "demon_spawn"]:
 				for q in ed.map["pieces"]:
 					if q["type"] == p["type"] and q.get("id", "") != pid:

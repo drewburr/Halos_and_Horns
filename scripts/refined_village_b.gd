@@ -3006,8 +3006,9 @@ static func _watermill_body(k: Dictionary) -> void:
 		var o4 := out * 0.04
 		_beam(k, Vector3(xg, ye, zr) + o4, Vector3(xg, yr - 0.12, zr) + o4, 0.15, 0.14, OAK, out)
 		_beam(k, Vector3(xg, ye + 1.05, zr - (yr - ye - 1.05) / slope + 0.08) + o4, Vector3(xg, ye + 1.05, zr + (yr - ye - 1.05) / slope - 0.08) + o4, 0.14, 0.14, OAK, out)
-		_beam(k, Vector3(xg, yk - 0.07, z0) + o4, Vector3(xg, yr - 0.07, zr) + o4, 0.14, 0.14, OAK, out)
-		_beam(k, Vector3(xg, yr - 0.07, zr) + o4, Vector3(xg, yf - 0.07, z1) + o4, 0.14, 0.14, OAK, out)
+		var drop := 0.14   # (Dec 21: right under the roof's boards. At 0.07 their tops came up through the slates, a stripe of wood down each end of the roof)
+		_beam(k, Vector3(xg, yk - drop, z0) + o4, Vector3(xg, yr - drop, zr) + o4, 0.14, 0.14, OAK, out)
+		_beam(k, Vector3(xg, yr - drop, zr) + o4, Vector3(xg, yf - drop, z1) + o4, 0.14, 0.14, OAK, out)
 		_beam(k, Vector3(xg, ye + 0.07, z0) + o4, Vector3(xg, ye + 0.07, z1) + o4, 0.16, 0.14, OAK_D, out)
 		_window_light(k, Vector3(xg + sx * 0.03, ye + 0.22, zr - sx * 0.55), Vector3(0, 0, -sx), 0.45, 0.6)
 	# knee walls: studs and plaster between the storey's head and the roof
@@ -3021,8 +3022,8 @@ static func _watermill_body(k: Dictionary) -> void:
 		var nst := 7
 		for i in nst + 1:
 			var xs := 0.08 + (x1 - x0 - 0.16) * i / nst
-			_beam(k, o + u * xs + out * -0.06, o + u * xs + UP * (top - ye) + out * -0.06, 0.12, 0.16, OAK, out)
-		_beam(k, o + UP * (top - ye - 0.06) + out * -0.06, o + u * (x1 - x0) + UP * (top - ye - 0.06) + out * -0.06, 0.16, 0.12, OAK_D, out)
+			_beam(k, o + u * xs + out * -0.06, o + u * xs + UP * (top - ye - 0.06) + out * -0.06, 0.12, 0.16, OAK, out)
+		_beam(k, o + UP * (top - ye - 0.12) + out * -0.06, o + u * (x1 - x0) + UP * (top - ye - 0.12) + out * -0.06, 0.16, 0.12, OAK_D, out)
 	# the roof: slates, ridge along x; barge boards and finials at the gables; a dormer each side
 	var xe := 2.95
 	var front_e := [Vector3(-xe, 7.2, 3.66), Vector3(xe, 7.2, 3.66)]
@@ -3078,8 +3079,20 @@ static func _dormer(k: Dictionary, zr: float, yr: float, slope: float, sz: float
 	var zb := zr + sz * ((yr - ya) / slope)   # where its ridge runs into the main roof
 	var out := Vector3(0, 0, sz)
 	var u := Vector3(sz, 0, 0)
-	# the front: framed, with the window
-	_framed(k, Vector3(-sz * w, yf, zf), u, w * 2.0, ye - yf, "window")
+	# the front: framed, with a low casement. (Dec 21: drawn for its own height. It was a storey's framing squeezed into 72 cm:
+	# no pane, and the rail under the sill lay above the frame, its ends out through the dormer's slates.)
+	var t := 0.12
+	var h := ye - yf
+	var W := w * 2.0
+	var at := func(x: float, y: float, z := -0.06) -> Vector3: return Vector3(-sz * w, yf, zf) + u * x + UP * y + out * z
+	for y: float in [t * 0.5, h - t * 0.5]:
+		_beam(k, at.call(0.0, y), at.call(W, y), t, 0.16, OAK, out)
+	for x: float in [t * 0.5, w - 0.35 - t * 0.5, w + 0.35 + t * 0.5, W - t * 0.5]:
+		_beam(k, at.call(x, t), at.call(x, h - t), t, 0.16, OAK, out)
+	_panel(k, at.call(t, t, 0.0), u, UP, w - 0.35 - t * 2.0, h - t * 2.0)
+	_panel(k, at.call(w + 0.35 + t, t, 0.0), u, UP, w - 0.35 - t * 2.0, h - t * 2.0)
+	_window_light(k, at.call(w, t, -0.1), u, 0.7, h - t * 2.0)
+	_beam(k, at.call(w - 0.41, t - 0.02, 0.05), at.call(w + 0.41, t - 0.02, 0.05), 0.1, 0.04, OAK.darkened(0.1), UP)
 	# its little gable, plastered
 	var pl := _s(k, "plaster")
 	var tri := [Vector3(-w, ye, zf + sz * 0.01), Vector3(w, ye, zf + sz * 0.01), Vector3(0, ya, zf + sz * 0.01)]
@@ -3128,7 +3141,9 @@ static func _dormer(k: Dictionary, zr: float, yr: float, slope: float, sz: float
 			t0 = t1
 			t1 = sw
 		_slates(k, e0, e1, t0, t1, SLATE, 0.18, 0.4)
-		_beam(k, e0.lerp(t0, 0.0) + out * 0.02, t0 + out * 0.02, 0.04, 0.2, OAK_D, out)
+		# (Dec 21: its barge board stands on edge outside the slates' ends, as the big roof's do; it lay flat, half in them)
+		var fe := Vector3(e0.x, e0.y, zf + sz * 0.17)
+		_beam(k, fe, Vector3(0, ya, zf + sz * 0.17), 0.04, 0.16, OAK_D, UP)
 	_roll(k, Vector3(0, ya + 0.03, zf + sz * 0.15), Vector3(0, ya + 0.03, zb), 0.035)
 
 
@@ -3312,7 +3327,9 @@ static func _lumbermill_body(k: Dictionary) -> void:
 		_beam(k, Vector3(xg, ye, zr) + o4, Vector3(xg, yr - 0.15, zr) + o4, 0.14, 0.14, OAK, out)
 		_beam(k, Vector3(xg, ye, z0 + 0.1) + o4, Vector3(xg, yr - 0.1, zr) + o4, 0.13, 0.128, OAK, out)
 		_beam(k, Vector3(xg, ye, z1 - 0.1) + o4, Vector3(xg, yr - 0.1, zr) + o4, 0.13, 0.104, OAK, out)
-		_beam(k, Vector3(xg, ye + 0.07, z0) + o4, Vector3(xg, ye + 0.07, z1) + o4, 0.15, 0.116, OAK_D, out)
+		# (Dec 21: the tie beam ends under the roof's boards; its square ends stood up through the slates)
+		var run := (yr - ye - 0.145 - 0.06) / slope
+		_beam(k, Vector3(xg, ye + 0.07, maxf(z0, zr - run)) + o4, Vector3(xg, ye + 0.07, minf(z1, zr + run)) + o4, 0.15, 0.116, OAK_D, out)
 	_plain = false
 	var ra := Vector3(x0 - 0.22, yr, zr)
 	var rb := Vector3(x1 + 0.22, yr, zr)

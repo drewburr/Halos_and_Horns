@@ -76,6 +76,11 @@ const KINDS := {
 	# (Ted, Dec 16: "heavenly" and "hellish" edgings: "a line of fire, or brimstone or something, and then beautiful quartz
 	# or some shit for the angels": edgings_holy.gd)
 	"edge_quartz": "Edging: heavenly quartz crystals", "edge_hellfire": "Edging: hellfire on brimstone",
+	# (Dec 21: foam and clouds you walk through, foam_bank.gd and cloud_bank.gd)
+	"foam_falls": "Foam: waterfall", "foam_suds": "Foam: soapsuds",
+	"cloud_white": "Cloud (walk-through)", "cloud_sunset": "Cloud (walk-through), sunset", "cloud_storm": "Cloud (walk-through), storm",
+	# (Ted, Dec 21: the row of house backs "with more medievally structures instead": border_cottages.gd)
+	"border_cottages": "Border: row of cottage backs",
 }
 # The dirt and path models each of those stands in for ("Turn into paintable ground"). Left out: the corner piece
 # (half stone tiles) and the grave with its hole.
@@ -101,6 +106,17 @@ const WEAR_COUNT := 8
 
 static func takes_wear(kind: String) -> bool:
 	return kind in WEARS
+
+
+# Kinds with a "rough neighborhood" look (Ted, Dec 21): a piece's `rough` key, true or left out; without it a row is as it
+# always was, and it picks the very same houses either way (border_rough.gd, border_cottages.gd).
+const ROUGHS := ["border_houses", "border_cottages"]
+
+
+static func takes_rough(kind: String) -> bool:
+	return kind in ROUGHS
+
+
 # Edgings: a thin line of rocks, pickets, tiles... along the block's longer side. "size" is still x, y, z: the
 # longer of x and z is the run, the shorter how thick it is, y how tall. No slab under them. Their colour is
 # REPLACED by the block's colour when it has one (white: as they come), so a rock edging can be white marble
@@ -108,16 +124,19 @@ static func takes_wear(kind: String) -> bool:
 const EDGINGS := ["edge_rocks", "edge_fence", "edge_logs", "edge_ceramic", "edge_brick", "edge_stone", "edge_hedge",
 		"hedge_tall", "hedge_tall_wild", "hedge_tall_autumn", "hedge_tall_snow", "border_wall", "border_palisade", "border_trees",
 		"border_houses", "border_cliff", "hedge_tall_blossom", "border_clouds", "border_pearly", "hedge_tall_thorn", "border_obsidian", "border_bones",
-		"edge_quartz", "edge_hellfire"]   # (the tall ones are BORDERS too: world_border*.gd; the last two edgings_holy.gd)
+		"edge_quartz", "edge_hellfire",   # (the tall ones are BORDERS too: world_border*.gd; these two edgings_holy.gd)
+		"foam_falls", "foam_suds", "cloud_white", "cloud_sunset", "cloud_storm",   # (SOFT)
+		"border_cottages"]
 const EDGE_COLORS := {"edge_rocks": Color(0.56, 0.54, 0.5), "edge_fence": Color(0.66, 0.5, 0.33), "edge_logs": Color(0.74, 0.58, 0.39),
 		"edge_ceramic": Color(0.74, 0.33, 0.2), "edge_brick": Color(0.62, 0.3, 0.22), "edge_stone": Color(0.6, 0.6, 0.58),
 		"edge_hedge": Color(0.2, 0.42, 0.16),
 		"hedge_tall": Color(0.2, 0.38, 0.15), "hedge_tall_wild": Color(0.22, 0.4, 0.15), "hedge_tall_autumn": Color(0.5, 0.3, 0.13),
 		"hedge_tall_snow": Color(0.18, 0.33, 0.15), "border_wall": Color(0.62, 0.6, 0.55), "border_palisade": Color(0.5, 0.4, 0.3),
-		"border_trees": Color(0.24, 0.4, 0.16), "border_houses": Color(0.86, 0.8, 0.66), "border_cliff": Color(0.56, 0.53, 0.48),
+		"border_trees": Color(0.24, 0.4, 0.16), "border_houses": Color(0.86, 0.8, 0.66), "border_cottages": Color(0.9, 0.87, 0.79), "border_cliff": Color(0.56, 0.53, 0.48),
 		"hedge_tall_blossom": Color(0.3, 0.46, 0.22), "border_clouds": Color(0.96, 0.95, 0.92), "border_pearly": Color(0.93, 0.91, 0.86),
 		"hedge_tall_thorn": Color(0.2, 0.08, 0.07), "border_obsidian": Color(0.1, 0.09, 0.1), "border_bones": Color(0.16, 0.14, 0.13),
-		"edge_quartz": Color(0.97, 0.68, 0.76), "edge_hellfire": Color(1.0, 0.36, 0.06)}   # (a colour tints the crystals; the fire and its glow)
+		"edge_quartz": Color(0.97, 0.68, 0.76), "edge_hellfire": Color(1.0, 0.36, 0.06),
+		"foam_falls": Color.WHITE, "foam_suds": Color.WHITE, "cloud_white": Color.WHITE, "cloud_sunset": Color.WHITE, "cloud_storm": Color.WHITE}   # (a colour tints the crystals; the fire and its glow)
 const _KIND_ID := {"grass": 0, "dirt": 1, "gravel": 2, "landscaping": 3, "flowerbed": 4, "sand": 5, "parking": 6,
 		"parking_spot": 7, "parking_accessible": 8, "asphalt": 9, "concrete": 10, "paving": 11, "crazy": 12, "cobbles": 13,
 		"pavers": 14, "sidewalk": 15, "parking_double": 16, "grave_mound": 17,
@@ -126,6 +145,7 @@ const _KIND_ID := {"grass": 0, "dirt": 1, "gravel": 2, "landscaping": 3, "flower
 		"grass_messy": 0, "grass_meadow": 0}
 const END_MARGIN := 0.5   # a lot's plain asphalt past the first and last stalls (Ted's wife, Nov 27)
 # Default sizes for new pieces of these kinds
+const RunBend = preload("res://scripts/run_bend.gd")   # (edgings and borders that turn a corner: Dec 21)
 const Brush = preload("res://scripts/brush.gd")   # (the hedges are pushed through: Dec 20)
 const DEFAULT_SIZES := {"parking": Vector3(STALL_W * 5 + END_MARGIN * 2, 0.1, 5.2), "parking_spot": Vector3(STALL_W, 0.1, 5.2),
 		"parking_accessible": Vector3(7.2, 0.1, 5.2),   # (two spots and the aisle between: Dec 20) "asphalt": Vector3(6, 0.1, 6), "concrete": Vector3(4, 0.12, 4),
@@ -138,26 +158,38 @@ const DEFAULT_SIZES := {"parking": Vector3(STALL_W * 5 + END_MARGIN * 2, 0.1, 5.
 		# (world_border.gd; first guesses)
 		"hedge_tall": Vector3(6, 2.4, 0.9), "hedge_tall_wild": Vector3(6, 2.4, 1.0), "hedge_tall_autumn": Vector3(6, 2.4, 0.9),
 		"hedge_tall_snow": Vector3(6, 2.4, 0.9), "border_wall": Vector3(6, 3.4, 0.7), "border_palisade": Vector3(6, 3.6, 0.45),
-		"border_trees": Vector3(12, 9, 5), "border_houses": Vector3(12, 7.5, 6), "border_cliff": Vector3(12, 9, 4),
+		"border_trees": Vector3(12, 9, 5), "border_houses": Vector3(12, 7.5, 6), "border_cottages": Vector3(12, 7.5, 6), "border_cliff": Vector3(12, 9, 4),
 		"hedge_tall_blossom": Vector3(6, 2.4, 0.9), "border_clouds": Vector3(12, 8, 5), "border_pearly": Vector3(6, 3.4, 0.6),
 		"hedge_tall_thorn": Vector3(6, 2.6, 1.0), "border_obsidian": Vector3(12, 8, 4), "border_bones": Vector3(6, 3.4, 0.8),
-		"edge_quartz": Vector3(2, 0.3, 0.22), "edge_hellfire": Vector3(2, 0.2, 0.3)}   # (edgings_holy.gd; first guesses)
+		"edge_quartz": Vector3(2, 0.3, 0.22), "edge_hellfire": Vector3(2, 0.2, 0.3),
+		"foam_falls": Vector3(3, 0.2, 1.4), "foam_suds": Vector3(2, 0.3, 1.2),
+		"cloud_white": Vector3(6, 2.4, 3), "cloud_sunset": Vector3(6, 2.4, 3), "cloud_storm": Vector3(6, 2.4, 3)}   # (edgings_holy.gd; first guesses)
 # The world-border kinds (Ted, Dec 14): tall, stretchable edgings built by world_border.gd, and Creative's "World border"
 # palette section (with the other sections each is listed in).
 const BORDERS := ["hedge_tall", "hedge_tall_wild", "hedge_tall_autumn", "hedge_tall_snow", "border_wall", "border_palisade",
-		"border_trees", "border_houses", "border_cliff", "hedge_tall_blossom", "border_clouds", "border_pearly", "hedge_tall_thorn", "border_obsidian", "border_bones"]
+		"border_trees", "border_houses", "border_cliff", "hedge_tall_blossom", "border_clouds", "border_pearly", "hedge_tall_thorn", "border_obsidian", "border_bones",
+		"border_cottages"]
 const HEAVEN_BORDERS := ["hedge_tall_blossom", "border_clouds", "border_pearly"]   # (world_border_heaven.gd)
 const HELL_BORDERS := ["hedge_tall_thorn", "border_obsidian", "border_bones"]      # (world_border_hell.gd)
+# Nothing to bump into, and nothing rests on them: foam and clouds (Dec 21). Their box is on no layer in a game and only
+# for clicking in Creative (metas "pick_only", as the hedges', and "soft": what is placed or dropped there goes through).
+const SOFT := ["foam_falls", "foam_suds", "cloud_white", "cloud_sunset", "cloud_storm"]
+const FoamBank = preload("res://scripts/foam_bank.gd")
+const CloudBank = preload("res://scripts/cloud_bank.gd")
 const HOLY_EDGINGS := ["edge_quartz", "edge_hellfire"]   # (Dec 16: heavenly quartz and hellfire edgings, edgings_holy.gd)
 # Creative palette sections for those (every other edging: Ground, Plants/landscaping, Fences/pillars/walls)
 const EDGE_CATS := {"edge_quartz": ["Ground", "Plants/landscaping", "Fences/pillars/walls", "Heavenly garden"],
-		"edge_hellfire": ["Ground", "Plants/landscaping", "Fences/pillars/walls", "Hell garden"]}
+		"edge_hellfire": ["Ground", "Plants/landscaping", "Fences/pillars/walls", "Hell garden"],
+		"foam_falls": ["Ground", "Plants/landscaping"], "foam_suds": ["Ground", "Kitchen"],
+		"cloud_white": ["Ground", "World border", "Heavenly garden"], "cloud_sunset": ["Ground", "World border", "Heavenly garden"],
+		"cloud_storm": ["Ground", "World border", "Hell garden"]}
 const BORDER_CATS := {"hedge_tall": ["World border", "Plants/landscaping", "Fences/pillars/walls"],
 		"hedge_tall_wild": ["World border", "Plants/landscaping", "Fences/pillars/walls"],
 		"hedge_tall_autumn": ["World border", "Plants/landscaping", "Fences/pillars/walls"],
 		"hedge_tall_snow": ["World border", "Plants/landscaping", "Fences/pillars/walls"],
 		"border_wall": ["World border", "Fences/pillars/walls", "Castle"], "border_palisade": ["World border", "Fences/pillars/walls", "Castle"],
 		"border_trees": ["World border", "Plants/landscaping"], "border_houses": ["World border", "Buildings"],
+		"border_cottages": ["World border", "Buildings", "Castle"],
 		"border_cliff": ["World border", "Plants/landscaping"],
 		"hedge_tall_blossom": ["World border", "Plants/landscaping", "Fences/pillars/walls", "Heavenly garden"],
 		"border_clouds": ["World border", "Heavenly garden"],
@@ -1520,17 +1552,19 @@ static var _tuft_mat: ShaderMaterial
 
 
 # A ground block of `size` (x width, y thickness, z depth), bottom-centre at the origin, top at y = size.y.
-static func make(kind: String, size: Vector3, color := Color.WHITE, wear := 0) -> Node3D:
+# `rough`: a border row gone to seed (ROUGHS). `bent`: run_bend.gd's sections, for an edging or border with a bend or cut
+# ends (it runs along x, however short).
+static func make(kind: String, size: Vector3, color := Color.WHITE, wear := 0, rough := false, bent := []) -> Node3D:
 	if not KINDS.has(kind):
 		kind = "grass"
-	size = Vector3(maxf(size.x, 0.1), maxf(size.y, 0.02), maxf(size.z, 0.1))
+	size = fit(kind, Vector3(maxf(size.x, 0.1), maxf(size.y, 0.02), maxf(size.z, 0.1)))
 	var q := _quality()
 	_globals()
 	var root := Node3D.new()
 	root.name = "GroundBlock"
 	_mix().watch(root, {"kind": kind, "size": size, "color": color})   # (where it meets other ground: ground_mix.gd)
 	if kind in EDGINGS:
-		return _make_edging(root, kind, size, color)
+		return _make_edging(root, kind, size, color, rough and takes_rough(kind), bent if takes_bend(kind) else [])
 	var mi := MeshInstance3D.new()
 	mi.name = "Block"
 	# (Sara, Nov 28: "The edges of the asphalt and parking lot pieces all seem to be slightly rounded. It makes it
@@ -1597,7 +1631,7 @@ static func from_piece(p: Dictionary) -> Node3D:
 	var straight := straight_of(p)
 	var node: Node3D
 	if (cells == "" and edge <= 0.0 and smooth <= 0.0) or kind in EDGINGS or kind == "grave_mound":
-		node = make(kind, size, color, wear)
+		node = make(kind, size, color, wear, p.get("rough", false) == true, RunBend.of(p) if takes_bend(kind) and RunBend.bends(p) else [])
 		if straight != 0 and not kind in EDGINGS and kind != "grave_mound":
 			(node.get_meta("gmix", {}) as Dictionary)["straight"] = straight
 	else:
@@ -2752,11 +2786,32 @@ static func _spot(rng: RandomNumberGenerator, hx: float, hz: float, r: float, ta
 # looks the same, on every screen. One box to bump into, the size of the block.
 
 static var _edge_cache := {}     # kind|size|colour|quality -> parts
+const EDGES_KEPT := 400          # (the oldest go first: one pulled about in Creative is built anew at every step)
 static var _edge_meshes := {}    # name -> Mesh
 static var _edge_mats := {}      # name -> Material
 
 
-static func _make_edging(root: Node3D, kind: String, size: Vector3, color: Color) -> Node3D:
+# The size a piece of this kind may have (MapData.clean too): only foam and clouds have limits of their own.
+static func fit(kind: String, size: Vector3) -> Vector3:
+	if kind in CloudBank.KINDS:
+		return CloudBank.fit(size)
+	return FoamBank.fit(size) if kind in FoamBank.LOOKS else size
+
+
+static func kind_of(p: Dictionary) -> String:
+	return KINDS.keys()[clampi(int(p.get("look", 0)), 0, KINDS.size() - 1)] if p.get("type") == "ground" else ""
+
+
+# Can its run be bent and its ends cut to meet at a corner? (Every edging and border; not the foam and clouds.)
+static func takes_bend(kind: String) -> bool:
+	return kind in EDGINGS and not kind in SOFT
+
+
+static func is_cloud(p: Dictionary) -> bool:
+	return kind_of(p) in CloudBank.KINDS
+
+
+static func _make_edging(root: Node3D, kind: String, size: Vector3, color: Color, rough := false, bent := []) -> Node3D:
 	var body := StaticBody3D.new()
 	body.name = "Body"
 	body.collision_layer = 1
@@ -2765,20 +2820,46 @@ static func _make_edging(root: Node3D, kind: String, size: Vector3, color: Color
 	shape.size = size
 	cs.shape = shape
 	cs.position.y = size.y / 2.0
-	body.add_child(cs)
+	var solid: Array = RunBend.shapes(bent, size.y, size.z) if not bent.is_empty() else []
+	if solid.is_empty():
+		body.add_child(cs)
+	else:
+		cs.free()
+		_add_shapes(body, solid)
 	root.add_child(body)
 	if Brush.is_hedge(kind):   # (Dec 20: you push your way through a hedge; its box is only for Creative to click)
 		body.collision_layer = 0
 		body.collision_mask = 0
 		body.set_meta("pick_only", true)
-		var z := Brush.box_zone(Brush.DENSE[kind], size)
+		var z: Area3D
+		if solid.is_empty():
+			z = Brush.box_zone(Brush.DENSE[kind], size)
+		else:
+			z = Brush.zone(Brush.DENSE[kind], solid[0], Vector3.ZERO, Vector3(maxf(size.x, size.z), size.y, size.z))
+			if z != null:
+				_add_shapes(z, solid.slice(1))
 		if z != null:
 			root.add_child(z)
+	if kind in SOFT:
+		body.collision_layer = 0
+		body.collision_mask = 0
+		body.set_meta("pick_only", true)
+		body.set_meta("soft", true)
+	if kind in CloudBank.KINDS:   # (one box and a material of its own: nothing worth keeping)
+		root.add_child(CloudBank.make(kind, size, color))
+		return root
 	var q := _quality()
-	var key := "%s|%.3f|%.3f|%.3f|%s|%d" % [kind, size.x, size.y, size.z, color.to_html(false), q]
+	var key := "%s|%.3f|%.3f|%.3f|%s|%d" % [kind, size.x, size.y, size.z, color.to_html(false), q] + ("|rough" if rough else "")
+	if not bent.is_empty():
+		key += "|%s" % str(bent)
 	if not _edge_cache.has(key):
-		_edge_cache[key] = _build_edging(kind, size, color, q)
+		while _edge_cache.size() >= EDGES_KEPT:
+			_edge_cache.erase(_edge_cache.keys()[0])
+		_edge_cache[key] = _build_edging(kind, size, color, q, rough) if bent.is_empty() else RunBend.warp_parts(kind, _build_edging(kind, size, color, q, rough, true), bent)
 	_add_parts(root, _edge_cache[key])
+	if kind in SOFT:
+		for c in root.get_children():
+			c.set_meta("keep_far", true)   # (perf.gd: things can stand in it, so it never fades out before they do)
 	return root
 
 
@@ -2788,15 +2869,23 @@ static func _vary(base: Color, rng: RandomNumberGenerator, amount: float) -> Col
 			clampf(base.b * v * rng.randf_range(0.94, 1.04), 0.0, 1.0))
 
 
-static func _build_edging(kind: String, size: Vector3, color: Color, q: int) -> Array:
+static func _add_shapes(to: Node3D, shapes: Array) -> void:
+	for s in shapes:
+		var cs := CollisionShape3D.new()
+		cs.shape = s
+		to.add_child(cs)
+
+
+# `along_x`: it runs along x whichever side is longer (a short length of a curve: run_bend.gd).
+static func _build_edging(kind: String, size: Vector3, color: Color, q: int, rough := false, along_x := false) -> Array:
 	var out := []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("%s|%.2f|%.2f|%.2f" % [kind, size.x, size.y, size.z])
-	var len := maxf(size.x, size.z)      # the run
-	var thick := minf(size.x, size.z)
+	var len := size.x if along_x else maxf(size.x, size.z)      # the run
+	var thick := size.z if along_x else minf(size.x, size.z)
 	var tall := size.y
 	# (built along x, then turned if the block's long side is z)
-	var turn := Basis() if size.x >= size.z else Basis(Vector3.UP, PI / 2.0)
+	var turn := Basis() if along_x or size.x >= size.z else Basis(Vector3.UP, PI / 2.0)
 	var base: Color = color
 	if color.is_equal_approx(Color.WHITE):
 		base = EDGE_COLORS[kind]
@@ -2807,10 +2896,12 @@ static func _build_edging(kind: String, size: Vector3, color: Color, q: int) -> 
 	if kind in HELL_BORDERS:
 		var hell: Array = load("res://scripts/world_border_hell.gd").parts(kind, len, tall, thick, base, color.is_equal_approx(Color.WHITE), rng, q, turn, shadow)
 		return hell + (load("res://scripts/peepers.gd").hedge_part(len, tall, thick, true, q, turn) if kind == "hedge_tall_thorn" else [])
+	if kind in FoamBank.LOOKS:
+		return FoamBank.parts(kind, Vector3(len, tall, thick), color, q, turn)
 	if kind in HOLY_EDGINGS:
 		return load("res://scripts/edgings_holy.gd").parts(kind, len, tall, thick, base, color.is_equal_approx(Color.WHITE), rng, q, turn, shadow)
 	if kind in BORDERS:   # (tall hedges and world-border pieces: world_border.gd)
-		return load("res://scripts/world_border.gd").parts(kind, len, tall, thick, base, color.is_equal_approx(Color.WHITE), rng, q, turn, shadow)
+		return load("res://scripts/world_border.gd").parts(kind, len, tall, thick, base, color.is_equal_approx(Color.WHITE), rng, q, turn, shadow, rough)
 	var xf := []
 	var cols := []
 	match kind:
@@ -2876,6 +2967,9 @@ static func _build_edging(kind: String, size: Vector3, color: Color, q: int) -> 
 			var pitch := bt / sin(PI / 4.0)
 			var reach := (bl + bt) * 0.5 * sin(PI / 4.0)   # how far a leaning brick's corners are from its middle
 			var n := maxi(1, int(floor((len - reach * 2.0) / pitch)) + 1)
+			if along_x:   # (one of several making a bend: its teeth run right up to the joints)
+				n = maxi(2, int(round(len / pitch - 0.5)) + 1)
+				pitch = len / (n - 0.5)
 			var x0 := -(n - 1) * pitch / 2.0
 			for i in n:
 				var b := Basis(Vector3.BACK, PI / 4.0 + rng.randf_range(-0.03, 0.03)) * Basis.from_scale(Vector3(bl, bt, thick * rng.randf_range(0.95, 1.0)))
@@ -3078,6 +3172,9 @@ static func _edge_mat(name: String) -> Material:
 			Surfaces.apply(m, "wood")
 		"brick":
 			Surfaces.apply(m, "stone")
+		"stone_long":   # (kerb stones built at their real size, not stretched from a unit block: run_bend.gd)
+			Surfaces.apply(m, "stone")
+			m.uv1_scale *= 2.5
 		"ceramic":
 			Surfaces.apply(m, "glossy")
 			m.roughness = 0.16
@@ -3220,6 +3317,9 @@ static func border_keep_clear(p: Dictionary) -> Array:
 	var kind: String = keys[clampi(int(p.get("look", 0)), 0, keys.size() - 1)]
 	if not kind in BORDERS:
 		return []
+	if RunBend.bends(p):
+		var MD = load("res://scripts/map_data.gd")
+		return RunBend.keep_clear(p, Transform3D(Basis.from_euler(MD.rot_rad(p)), MD.vec(p["pos"])))
 	var a: Array = p.get("size", [4.0, 0.3, 4.0])
 	var r: Array = p.get("rot", [0, 0, 0])
 	var pos: Array = p.get("pos", [0, 0, 0])

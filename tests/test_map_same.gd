@@ -52,6 +52,16 @@ func _own_map() -> Dictionary:
 	put.call({"type": "building", "kind": "ruin", "look": 2, "size": [1, 1, 1]})
 	put.call({"type": "bouncy_super"})
 	put.call({"type": "ground", "kind": "grass", "size": [6, 0.3, 6]})
+	# (edgings and borders curved, and cut for a mitre: run_bend.gd)
+	for b in [["edge_stone", 0.14, 0.15], ["edge_fence", 0.3, 0.1], ["edge_quartz", 0.3, 0.22], ["edge_hedge", 0.38, 0.32], ["border_wall", 3.4, 0.7], ["hedge_tall_thorn", 2.6, 1.0]]:
+		put.call({"type": "ground", "look": main.GroundBlock.KINDS.keys().find(b[0]), "size": [4, b[1], b[2]], "bend": 90})
+		put.call({"type": "ground", "look": main.GroundBlock.KINDS.keys().find(b[0]), "size": [4, b[1], b[2]], "cut": [30, -45]})
+	put.call({"type": "building", "kind": "waterfall", "look": 0})
+	for k in ["foam_falls", "foam_suds", "cloud_white", "cloud_storm"]:   # (Dec 21: foam_bank.gd, cloud_bank.gd)
+		put.call({"type": "ground", "look": main.GroundBlock.KINDS.keys().find(k), "size": [6, 0.5 if k.begins_with("foam") else 2.2, 2.5], "color": "#ffe0e0"})
+	for k in main.GroundBlock.ROUGHS:   # (Dec 21: border_cottages.gd, border_rough.gd)
+		for ro in [false, true]:
+			put.call({"type": "ground", "look": main.GroundBlock.KINDS.keys().find(k), "size": [12, 7.5, 6], "rough": ro})
 	for k in main.PropLib.scatter_names():   # (every kind of prop a round may have)
 		put.call({"type": "prop", "prop": k})
 	return m
