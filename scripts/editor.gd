@@ -4483,7 +4483,7 @@ func _build_ui() -> void:
 	_prop_hp.value_changed.connect(func(v): set_prop_hp(int(v)))
 	hp_line.add_child(_prop_hp)
 	_prop_hp_lock = CheckBox.new()
-	_prop_hp_lock.text = "Locked"
+	_prop_hp_lock.text = "Health-Lock"   # (Ted's name for it, Dec 20: just "Locked" read like Lock in place)
 	_prop_hp_lock.tooltip_text = "On: this health stays whatever the size. Off: it follows the size."
 	_prop_hp_lock.focus_mode = Control.FOCUS_NONE
 	_prop_hp_lock.toggled.connect(func(on): set_prop_hp(int(_prop_hp.value) if on else 0))
