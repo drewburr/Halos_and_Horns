@@ -119,9 +119,10 @@ static func rows(entries: Array) -> Array:
 # A ground block's Kind, in groups (Ted: "borders, edging or world borders"). Every GroundBlock kind is in exactly one;
 # a kind added later and not put in one here shows under "More" (tests check there are none).
 const GROUND_GROUPS := [
-	["Grass, dirt and sand", ["grass", "grass_messy", "grass_meadow", "dirt", "gravel", "sand", "earth", "earth_rocky",
+	["Grass, dirt and sand", ["grass", "dirt", "gravel", "sand", "earth", "earth_rocky",
 			"earth_weeds", "red_earth"]],
 	["Garden beds and paths", ["landscaping", "flowerbed", "stepping_stones"]],
+	["Tile floors", ["marble", "granite"]],
 	["Paving and sidewalks", ["paving", "crazy", "cobbles", "pavers", "sidewalk", "concrete", "asphalt"]],
 	["Parking", ["parking", "parking_double", "parking_spot", "parking_accessible"]],
 	["Edgings (low)", ["edge_brick", "edge_stone", "edge_ceramic", "edge_hedge", "edge_fence", "edge_logs", "edge_rocks",

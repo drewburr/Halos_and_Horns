@@ -604,17 +604,18 @@ void fragment() {
 		vec2 d = wp.xz - hole_a[k].xy;
 		if (abs(dot(d, hole_b[k].xy)) < hole_a[k].z && abs(dot(d, hole_b[k].zw)) < hole_a[k].w && wp.y > hole_lo[k]) { discard; }
 	}
+	pxm = max(length(dFdx(wp.xz)), length(dFdy(wp.xz)));
 	vec2 p = wp.xz;
 	float y = wp.y;
 	vec3 c; float h; vec3 em;
 	land_top(biome, water, p, y, slope, c, h, em);
 #ifndef LOW
 	// where a ground block meets the land, the two blend (ground_mix.gd)
-	int nk; float nw; vec3 nt;
-	ground_neighbour(p, -1, 0.0, nk, nw, nt);
+	int nk; float ng; float nw; vec3 nt;
+	ground_neighbour(p, -1, 0.0, 0.0, nk, ng, nw, nt);
 	if (nk >= 0) {
 		vec3 nc; float nh;
-		top_mat_k(nk, p, wp.x, nc, nh);
+		top_mat_k(nk, ng, p, wp.x, nc, nh);
 		c = mix(c, nc * nt, nw);
 		h = mix(h, nh, nw);
 		em *= 1.0 - nw;

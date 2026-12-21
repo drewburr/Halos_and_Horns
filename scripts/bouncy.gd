@@ -481,12 +481,13 @@ void vertex() {
 	side = step(0.5, 1.0 - abs(NORMAL.y));
 }
 void fragment() {
+	pxm = max(length(dFdx(wp.xz)), length(dFdy(wp.xz)));
 	vec2 p = mix(wp.xz, vec2(wp.x + wp.z, wp.y * 1.3), side);
 	vec3 c; float hh;
 	if (pick == 100) rock_top(p, c, hh);
 	else if (pick == 101) { c = lin(vec3(0.9, 0.93, 0.98)) * (0.92 + 0.1 * fbm(p * 3.0)); hh = fbm(p * 1.5) * 0.02; }
 	else if (pick == 102) soil_top(p, p.x, c, hh, false);
-	else top_mat_k(pick, p, wp.x, c, hh);
+	else top_mat_k(pick, 0.0, p, wp.x, c, hh);
 	c *= mix(1.0, 0.72, side);
 	float sn = smoothstep(0.35, 0.75, 1.0 + (n2(p * 2.5) - 0.5) * 0.35 - (1.0 - snow_cover) * 0.4) * clamp(snow_cover * 1.4, 0.0, 1.0) * (1.0 - side);
 	c = mix(c, vec3(0.85, 0.88, 0.95), sn);

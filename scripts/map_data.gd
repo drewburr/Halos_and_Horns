@@ -423,6 +423,16 @@ static func clean(raw: Dictionary) -> Dictionary:
 				c["wear"] = wear
 			if typeof(p.get("rough")) == TYPE_BOOL and p["rough"] and GroundBlock.takes_rough(GroundBlock.kind_of(c)):
 				c["rough"] = true   # a border row gone to seed (Ted, Dec 21)
+			var stones: int = GroundBlock.styles(GroundBlock.kind_of(c)).size()
+			if stones > 0 and int(_num(p.get("style"), 0.0, stones - 1.0, 0.0)) > 0:
+				c["style"] = int(_num(p.get("style"), 0.0, stones - 1.0, 0.0))   # a tile floor's stone (Dec 21)
+			if GroundBlock.kind_of(c) in GroundBlock.GRASSES and typeof(p.get("grow")) in [TYPE_INT, TYPE_FLOAT]:
+				# the grass slider, moss (0) to a wildflower meadow (Dec 21, grass_growth.gd). An older messy or meadow piece
+				# keeps its kind until it has one; from then on it is plain grass, and the lawn's own place is no key at all
+				var grow := int(_num(p.get("grow"), 0.0, float(GroundBlock.GrassGrowth.MOST), float(GroundBlock.GrassGrowth.LAWN)))
+				c["look"] = GroundBlock.KINDS.keys().find("grass")
+				if grow != GroundBlock.GrassGrowth.LAWN:
+					c["grow"] = grow
 			# a shape cut into squares, and a ragged edge (Ted, Dec 2: see ground_block.gd's shaped blocks)
 			var edge := _num(p.get("edge"), 0.0, 3.0, 0.0)
 			if edge > 0.0:
@@ -468,6 +478,11 @@ static func clean(raw: Dictionary) -> Dictionary:
 			c["look"] = int(_num(p.get("look"), 0.0, 7.0 if p["kind"] == "sign_speed" or p["kind"] in HollowBuildings.CURBS or p["kind"] in HollowBuildings.TREES or p["kind"] in HollowBuildings.PLAYGROUND or p["kind"] in HollowBuildings.LOGS else 3.0, 0.0))   # (speed limits: 8; curbs: the 8 wear looks; trees: 8 seasons; logs: 8 woods)
 			if (p["kind"] in HollowBuildings.CURBS or p["kind"] in HollowBuildings.PLAYGROUND or p["kind"] in HollowBuildings.RIDES or p["kind"] in ["disco_ball", "disco_ball_stand"]) and typeof(p.get("color")) == TYPE_STRING:
 				c["color"] = _color(p.get("color"), "#ffffff")   # a curb's tint (Sara, Nov 28)
+			if p["kind"] == "dance_floor":   # (its looks, White light the last, and how fast it changes: Dec 21)
+				c["look"] = int(_num(p.get("look"), 0.0, HollowBuildings.DanceFloor.LOOKS.size() - 1.0, 0.0))
+				var tempo := int(_num(p.get("tempo"), 0.0, HollowBuildings.DanceFloor.TEMPOS.size() - 1.0, HollowBuildings.DanceFloor.TEMPO))
+				if tempo != HollowBuildings.DanceFloor.TEMPO:
+					c["tempo"] = tempo
 			if p["kind"] in HollowBuildings.RIDES and p.get("still", false) == true:
 				c["still"] = true   # the ride stands still (Ted, Dec 10; rides.gd set_still)
 			if p["kind"] in HollowBuildings.FOUNTAINS and p.get("dry", false) == true:
