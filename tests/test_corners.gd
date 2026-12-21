@@ -145,6 +145,14 @@ func _maps() -> void:
 
 # ---- every kind, bent and cut ----
 
+# Corners drawn in all of a piece's meshes.
+func drawn_as(n: Node3D) -> int:
+	var sum := 0
+	for g in n.find_children("*", "MeshInstance3D", true, false):
+		sum += (g as MeshInstance3D).mesh.get_faces().size()
+	return sum
+
+
 func _built() -> void:
 	var MapCache = load("res://scripts/map_cache.gd")
 	var none := []
@@ -153,7 +161,11 @@ func _built() -> void:
 			continue
 		var s: Vector3 = GroundBlock.DEFAULT_SIZES.get(kind, Vector3(2, 0.2, 0.2))
 		var r := s.z * 1.5 + 0.5
-		for more in [{"bend": 90.0}, {"cut": [0.0, -45.0]}]:
+		var tidy := {}
+		var turns := [{"bend": 90.0}, {"cut": [0.0, -45.0]}]
+		if GroundBlock.takes_rough(kind):
+			turns += [{"bend": 90.0, "rough": true}, {"cut": [0.0, -45.0], "rough": true}]
+		for more: Dictionary in turns:
 			var size := Vector3(r * PI / 2.0 if more.has("bend") else s.x, s.y, s.z)
 			var p := MapData.clean_piece(ground(kind, size, more))
 			var n := GroundBlock.from_piece(p)
@@ -162,6 +174,10 @@ func _built() -> void:
 			var want := 15 if more.has("bend") else 2
 			var drawn := n.find_children("*", "GeometryInstance3D", true, false).size()
 			var ok := drawn > 0 and absi(shapes - want) <= 1
+			if more.has("rough"):   # (a run-down row turns corners as well, and is not the tidy one)
+				ok = ok and p.get("rough") == true and (p.has("bend") or p.has("cut")) and drawn_as(n) != tidy[more.keys()[0]]
+			elif GroundBlock.takes_rough(kind):
+				tidy[more.keys()[0]] = drawn_as(n)
 			if Brush.is_hedge(kind):
 				var z: Area3D = n.get_node_or_null("Brush")
 				ok = ok and body.collision_layer == 0 and z != null and z.get_child_count() == shapes
