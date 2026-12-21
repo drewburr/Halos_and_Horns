@@ -17,6 +17,7 @@ static var _shapes := {}       # "id@scale" -> shared collision shape
 # it with soft blotches, little spots and patches of hairline cracks. Worked out from the model's own
 # shape, so it sticks to a prop that gets knocked about, and a per-copy seed so no two look the same.
 # Turned off on Low graphics (it's an extra pass for every model).
+const Brush = preload("res://scripts/brush.gd")   # (Dec 20: water plants and wheat you push through)
 const MossGL = preload("res://scripts/moss_glsl.gd")   # (Dec 14: the Mossy look frays into tufts)
 const GRIME_SHADER := """
 shader_type spatial;
@@ -1429,7 +1430,7 @@ static var _baked := {}
 
 
 static func _batched_row(id: String, extra_scale: Vector3, count: int, count2: int, look: int, turn := 0.0) -> Node3D:
-	if is_rug(id) or is_stairs(id) or id.begins_with("city/building") or is_ladder(id) 			or load("res://scripts/door_sets.gd").BUILDERS.has(id):   # (a batched row has no Door node or ladder marker)
+	if Brush.MODELS.has(id) or is_rug(id) or is_stairs(id) or id.begins_with("city/building") or is_ladder(id) 			or load("res://scripts/door_sets.gd").BUILDERS.has(id):   # (a batched row has no Door node or ladder marker)
 		return null
 	var tmpl := instance(id, extra_scale, look)
 	var parts := []
@@ -1529,6 +1530,8 @@ static func make_structure(id: String, extra_scale := Vector3.ONE, look := 0) ->
 			body.add_child(core)
 	if is_ladder(id):
 		body.add_child(Ladders().marker(id, size(id), extra_scale))
+	if Brush.MODELS.has(id):   # (water plants and the wheat: pushed through, Dec 20)
+		Brush.soften(body, id, size(id) * extra_scale, extra_scale)
 	return body
 
 

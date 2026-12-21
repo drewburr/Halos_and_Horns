@@ -24,6 +24,8 @@ var target := Vector3.ZERO     # where it's walking to
 var life := Skills.minion_lifetime()
 var on_hit: Callable           # practice / host-owned: an angel's hit landed on it
 
+const Brush = preload("res://scripts/brush.gd")
+var _shape: CollisionShape3D
 var _has_target := false
 var _hop_timer := 3.0
 var _fidget_timer := 1.5
@@ -35,6 +37,7 @@ func _ready() -> void:
 	collision_mask = 1 | 2      # the world, plus the invisible map walls
 	floor_snap_length = 0.3
 	var shape := CollisionShape3D.new()
+	_shape = shape
 	var h: float
 	if form != "":
 		shape.shape = PropLib.make_shape(form)
@@ -123,7 +126,15 @@ func _physics_process(delta: float) -> void:
 			velocity.y = jump_velocity
 			_hop_timer = randf_range(2.5, 6.0)
 		_stuck_time = _stuck_time + delta if is_on_wall() else 0.0
+	# (pushing through a bush or a hedge, it's as slow as its owner would be)
+	var brush: float = 1.0 - Brush.loss_at(get_world_3d().direct_space_state, _shape.shape, _shape.global_transform)
+	velocity.x *= brush
+	velocity.z *= brush
+	if brush < 1.0 - Brush.THICK:
+		velocity.y = maxf(velocity.y, -Brush.SINK)
 	move_and_slide()
+	velocity.x /= brush
+	velocity.z /= brush
 	# Never stand on anyone's head: hop off sideways (same as players do).
 	for i in get_slide_collision_count():
 		var col := get_slide_collision(i)
