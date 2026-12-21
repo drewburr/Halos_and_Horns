@@ -121,7 +121,7 @@ var _group_btn: Button
 var _ungroup_btn: Button
 var _member_start := {}       # index -> [position, basis] when a move/turn began
 var _member_before := {}      # index -> piece copy (to undo a cancelled drag online)
-const SHARE_KEYS := ["look", "wear", "color", "color2", "color3", "lights", "always", "flicker", "energy", "range", "spot", "angle", "fixed", "no_possess", "no_copy", "style", "fringe", "hours", "letters", "streets", "broken", "lit", "inside", "night_only", "still", "dry", "flow"]
+const SHARE_KEYS := ["look", "wear", "rough", "color", "color2", "color3", "lights", "always", "flicker", "energy", "range", "spot", "angle", "fixed", "no_possess", "no_copy", "style", "fringe", "hours", "letters", "streets", "broken", "lit", "inside", "night_only", "still", "dry", "flow"]
 var _size_reset: Button
 var _prop_size: SpinBox
 var _prop_hp: SpinBox
@@ -189,6 +189,8 @@ var _broken_check: CheckBox
 var _lit_check: CheckBox
 var _motion_row: HBoxContainer   # a ride's "Turning" / the fountain's "Flowing" (Ted, Dec 10): keys "still" / "dry"
 var _motion_check: CheckBox
+var _rough_row: HBoxContainer    # a border row's "Rough neighborhood" (Ted, Dec 21): key "rough"
+var _rough_check: CheckBox
 var _cshop_row: HBoxContainer   # the Corner Shop's name over its windows (Ted, Dec 6)
 var _cshop_edit: LineEdit
 var _streets_row: HBoxContainer   # a traffic light's two street names (Ted, Dec 6)
@@ -4795,6 +4797,17 @@ func _build_ui() -> void:
 	_motion_row.add_child(_motion_check)
 	_motion_row.visible = false
 	_inspector.add_child(_motion_row)
+	# A row of house or cottage backs, normal or run down (Ted, Dec 21)
+	_rough_row = HBoxContainer.new()
+	_label(_rough_row, "Look")
+	_rough_check = CheckBox.new()
+	_rough_check.text = "Rough neighborhood"
+	_rough_check.tooltip_text = "The same row, run down: holed roofs, boarded windows, peeling walls and a messy yard"
+	_rough_check.focus_mode = Control.FOCUS_NONE
+	_rough_check.toggled.connect(func(on: bool): set_value(selected, "rough", on))
+	_rough_row.add_child(_rough_check)
+	_rough_row.visible = false
+	_inspector.add_child(_rough_row)
 	# Paving's Appearance (Sara, Dec 7): its row "Kind" above picks the paving, this one how it has worn
 	_wear_row = HBoxContainer.new()
 	_label(_wear_row, "Appearance")
@@ -5876,6 +5889,8 @@ func _sync_inspector() -> void:
 		_size_title.text = "Size (m; %s is always thin)" % t
 	_look_label.text = "Kind" if t == "ground" else "Appearance"
 	_rows["wear"].visible = _wears(p)
+	_rough_row.visible = GroundBlock.takes_rough(GroundBlock.kind_of(p))
+	_rough_check.set_pressed_no_signal(p.get("rough", false) == true)
 	if _wears(p):
 		_wear_pick.select(clampi(int(p.get("wear", 0)), 0, _wear_pick.item_count - 1))
 	_fill_looks(t)

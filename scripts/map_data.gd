@@ -421,6 +421,8 @@ static func clean(raw: Dictionary) -> Dictionary:
 			var wear := int(_num(p.get("wear"), 0.0, float(LOOKS - 1), 0.0))
 			if wear > 0 and GroundBlock.takes_wear(GroundBlock.KINDS.keys()[c["look"]]):
 				c["wear"] = wear
+			if typeof(p.get("rough")) == TYPE_BOOL and p["rough"] and GroundBlock.takes_rough(GroundBlock.kind_of(c)):
+				c["rough"] = true   # a border row gone to seed (Ted, Dec 21)
 			# a shape cut into squares, and a ragged edge (Ted, Dec 2: see ground_block.gd's shaped blocks)
 			var edge := _num(p.get("edge"), 0.0, 3.0, 0.0)
 			if edge > 0.0:

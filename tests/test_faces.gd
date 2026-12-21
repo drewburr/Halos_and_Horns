@@ -28,6 +28,10 @@ const HB = preload("res://scripts/hollow_buildings.gd")
 const Models = preload("res://scripts/models.gd")
 const KNOWN = preload("res://tests/faces_known.gd")
 const PropLib = preload("res://scripts/prop_library.gd")
+const GroundBlock = preload("res://scripts/ground_block.gd")
+# world-border rows, normal and "+rough" (Dec 21); their looks are lengths of run, each a different row of houses
+const ROWS := ["border:border_cottages", "border:border_cottages+rough", "border:border_houses+rough"]
+const ROW_LENGTHS := [12.0, 20.0, 31.0, 13.0]
 
 const KINDS := ["chapel", "den", "classroom", "bakery", "music", "demon_store", "demon_school", "ruin",
 		"cottage", "townhouse", "shop", "barn", "tavern", "computer_shop", "pawn_shop", "forge", "laundromat", "crooked_crypt", "cloister", "lighthouse", "darkhouse", "halo_cafe", "butcher_shop",
@@ -192,7 +196,7 @@ func check(cond: bool, what: String) -> void:
 
 
 func _run() -> void:
-	var kinds: Array = KINDS + MODELS + PROPS
+	var kinds: Array = KINDS + MODELS + PROPS + ROWS
 	var looks := [0, 1, 2, 3]
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--kinds="):
@@ -224,6 +228,10 @@ func _run() -> void:
 			if kind.begins_with("prop:"):
 				b = Node3D.new()   # (a prop has no looks: looks 1-3 come out the same and are skipped)
 				b.add_child(PropLib.make_visual(kind.substr(5)))
+			elif kind.begins_with("border:"):
+				var rk: String = kind.substr(7).trim_suffix("+rough")
+				var rs: Vector3 = GroundBlock.DEFAULT_SIZES[rk]
+				b = GroundBlock.make(rk, Vector3(ROW_LENGTHS[look], rs.y, rs.z), Color.WHITE, 0, kind.ends_with("+rough"))
 			else:
 				b = Models.make_structure(kind, Vector3.ONE, look) if "/" in kind else HB.make(kind, look)
 			under = kind in UNDER_KINDS

@@ -136,7 +136,7 @@ func _run() -> void:
 	var cut: Array = MapData.clean({"pieces": many})["pieces"]
 	check(MapData.clouds_in(cut) == CloudBank.MAX_PER_MAP and cut.filter(func(p): return GroundBlock.kind_of(p) == "foam_falls").size() == 20,
 			"a map holds %d clouds at most, the first ones, and any foam (%d)" % [CloudBank.MAX_PER_MAP, MapData.clouds_in(cut)])
-	check(GroundBlock.KINDS.keys().slice(-5) == GroundBlock.SOFT and _look("edge_hellfire") == GroundBlock.KINDS.size() - 6, "the new kinds are at the end: old maps keep theirs")
+	check(GroundBlock.KINDS.keys().slice(_look("edge_hellfire") + 1, _look("edge_hellfire") + 6) == GroundBlock.SOFT, "the new kinds are at the end: old maps keep theirs")
 
 	# ---- the same everywhere ----
 	var q0: int = Graphics.quality

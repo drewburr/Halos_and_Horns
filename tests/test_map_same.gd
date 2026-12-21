@@ -55,6 +55,9 @@ func _own_map() -> Dictionary:
 	put.call({"type": "building", "kind": "waterfall", "look": 0})
 	for k in ["foam_falls", "foam_suds", "cloud_white", "cloud_storm"]:   # (Dec 21: foam_bank.gd, cloud_bank.gd)
 		put.call({"type": "ground", "look": main.GroundBlock.KINDS.keys().find(k), "size": [6, 0.5 if k.begins_with("foam") else 2.2, 2.5], "color": "#ffe0e0"})
+	for k in main.GroundBlock.ROUGHS:   # (Dec 21: border_cottages.gd, border_rough.gd)
+		for ro in [false, true]:
+			put.call({"type": "ground", "look": main.GroundBlock.KINDS.keys().find(k), "size": [12, 7.5, 6], "rough": ro})
 	for k in main.PropLib.scatter_names():   # (every kind of prop a round may have)
 		put.call({"type": "prop", "prop": k})
 	return m
