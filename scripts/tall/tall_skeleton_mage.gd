@@ -681,7 +681,7 @@ static func _robe_mesh() -> ArrayMesh:
 		var y := lerpf(1.31, 1.95, float(i) / 26.0)
 		var hw := K.curve(_col(TORSO, 1), y)
 		var o := _open(y)
-		var a_e := acos(clampf(pow(o / hw, 1.25), 0.0, 1.0))
+		var a_e := acos(clampf(pow(maxf(o, 0.0) / hw, 1.25), 0.0, 1.0))   # (the curve dips under 0 by the belt: no power of that)
 		var g := PI * 0.5 - a_e
 		var row := []
 		var crow := []
