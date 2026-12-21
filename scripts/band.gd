@@ -2,7 +2,7 @@
 # the same time, so if multiple demons were instruments, everything is still on beat and in-tune together. But
 # with different instruments, including some percussion if possible").
 #
-# Twelve instruments, hand-built with the kitchen's kit (kitchen_parts.gd) like the armoury. A demon disguised as
+# Fifteen instruments, hand-built with the kitchen's kit (kitchen_parts.gd) like the armoury. A demon disguised as
 # one presses E to play and E again to stop (prop_anims.gd kind "band"); what it plays is its own part of the
 # band's current song (band_music.gd), and band_player.gd keeps it on the wall clock and moves its sticks,
 # bow, bellows, valves... in time.
@@ -60,12 +60,15 @@ const SPECS := {
 	"band_bassdrum": ["Bass drum and cymbal", "box", Vector3(0.72, 0.96, 0.76), "Music"],
 	"band_tambourine": ["Tambourine", "cylinder", Vector3(0.31, 0.06, 0.31), "Music"],
 	"band_synth": ["Odd Cadet synthesizer", "box", Vector3(0.94, 0.99, 0.41), "Music"],   # (Dec 11: band_synth.gd)
+	"band_bagpipes": ["Bagpipes", "box", Vector3(0.74, 1.02, 0.455), "Music"],   # (Dec 20: these three are band_early.gd)
+	"band_lute": ["Lute on a cushion", "box", Vector3(0.78, 0.32, 0.42), "Music"],
+	"band_harpsichord": ["Harpsichord", "box", Vector3(0.85, 1.48, 1.21), "Music"],
 }
 
 # What moves while it plays (band_player.gd): each line is a part, what it does ("do"), about or along which
 # way ("axis", in the prop's own space), how far ("amt": radians, metres or a share), and which of its notes
 # drive it ("voice": 1 is the bass drum's cymbal; "of": [n, k] is every n-th note starting at the k-th).
-const ANIMS := {
+static var ANIMS := {
 	"band_bass": [{"part": "strings", "do": "shimmer", "axis": Vector3(1, 0, 0), "amt": 0.005}],
 	"band_guitar": [{"part": "strings", "do": "shimmer", "axis": Vector3(1, 0, 0), "amt": 0.003}],
 	"band_violin": [{"part": "bow", "do": "saw", "axis": Vector3(0.8253, 0.0, -0.5646), "amt": 0.1},
@@ -92,9 +95,27 @@ const ANIMS := {
 			{"part": "key1", "do": "press", "axis": Vector3(0, -1, 0), "amt": 0.007, "of": [3, 0]},
 			{"part": "key2", "do": "press", "axis": Vector3(0, -1, 0), "amt": 0.007, "of": [3, 1]},
 			{"part": "key3", "do": "press", "axis": Vector3(0, -1, 0), "amt": 0.007, "of": [3, 2]}],
+	"band_bagpipes": [{"part": "bag", "do": "breathe", "axis": Vector3(0.12, -1.0, 0.7), "amt": 0.13},
+			{"part": "drones", "do": "ride", "axis": Vector3(0, -1, 0), "amt": 0.03, "tip": Vector3(0, 0, 0.035)},
+			{"part": "chanter", "do": "ride", "axis": Vector3(0, -1, 0), "amt": 0.0, "tip": Vector3.ZERO, "flick": 0.06}],
+	"band_lute": [{"part": "lute", "do": "sway", "axis": Vector3(1, 0, 0), "amt": 0.15, "carries": ["course1", "course2", "course3"]},
+			{"part": "course1", "do": "shimmer", "axis": Vector3(0, -0.5, 0.85), "amt": 0.0026, "of": [3, 1]},
+			{"part": "course2", "do": "shimmer", "axis": Vector3(0, -0.5, 0.85), "amt": 0.0026, "of": [3, 2]},
+			{"part": "course3", "do": "shimmer", "axis": Vector3(0, -0.5, 0.85), "amt": 0.003, "of": [3, 0]}],
+	"band_harpsichord": _harpsichord_anims(),
 }
 
 static var _types := {}
+
+
+# Five keys taking the notes in turn, and the jack behind each going up as it goes down.
+static func _harpsichord_anims() -> Array:
+	var out := [{"part": "strings", "do": "shimmer", "axis": Vector3(1, 0, 0), "amt": 0.0008}]
+	for i in 5:
+		var turn: int = [2, 0, 3, 1, 4][i]            # (up and down the keyboard, not along it in a row)
+		out.append({"part": "key%d" % (i + 1), "do": "press", "axis": Vector3(0, -1, 0), "amt": 0.011, "of": [5, turn]})
+		out.append({"part": "jack%d" % (i + 1), "do": "press", "axis": Vector3(0, 1, 0), "amt": 0.012, "of": [5, turn]})
+	return out
 
 
 static func types() -> Dictionary:
@@ -930,3 +951,13 @@ static func _compose(k: Dictionary, id: String) -> void:
 		"band_bassdrum": g_bassdrum(k)
 		"band_tambourine": g_tambourine(k)
 		"band_synth": load("res://scripts/band_synth.gd").g_synth(k)
+		"band_bagpipes": load("res://scripts/band_early.gd").g_bagpipes(k)
+		"band_lute":
+			var early: GDScript = load("res://scripts/band_early.gd")
+			var l := {}
+			early.g_lute(l)
+			# (lying along x with its neck to the right, its belly turned up and to the front, the neck a little raised)
+			var lie := Basis(Z, 0.1) * Basis(X, 0.55) * LAY.basis
+			_place(k, l, Transform3D(lie, Vector3(-0.24, 0.215, 0.02)))
+			early.g_cushion(k, Vector3(0.235, 0.055, 0.17), Vector3(-0.04, 0.075, -0.03), 0.16)
+		"band_harpsichord": load("res://scripts/band_early.gd").g_harpsichord(k)

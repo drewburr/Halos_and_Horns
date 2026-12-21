@@ -93,6 +93,7 @@ const MODELS := ["halloween/crypt", "halloween/fence_pillar_broken",
 		"power_wheel_medieval", "power_wheel_modern"]
 # Props that use those helpers too (PropLib.make_visual; "prop:<type>", as --kinds= takes them).
 const PROPS := [
+		"prop:band_bagpipes", "prop:band_harpsichord", "prop:band_lute",   # (Dec 20: band_early.gd)
 		"prop:bakery_baguette", "prop:bakery_loaf", "prop:bread_basket", "prop:cake_layer", "prop:cake_tiered",
 		"prop:cakie", "prop:cheese_grater", "prop:donut_tower", "prop:dungeon/candle", "prop:dungeon/candle_lit",
 		"prop:dungeon/candle_melted", "prop:dungeon/candle_thin", "prop:dungeon/candle_thin_lit",

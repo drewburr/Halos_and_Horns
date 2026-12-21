@@ -9,7 +9,7 @@
 # ready.
 #
 # Looks: the parts the model marks (band.gd ANIMS) move to the notes of its own part: sticks and mallets tap,
-# a bow saws, bellows pump, valves go down, a horn swells, strings shimmer; and little notes rise from it.
+# a bow saws, bellows pump, valves go down, a horn swells, strings shimmer, a bag is squeezed, a lute rocks; and little notes rise.
 extends Node3D
 
 const Band = preload("res://scripts/band.gd")
@@ -19,7 +19,8 @@ const Sfx = preload("res://scripts/sfx.gd")
 const Models = preload("res://scripts/models.gd")
 
 # How it carries (first guesses, nobody has heard them: clearly heard at 25 m, about 21 dB down; gone by 70 m;
-# and eleven of them at once, close by, still under full scale).
+# and a handful at once, close by, well under full scale. All fifteen in one spot add up to 1.24 of it on the loudest
+# beat, measured on the stems, Dec 20: the twelve before were already at 1.10).
 const VOLUME_DB := -9.0
 const UNIT_SIZE := 10.0
 const MAX_DISTANCE := 70.0
@@ -108,6 +109,15 @@ func _build() -> void:
 			mi.transform = pv.transform.affine_inverse() * xf
 		_parts[part] = pv
 		_rest[part] = pv.transform
+	for a: Dictionary in Band.ANIMS.get(id, []):   # (a part that carries others with it: the lute its strings)
+		for part: String in a.get("carries", []):
+			var pv: Node3D = _parts[part]
+			var under: Node3D = _parts[a["part"]]
+			var rest := under.transform.affine_inverse() * pv.transform
+			remove_child(pv)
+			under.add_child(pv)
+			pv.transform = rest
+			_rest[part] = rest
 	for c in find_children("m_*__led", "MeshInstance3D", true, false):   # (its own, so only it flashes)
 		var lit: MeshInstance3D = c
 		lit.material_override = lit.material_override.duplicate()
@@ -303,6 +313,10 @@ func _around(sg: int, pos: float, voice: int, of: Array) -> Array:
 	return [since, until, i]
 
 
+static func _breath(pos: float, since: float) -> float:
+	return 0.5 - 0.5 * cos(TAU * pos * 12.0 / BandMusic.SONG_LENGTH) + 0.12 * exp(-since / 0.1)
+
+
 func _move(sg: int, pos: float) -> void:
 	for a: Dictionary in Band.ANIMS.get(id, []):
 		var pv: Node3D = _parts.get(a["part"])
@@ -340,6 +354,15 @@ func _move(sg: int, pos: float) -> void:
 				pv.position = rest.origin + Vector3.UP * 0.03 * p
 			"shimmer":
 				pv.position = rest.origin + axis * amt * exp(-since / 0.25) * sin(_clock * 95.0)
+			"breathe":  # the pipes' bag, squeezed and let go twelve times in the loop, a nudge of the arm on each note
+				pv.scale = Vector3.ONE + axis * amt * _breath(pos, since)
+			"ride":     # what stands on the bag goes with it; the chanter flicks at the fingers
+				var b := _breath(pos, since)
+				pv.position = rest.origin + axis * amt * b
+				pv.rotation = (a["tip"] as Vector3) * b + Vector3(0.0, float(a.get("flick", 0.0)) * exp(-since / 0.09) * sin(since * 40.0), 0.0)
+			"sway":     # the lute rocks on its round back, one way in one bar and back in the next
+				var bar := 60.0 / float(BandMusic.SONGS[sg]["bpm"]) * float(BandMusic.SONGS[sg]["beats"])
+				pv.basis = Basis(axis, amt * sin(PI * pos / bar) + amt * 0.12 * exp(-since / 0.12))
 			"glow":     # the synth's lights flash on each note, the step light counting along the row
 				for m: ShaderMaterial in _glow:
 					m.set_shader_parameter("pulse", amt * exp(-since / 0.16))
