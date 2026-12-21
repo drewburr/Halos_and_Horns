@@ -52,11 +52,11 @@ static func key(k: Dictionary, len := 0.62, gilt := false, seed := 0.1) -> void:
 		var bc := Vector3(-len * 0.5 + rb, 0, 0)
 		# the bow: three loops, flattened, round a little ring
 		var loop := func(c: Vector3, rr: float, thick: float) -> void:
-			FK.sheet(t, 24, 9, func(i: int, j: int) -> Array:
-				var a := TAU * (i % 24) / 24.0
-				var b := TAU * (j % 9) / 9.0
+			FK.sheet(t, 20, 7, func(i: int, j: int) -> Array:
+				var a := TAU * (i % 20) / 20.0
+				var b := TAU * (j % 7) / 7.0
 				var d := Vector3(cos(a), 0, sin(a))
-				return [c + d * (rr + cos(b) * thick) + Vector3.UP * sin(b) * thick * 0.72, worn if sin(b) > 0.7 else col, Vector2(float(i) / 24.0, float(j) / 9.0)], false, seed)
+				return [c + d * (rr + cos(b) * thick) + Vector3.UP * sin(b) * thick * 0.72, worn if sin(b) > 0.7 else col, Vector2(float(i) / 20.0, float(j) / 7.0)], false, seed)
 		for a: float in [PI, PI * 0.42, -PI * 0.42]:
 			loop.call(bc + Vector3(cos(a), 0, sin(a)) * rb * 0.47, rb * 0.4, 0.0165)
 		FK.into(t, Transform3D(Basis(Vector3.BACK, PI * 0.5), bc + Vector3(rb * 0.05, 0, 0)), func(tt: SurfaceTool) -> void:
@@ -636,7 +636,7 @@ static func macaron_tower(k: Dictionary) -> void:
 			var up := (o * cos(slope) + Vector3.UP * sin(slope)).normalized()
 			var side := Vector3.UP.cross(o).normalized()
 			var sh: Array = shells[(c + q) % shells.size()]
-			macaron(k, Transform3D(Basis(side, up, side.cross(up)).scaled(Vector3.ONE * big), o * r + Vector3(0, y, 0)), sh[0], sh[1], 0.05 * (c % 17), 15, false)
+			macaron(k, Transform3D(Basis(side, up, side.cross(up)).scaled(Vector3.ONE * big), o * r + Vector3(0, y, 0)), sh[0], sh[1], 0.05 * (c % 17), 12, false)
 			c += 1
 	macaron(k, Transform3D(Basis().scaled(Vector3.ONE * 1.5), Vector3(0, y1 - 0.014, 0)), shells[0][0], shells[0][1], 0.4, 20)
 

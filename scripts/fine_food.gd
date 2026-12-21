@@ -463,7 +463,7 @@ static func patty(k: Dictionary, r := 0.265, h := 0.15, kind := "cooked", grille
 				if i % 4 == 0:
 					FK.egg(FK.s(kk, "x_moist"), Vector3(s, s, s), bit, 6, 8, 0.1)
 				else:
-					FK.chunk(FK.s(kk, "x_moist"), Vector3.ZERO, Vector3(s * 1.7, s * 1.1, s * 1.5), s * 0.3, bit))
+					FK.chunk(FK.s(kk, "x_moist"), Vector3.ZERO, Vector3(s * 1.7, s * 1.1, s * 1.5), s * 0.3, bit, Basis(), 0.0, 2))
 
 
 # A whole burger on the origin, about 0.5 across and 0.5 tall: two patties, or a vegetable one.

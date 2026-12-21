@@ -194,7 +194,7 @@ func _run() -> void:
 		prop("crate", [18.3, 1.0, 25]),                                   # 4 half off the block's edge
 		prop("crate", [20, 0, 20]),                                       # 5 on the ground
 		prop("crate", [23, 0, 25]),                                       # 6 something stands on it...
-		prop("apple", [23, 0.9, 25]),                                     # 7 ...this
+		prop("books", [23, 0.9, 25]),                                     # 7 ...this
 		prop("barrel", [26, 0, 25], {"no_possess": true}),                # 8 can't be possessed
 		prop("lamp", [29, 0, 25], {"rot": [80, 0, 0]}),                   # 9 a tall thing laid nearly flat
 		prop("books", [11, 2.0, 20]),                                     # 10 in mid-air, hung on a hook
@@ -204,7 +204,7 @@ func _run() -> void:
 		prop("crate", [5, 2.0 + 4 * crate_h, 12]), prop("crate", [5, 2.0 + crate_h, 12]), prop("crate", [5, 2.0, 12]),
 		prop("crate", [5, 2.0 + 3 * crate_h, 12]), prop("crate", [5, 2.0 + 2 * crate_h, 12]),
 		prop("crate", [9, 3, 12], {"locked": true}),
-		prop("crate", [23, 0, 12]), prop("apple", [23, crate_h, 12], {"locked": true}),
+		prop("crate", [23, 0, 12]), prop("books", [23, crate_h, 12], {"locked": true}),
 		prop("barrel", [14, 0, 12], {"rot": [0, 0, 35], "locked": true}),
 		{"type": "effect", "pos": [0, 0, 30], "kind": "fireworks"},
 		{"type": "effect", "pos": [4, 0, 30], "kind": "exhaust", "rot": [0, 45, 0], "scale": 2.0},
