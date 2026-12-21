@@ -14,7 +14,7 @@
 # itself in a released game, so an update starts over. It ends with a checksum: a damaged or half-written file is
 # dropped. Meshes are kept as the engine holds them (ArrayMesh "_surfaces"), so they come back bit for bit;
 # tests/test_map_same.gd compares maps built fresh, on the worker and from disk, part by part.
-# cache_guard.gd trims the folder (unused 30 days, over 512 MB).
+# cache_guard.gd trims the folder (unused 30 days, over 256 MB).
 extends RefCounted
 
 const Graphics = preload("res://scripts/graphics.gd")
