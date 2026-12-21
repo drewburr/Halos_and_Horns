@@ -387,6 +387,9 @@ static func paper_towel(k: Dictionary, r := 0.15, h := 0.69, stand := true) -> v
 				var a := TAU * (int(v[0]) % n) / n
 				q.append([Vector3(cos(a), 0, sin(a)) * float(v[1]) + Vector3.UP * float(e[0]), Color(pap.r, pap.g, pap.b, 0.0), Vector2(0.0, v[1])])
 			FK.quad(st, q[0], q[1], q[2], q[3], Vector3.UP if e[1] else Vector3.DOWN)
+	FK.sheet(st, 1, n, func(i: int, j: int) -> Array:   # (its inside, against the card: a closed roll)
+		var a := TAU * (j % n) / n
+		return [Vector3(cos(a) * 0.045, y0 if i == 0 else y1, sin(a) * 0.045), Color(pap.r, pap.g, pap.b, 0.0), Vector2(0.0, 0.045)], false)
 	var card := Color(0.62, 0.47, 0.31)
 	FK.turn(FK.s(k, "x_cork"), [[0.047, y0, card], [0.047, y1 + 0.001], [0.041, y1 + 0.001, card, true], [0.041, y0, null, true], [0.047, y0]], 24, 0.3)
 	# the loose sheet: off the roll at the front, hanging away from it, its edge curling
@@ -397,7 +400,7 @@ static func paper_towel(k: Dictionary, r := 0.15, h := 0.69, stand := true) -> v
 			var a := PI * 0.5 - 0.28 - t * 0.55
 			var rr := r + 0.0025 + 0.055 * t * t + 0.004 * sin(fy * 6.0 + t * 4.0) * t
 			var p := Vector3(cos(a) * rr, lerpf(y0 + 0.004, y1 - 0.004, fy) - 0.006 * t * t, sin(a) * rr)
-			return [p + (Vector3.ZERO if side else -Vector3(cos(a), 0, sin(a)) * 0.0016), pap if side else pap.darkened(0.08), Vector2(r * 6.0 + t * 0.1, p.y)], side)
+			return [p + (Vector3.ZERO if side or i % 6 == 0 or j % 8 == 0 else -Vector3(cos(a), 0, sin(a)) * 0.0016), pap if side else pap.darkened(0.08), Vector2(r * 6.0 + t * 0.1, p.y)], not side)
 
 
 # ---------------------------------------------------------------- cutlery
@@ -436,7 +439,7 @@ static func bar(k: Dictionary, sts: Array, side := Vector3.RIGHT, polish := 1.0,
 			var y: float = signf(sin(a)) * pow(absf(sin(a)), 0.85) * hw[i].y
 			row.append([(pts[i] as Vector3) + sd * x + up * y, c, Vector2(run, x)])
 		rows.append(row)
-	FK.sheet(st, rows.size() - 1, n, func(i: int, j: int) -> Array: return rows[i][j], false, 0.2)
+	FK.sheet(st, rows.size() - 1, n, func(i: int, j: int) -> Array: return rows[i][j], true, 0.2)
 	for e: int in [0, rows.size() - 1]:
 		FK.grp(st, 0.2)
 		var tip := [pts[e], c, Vector2(0, 0)]
@@ -479,7 +482,7 @@ static func _shell(k: Dictionary, at: Vector3, hx: float, hy: float, deep: float
 			var x := cos(a) * hx * f
 			var y := sin(a) * hy * f * (1.0 + egg * sin(a) * f)
 			var z := -deep * (1.0 - pow(f, 2.2)) + (0.0 if inner else -0.0045 * (1.0 - pow(f, 8.0)))
-			return [at + Vector3(x, y, z), Color(SILVER.r, SILVER.g, SILVER.b, polish), Vector2(y, x)], not inner, 0.3)
+			return [at + Vector3(x, y, z), Color(SILVER.r, SILVER.g, SILVER.b, polish), Vector2(y, x)], inner, 0.3)
 
 
 static func spoon(k: Dictionary, L := 1.0) -> void:
@@ -675,6 +678,6 @@ static func hung_sheet(k: Dictionary, w: float, at: Vector2, r: float, drop: flo
 			var a := PI * 0.5 * (1.0 - minf(t * 3.0, 1.0))
 			var down := maxf(t * 1.5 - 0.5, 0.0)
 			var p := Vector2(at.x + sin(a) * r, at.y + cos(a) * r) + Vector2(-drop * down, 0.012 * sin(down * 3.0) + 0.004 * sin(j * 1.4) * down)
-			if not side:
+			if not side and i % 12 != 0 and j % 6 != 0:   # (its edges closed)
 				p.y -= 0.0016
 			return [Vector3((j / 6.0 - 0.5) * w, p.x, p.y), Color(0.98, 0.97, 0.95, 1.0), Vector2((j / 6.0 - 0.5) * w, t * (drop + r))], side)

@@ -44,6 +44,9 @@ const SPOTS := {
 }
 # How near a prop's upper half one of those points has to be for the prop to count as hung on it.
 const REACH := 0.3
+# A long thing that lies flat as built (a tool, a sword), hung end up with its flat to the wall: the point is somewhere along its
+# upper half (its narrow half width is all `holds` is told; the longest tool is 1.55 m).
+const LONG_REACH := 0.62
 
 const IRON := Color(0.16, 0.16, 0.17)
 const IRON_L := Color(0.27, 0.27, 0.29)
@@ -66,9 +69,12 @@ static func spots(kind: String) -> Array:
 # points (world space)? The point has to be in the prop's upper part or just above it.
 static func holds(points: Array, xf: Transform3D, half: float, high: float) -> bool:
 	var inv := xf.affine_inverse()
+	var end_up := signf(xf.basis.x.y) if absf(xf.basis.y.normalized().y) < 0.3 and absf(xf.basis.x.normalized().y) > 0.7 else 0.0
 	for w: Vector3 in points:
 		var l := inv * w
 		if l.y >= high * 0.35 and l.y <= high + REACH and absf(l.x) <= half + REACH and absf(l.z) <= half + REACH:
+			return true
+		if end_up != 0.0 and l.y >= 0.0 and l.y <= high + REACH and l.x * end_up >= 0.0 and l.x * end_up <= half + LONG_REACH and absf(l.z) <= half + REACH:
 			return true
 	return false
 

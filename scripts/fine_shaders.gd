@@ -337,6 +337,7 @@ void fragment() {
 		br *= 0.5;
 		float mot = n3(lp * 9.0 + sd);
 		float rm = room(normalize(rv + vec3(0.0, (br - 0.4) * 0.35 * (1.0 - al), 0.0)), mix(0.3, 0.02, al) + 0.08 * mot);
+		rm = mix(rm, max(rm, 0.86), 0.65 * (1.0 - al));   // (brushed, it never goes as dark as a mirror would)
 		col *= rm * (0.97 + 0.08 * (br - 0.4)) * 0.98;
 		col = mix(col, vec3(0.9, 0.95, 1.0), fres * 0.35);
 		metal = 0.08 + 0.17 * al;
@@ -505,6 +506,76 @@ void fragment() {
 		rough = mix(0.6, 0.16, al);
 		spec = 0.55;
 		hh = peel * 0.00025 * seen(55.0, w);
+	}
+	if (mode == 34) {                      // wood whose grain runs along x
+		float gr = n3(vec3(lp.y * 26.0, lp.x * 3.0, lp.z * 26.0) + sd);
+		float year = 0.5 + 0.5 * sin((gr + n3(vec3(lp.yz * 9.0, lp.x * 1.5) + sd) * 7.0) * 6.28318);
+		float por = smoothstep(0.7, 0.85, n3(vec3(lp.y * 330.0, lp.x * 24.0, lp.z * 330.0))) * seen(330.0, w);
+		col *= (0.78 + 0.18 * year + 0.2 * gr) * (1.0 - 0.3 * por);
+		rough = 0.5 + 0.2 * por;
+		spec = 0.35;
+		hh = year * 0.0002 - por * 0.0004;
+	} else if (mode == 35) {               // painted steel, used: scuffed through here and there (alpha: how glossy)
+		float peel = n3(lp * 70.0 + sd);
+		float wear = n3(lp * 38.0 + sd * 3.0) * 0.62 + n3(lp * 131.0 + sd) * 0.38 - 0.1 * (1.0 - smoothstep(0.45, 0.6, n3(lp * 5.0 + sd)));
+		float bare = smoothstep(0.745, 0.765, wear);
+		float lip = smoothstep(0.71, 0.745, wear) - bare;
+		col *= 0.93 + 0.1 * n3(lp * 9.0 + sd);
+		col *= mix(1.0, room(rv, 0.2), 0.28 * al);
+		col = mix(col, vec3(0.5, 0.51, 0.53) * (0.7 + 0.5 * peel), bare * 0.85);
+		col = mix(col, col * 0.7, lip * 0.6);
+		rough = mix(mix(0.6, 0.22, al), 0.45, bare) + 0.08 * peel;
+		spec = 0.5;
+		metal = 0.3 * bare;
+		hh = peel * 0.0002 - bare * 0.0006;
+	} else if (mode == 36) {               // bristles (u, v metres along and across; alpha 1: loaded with paint)
+		float hr = n3(vec3(v * 900.0, u * 9.0, sd)) * seen(900.0, fwidth(v)) + (1.0 - seen(900.0, fwidth(v))) * 0.5;
+		float cl = n3(vec3(v * 160.0, u * 7.0, sd + 4.0));
+		col *= mix(0.55 + 0.9 * hr, 0.86 + 0.22 * hr, al) * (0.82 + 0.3 * cl);
+		rough = mix(0.75, 0.26, al);
+		spec = 0.45;
+		hh = (hr * 0.0009 + cl * 0.0016) * mix(1.0, 0.7, al);
+	} else if (mode == 37) {               // iron out of the fire (alpha: how hot)
+		float sc = n3(lp * 60.0 + sd);
+		float crust = smoothstep(0.55, 0.75, n3(lp * 42.0 + sd + 5.0)) * (1.0 - 0.7 * al);
+		vec3 heat = mix(vec3(0.5, 0.06, 0.02), vec3(1.0, 0.62, 0.2), smoothstep(0.3, 1.0, al + 0.12 * (sc - 0.5)));
+		col = mix(vec3(0.2, 0.1, 0.08), heat, 0.75 - 0.5 * crust);
+		glow = heat * (0.5 + 0.38 * al) * (1.0 - 0.75 * crust);
+		rough = 0.8;
+		hh = sc * 0.0008;
+	} else if (mode == 38) {               // hide (alpha as it comes)
+		float gr = n3(lp * 210.0 + sd) * seen(210.0, w);
+		float big = fb(lp * 13.0 + sd);
+		float cr = (1.0 - smoothstep(0.0, 0.08, abs(n3(lp * 55.0 + sd) - 0.5))) * seen(55.0, w);
+		col *= 0.72 + 0.45 * big + 0.12 * gr;
+		col = mix(col, col * 0.66, cr * 0.45);
+		rough = 0.62 + 0.15 * gr;
+		spec = 0.32;
+		hh = gr * 0.0004 - cr * 0.0007 + big * 0.0012;
+	} else if (mode == 39) {               // bark (u once round, v foot to top)
+		float wob = n3(vec3(cy.xy * 3.0, lp.y * 6.0) + sd);
+		float rd = abs(n3(vec3(cy.xy * 11.0, lp.y * 5.5 + wob) + sd) - 0.5) * 2.0;
+		float fur = 1.0 - smoothstep(0.08, 0.34, rd);
+		float pl = n3(vec3(cy.xy * 16.0, lp.y * 34.0) + sd);
+		col *= 0.62 + 0.5 * pl + 0.25 * n3(lp * 9.0 + sd);
+		col = mix(col, vec3(0.1, 0.07, 0.05), fur * 0.75);
+		col = mix(col, vec3(0.42, 0.47, 0.3), smoothstep(0.62, 0.72, fb(lp * 7.0 + sd + 20.0)) * 0.45);
+		rough = 0.95;
+		spec = 0.12;
+		hh = pl * 0.004 - fur * 0.008;
+	} else if (mode == 40) {               // a sawn end (uv: its middle at 0, its bark at 1)
+		float r = length(UV) + 0.035 * (n3(vec3(UV * 2.4, sd)) - 0.5);
+		float a = atan(UV.y, UV.x);
+		float yr = 0.5 + 0.5 * sin(r * 88.0 + 5.0 * n3(vec3(UV * 1.5, sd)));
+		float chk = (1.0 - smoothstep(0.004, 0.02, abs(fract(a * 0.9549 + n3(vec3(r * 3.0, sd, 1.0)) * 0.12) - 0.5) * r)) * smoothstep(0.2, 0.4, r) * step(0.45, h3(vec3(floor(a * 0.9549), sd, 2.0)));
+		float saw = n3(vec3(lp.x * 170.0 + lp.z * 60.0, lp.z * 8.0, sd)) * seen(170.0, w);
+		col *= 0.76 + 0.24 * yr * seen(60.0, w) + 0.12 * n3(vec3(UV * 6.0, sd)) + 0.07 * saw;
+		col = mix(col, col * vec3(0.7, 0.58, 0.46), smoothstep(0.45, 0.1, r) * 0.6);
+		col = mix(col, vec3(0.16, 0.1, 0.06), chk * 0.8);
+		col = mix(col, vec3(0.3, 0.2, 0.13), smoothstep(0.95, 0.985, r));
+		rough = 0.9;
+		spec = 0.15;
+		hh = yr * 0.0005 + saw * 0.0006 - chk * 0.003;
 	}
 	ALBEDO = pow(clamp(col, vec3(0.0), vec3(1.0)), vec3(2.2));
 	EMISSION = pow(max(glow, vec3(0.0)), vec3(1.6));

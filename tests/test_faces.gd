@@ -93,6 +93,15 @@ const MODELS := ["halloween/crypt", "halloween/fence_pillar_broken",
 		"power_wheel_medieval", "power_wheel_modern"]
 # Props that use those helpers too (PropLib.make_visual; "prop:<type>", as --kinds= takes them).
 const PROPS := [
+		# (Dec 20: the tools, tool_props.gd)
+		"prop:tool_axe_felling", "prop:tool_axe_medieval", "prop:tool_axe_maul", "prop:tool_axe_block", "prop:tool_hammer_claw",
+		"prop:tool_hammer_sledge", "prop:tool_hammer_smith", "prop:tool_hammer_mallet", "prop:tool_pickaxe", "prop:tool_pickaxe_medieval",
+		"prop:tool_tongs", "prop:tool_tongs_hot", "prop:tool_tongs_rack", "prop:tool_chisel", "prop:tool_chisel_roll",
+		"prop:tool_brush", "prop:tool_brush_medieval", "prop:tool_paint_white", "prop:tool_paint_red", "prop:tool_saw",
+		"prop:tool_saw_bow", "prop:tool_spade", "prop:tool_spade_medieval", "prop:tool_wrench", "prop:tool_screwdriver",
+		"prop:tool_pliers", "prop:tool_level", "prop:tool_drill", "prop:tool_drill_brace", "prop:tool_plane",
+		"prop:tool_crowbar", "prop:tool_trowel", "prop:tool_bellows", "prop:tool_anvil", "prop:tool_grindstone",
+		"prop:tool_box", "prop:tool_box_medieval", "prop:tool_sawhorse", "prop:tool_nails", "prop:tool_tape",
 		"prop:band_bagpipes", "prop:band_harpsichord", "prop:band_lute",   # (Dec 20: band_early.gd)
 		"prop:bakery_baguette", "prop:bakery_loaf", "prop:bread_basket", "prop:cake_layer", "prop:cake_tiered",
 		"prop:cakie", "prop:cheese_grater", "prop:donut_tower", "prop:dungeon/candle", "prop:dungeon/candle_lit",

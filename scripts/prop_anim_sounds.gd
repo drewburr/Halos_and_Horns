@@ -69,7 +69,7 @@ static func get_sound(sound_name: String) -> AudioStreamWAV:
 			"snow_splat": buf = _snow_splat(rng)
 			"foam_spray": buf = _foam_spray(rng, 0.0)   # (Dec 16: the fire extinguisher)
 			"foam_more": buf = _foam_spray(rng, 0.3)   # (a press while it sprays: carries straight on)
-			_: buf = PackedFloat32Array([0.0])
+			_: buf = _tool(rng, sound_name) if sound_name.begins_with("t_") else PackedFloat32Array([0.0])   # (Dec 20: the tools)
 		have = _wav(buf, 0.8, sound_name in ["buzz", "mixer"])
 		_lock.lock()
 		_cache[sound_name] = have
@@ -92,6 +92,8 @@ static func _make_all() -> void:
 			"gnash_hiss", "gnash_growl", "gnash_snap", "rainbow", "eyes_wake", "eyes_stare"]:
 		get_sound(s)
 	for s in ["sarge_squeak", "sarge_squeak2", "sarge_flap", "print_run"]:   # (Sarge the penguin: Dec 10; the printer: Dec 11)
+		get_sound(s)
+	for s in ["t_whish", "t_thud", "t_snap", "t_chop", "t_saw", "t_brush", "t_slosh", "t_drill", "t_crank", "t_shave", "t_puff", "t_clang", "t_grind", "t_rattle", "t_tape", "t_ratchet", "t_tap"]:   # (the tools: Dec 20)
 		get_sound(s)
 	for s in ["disco_on", "carol", "cackle", "snow_splat", "foam_spray", "foam_more"]:   # (Dec 13; foam: Dec 16)
 		get_sound(s)
@@ -330,6 +332,80 @@ static func _smack(rng: RandomNumberGenerator) -> PackedFloat32Array:
 		b[i] = (n - lp) * 0.55 * exp(-t * 260.0) + lp * 1.1 * exp(-t * 55.0) + sin(TAU * (150.0 - 160.0 * t) * t) * 0.75 * exp(-t * 24.0) \
 				+ sin(TAU * 96.0 * t) * 0.16 * exp(-t * 8.0) * (0.5 + 0.5 * sin(TAU * 21.0 * t))
 	return b
+
+
+# The tools (tool_props.gd sounds()): all worked up from filtered noise and a few ringing tones.
+static func _tool(rng: RandomNumberGenerator, what: String) -> PackedFloat32Array:
+	var long: float = {"t_whish": 0.35, "t_thud": 0.4, "t_snap": 0.25, "t_chop": 0.6, "t_saw": 1.75, "t_brush": 1.3, "t_slosh": 1.7, "t_drill": 1.95, "t_crank": 1.9, "t_shave": 0.75, "t_puff": 0.7,
+			"t_clang": 1.6, "t_grind": 2.5, "t_rattle": 1.0, "t_tape": 1.1, "t_ratchet": 0.7, "t_tap": 0.2}[what]
+	var b := _new(long)
+	match what:
+		"t_snap":
+			_ring(b, 0.0, [2350.0, 3710.0, 5230.0], 0.5, 38.0)
+			_tick(b, 0.0, 1800.0, 1.2, 90.0, rng)
+			return b
+		"t_clang":   # an anvil: high partials out of step, a long tail
+			_ring(b, 0.0, [1046.0, 2113.0, 2871.0, 4120.0, 5560.0], 0.75, 4.2)
+			_tick(b, 0.0, 2600.0, 0.9, 120.0, rng)
+			return b
+		"t_rattle":
+			for i in 15:
+				var at := 0.03 + i * 0.058 + rng.randf() * 0.02
+				_ring(b, at, [1700.0 + rng.randf() * 1900.0, 3900.0 + rng.randf() * 1500.0], 0.24 * (1.0 - 0.6 * i / 15.0), 34.0)
+				_tick(b, at, 2400.0, 0.35, 120.0, rng)
+			return b
+		"t_ratchet":
+			for i in 14:
+				_tick(b, 0.02 + i * 0.045, 2900.0 + 200.0 * (i % 2), 0.8, 170.0, rng)
+			return b
+		"t_tap":
+			_tick(b, 0.0, 1300.0, 1.4, 75.0, rng)
+			_tick(b, 0.0, 420.0, 0.9, 45.0, rng)
+			return b
+	var lo := 0.0
+	var mid := 0.0
+	var ph := 0.0
+	for i in b.size():
+		var t := float(i) / RATE
+		var n := rng.randf_range(-1.0, 1.0)
+		lo = lerpf(lo, n, 0.06)
+		mid = lerpf(mid, n, 0.35)
+		var hiss := n - mid
+		var fade := smoothstep(0.0, 0.04, t) * (1.0 - smoothstep(long - 0.12, long, t))
+		match what:
+			"t_whish": b[i] = (mid - lo) * 0.55 * pow(sin(PI * t / long), 2.0)
+			"t_thud": b[i] = lo * 2.6 * exp(-t * 20.0) + mid * 0.7 * exp(-t * 60.0) + sin(TAU * (92.0 - 60.0 * t) * t) * 0.9 * exp(-t * 15.0)
+			"t_chop": b[i] = (mid * 1.1 + hiss * 0.5) * exp(-t * 48.0) + sin(TAU * (178.0 - 90.0 * t) * t) * 0.8 * exp(-t * 17.0) + mid * 0.5 * exp(-absf(t - 0.11) * 40.0) * float(t > 0.05)
+			"t_saw":   # to and fro, teeth catching in it
+				var s := sin(t * TAU * 2.1)
+				var v := absf(cos(t * TAU * 2.1))
+				b[i] = (mid - lo * 0.6) * (0.55 + 0.45 * signf(sin(TAU * (120.0 + 40.0 * s) * t))) * pow(v, 1.4) * 0.8 * fade
+			"t_brush": b[i] = (mid - lo) * 0.42 * (0.7 + 0.3 * sin(t * 31.0)) * fade
+			"t_slosh":
+				b[i] = lo * (1.1 + 0.9 * sin(t * 11.0)) * fade * 0.9
+				if i % 5200 == 900:
+					_bubble(b, t, 170.0 + rng.randf() * 90.0, 0.35)
+			"t_drill":   # up to speed and down again
+				var sp := smoothstep(0.0, 0.35, t) * (1.0 - smoothstep(long - 0.5, long, t))
+				ph += (90.0 + 330.0 * sp) / RATE
+				b[i] = (0.28 * signf(sin(TAU * ph)) * 0.5 + 0.3 * sin(TAU * ph * 2.01) + 0.2 * sin(TAU * ph * 5.03) + hiss * 0.12) * sp * 0.75
+			"t_crank": b[i] = (sin(TAU * (215.0 + 45.0 * sin(t * 6.6)) * t) * 0.1 + mid * 0.35) * (0.5 + 0.5 * sin(t * 6.6 * 2.0)) * fade + (hiss * 0.5 if fposmod(t, 0.11) < 0.006 else 0.0) * fade
+			"t_shave": b[i] = (hiss * 0.35 + mid * 0.6) * pow(sin(PI * clampf(t / 0.62, 0.0, 1.0)), 0.7) * (0.75 + 0.25 * t / long)
+			"t_puff": b[i] = (mid - lo * 0.3) * 0.6 * pow(sin(PI * clampf(t / 0.62, 0.0, 1.0)), 1.6) + lo * 0.6 * exp(-t * 12.0)
+			"t_grind": b[i] = (hiss * 0.45 + mid * 0.4) * (0.7 + 0.3 * sin(t * 23.0)) * fade * 0.75 + sin(TAU * 2870.0 * t) * 0.035 * fade * (0.6 + 0.4 * sin(t * 17.0))
+			"t_tape": b[i] = (hiss * 0.4 + sin(TAU * (700.0 + 900.0 * t) * t) * 0.09) * fade * (0.6 + 0.4 * signf(sin(TAU * 63.0 * t)))
+	return b
+
+
+# Tones struck together at `at` s, each dying at its own rate (the higher the sooner).
+static func _ring(b: PackedFloat32Array, at: float, tones: Array, amp: float, decay: float) -> void:
+	var from := int(at * RATE)
+	for i in range(from, b.size()):
+		var t := float(i - from) / RATE
+		var v := 0.0
+		for j in tones.size():
+			v += sin(TAU * float(tones[j]) * t + j) * exp(-t * decay * (1.0 + 0.55 * j)) / (1.0 + 0.5 * j)
+		b[i] += v * amp * minf(t * 1500.0, 1.0) * 0.6
 
 
 static func _thump(rng: RandomNumberGenerator) -> PackedFloat32Array:

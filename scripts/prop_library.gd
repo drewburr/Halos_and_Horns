@@ -21,6 +21,7 @@ const ClassicProps = preload("res://scripts/classic_props.gd")
 const PenguinProp = preload("res://scripts/penguin_prop.gd")   # (Sarge the penguin: Dec 10)
 const PrinterProp = preload("res://scripts/printer_prop.gd")   # ("HP" the printer: Dec 11)
 const SundryProps = preload("res://scripts/sundry_props.gd")   # (Dec 13: the raccoon plushie, the pile of rubbish bags, the bakery aprons)
+const ToolProps = preload("res://scripts/tool_props.gd")   # (Dec 20: tools, contemporary and medieval)
 const FireExtinguisher = preload("res://scripts/fire_extinguisher.gd")   # (Dec 16: foam on E)
 const Bookshelves = preload("res://scripts/bookshelves.gd")   # (Dec 20: five styles, low and tall)
 
@@ -61,6 +62,7 @@ static func _build_types() -> Dictionary:
 	out.merge(PenguinProp.types())   # (Sarge the penguin: Dec 10)
 	out.merge(PrinterProp.types())   # ("HP" the printer: Dec 11)
 	out.merge(SundryProps.types())   # (Dec 13: sundry_props.gd)
+	out.merge(ToolProps.types())   # (Dec 20: tool_props.gd)
 	out.merge(FireExtinguisher.types())   # (Dec 16: the fire extinguisher)
 	out.merge(Bookshelves.types())   # (Dec 20)
 	for id in Models.ids("prop") + SMALL.filter(func(t): return "/" in t):
@@ -669,6 +671,10 @@ static func _make_plain(type_name: String) -> Node3D:
 		var pv := PenguinProp.make(type_name)
 		PropAnims.dress(pv, type_name)
 		return pv
+	if ToolProps.has(type_name):   # (Dec 20)
+		var tv := ToolProps.make(type_name)
+		PropAnims.dress(tv, type_name)
+		return tv
 	if SundryProps.has(type_name):   # (Dec 13: sundry_props.gd)
 		var sv2 := SundryProps.make(type_name)
 		PropAnims.dress(sv2, type_name)

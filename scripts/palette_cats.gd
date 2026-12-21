@@ -4,7 +4,7 @@
 extends RefCounted
 
 const ORDER := ["Apothecary", "Bakery", "Buildings", "Castle", "Creatures", "Decorations", "Dungeon", "Explosives", "Fences/pillars/walls", "Food",
-		"Furniture", "Graveyard", "Ground", "Heavenly garden", "Hell garden", "Kitchen", "Lighting", "Music", "Party", "Plants/landscaping", "Playground", "Powerables", "Signs", "Street/Road",
+		"Furniture", "Graveyard", "Ground", "Heavenly garden", "Hell garden", "Kitchen", "Lighting", "Music", "Party", "Plants/landscaping", "Playground", "Powerables", "Signs", "Street/Road", "Tools",
 		"Weapons", "World border", "Other"]   # (World border, Dec 14: tall hedges and border pieces, GroundBlock.BORDER_CATS)
 
 # name fragment -> categories (checked against the name without its pack)
@@ -45,6 +45,7 @@ const WORDS := [
 	[["printer_hp"], ["Furniture", "Decorations"]],   # (Dec 11: "HP" the printer, printer_prop.gd)
 	[["bookshelf_", "bookcase_"], ["Furniture"]],   # (Dec 20: bookshelves.gd)
 	[["bookshelf_low_medieval", "bookcase_tall_medieval"], ["Castle"]],
+	[["tool_"], ["Tools"]],   # (Dec 20: tool_props.gd; the medieval ones in Castle too: cats())
 	[["fire_extinguisher"], ["Decorations", "Kitchen"]],   # (Dec 16: fire_extinguisher.gd)
 	[["honey_pot"], ["Food", "Decorations"]],
 	[["pokey_cactus"], ["Plants/landscaping", "Decorations"]],
@@ -96,6 +97,8 @@ static func cats(id: String, is_ground := false) -> Array:
 		out = ["Fences/pillars/walls", "Graveyard"]
 	if name.begins_with("potion_"):
 		out = ["Apothecary", "Decorations"]   # ("jar_" would put the jars in the Kitchen)
+	if name.begins_with("tool_"):
+		out = ["Tools"] + (["Castle"] if load("res://scripts/tool_props.gd").medieval(name) else [])   # (Dec 20: only these, whatever words their names hold)
 	if name == "pot":
 		out = ["Kitchen"]
 	if name in ["bed_floor"]:

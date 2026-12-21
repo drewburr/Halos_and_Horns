@@ -382,8 +382,8 @@ static func cheese_slice(k: Dictionary, s := 0.62, th := 0.022, seed := 0.4, dra
 		var sag := drape * (1.0 - exp(-over / (s * 0.16)))
 		var inn := 1.0 - 0.32 * sag / maxf(p.length(), 0.001) * smoothstep(0.0, 0.06, over)
 		return [Vector3(p.x * inn, y - sag, p.y * inn), CHEESE, p]
-	FK.sheet(st, n, n, func(i: int, j: int) -> Array: return at.call(i, j, th), true, seed)
-	FK.sheet(st, n, n, func(i: int, j: int) -> Array: return at.call(i, j, 0.0), false, seed)
+	FK.sheet(st, n, n, func(i: int, j: int) -> Array: return at.call(i, j, th), false, seed)
+	FK.sheet(st, n, n, func(i: int, j: int) -> Array: return at.call(i, j, 0.0), true, seed)
 	FK.grp(st, seed)
 	for i in n:
 		for e: Array in [[i, 0, i + 1, 0, Vector3(0, 0, -1)], [i, n, i + 1, n, Vector3(0, 0, 1)], [0, i, 0, i + 1, Vector3(-1, 0, 0)], [n, i, n, i + 1, Vector3(1, 0, 0)]]:
@@ -558,7 +558,7 @@ static func shank(k: Dictionary, from: Vector3, to: Vector3, r: float, col: Colo
 		var t := i / 6.0
 		pts.append(from.lerp(to, t))
 		rr.append(r * (1.0 + 0.55 * pow(t, 5.0) - 0.1 * sin(PI * t)))
-	FK.sweep(st, pts, rr, col, 14, seed, Vector3(0, 0, 1), false)
+	FK.sweep(st, pts, rr, col, 14, seed, Vector3(0, 0, 1))
 	var ax := (to - from).normalized()
 	for s: float in [-1.0, 1.0]:
 		FK.into(st, Transform3D(Basis(Vector3(0, 0, 1), ax, Vector3(0, 0, 1).cross(ax)), to + ax * r * 0.2 + Vector3(0, 0, s * r * 0.92)), func(t: SurfaceTool) -> void:
@@ -571,7 +571,7 @@ static func ham(k: Dictionary, kind := "raw", len := 1.04, r := 0.3, seed := 0.4
 	var body := len * 0.68
 	var n := 44 if lod == 0 else 30
 	var flat := kind == "raw"
-	var prof := [[r * 0.6, 0.0], [r * 0.86, body * 0.045], [r * 0.99, body * 0.2], [r, body * 0.42], [r * 0.84, body * 0.68], [r * 0.52, body * 0.88], [r * 0.3, body * 0.965], [r * 0.335, body * 1.0], [r * 0.26, body * 1.012], [r * 0.2, body * 0.985]]
+	var prof := [[r * 0.6, 0.0], [r * 0.86, body * 0.045], [r * 0.99, body * 0.2], [r, body * 0.42], [r * 0.84, body * 0.68], [r * 0.52, body * 0.88], [r * 0.3, body * 0.965], [r * 0.335, body * 1.0], [r * 0.26, body * 1.012], [r * 0.2, body * 0.985], [0.0, body * 0.98]]
 	if not flat:
 		prof = [[0.0, 0.0], [r * 0.34, body * 0.006], [r * 0.62, body * 0.03], [r * 0.85, body * 0.1]] + prof.slice(2)
 	prof = FK.curve(prof, 3 if lod == 0 else 1)
