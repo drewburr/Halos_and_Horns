@@ -153,6 +153,27 @@ vec2 spark(vec2 uv) {
 	float tl = dpx < 120.0 ? exp(-dpx / 34.0) : 0.0;
 	return amp * vec2(hd, tl);
 }
+// The horns on the H (Dec 21): red and orange fire goes round their rings, from the root up to the tip and back down
+// again, over embers that never quite go out. flow has their map (make_wordmark.py horn_map): x rings up from the
+// root, y across (-1..1 = the horn itself; further out is where its glow spills), z how hot, w is this a horn's place.
+const float HORN_RINGS = 32.0;                                  // (make_wordmark.py HORN_RINGS: keep in step)
+const float HORN_TIP = 13.0;                                   // rings from root to tip
+const float HORN_SECONDS = 6.0;                                 // once up and back down
+vec4 horn_fire(vec2 uv) {
+	vec4 f = texture(flow, uv);
+	if (f.a < 0.3 || f.a > 0.5) return vec4(0.0);
+	float up = (f.r * 65280.0 + f.g * 255.0) / 65535.0 * HORN_RINGS;
+	float across = (f.b * 2.0 - 1.0) * 3.0;
+	// (it winds: each ring lights from one side to the other as the fire goes round it)
+	float at = up + clamp(across, -1.0, 1.0) * 0.5;
+	float ph = fract(clock / HORN_SECONDS);
+	float half_way = clamp((at + 1.0) / (HORN_TIP + 2.0), 0.0, 1.0) * 0.5;   // when it passes here on its way up
+	vec2 pass = vec2(half_way, 1.0 - half_way);                               // ... and on its way back down
+	vec2 since = fract(vec2(ph) - pass) * HORN_SECONDS, until = fract(pass - vec2(ph)) * HORN_SECONDS;
+	// (cooling since it last went by, so nothing jumps where it turns round)
+	float hot = max(exp(-min(since.x, since.y) / 0.8), exp(-min(until.x, until.y) / 0.12));
+	return vec4(up, across, hot, 1.0);
+}
 void fragment() {
 	vec2 uv = UV;
 	vec4 base = texture(TEXTURE, uv);
@@ -191,11 +212,21 @@ void fragment() {
 	// --- horns: dark, polished, ridged
 	vec3 h_col = base.rgb * (0.25 + 0.95 * dif) + vec3(1.0, 0.92, 0.85) * pow(max(dot(r, k), 0.0), 26.0) * 0.55
 			+ vec3(1.0, 0.5, 0.3) * pow(1.0 - n.z, 3.0) * 0.12;
+	vec4 hf = horn_fire(uv);
+	if (hf.w > 0.5) {
+		// molten in the grooves between the rings, the crowns only catching its light
+		float groove = pow(abs(cos(3.14159 * hf.x)), 5.0);
+		float ember = 0.3 + 0.12 * sin(t * 1.3 + hf.x * 0.9);
+		float heat = groove * (ember + 0.85 * hf.z) * flowing;
+		h_col += vec3(1.0, 0.2, 0.03) * hf.z * 0.38;
+		h_col = mix(h_col, lava_ramp(heat), clamp(groove * (0.55 + 0.9 * hf.z), 0.0, 1.0));
+	}
 	vec3 col = g_col * gold + s_col * stone + h_col * horn;
 	// --- around it: a soft dark bed, lava glow, a little gold glow
 	float bedA = clamp(textureLod(TEXTURE, uv, 5.5).a * 1.6, 0.0, 1.0) * bed;
 	vec4 lg = textureLod(fx, uv, 3.0) * 0.5 + textureLod(fx, uv, 5.0) * 0.5;
 	vec3 glow = vec3(1.0, 0.26, 0.03) * lg.r * 1.4 * (0.9 + 0.1 * breathe) + vec3(1.0, 0.75, 0.35) * lg.g * 0.1;
+	glow += vec3(1.0, 0.24, 0.03) * hf.w * hf.z * 0.55 * exp(-max(abs(hf.y) - 0.8, 0.0) * 1.9) * smoothstep(3.0, 2.2, abs(hf.y));
 	vec4 P = vec4(glow, bedA);
 	// --- the &'s fire: tongues licking up off its strokes (fx.b: how much fire is under a place), behind the gold
 	if (f.b > 0.01) {

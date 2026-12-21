@@ -13,7 +13,8 @@
 #                                    repeating every FLOW_PERIOD px, each crack starting at its own random place, a
 #                                    branch carrying on from where it leaves), B the crack's own random number, A 1 on a
 #                                    crack. The sparks run down it (the Dec 11 way: Ted's "little sparks of fire going
-#                                    through" the streaks).
+#                                    through" the streaks). A 100/255: on or beside a horn, for the light climbing
+#                                    its rings: RG rings up from the root / HORN_RINGS, B across (0.5 = its middle).
 # HORNS is written in her mock-up's own pixels (2048 x 1152; `G()` maps them onto the 1600 x 1400 picture), the gold
 # (GOLD) in the output's own pixels, so either can be checked straight against hers: `py tools/make_wordmark.py --check=<folder>` also writes the shapes
 # laid over a picture given with --ref=<png> (the mock-up itself is never shipped or copied: only measured).
@@ -45,6 +46,7 @@ G_SCALE = 1.4
 HALO_C = (0.502, 0.082)
 HALO_RX = 0.129
 SD_RANGE = 16.0            # px (output) each side of an edge that wordmark_nrm.png's B channel covers
+HORN_RINGS = 32.0          # wordmark_flow counts a horn's rings up to this (title_art.gd HORN_RINGS: keep in step)
 FLOW_PERIOD = 260.0        # px (output) a spark travels between one start of the flow values and the next
 
 rng = random.Random(1215)
@@ -523,6 +525,41 @@ def cracks(mask, box, seed):
 
 # ------------------------------------------------------------------ horns (ridged, rising from the H)
 
+HORN_LINES = []       # each horn's middle line, for horn_map
+HORN_REACH = 3.0      # horn_map covers this many half widths either side of a horn's middle (its glow spills out there)
+
+
+def horn_map():
+    """Where every pixel on or beside a horn is, for the light that climbs the rings (title_art.gd HORN_FIRE): how far
+    up in rings, as a fraction of HORN_RINGS (the rings bow, as horn() draws them), and how far across (-1..1 = edge
+    to edge, up to HORN_REACH). At output size. Returns (up, across, inside the map)."""
+    up, across, on = np.zeros((H, W)), np.zeros((H, W)), np.zeros((H, W), bool)
+    best = np.full((H, W), 1e9)
+    for (sp, seg, total, period, w0) in HORN_LINES:
+        half = w0 * (1 - seg / total) ** 0.8 + 1.4
+        pad = w0 * HORN_REACH
+        x0, x1 = int(max(0, sp[:, 0].min() - pad)), int(min(W, sp[:, 0].max() + pad))
+        y0, y1 = int(max(0, sp[:, 1].min() - pad)), int(min(H, sp[:, 1].max() + pad))
+        yy, xx = np.mgrid[y0:y1, x0:x1]
+        dx, dy = xx[..., None] + 0.5 - sp[:, 0], yy[..., None] + 0.5 - sp[:, 1]
+        d2 = dx * dx + dy * dy
+        i = d2.argmin(axis=2)
+        d = np.sqrt(np.take_along_axis(d2, i[..., None], 2)[..., 0])
+        a, b = sp[np.maximum(i - 1, 0)], sp[np.minimum(i + 1, len(sp) - 1)]
+        v = b - a
+        cx, cy = xx + 0.5 - sp[i][..., 0], yy + 0.5 - sp[i][..., 1]
+        side = np.sign(v[..., 0] * cy - v[..., 1] * cx)
+        # (half widths: the tip is so thin that its glow is measured against a little more than itself)
+        uc = side * d / np.maximum(half[i], w0 * 0.25)
+        rings = seg[i] / period + 0.25 * np.minimum(uc * uc, 1.0)
+        ok = (np.abs(uc) < HORN_REACH) & (d < best[y0:y1, x0:x1])
+        for (dst, src) in [(up, rings / HORN_RINGS), (across, uc), (best, d)]:
+            dst[y0:y1, x0:x1] = np.where(ok, src, dst[y0:y1, x0:x1])
+        on[y0:y1, x0:x1] |= ok
+        print("horn: %.2f rings" % (total / period))
+    return np.clip(up, 0, 1), across, on
+
+
 def horn(alb, nrm, root, side, length, w0):
     """side -1: the left horn. An S (her mock-up, Dec 13): up off the H's stem, out in a low bend, up, back in, the
     tip flicked out. Strips across, rings along: writes base colour and the surface normal (rings wrap round it)."""
@@ -539,6 +576,7 @@ def horn(alb, nrm, root, side, length, w0):
     period = w0 * 0.42
     da, dn = ImageDraw.Draw(alb), ImageDraw.Draw(nrm)
     M = 16
+    HORN_LINES.append((np.array(sp), np.array(seg), total, period, w0))
 
     def width(i):
         t = seg[i] / total
@@ -737,7 +775,12 @@ def main(out_dir):
     # (unfiltered data: one value per pixel, never an average of two places along a crack)
     on = fon & (down(m_horn) < 0.5)
     q = np.where(on, np.clip((fu * 65535).round(), 0, 65535), 0).astype(np.int64)
-    flow = np.dstack([(q >> 8) & 255, q & 255, np.where(on, (fid * 255).round(), 0), np.where(on, 255, 0)]).astype(np.uint8)
+    # the horns, in the same picture (A = 100: the sparks skip anything under half): RG how far up, B how far across
+    h_up, h_across, h_on = horn_map()
+    h_on &= ~on
+    q = np.where(h_on, np.clip((h_up * 65535).round(), 0, 65535), q).astype(np.int64)
+    blue = np.where(on, (fid * 255).round(), np.where(h_on, ((h_across / HORN_REACH * 0.5 + 0.5) * 255).round(), 0))
+    flow = np.dstack([(q >> 8) & 255, q & 255, blue, np.where(on, 255, np.where(h_on, 100, 0))]).astype(np.uint8)
     Image.fromarray(flow, "RGBA").save(os.path.join(out_dir, "wordmark_flow.png"))
     print("wordmark written", out_dir)
 
