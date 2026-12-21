@@ -220,6 +220,13 @@ const KINDS := {
 	"holy_town_c": "Heavenly Town building C", "hell_town_c": "Hellish Town building C",
 	"holy_town_e": "Heavenly Town building E", "hell_town_e": "Hellish Town building E",
 	"hell_gate": "Gate to Hell (hellish)",   # (Ted, Dec 20: hell_gate.gd, the Pearly Gates' counterpart; four looks, not walk-in)
+	# (Ted, Dec 20: contemporary and medieval wall sconces, wall_sconces.gd; labels as in holy_lights.gd's KINDS)
+	"sconce_modern_updown": "Contemporary wall sconce (up-and-down light)",
+	"sconce_modern_globes": "Contemporary wall sconce (two glass globes)",
+	"sconce_modern_shade": "Contemporary wall sconce (swing arm, linen shade)",
+	"sconce_medieval_torch": "Medieval wall sconce (torch in an iron cage)",
+	"sconce_medieval_candles": "Medieval wall sconce (three candles, wrought iron)",
+	"sconce_medieval_mirror": "Medieval wall sconce (candle and tin reflector)",
 }
 const GATES := ["gate", "gate_open", "arch_gate", "arch_gate_open"]
 const TREES := ["oak", "birch", "maple", "park_round", "park_oval", "arborvitae", "palm", "evil_tree_small", "evil_tree_med", "evil_tree_large", "swing_oak", "swing_oak_rope"]
@@ -229,7 +236,8 @@ const RoadSigns = preload("res://scripts/road_signs.gd")
 const Curbs = preload("res://scripts/curbs.gd")
 const CURBS := ["curb", "curb_corner", "curb_post", "curb_inner"]
 const HOLY_LIGHTS := ["holy_street_lamp", "hell_street_lamp", "holy_sconce", "hell_sconce", "holy_chandelier", "hell_chandelier",
-	"holy_candelabra", "hell_brazier", "holy_path_light", "hell_path_light"]
+	"holy_candelabra", "hell_brazier", "holy_path_light", "hell_path_light",
+	"sconce_modern_updown", "sconce_modern_globes", "sconce_modern_shade", "sconce_medieval_torch", "sconce_medieval_candles", "sconce_medieval_mirror"]
 const Hooks = preload("res://scripts/hooks.gd")
 const Plants = preload("res://scripts/plants.gd")
 # What grows in the ground (Ted, Dec 2: never a disguise): plants.gd

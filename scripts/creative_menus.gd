@@ -33,6 +33,8 @@ const FAMILIES := {
 	"model:city/car_bus": "School Bus", "model:city/car_bus_angel": "School Bus", "model:city/car_bus_demon": "School Bus",
 	"model:city/streetlight": "Street light", "building:holy_street_lamp": "Street light", "building:hell_street_lamp": "Street light",
 	"building:holy_sconce": "Wall sconce", "building:hell_sconce": "Wall sconce",
+	"building:sconce_modern_updown": "Wall sconce", "building:sconce_modern_globes": "Wall sconce", "building:sconce_modern_shade": "Wall sconce",
+	"building:sconce_medieval_torch": "Wall sconce", "building:sconce_medieval_candles": "Wall sconce", "building:sconce_medieval_mirror": "Wall sconce",
 	"building:holy_chandelier": "Chandelier", "building:hell_chandelier": "Chandelier",
 	"building:holy_path_light": "Path light", "building:hell_path_light": "Path light",
 	"ground:hedge_tall": "Tall hedge", "ground:hedge_tall_wild": "Tall hedge", "ground:hedge_tall_autumn": "Tall hedge",

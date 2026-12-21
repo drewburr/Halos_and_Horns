@@ -44,6 +44,7 @@ const PG = preload("res://scripts/playground.gd")
 const FT = preload("res://scripts/fountains.gd")
 const Lamp = preload("res://scripts/lamp.gd")
 const FlameFX = preload("res://scripts/flame_fx.gd")
+const WallSconces = preload("res://scripts/wall_sconces.gd")   # (Dec 20)
 
 const KINDS := {
 	"holy_street_lamp": "Heavenly street lamp (marble, haloed globe)",
@@ -56,9 +57,17 @@ const KINDS := {
 	"hell_brazier": "Hellish brazier (clawed tripod, coals)",
 	"holy_path_light": "Heavenly path light (orb in a halo)",
 	"hell_path_light": "Hellish path light (ribcage ember)",
+	# (Ted, Dec 20: contemporary and medieval wall sconces, wall_sconces.gd)
+	"sconce_modern_updown": "Contemporary wall sconce (up-and-down light)",
+	"sconce_modern_globes": "Contemporary wall sconce (two glass globes)",
+	"sconce_modern_shade": "Contemporary wall sconce (swing arm, linen shade)",
+	"sconce_medieval_torch": "Medieval wall sconce (torch in an iron cage)",
+	"sconce_medieval_candles": "Medieval wall sconce (three candles, wrought iron)",
+	"sconce_medieval_mirror": "Medieval wall sconce (candle and tin reflector)",
 }
 # Against a wall (their back at z = 0, standing out toward +z).
-const WALL := ["holy_sconce", "hell_sconce"]
+const WALL := ["holy_sconce", "hell_sconce", "sconce_modern_updown", "sconce_modern_globes", "sconce_modern_shade",
+		"sconce_medieval_torch", "sconce_medieval_candles", "sconce_medieval_mirror"]
 
 # (render layer 19: only these fixtures use it; cameras and the sun see every layer, the fixture's own light skips it)
 const FIXTURE_LAYER := 1 << 18
@@ -106,7 +115,7 @@ static func make(kind: String, _look := 0) -> Node3D:
 		mi.mesh = e[1]
 		mi.material_override = material(e[0])
 		mi.layers = FIXTURE_LAYER
-		if GLOW_MODES.has(e[0]) or e[0] == "coals":
+		if GLOW_MODES.has(e[0]) or e[0] in ["coals", "opal", "linen"]:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mi.set_meta("no_grime", true)
 		if str(e[0]).begins_with("flame_"):
@@ -156,7 +165,7 @@ static func make(kind: String, _look := 0) -> Node3D:
 # Every material these use (fx_warmup.gd compiles them before a round).
 static func materials() -> Array:
 	var out := []
-	for bk in FT_MODES.keys() + GLOW_MODES.keys() + SOLID_MODES.keys():
+	for bk in FT_MODES.keys() + GLOW_MODES.keys() + SOLID_MODES.keys() + WallSconces.BUCKETS:
 		out.append(material(bk))
 	return out
 
@@ -164,6 +173,8 @@ static func materials() -> Array:
 static func material(bucket: String) -> Material:
 	if FT_MODES.has(bucket):
 		return FT.mat(FT_MODES[bucket])
+	if bucket in WallSconces.BUCKETS:
+		return WallSconces.material(bucket)
 	if bucket == "flame_holy" or bucket == "flame_hell":   # (Dec 14: the shared flame, flame_fx.gd)
 		return FlameFX.material("holy" if bucket == "flame_holy" else "hell")
 	if not _mats.has(bucket):
@@ -208,6 +219,9 @@ static func _build(kind: String) -> Dictionary:
 		"hell_brazier": _hell_brazier(k, lt)
 		"holy_path_light": _holy_path(k, lt)
 		"hell_path_light": _hell_path(k, lt)
+		_:
+			var s: Array = WallSconces.build(kind, k)
+			_light(lt, s[0], s[1], s[2], s[3], false, s[4])
 	var d: Dictionary = k.done()
 	var box := AABB()
 	var first := true

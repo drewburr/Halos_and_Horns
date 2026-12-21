@@ -29,6 +29,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	await _gate()
+	_sconces()
 	print("ALL PASS" if failures == 0 else "%d FAILED" % failures)
 	quit(1 if failures > 0 else 0)
 
@@ -42,6 +43,28 @@ func _free(at: Vector3) -> bool:
 	q.shape = c
 	q.transform = Transform3D(Basis(), at + Vector3(0, 0.9, 0))
 	return root.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+
+func _sconces() -> void:
+	var Menus = load("res://scripts/creative_menus.gd")
+	var kinds := ["sconce_modern_updown", "sconce_modern_globes", "sconce_modern_shade", "sconce_medieval_torch", "sconce_medieval_candles", "sconce_medieval_mirror"]
+	for kind: String in kinds:
+		var n: Node3D = HB.make(kind, 0)
+		var box := AABB()
+		var first := true
+		for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+			if str(mi.name).begins_with("Flame"):
+				continue
+			box = mi.get_aabb() if first else box.merge(mi.get_aabb())
+			first = false
+		var lamp: OmniLight3D = n.find_child("Light", true, false)
+		check(kind in HB.HOLY_LIGHTS and HB.KINDS[kind] == HB.HolyLights.KINDS[kind] and HB.scalable(kind) and Menus.family("building:" + kind) == "Wall sconce",
+				"%s is a light like the heavenly and hellish sconces, beside them in Creative" % kind)
+		check(lamp != null and lamp.light_energy > 0.5 and not lamp.shadow_enabled and box.position.z > -0.001 and box.position.y > -0.01 and triangles(n) < 6000,
+				"%s: its back is flat on the wall, it gives light (%d triangles)" % [kind, triangles(n)])
+		n.free()
+	var fire = load("res://scripts/flame_fx.gd")
+	check(HB.HolyLights.material("flame_fire") == fire.material("fire") and HB.HolyLights.material("flame_candle") == fire.material("candle"), "the medieval ones burn with the shared flame")
 
 
 func _gate() -> void:
