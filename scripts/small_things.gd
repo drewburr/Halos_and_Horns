@@ -1,9 +1,9 @@
-# The hand-built things that were props till Dec 20 and are too small to be one (PropLib.SMALL): an apple, a coconut, a
-# tambourine, the toy sifter and shovel, a hatchet. Scenery now: "building" kinds of the same names, looking just as the prop
+# The hand-built things that were props till Dec 20 and are too small to be one (PropLib.SMALL): an apple, a coconut,
+# the toy sifter and shovel. Scenery now: "building" kinds of the same names, looking just as the prop
 # did (the size it was grown to), solid by the prop's own box. (Models of that size are the catalog's: kind "structure".)
 extends RefCounted
 
-const KINDS := ["apple", "coconut", "band_tambourine", "sandbox_sifter", "sandbox_shovel", "weapon_hatchet"]
+const KINDS := ["apple", "coconut", "sandbox_sifter", "sandbox_shovel"]
 
 
 static func _lib() -> GDScript:

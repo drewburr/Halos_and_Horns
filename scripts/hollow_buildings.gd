@@ -230,10 +230,8 @@ const KINDS := {
 	# (Ted, Dec 20: too small to be a disguise: small_things.gd)
 	"apple": "Apple",
 	"coconut": "Coconut",
-	"band_tambourine": "Tambourine",
 	"sandbox_sifter": "Sand sifter",
 	"sandbox_shovel": "Toy shovel",
-	"weapon_hatchet": "Hatchet",
 }
 const GATES := ["gate", "gate_open", "arch_gate", "arch_gate_open"]
 const TREES := ["oak", "birch", "maple", "park_round", "park_oval", "arborvitae", "palm", "evil_tree_small", "evil_tree_med", "evil_tree_large", "swing_oak", "swing_oak_rope"]

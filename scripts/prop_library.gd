@@ -149,13 +149,13 @@ const RETIRED := {
 # coin, or the single key. That's just too fucking small to hit reliably, so those can be structures, not props").
 # Measured by tools/prop_targets.gd: what an angel has to hit, a prop's collision box seen from all round, averaged. The
 # coin shows 0.079 m2; everything up to one and a half times that (0.118) went, and the key, which is long but thin as a
-# finger. Nobody can be one: no random, starting, bot's or copied disguise. Creative lists them under Structures (the
+# finger; but not the hatchet and the tambourine (Ted, Dec 21: both stay props). Nobody can be one: no random, starting, bot's or copied disguise. Creative lists them under Structures (the
 # catalog's "kind" for the models, small_things.gd for the rest), and a map that placed one as a prop loads it as that,
 # in its place and at its size (MapData.clean). They stay in TYPES ("small") for how they look and what a palm drops: its
 # coconuts are still loose (guard_small: they can't be possessed or copied).
 const SMALL := ["dungeon/coin", "dungeon/key", "dungeon/plate_small", "dungeon/candle_thin", "dungeon/candle_thin_lit", "halloween/candle_thin",
 		"halloween/bone_A", "restaurant/food_ingredient_tomato_slice", "furniture/book_single",
-		"apple", "coconut", "band_tambourine", "sandbox_sifter", "sandbox_shovel", "weapon_hatchet"]
+		"apple", "coconut", "sandbox_sifter", "sandbox_shovel"]
 
 
 static func is_small(type_name: String) -> bool:
