@@ -1,5 +1,6 @@
 # A map comes out the same however it is built: at once on the main thread; its pieces made on a worker behind the
-# loading screen (main._map_work, Dec 20); with what map_cache.gd keeps on disk being written; and with it read back. Every node of the two worlds is compared in order: class, place, every
+# loading screen (main._map_work, Dec 20); with what map_cache.gd keeps on disk being written; with it read back; with only
+# half of it there; and with it damaged. Every node of the two worlds is compared in order: class, place, every
 # mesh's vertices, every collision shape, every MultiMesh, the materials' shaders and values, and the numbers the game
 # keeps about the map (keep-clear spots, props, shrine). Meshes are kept for the whole run once made, so each way is
 # built in a game of its own (this script again, with --dump=).
@@ -44,8 +45,9 @@ func _own_map() -> Dictionary:
 		put.call({"type": "model", "model": id, "size": [1, 1, 1], "look": 1})
 	put.call({"type": "model", "model": "dungeon/wall", "size": [1, 1, 1], "repeat": 6})
 	put.call({"type": "model", "model": "dungeon/wall", "size": [1.5, 1, 1], "color": "#4080c0"})
-	for k in ["cottage", "disco_ball", "oak", "bone_bridge", "hell_well", "fountain"]:
+	for k in ["ruin", "cottage", "disco_ball", "oak", "bone_bridge", "hell_well", "fountain"]:
 		put.call({"type": "building", "kind": k, "look": 1, "size": [1, 1, 1]})
+	put.call({"type": "building", "kind": "ruin", "look": 2, "size": [1, 1, 1]})
 	put.call({"type": "bouncy_super"})
 	put.call({"type": "ground", "kind": "grass", "size": [6, 0.3, 6]})
 	return m
@@ -79,8 +81,15 @@ func _run() -> void:
 		files.append_array(_catalog_maps())
 	for file in [own] + files:
 		var got := {}
+		var kept := false
 		_empty(DIR)
-		for w in ["once", "worker", "write", "read", "damaged"]:
+		for w in ["once", "worker", "write", "read", "half", "damaged"]:
+			if w == "half":
+				var i := 0
+				for n in DirAccess.get_files_at(DIR):
+					i += 1
+					if i % 2 == 0:
+						DirAccess.remove_absolute(DIR.path_join(n))
 			if w == "damaged":
 				_damage(DIR)
 			var to := ProjectSettings.globalize_path("user://same_test_%d_%s.txt" % [OS.get_process_id(), w])
@@ -94,8 +103,10 @@ func _run() -> void:
 			check(not "SCRIPT ERROR" in text, "%s: no script errors (%s)" % [str(file).get_file(), w])
 			var cache := str(said).get_slice("cache: ", 1).get_slice("written", 0)
 			if w == "write":
-				check(not cache.contains(", 0 "), "%s: some of it kept on disk (%s)" % [str(file).get_file(), cache])
-			elif w == "read":
+				kept = not cache.contains(", 0 ")
+			if w == "write" and file == own:
+				check(kept, "%s: some of it kept on disk (%s)" % [str(file).get_file(), cache])
+			elif w == "read" and kept:   # (a map of nothing slow has nothing to keep)
 				check(not cache.begins_with("0 "), "%s: read back (%s)" % [str(file).get_file(), cache])
 			elif w == "damaged":
 				check(cache.begins_with("0 "), "%s: damaged files are not read (%s)" % [str(file).get_file(), cache])
@@ -104,7 +115,7 @@ func _run() -> void:
 		check(got["once"].size() > 20, "%s: built" % str(file).get_file())
 		if file.get_file().begins_with("catalog_"):
 			DirAccess.remove_absolute(file)
-		for w in ["worker", "write", "read", "damaged"]:
+		for w in ["worker", "write", "read", "half", "damaged"]:
 			_same(got["once"], got[w], "%s (%s)" % [str(file).get_file(), w])
 	_empty(DIR)
 	DirAccess.remove_absolute(own)
@@ -115,7 +126,7 @@ func _run() -> void:
 
 # In a game of its own: the map built `how`, written down line by line.
 func _dump(how: String, into: String, file: String) -> void:
-	MapCache.enabled = how in ["write", "read", "damaged"]
+	MapCache.enabled = how in ["write", "read", "half", "damaged"]
 	MapCache.dir = DIR
 	Engine.time_scale = 0.0   # (nothing that turns gets further in one than in the other)
 	if how == "once":
@@ -193,7 +204,7 @@ func _same(a: Array, b: Array, what: String) -> void:
 			bad += 1
 			if bad <= 5:
 				print("      %d: %s\n      -> %s" % [i, a[i], b[i]])
-	check(a.size() == b.size() and bad == 0, "%s: %d parts, the same built at once and on the worker (%d differ)" % [what, a.size(), bad + absi(a.size() - b.size())])
+	check(a.size() == b.size() and bad == 0, "%s: %d parts, the same as built at once (%d differ)" % [what, a.size(), bad + absi(a.size() - b.size())])
 
 
 # The world as a list of lines, a node each.
@@ -273,7 +284,7 @@ func _res(r: Resource) -> String:
 		faces.sort()
 		s += " faces %d %s" % [faces.size(), hash(var_to_bytes(faces))]
 	elif r is PrimitiveMesh:
-		s += " %s %s" % [hash(var_to_bytes(r.get_mesh_arrays())), _res(r.material)]
+		s += " %s %s" % [_arrays(r.get_mesh_arrays()), _res(r.material)]
 	elif r is MultiMesh:
 		s += " %d %s %s" % [r.instance_count, hash(var_to_bytes(r.buffer)), _res(r.mesh)]
 	elif r is ConcavePolygonShape3D:

@@ -47,6 +47,9 @@ const STORES := {
 # Of this one only what these make (what the key starts with): the hills of refined_village_c.gd write in their survey as
 # they build and vehicles.gd notes where the plates go, which a kept mesh would skip.
 const REFINED := ["village_a:", "vb_", "s_", "m_", "d_", "f_", "k_", "watertower_"]
+# The ruin's walls settle where its heap of stones lies, for its dressing and its other looks too (ruin_house.gd `heap`):
+# kept alone, the stones drawn weren't the ones you bump into.
+const NOT := ["ruin_"]
 # Materials are never kept: an entry that holds one keeps its name, and the script is asked for it: [script, var, function].
 const MATERIALS := [
 	["house_kit", "_dmats", "dmat"],
@@ -184,7 +187,8 @@ static func _entry(n: String, v: String, x, d: Dictionary, w: Dictionary, entrie
 	for e in entries:
 		if e[0] == n and e[1] == v and typeof(e[3]) == typeof(x) and e[3] == x:
 			return true
-	if n == "refined_models" and not REFINED.any(func(s): return str(x).begins_with(s)):
+	if n == "refined_models" and not REFINED.any(func(s): return str(x).begins_with(s)) \
+			or n == "hollow_buildings" and NOT.any(func(s): return str(x).begins_with(s)):
 		return false
 	# (a key that is a mesh's instance id, alone or leading a string, means nothing in another run: it is kept as "that mesh")
 	var id := _id_in(x)
