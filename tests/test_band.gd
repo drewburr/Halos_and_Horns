@@ -242,10 +242,16 @@ func _run() -> void:
 				sum += v
 			var avg := sum / BandMusic.FRAMES
 			var seam := absi(data.decode_s16((BandMusic.FRAMES - 1) * 2) - data.decode_s16(0))
-			var want_peak := int(float(BandMusic.PEAK[inst]) * 32767.0)
+			var heard := PackedFloat32Array()
+			heard.resize(BandMusic.FRAMES)
+			for i in BandMusic.FRAMES:
+				heard[i] = data.decode_s16(i * 2) / 32767.0
+			var loud := BandMusic.loudness(heard)
+			# (as loud as it should sound, or as loud as its highest peak lets it be)
+			var level: bool = absf(loud - float(BandMusic.LOUD[inst])) < 0.3 or (loud < float(BandMusic.LOUD[inst]) and loud > float(BandMusic.LOUD[inst]) - 2.0 and peak > int(BandMusic.TOP * 32000.0))
 			if data.size() != BandMusic.FRAMES * 2 or wav.stereo or wav.mix_rate != BandMusic.RATE or wav.loop_mode != AudioStreamWAV.LOOP_FORWARD or wav.loop_end != BandMusic.FRAMES \
-					or peak >= 32000 or peak < want_peak - 1500 or avg < 150.0 or seam > 5000:
-				bad_stems.append("%s/%s size %d peak %d avg %d seam %d" % [BandMusic.SONGS[s]["id"], inst, data.size(), peak, int(avg), seam])
+					or peak >= 32000 or not level or avg < 150.0 or seam > 5000:
+				bad_stems.append("%s/%s size %d peak %d avg %d seam %d loud %.1f" % [BandMusic.SONGS[s]["id"], inst, data.size(), peak, int(avg), seam, loud])
 			if s == now_song or s == next_song:
 				BandMusic.put(inst, s, wav)
 			if save_dir != "":
@@ -258,7 +264,22 @@ func _run() -> void:
 				for i in BandMusic.FRAMES:
 					mix[i] += data.decode_s16(i * 2) / 32768.0
 				mixes[s] = mix
-	check(bad_stems.is_empty(), "all %d stems render: %.0f s each, mono, looping, never clipping, never silent, no click at the loop %s" % [songs * BandMusic.INSTRUMENTS.size(), BandMusic.SONG_LENGTH, bad_stems.slice(0, 4)])
+	check(bad_stems.is_empty(), "all %d stems render: %.0f s each, mono, looping, as loud as it should sound beside the others, never clipping, never silent, no click at the loop %s" % [songs * BandMusic.INSTRUMENTS.size(), BandMusic.SONG_LENGTH, bad_stems.slice(0, 4)])
+	# the three that play from recordings: every note of theirs is there, or a semitone or two off at most
+	var Voices: GDScript = BandMusic.Voices
+	for inst: String in Voices.INSTS:
+		var tape: AudioStreamWAV = load("res://assets/band/%s.wav" % inst)
+		var far := []
+		for s in songs:
+			for e: Array in BandMusic.events(s, inst):
+				for m: int in e[2]:
+					if absi(int(Voices._near(inst, "", m)[1]) - m) > 3 and not m in far:
+						far.append(m)
+		var ends := 0
+		for at: Array in Voices.Bank.AT[inst].values():
+			ends = maxi(ends, int(at[0]) + int(at[1]))
+		check(tape != null and tape.format == AudioStreamWAV.FORMAT_16_BITS and tape.mix_rate == BandMusic.RATE and not tape.stereo and tape.data.size() == ends * 2 and far.is_empty(),
+				"%s: its recording is imported uncompressed and has a note near each one it plays %s" % [inst, far])
 	check(slowest < 6000, "...each in a moment (the slowest: %d ms; they are made in the background)" % slowest)
 	for s: int in mixes:   # (the whole band together, for listening: a third of each so the sum cannot clip)
 		var mix: PackedFloat32Array = mixes[s]

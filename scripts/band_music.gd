@@ -3,7 +3,8 @@
 # song would only play the component of the music that corresponds to the instrument/prop that the demon is").
 #
 # Every song is written here as note patterns, one PART per instrument, and each instrument's part is
-# synthesized in code into its own "stem" (no samples, all original, like music.gd). A stem is rendered once,
+# synthesized in code into its own "stem" (all original, like music.gd; the bagpipes, the lute and the harpsichord
+# play from recorded notes: band_voices.gd). A stem is rendered once,
 # in a background thread, and kept in user://band_cache/ (bump VERSION after changing a song or a sound).
 #
 # Staying together needs no network at all: the song and the place in it come from the wall clock.
@@ -25,7 +26,7 @@ extends RefCounted
 const Voices = preload("res://scripts/band_voices.gd")   # (the bagpipes, the lute and the harpsichord)
 
 const RATE := 22050
-const VERSION := 3                    # bump after changing any song or instrument
+const VERSION := 4                    # bump after changing any song or instrument
 const CACHE_DIR := "user://band_cache"
 const SONG_LENGTH := 32.0             # s: every song, exactly
 const SLOT_LOOPS := 4                 # times a song goes round before the band moves on (first guess)
@@ -37,10 +38,14 @@ const TABLE := 1024
 const INSTRUMENTS := ["bass", "guitar", "violin", "trumpet", "tuba", "accordion", "organ", "xylophone", "snare",
 		"bassdrum", "tambourine", "synth", "bagpipes", "lute", "harpsichord"]
 const PERCUSSION := ["snare", "bassdrum", "tambourine"]
-# How loud each stem's loudest moment is (first guesses: nobody has heard these yet).
-const PEAK := {"bass": 0.7, "guitar": 0.66, "violin": 0.5, "trumpet": 0.45, "tuba": 0.55, "accordion": 0.7,
-		"organ": 0.42, "xylophone": 0.62, "snare": 0.7, "bassdrum": 0.85, "tambourine": 0.62, "synth": 0.5,
-		"bagpipes": 0.36, "lute": 0.78, "harpsichord": 0.68}
+# How loud each stem SOUNDS (K-weighted, as broadcasters measure it: dB; -21 is twice as strong as -27). They were set by
+# their highest peaks until Dec 21, which left the tuba 5 dB louder than the synth; Ted: "make sure they match well in
+# volume, and still sound beautiful together", and the lot "turned down a tad" (3 dB). A drum is all peaks: it cuts
+# through at less.
+const LOUD := {"bass": -21.0, "guitar": -21.5, "violin": -20.5, "trumpet": -20.5, "tuba": -21.0, "accordion": -21.5,
+		"organ": -22.0, "xylophone": -21.0, "snare": -24.5, "bassdrum": -24.5, "tambourine": -25.0, "synth": -21.5,
+		"bagpipes": -20.5, "lute": -20.5, "harpsichord": -21.0}
+const TOP := 0.92                     # ...but no stem's highest peak goes over this
 
 const NOTE := {"c": 0, "d": 2, "e": 4, "f": 5, "g": 7, "a": 9, "b": 11}
 const QUALITY := {"": [0, 4, 7], "m": [0, 3, 7], "7": [0, 4, 7, 10], "m7": [0, 3, 7, 10], "dim": [0, 3, 6, 9],
@@ -441,10 +446,59 @@ static func render_buffer(inst: String, song: int) -> PackedFloat32Array:
 	for i in FRAMES:
 		peak = maxf(peak, absf(out[i]))
 	if peak > 0.0:
-		var gain: float = float(PEAK.get(inst, 0.6)) / peak
+		var gain := minf(pow(10.0, (float(LOUD.get(inst, -21.5)) - loudness(out)) / 20.0), TOP / peak)
 		for i in FRAMES:
 			out[i] *= gain
 	return out
+
+
+# How loud a stem sounds, in dB (ITU-R BS.1770: the ear's own curve, then the power of every 0.4 s, leaving out the
+# rests: an instrument that plays half the time is as loud as it is while it plays).
+static func loudness(x: PackedFloat32Array) -> float:
+	var w := tan(PI * 1681.9745 / RATE)
+	var a0 := 1.0 + w / 0.7071752 + w * w
+	var b0 := (1.5848647 + 1.2587209 * w / 0.7071752 + w * w) / a0
+	var b1 := 2.0 * (w * w - 1.5848647) / a0
+	var b2 := (1.5848647 - 1.2587209 * w / 0.7071752 + w * w) / a0
+	var a1 := 2.0 * (w * w - 1.0) / a0
+	var a2 := (1.0 - w / 0.7071752 + w * w) / a0
+	var v := tan(PI * 38.135471 / RATE)
+	var c0 := 1.0 + v / 0.5003270 + v * v
+	var c1 := 2.0 * (v * v - 1.0) / c0
+	var c2 := (1.0 - v / 0.5003270 + v * v) / c0
+	var step := RATE / 10
+	var tenths := PackedFloat64Array()
+	var sum := 0.0
+	var s1 := 0.0
+	var s2 := 0.0
+	var t1 := 0.0
+	var t2 := 0.0
+	for i in x.size():
+		var y := b0 * x[i] + s1
+		s1 = b1 * x[i] - a1 * y + s2
+		s2 = b2 * x[i] - a2 * y
+		var z := y + t1
+		t1 = -2.0 * y - c1 * z + t2
+		t2 = y - c2 * z
+		sum += z * z
+		if i % step == step - 1:
+			tenths.append(sum / step)
+			sum = 0.0
+	var powers := []
+	for i in tenths.size():
+		var p := 0.0
+		for j in 4:
+			p += tenths[(i + j) % tenths.size()] * 0.25
+		powers.append(p)
+	var gate := 1.2e-7                  # -70 dB
+	var mean := 0.0
+	for turn in 2:
+		var heard := powers.filter(func(p): return p > gate)
+		if heard.is_empty():
+			return -99.0
+		mean = heard.reduce(func(p, q): return p + q, 0.0) / heard.size()
+		gate = maxf(gate, mean * 0.1)
+	return -0.691 + 10.0 * log(mean) / log(10.0)
 
 
 # What the bagpipes' drones hold through a song: [[start s, length s, pitch class], ...]. The key's home note while
@@ -474,8 +528,6 @@ static func _drone_segs(song: int, home: int) -> Array:
 const BODY := {
 	"violin": [[275.0, 8.0, 7.0], [460.0, 7.0, 9.0], [540.0, 9.0, 6.0], [760.0, 5.0, -7.0], [1100.0, 5.0, 5.0], [1600.0, 4.0, -6.0], [2500.0, 2.2, 7.0], [4600.0, 1.4, -4.0]],
 	"trumpet": [[500.0, 1.4, -3.0], [1250.0, 2.0, 7.0], [2300.0, 2.5, 6.0], [4600.0, 1.5, 3.0]],
-	"lute": [[210.0, 3.0, 4.0], [430.0, 3.0, 3.0], [3000.0, 0.8, -5.0]],
-	"harpsichord": [[260.0, 2.5, 3.0], [1900.0, 1.0, 2.0]],
 }
 
 
