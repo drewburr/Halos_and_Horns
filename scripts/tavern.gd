@@ -280,7 +280,11 @@ static func dress(root: Node3D, look: int) -> void:
 		for i in 2:
 			DK.draw(kh, room_door(look, i))
 		load("res://scripts/tavern_inside.gd").dress(kv, kh, look)
-		_cache[look] = [RV._finish(kv), K.commit(kh)]
+		# (Ted, Dec 19: the stair "clips badly and flashes a ton while you move". Faces of the dressing lying in one plane
+		# are moved apart as the village models' are: RV.unfight; the house-kit's windows and doors go in with it.)
+		var fought := RV.unfight(RV._finish(kv) + [["house_kit", K.commit(kh)]], ["water", "glow", "beer", "gold", "flame"])
+		var kit: Array = fought.pop_back()
+		_cache[look] = [fought, kit[1]]
 	var made: Array = _cache[look]
 	for e: Array in made[0]:
 		var mi := MeshInstance3D.new()
