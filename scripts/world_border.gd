@@ -22,6 +22,9 @@
 #                    thick to see through
 #   border_houses    a terrace of house backs: plaster or brick, pitched roofs with chimneys, windows (some shuttered or
 #                    boarded), gutters and downpipes, back extensions
+#   border_cottages  the same with medieval cottages, each with a yard (border_cottages.gd)
+#   ("rough": either row in a rough neighborhood, GroundBlock.ROUGHS; the houses' in border_rough.gd. #ifdef ROUGH in the
+#   SHADER below is that look alone; mode 13 to 15 are its graffiti, cloth and lamp)
 #   border_cliff     a rock face: strata ledges, crags and clefts, a grassy top, boulders at its foot
 # The +z side (before the piece is turned) is the side meant to face the map: houses show their backs that way, the
 # wall its buttresses. Turn a piece 180 degrees to face it the other way.
@@ -114,6 +117,9 @@ vec4 rock_on(vec2 q, vec3 base) {
 """ + MossGlsl.LIB + StoneGlsl.LIB + """
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+#ifdef ROUGH
+	wp.y += UV.y;   // (a sagged roof: its courses sag with it)
+#endif
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	fn = wn;
 	ly = wp.y - MODEL_MATRIX[3].y;   // height over the piece's foot (an instance's own foot for MultiMeshes)
@@ -139,6 +145,9 @@ void fragment() {
 	float metal = 0.0;
 	float moss = 0.0;
 	int m = int(bmode);
+#ifdef ROUGH
+	vec3 glow = vec3(0.0);
+#endif
 	if (m == 0) {
 		// coursed rubble: rows of stones of uneven length, mortar set back between them
 		float ch = 0.27;
@@ -179,6 +188,12 @@ void fragment() {
 		col *= 1.0 - 0.2 * smoothstep(0.5, 0.82, fbm(vec2(q.x * 5.0, q.y * 0.3)));
 		col *= 1.0 - 0.28 * (1.0 - smoothstep(0.0, 0.8, ly)) * smoothstep(0.3, 0.6, fbm(q * 2.0 + 5.0));
 		float off = smoothstep(0.735, 0.75, fbm(q * 0.8 + 11.0));
+#ifdef ROUGH
+		// run down: render off in sheets, black with rain, green at the foot
+		off = max(off, smoothstep(0.575, 0.587, fbm(q * 0.8 + 11.0) * 0.86 + fbm(q * 4.0) * 0.14));
+		col *= mix(vec3(1.0), vec3(0.5, 0.48, 0.42), smoothstep(0.44, 0.72, fbm(vec2(q.x * 2.4, q.y * 0.22) + 3.0)));
+		col *= mix(vec3(1.0), vec3(0.55, 0.62, 0.42), (1.0 - smoothstep(0.1, 1.3, ly)) * smoothstep(0.3, 0.6, fbm(q * 2.0 + 5.0)));
+#endif
 		float br = floor(q.y / 0.075);
 		vec2 bf = vec2(fract(q.x / 0.225 + 0.5 * mod(br, 2.0)) * 0.225, fract(q.y / 0.075) * 0.075);
 		float bj = smoothstep(0.004, 0.01, min(min(bf.x, 0.225 - bf.x), min(bf.y, 0.075 - bf.y)));
@@ -197,6 +212,16 @@ void fragment() {
 		float joint = smoothstep(0.004, 0.011, edge);
 		col = base * (0.72 + 0.42 * id) * (0.9 + 0.2 * bn(q * 30.0) * fine);
 		col = mix(vec3(0.6, 0.58, 0.53), col, joint);
+#ifdef ROUGH
+		// run down: bricks gone, the pointing washed out, soot and salts
+		float bgone = step(0.955, bh(vec2(floor(xs) * 1.7, br * 2.3)));
+		col = mix(col * vec3(0.8, 0.78, 0.76), vec3(0.09, 0.07, 0.06), bgone * joint);
+		col = mix(col, vec3(0.16, 0.14, 0.13), (1.0 - joint) * 0.7 * fine);
+		joint *= 1.0 - bgone;
+		col = mix(col, vec3(0.72, 0.68, 0.62), 0.4 * smoothstep(0.58, 0.7, fbm(q * 0.9 + 21.0)) * bn(q * 14.0));
+		col *= mix(vec3(1.0), vec3(0.42, 0.4, 0.38), smoothstep(0.46, 0.74, fbm(vec2(q.x * 2.2, q.y * 0.25) + 8.0)));
+		col *= mix(vec3(1.0), vec3(0.6, 0.68, 0.46), (1.0 - smoothstep(0.1, 1.2, ly)) * smoothstep(0.3, 0.6, fbm(q * 2.0 + 5.0)));
+#endif
 		hgt = joint * 0.006 * fine;
 		col *= 1.0 - 0.2 * smoothstep(0.55, 0.85, fbm(vec2(q.x * 4.0, q.y * 0.35)));
 	} else if (m == 4) {
@@ -214,11 +239,20 @@ void fragment() {
 		float gone = step(0.985, bh(vec2(floor(xs) * 3.3, r * 1.9)));
 		col = mix(col, vec3(0.12, 0.1, 0.09), gone);
 		moss = smoothstep(0.6, 0.82, fbm(q * 0.9 + 6.0)) * 0.9;
+#ifdef ROUGH
+		float patch_ = smoothstep(0.56, 0.6, fbm(vec2(floor(xs) * 0.24, r * 0.17) * 0.8 + 40.0)) * step(0.35, fract(id * 17.0));
+		float bat = step(0.25, fy) * step(fy, 0.55);
+		col = mix(col * 0.86, mix(vec3(0.05, 0.045, 0.04), vec3(0.3, 0.24, 0.17), bat), max(patch_, step(0.95, fract(id * 31.0)) * 0.9));
+		moss = smoothstep(0.52, 0.72, fbm(q * 0.9 + 6.0)) * (1.0 - patch_);
+#endif
 		rough = 0.82;
 	} else if (m == 5) {
 		float g = bn(vec2(u * 3.0, wp.y * 38.0));
 		col = base * (0.9 + 0.12 * g * fine);
 		float worn = smoothstep(0.72, 0.8, fbm(q * 3.0 + 1.0));
+#ifdef ROUGH
+		worn = max(worn, smoothstep(0.47, 0.51, fbm(vec2(u * 17.0, wp.y * 6.0) + 1.0)));   // paint coming off in flakes
+#endif
 		col = mix(col, vec3(0.42, 0.38, 0.33), worn * 0.8);
 		hgt = -worn * 0.002;
 		rough = 0.62;
@@ -227,6 +261,12 @@ void fragment() {
 		col = base * (0.85 + 0.3 * bn(q * 2.0));
 		rough = 0.06;
 		spec = 0.8;
+#ifdef ROUGH
+		float grime = 0.35 + 0.65 * smoothstep(0.35, 0.65, fbm(q * 3.0));
+		col = mix(col, vec3(0.3, 0.29, 0.25), grime * 0.55);
+		rough = 0.06 + 0.6 * grime;
+		spec = 0.45;
+#endif
 	} else if (m == 7) {
 		// rock: beds of different stone, crags, cracks, lichen; grass on what faces up. Drawn on the piece's two
 		// upright planes and blended by how the face looks (a crag's normal swings about: one plane smears)
@@ -278,6 +318,30 @@ void fragment() {
 		col *= 1.0 - 0.3 * pit;
 		hgt -= pit * 0.003;
 		moss = top ? smoothstep(0.5, 0.75, fbm(q * 1.4 + 2.0)) * 0.8 : 0.0;
+#ifdef ROUGH
+		col *= vec3(0.7, 0.69, 0.64);
+	} else if (m == 13) {
+		// sprayed paint: fat, a little uneven, thin where it soaked in
+		col = base * (0.9 + 0.16 * bn(q * 5.0));
+		col = mix(col, col * 0.72, smoothstep(0.62, 0.8, fbm(q * 5.0 + 3.0)) * 0.6);
+		rough = 0.7;
+	} else if (m == 14) {
+		// ticking, upholstery, card: creased, and stained by things best not asked about
+		col = base * (0.84 + 0.2 * fbm(q * 5.0)) * (0.94 + 0.1 * bn(vec2(q.x * 160.0, q.y * 160.0)) * fine);
+		float ring = fbm(wp.xy * 2.6 + wp.z * 2.6 + 4.0);
+		col = mix(col, col * vec3(0.66, 0.5, 0.3), smoothstep(0.46, 0.68, ring) * 0.6);
+		col = mix(col, col * vec3(0.6, 0.46, 0.3), smoothstep(0.02, 0.0, abs(ring - 0.6)) * 0.35);
+		col *= mix(1.0, 0.7, 1.0 - smoothstep(0.0, 0.5, ly));
+		rough = 0.97;
+		spec = 0.1;
+	} else if (m == 15) {
+		// a bulkhead light on its last legs: mostly on, with fits of flicker, each lamp in its own time
+		float lt = TIME + base.r * 40.0;
+		float fit = step(0.55, bn(vec2(lt * 0.35, 3.0)));
+		float on = mix(1.0, step(0.45, bh(vec2(floor(lt * 11.0), 7.0))), fit);
+		col = vec3(0.8, 0.6, 0.3) * (0.4 + 0.6 * on);
+		glow = vec3(1.0, 0.5, 0.13) * (0.12 + 0.9 * on);
+#endif
 	} else {
 		// earth: soil showing through grass, greener the more it faces up
 		float gn = fbm(q * 3.0);
@@ -303,6 +367,9 @@ void fragment() {
 	ROUGHNESS = rough;
 	SPECULAR = spec;
 	METALLIC = metal;
+#ifdef ROUGH
+	EMISSION = glow;
+#endif
 	// relief from `hgt` (metres) without tangents: the surface gradient of the height
 	vec3 dpx = dFdx(VERTEX);
 	vec3 dpy = dFdy(VERTEX);
@@ -338,7 +405,8 @@ static func m(c: Color, mode: int) -> Color:
 # The parts of one piece, as ground_block's edgings give them: [mesh, material, shadow, Transform3D] and
 # [MultiMesh, material, shadow] / [MultiMesh, material, shadow, fade-out distance]. `len` along x, `tall` up, `thick`
 # across (z), all turned by `turn`; `base` its main colour (the kind's own, or the block's Colour when `own` is false).
-static func parts(kind: String, len: float, tall: float, thick: float, base: Color, own: bool, rng: RandomNumberGenerator, q: int, turn: Basis, shadow: int) -> Array:
+# `rough`: the run-down look of a kind that has one (GroundBlock.ROUGHS).
+static func parts(kind: String, len: float, tall: float, thick: float, base: Color, own: bool, rng: RandomNumberGenerator, q: int, turn: Basis, shadow: int, rough := false) -> Array:
 	thick = minf(thick, 40.0)
 	match kind:
 		"border_wall":
@@ -348,7 +416,9 @@ static func parts(kind: String, len: float, tall: float, thick: float, base: Col
 		"border_trees":
 			return _trees(len, tall, thick, base, own, rng, q, turn, shadow)
 		"border_houses":
-			return _houses(len, tall, thick, base, own, rng, q, turn, shadow)
+			return _houses(len, tall, thick, base, own, rng, q, turn, shadow, rough)
+		"border_cottages":   # (preloads this script: loaded when asked for)
+			return load("res://scripts/border_cottages.gd").parts(len, tall, thick, base, own, rng, q, turn, shadow, rough)
 		"border_cliff":
 			return _cliff(len, tall, thick, base, rng, q, turn, shadow)
 	return _hedge(kind, len, tall, thick, base, rng, q, turn, shadow)
@@ -1149,9 +1219,18 @@ static func _trees(len: float, tall: float, thick: float, base: Color, own: bool
 
 # ---- the house backs ----
 
-static func _houses(len: float, tall: float, thick: float, base: Color, own: bool, rng: RandomNumberGenerator, q: int, turn: Basis, shadow: int) -> Array:
+# `rough`: the same houses gone to seed (border_rough.gd). Every choice there comes from `r2`; `rng` is used exactly as before.
+static func _houses(len: float, tall: float, thick: float, base: Color, own: bool, rng: RandomNumberGenerator, q: int, turn: Basis, shadow: int, rough := false) -> Array:
 	var out := []
 	var g := G.new()
+	var R = load("res://scripts/border_rough.gd") if rough else null
+	var r2 := RandomNumberGenerator.new()
+	var weeds := []
+	var tags := []
+	if rough:
+		r2.seed = rng.seed + 7177
+		g.st.set_uv(Vector2.ZERO)
+		tags = R.deck(r2)
 	var zfront := -thick * 0.5          # the houses' fronts face out of the map: plain
 	var renders := [Color(0.86, 0.8, 0.66), Color(0.9, 0.86, 0.76), Color(0.84, 0.72, 0.62), Color(0.76, 0.78, 0.74), Color(0.8, 0.82, 0.7), Color(0.88, 0.76, 0.56)]
 	var bricks := [Color(0.62, 0.3, 0.22), Color(0.56, 0.32, 0.25), Color(0.66, 0.4, 0.28)]
@@ -1177,6 +1256,8 @@ static func _houses(len: float, tall: float, thick: float, base: Color, own: boo
 		var ext := thick >= 4.2 and rng.randf() < 0.45 and uw > 3.0
 		var ext_d := rng.randf_range(1.6, 2.3) if ext else 0.0
 		var zb := thick * 0.5 - (ext_d if ext else rng.randf_range(0.0, 0.45))
+		if rough and not ext and thick >= 4.0:
+			zb = minf(zb, thick * 0.5 - 1.05)   # (room behind it for what has piled up)
 		var depth := zb - zfront
 		var pitch := deg_to_rad(rng.randf_range(32.0, 42.0))
 		var rise := depth * 0.5 * tan(pitch)
@@ -1201,7 +1282,9 @@ static func _houses(len: float, tall: float, thick: float, base: Color, own: boo
 		var zm := (zfront + zb) * 0.5
 		var over := minf(0.3, thick * 0.5 - zb + 0.001) if not ext else 0.3
 		var slope_len := sqrt(pow(depth * 0.5 + over, 2.0) + pow(rise * (1.0 + over / (depth * 0.5)), 2.0))
-		for sd in [-1.0, 1.0]:
+		if rough:
+			R.roof(g, x0, x1, eaves, rise, zm, depth * 0.5, over, roof, r2, q)
+		for sd in ([] if rough else [-1.0, 1.0]):
 			var oz: float = over if sd > 0.0 else 0.0
 			var a := Vector3(0, eaves - rise * oz / (depth * 0.5), zm + sd * (depth * 0.5 + oz))
 			var b := Vector3(0, eaves + rise, zm)
@@ -1212,7 +1295,8 @@ static func _houses(len: float, tall: float, thick: float, base: Color, own: boo
 				nn = -nn
 			var bs := Basis(Vector3.RIGHT, nn, Vector3.RIGHT.cross(nn))
 			g.box(Vector3((x0 + x1) * 0.5, 0, 0) + mid + nn * 0.06, Vector3(uw, 0.12, (b - a).length() + 0.04), roof, bs)
-		g.box(Vector3((x0 + x1) * 0.5, eaves + rise + 0.09, zm), Vector3(uw, 0.12, 0.2), m((roof as Color).darkened(0.15), TILE))
+		if not rough:
+			g.box(Vector3((x0 + x1) * 0.5, eaves + rise + 0.09, zm), Vector3(uw, 0.12, 0.2), m((roof as Color).darkened(0.15), TILE))
 		for sx in [x0, x1]:
 			var f := Vector3(-1, 0, 0) if sx == x0 else Vector3(1, 0, 0)
 			g.flat(Vector3(sx, eaves, zfront), Vector3(sx, eaves, zb), Vector3(sx, eaves + rise, zm), wall, f)
@@ -1232,6 +1316,7 @@ static func _houses(len: float, tall: float, thick: float, base: Color, own: boo
 		# windows on the back, a storey at a time; now and then shuttered or boarded up
 		var per := 1 if uw < 4.4 else 2
 		var door := rng.randf() < 0.45 and not ext
+		var door_x := INF
 		for s in storeys:
 			for wi in per:
 				var wx := x0 + uw * (wi + 0.5) / per + rng.randf_range(-0.15, 0.15)
@@ -1240,17 +1325,26 @@ static func _houses(len: float, tall: float, thick: float, base: Color, own: boo
 					g.box(Vector3(wx, 1.02, zb + 0.03), Vector3(0.92, 2.04, 0.06), paint)
 					g.box(Vector3(wx, 1.06, zb + 0.015), Vector3(1.08, 2.14, 0.035), m(Color(0.9, 0.9, 0.86), PAINT))
 					g.box(Vector3(wx, 0.08, zb + 0.2), Vector3(1.2, 0.16, 0.4), stone)
+					door_x = wx
+					if rough:
+						R.door(g, wx, zb, r2)
 					continue
 				var wy := 0.3 + s * sh + sh * 0.52
 				var ww := rng.randf_range(0.8, 1.05)
 				var wh := rng.randf_range(1.1, 1.35) if s < storeys - 1 or storeys == 2 else 0.95
-				_window(g, Vector3(wx, wy, zb), ww, wh, rng, paint, stone, is_brick)
+				_window(G.new() if rough else g, Vector3(wx, wy, zb), ww, wh, rng, paint, stone, is_brick)
+				if rough:
+					R.window(g, Vector3(wx, wy, zb), ww, wh, r2, paint, stone, is_brick)
 		# a gutter at the back eaves and a downpipe at one end
 		var gz := zb + over - 0.05
 		var gy := eaves - rise * over / (depth * 0.5) - 0.06
-		g.box(Vector3((x0 + x1) * 0.5, gy, gz), Vector3(uw - 0.02, 0.1, 0.11), iron)
 		var dx := x0 + 0.18 if ui % 2 == 0 else x1 - 0.18
-		g.box(Vector3(dx, gy * 0.5, zb + 0.06), Vector3(0.075, gy, 0.075), iron)
+		if rough:
+			R.gutter(g, x0, x1, gy, gz, zb, dx, iron, r2)
+		else:
+			g.box(Vector3((x0 + x1) * 0.5, gy, gz), Vector3(uw - 0.02, 0.1, 0.11), iron)
+			g.box(Vector3(dx, gy * 0.5, zb + 0.06), Vector3(0.075, gy, 0.075), iron)
+		var free := [x0, x1]   # (the back wall no extension covers)
 		# a back extension: one storey, a lean-to roof, one window
 		if ext:
 			var ex0 := x0 + 0.25 if rng.randf() < 0.5 else x0 + uw * 0.45
@@ -1265,7 +1359,13 @@ static func _houses(len: float, tall: float, thick: float, base: Color, own: boo
 			if nn.y < 0.0:
 				nn = -nn
 			g.box(Vector3((ex0 + ex1) * 0.5, 0, 0) + (a + b) * 0.5 + nn * 0.06, Vector3(ex1 - ex0 + 0.1, 0.12, (b - a).length()), roof, Basis(Vector3.RIGHT, nn, Vector3.RIGHT.cross(nn)))
-			_window(g, Vector3((ex0 + ex1) * 0.5, 1.45, ez1), 0.8, 1.0, rng, paint, stone, is_brick)
+			_window(G.new() if rough else g, Vector3((ex0 + ex1) * 0.5, 1.45, ez1), 0.8, 1.0, rng, paint, stone, is_brick)
+			free = [x0, ex0] if ex0 - x0 > x1 - ex1 else [ex1, x1]
+			if rough:
+				R.window(g, Vector3((ex0 + ex1) * 0.5, 1.45, ez1), 0.8, 1.0, r2, paint, stone, is_brick)
+		if rough:
+			R.tag(g, free[0], free[1], zb, 0.3 + sh, ui, tags, r2, q)
+			R.yard(g, free[0], free[1], zb, thick * 0.5, door_x, r2, q, weeds)
 		# ivy up some of them
 		if rng.randf() < 0.3:
 			var px := rng.randf_range(x0 + 0.4, x1 - 0.4)
@@ -1278,8 +1378,13 @@ static func _houses(len: float, tall: float, thick: float, base: Color, own: boo
 					continue
 				ixf.append(_shoot_on(Vector3(ix, y + 0.05, zb + 0.004), Vector3(0, 0, 1), rng, rng.randf_range(0.1, 0.4), rng.randf_range(0.9, 1.3), 0.0))
 				icols.append((ivy[rng.randi() % ivy.size()] as Color).lightened(rng.randf_range(0.0, 0.1)))
-	out.append([g.mesh(), material(), shadow, Transform3D(turn, Vector3.ZERO)])
+				if rough and y > 2.2:   # (torn down from over the graffiti)
+					ixf.pop_back()
+					icols.pop_back()
+	out.append([g.mesh(), R.material() if rough else material(), shadow, Transform3D(turn, Vector3.ZERO)])
 	_cards(out, Flora.shoot(0.1), Flora.material(), shadow, ixf, icols, len, turn)
+	if rough:
+		_cards(out, Flora.shoot(0.24), Flora.material(), shadow, weeds.map(func(e: Array) -> Transform3D: return e[0]), weeds.map(func(e: Array) -> Color: return e[1]), len, turn)
 	return out
 
 

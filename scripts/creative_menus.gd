@@ -128,7 +128,7 @@ const GROUND_GROUPS := [
 			"edge_quartz", "edge_hellfire"]],
 	["Tall hedges", ["hedge_tall", "hedge_tall_wild", "hedge_tall_autumn", "hedge_tall_snow", "hedge_tall_blossom",
 			"hedge_tall_thorn"]],
-	["World borders", ["border_wall", "border_palisade", "border_trees", "border_houses", "border_cliff", "border_clouds",
+	["World borders", ["border_wall", "border_palisade", "border_trees", "border_houses", "border_cottages", "border_cliff", "border_clouds",
 			"border_pearly", "border_obsidian", "border_bones"]],
 	["Foam and clouds", ["foam_falls", "foam_suds", "cloud_white", "cloud_sunset", "cloud_storm"]],
 	["Graveyard", ["grave_mound", "grave_earth"]],

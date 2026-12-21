@@ -497,6 +497,24 @@ func _run() -> void:
 		var cz := GroundBlock.KINDS.keys().find("crazy")
 		check(MapData.clean(MapData.from_text(MapData.to_text(MapData.clean({"pieces": [{"type": "ground", "look": cz, "wear": 2, "pos": [0, 0, 0]}]}))))["pieces"][0].get("wear") == 2, "a crazy paving with Appearance 2 saves and loads")
 		check(not MapData.clean({"pieces": [{"type": "ground", "look": 0, "wear": 3, "pos": [0, 0, 0]}]})["pieces"][0].has("wear"), "grass takes no Appearance")
+		# (Ted, Dec 21: a border row's "Rough neighborhood")
+		var rough_of := func(kind: String, v) -> Variant:
+			var row := {"type": "ground", "look": GroundBlock.KINDS.keys().find(kind), "size": [12, 7.5, 6], "pos": [0, 0, 0]}
+			if v != null:
+				row["rough"] = v
+			return MapData.clean(MapData.from_text(MapData.to_text(MapData.clean({"pieces": [row]}))))["pieces"][0].get("rough")
+		check(rough_of.call("border_houses", true) == true and rough_of.call("border_cottages", true) == true, "a rough row of houses or cottages saves and loads")
+		check(["border_houses", "border_cottages"].all(func(k: String) -> bool: return [null, false, 1, "yes", [], {}].all(func(v) -> bool: return rough_of.call(k, v) == null))
+				and rough_of.call("border_wall", true) == null and rough_of.call("grass", true) == null, "...left out when off, when it is nonsense, and on anything else")
+		var solid := func(n: Node3D) -> Array:
+			var shapes := n.find_children("*", "CollisionShape3D", true, false)
+			var out := shapes.map(func(s: CollisionShape3D) -> Array: return [(s.shape as BoxShape3D).size, s.position, (s.get_parent() as StaticBody3D).collision_layer])
+			n.free()
+			return out
+		var rs := Vector3(20, 7.5, 6)
+		var as_was: Array = solid.call(GroundBlock.make("border_houses", rs))
+		check(as_was.size() == 1 and solid.call(GroundBlock.make("border_houses", rs, Color.WHITE, 0, true)) == as_was and solid.call(GroundBlock.make("border_cottages", rs)) == as_was
+				and solid.call(GroundBlock.make("border_cottages", rs, Color.WHITE, 0, true)) == as_was, "all four rows are solid just as the house backs are: one box, end to end")
 		var ri: int = ed.place("model:city/road_straight", Vector3(10, 0, 3))
 		ed.select(ri)
 		ed.size_in_meters = true

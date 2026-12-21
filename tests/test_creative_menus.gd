@@ -172,6 +172,17 @@ func _run() -> void:
 	ed._kind_pick.pick("border_wall")
 	check(int(ed.map["pieces"][gi].get("look", 0)) == GroundBlock.KINDS.keys().find("border_wall") and ed._kind_pick.group_of("border_wall") == "World borders",
 			"a ground block's Kind comes from the grouped list (World borders > %s)" % GroundBlock.KINDS["border_wall"])
+	# the rows of house and cottage backs: a tick for the rough neighborhood (Ted, Dec 21)
+	check(not ed._rough_row.visible, "a stone wall has no \"Rough neighborhood\" tick")
+	for k in GroundBlock.ROUGHS:
+		ed._kind_pick.pick(k)
+		check(ed._rough_row.visible and not ed._rough_check.button_pressed and ed._kind_pick.group_of(k) == "World borders", "%s has one, off" % GroundBlock.KINDS[k])
+		ed._rough_check.button_pressed = true
+		check(ed.map["pieces"][gi].get("rough") == true and ed.nodes[gi].find_children("*", "GeometryInstance3D", true, false).any(func(n: GeometryInstance3D) -> bool:
+				return n.material_override is ShaderMaterial and "#define ROUGH" in (n.material_override as ShaderMaterial).shader.code), "...ticked, the row is run down")
+		ed._rough_check.button_pressed = false
+		check(not ed.map["pieces"][gi].has("rough"), "...and unticked, it is as it was")
+	ed._kind_pick.pick("border_wall")
 	# padlocks over what a lock stops
 	ed.toggle_locked()
 	check(ed._lock_covers.size() >= 2 and ed._lock_covers.all(func(c): return c.visible), "locked: a padlock box over the position / turn / size block and the move buttons (%d)" % ed._lock_covers.size())
