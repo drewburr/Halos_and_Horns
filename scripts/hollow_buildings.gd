@@ -1882,7 +1882,12 @@ class Bld:
 			# (the two slabs cross at the ridge, and their ends were in one plane there: one is a hair shorter)
 			box(m, cc, Vector3(length - (0.008 if sg < 0.0 else 0.0), th, L), col, true, bas)
 		var cs := Vector3(0.36, 0.22, length + 0.04) if along_z else Vector3(length + 0.04, 0.22, 0.36)
-		box(TRIM, Vector3(0, ridge + th / cos(atan(pitch)) + 0.02, 0), cs, cap, false)
+		# (it was looks only, standing 13 to 29 cm over the slabs, and a hatchet lying on it sank out of sight with its
+		# handle poking out: Ted, Dec 19. Solid to its top now, and down into the slabs: as a box of its own, a flat
+		# thing sliding up the roof jammed in the crack under its edge.)
+		var cy := ridge + th / cos(atan(pitch)) + 0.02
+		box(TRIM, Vector3(0, cy, 0), cs, cap, false)
+		solid(Vector3(-cs.x * 0.5, ridge + 0.02, -cs.z * 0.5), Vector3(cs.x * 0.5, cy + 0.11, cs.z * 0.5))
 		return ridge
 
 	# Triangular gable wall between eave h and ridge, thickness along R between r0..r1.
@@ -2372,7 +2377,10 @@ static func _chapel(b: Bld, look: int) -> void:
 		b.ab(CARVED, Vector3(sx * 0.76, 6.42, d * 0.5 + 0.02), Vector3(sx * 1.24, 6.62, tz1 - 0.07), trim, false)
 	b.ab(DRESSED, Vector3(-1.26, 6.62, d * 0.5 + 0.03), Vector3(1.26, 6.78, tz1 - 0.04), dressed, false)
 	b.ab(DRESSED, Vector3(-tw, 6.78, tz0), Vector3(tw, stage, tz1), dressed)
-	b.ab(CARVED, Vector3(-tw - 0.1, stage, tz0 - 0.1), Vector3(tw + 0.1, stage + 0.14, tz1 + 0.1), trim, false)   # string course
+	# (the string course is the belfry's floor and the ledge round it. Solid: Ted, Dec 19, as a hatchet his sister "fell
+	# through the little roof piece, right under the bell": you lay 14 cm down inside it, slid on under the piers'
+	# feet, or dropped through the ledge outside the tower's walls)
+	b.ab_solid(CARVED, Vector3(-tw - 0.1, stage, tz0 - 0.1), Vector3(tw + 0.1, stage + 0.14, tz1 + 0.1), trim)
 	var by := stage + 0.14
 	for sx in [-1.0, 1.0]:
 		b.ab(DRESSED, Vector3(sx * 0.78, by, tz0 + 0.08), Vector3(sx * (tw - 0.1), by + 2.9, tz1 - 0.08), dressed)
@@ -2380,7 +2388,7 @@ static func _chapel(b: Bld, look: int) -> void:
 		b.ab(CARVED, Vector3(sx * 0.6, by + 2.66, tz0 + 0.14), Vector3(sx * 0.8, by + 2.9, tz1 - 0.14), trim, false)
 		b.ab(CARVED, Vector3(sx * 0.68, by + 2.42, tz0 + 0.18), Vector3(sx * 0.82, by + 2.66, tz1 - 0.18), trim, false)
 	b.ab(DRESSED, Vector3(-tw + 0.1, by + 2.9, tz0 + 0.08), Vector3(tw - 0.1, by + 3.3, tz1 - 0.08), dressed)
-	b.ab(CARVED, Vector3(-tw - 0.06, by + 3.3, tz0 - 0.06), Vector3(tw + 0.06, by + 3.42, tz1 + 0.06), trim, false)   # cornice
+	b.ab_solid(CARVED, Vector3(-tw - 0.06, by + 3.3, tz0 - 0.06), Vector3(tw + 0.06, by + 3.42, tz1 + 0.06), trim)   # cornice
 	b.marks["bell"] = Vector3(0.0, by + 2.8, bz)   # (the golden bell hangs here: chapel_bell.gd)
 	var te := by + 3.42
 	var tslope := 0.72
@@ -2389,9 +2397,9 @@ static func _chapel(b: Bld, look: int) -> void:
 	for sx in [-1.0, 1.0]:
 		var e := Vector3(sx * (tw + 0.22), te - 0.22 * tan(tslope), bz)
 		var r := Vector3(0.0, tridge, bz)
-		b.box(ROOF, (e + r) * 0.5 + Vector3(sx * sin(tslope), cos(tslope), 0.0) * 0.07, Vector3(e.distance_to(r) + 0.1, 0.14, tz1 - tz0 + 0.36 + 0.01 * sx), roof, false,
+		b.box(ROOF, (e + r) * 0.5 + Vector3(sx * sin(tslope), cos(tslope), 0.0) * 0.07, Vector3(e.distance_to(r) + 0.1, 0.14, tz1 - tz0 + 0.36 + 0.01 * sx), roof, true,
 				Basis(Vector3(0, 0, 1), -sx * tslope))
-	b.ab(TRIM, Vector3(-0.13, tridge + 0.02, tz0 - 0.2), Vector3(0.13, tridge + 0.17, tz1 + 0.2), roof.darkened(0.3), false)
+	b.ab_solid(TRIM, Vector3(-0.13, tridge + 0.02, tz0 - 0.2), Vector3(0.13, tridge + 0.17, tz1 + 0.2), roof.darkened(0.3))
 	b.ab(CARVED, Vector3(-0.16, tridge + 0.17, bz - 0.16), Vector3(0.16, tridge + 0.3, bz + 0.16), trim, false)
 	# (the finial, a golden halo round an eight-pointed star on a spike, is drawn by chapel_dress.gd; the chapel
 	# is as tall as it was with it)

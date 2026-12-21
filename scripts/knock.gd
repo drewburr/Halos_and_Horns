@@ -158,7 +158,10 @@ func hit(impulse: Vector3) -> void:
 		return
 	# Tall, narrow things go over easily; squat, wide ones mostly wobble.
 	var tip_speed := clampf(TIP_BASE * (_radius() * 2.0) / _height(), 0.9, 6.0)
-	if speed >= tip_speed:
+	# (Dec 20, Ted: the Odd Cadet synth by the music store's window "rolled through the wall, out the window": it
+	# tipped over toward the wall a hand's width away, and the fall itself never looked at the wall. A prop with no
+	# room to go over just rocks against what's in the way.)
+	if speed >= tip_speed and _tip_clear(_edge_toward(flat / speed)):
 		var edge := _edge_toward(flat / speed)
 		_tip_dir = edge[0]
 		_tip_reach = edge[1]
@@ -186,6 +189,10 @@ func _physics_process(delta: float) -> void:
 		var probe_y := pos.y - ground_offset + minf(_height(), 0.6) * 0.5
 		var from := Vector3(pos.x, probe_y, pos.z)
 		var hit := _cast(from, from + move + flat / speed * _radius())
+		if hit.is_empty():
+			# (Dec 20: one ray through its middle let a wide prop through a gap narrower than it is, and never
+			# saw a wall it had started in. Its own box, from the ray's height up, has to fit through as well.)
+			hit = _sweep(move)
 		if hit.is_empty():
 			pos += move
 		else:
@@ -374,6 +381,100 @@ func _cast(from: Vector3, to: Vector3) -> Dictionary:
 			return hit
 		skip.append(hit["rid"])
 	return {}
+
+
+# Its collision box turned like `b` with its origin at `at`, shrunk by `margin` all round and, if `lift` > 0, with
+# that much cut off the bottom (the face nearest the floor), for a query against the map.
+func _box_query(b: Basis, at: Vector3, margin: float, lift: float) -> PhysicsShapeQueryParameters3D:
+	var size := PropLib.dims(type_name) if PropLib.TYPES.has(type_name) else Vector3.ONE * 0.5
+	var c := at + b * Vector3(0.0, size.y * 0.5, 0.0)
+	size -= Vector3.ONE * margin * 2.0
+	if lift > 0.0:
+		var up := 1
+		for i: int in [0, 2]:
+			if absf(b[i].normalized().y) > absf(b[up].normalized().y):
+				up = i
+		lift = minf(lift, size[up] - 0.02)
+		size[up] -= lift
+		c += Vector3.UP * lift * 0.5
+	var box := BoxShape3D.new()
+	box.size = size.max(Vector3.ONE * 0.02)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = box
+	q.transform = Transform3D(b.orthonormalized(), c)
+	q.collision_mask = 1
+	return q
+
+
+# This prop and whatever the query's box is already well into (to leave out of a sweep from here). The box is
+# shrunk by OVERLAP_IN first: shapes count as touching a few cm short of it, and a wall we're merely close to
+# must still stop us.
+const OVERLAP_IN := 0.06
+func _overlaps(q: PhysicsShapeQueryParameters3D) -> Array[RID]:
+	var out: Array[RID] = [prop.get_rid()]
+	q.exclude = out
+	for c: Dictionary in prop.get_world_3d().direct_space_state.intersect_shape(q, 16):
+		out.append(c["rid"])
+	return out
+
+
+# Something solid of the map's (a wall, a floor, a structure): not a prop, a player or the like.
+static func _map_piece(c: Object) -> bool:
+	return _solid(c) and not (c as Node).is_in_group("prop")
+
+
+# Sliding `move`: the first wall its box (from the side ray's height up, a hair narrower) would run into, as _cast
+# reports one ({} if none). Only the map's pieces count (props still go by the ray, as they always have); a piece it
+# is already well into where it stands (set a little into a wall) is left to the ray, so it can slide off it; one it
+# only grazes, sliding along it, doesn't stop it.
+func _sweep(move: Vector3) -> Dictionary:
+	var lift := minf(_height(), 0.6) * 0.5
+	var q := _box_query(basis, pos, 0.01, lift)
+	var space := prop.get_world_3d().direct_space_state
+	var skip := _overlaps(_box_query(basis, pos, 0.01 + OVERLAP_IN, lift))
+	var way := move.normalized()
+	q.motion = move
+	for attempt in 6:
+		q.exclude = skip
+		var r := space.cast_motion(q)
+		# (where the cast stops it, or else where the move ends: a box that starts within a hair of a wall slips
+		# past the cast, so what it's in at the end counts too)
+		var at := q.transform
+		q.transform.origin += move * (1.0 if r.is_empty() else float(r[1]))
+		var info := space.get_rest_info(q)
+		q.transform = at
+		if info.is_empty():
+			return {}
+		var c := instance_from_id(info["collider_id"])
+		if _map_piece(c) and (info["normal"] as Vector3).dot(way) < -0.2:
+			return {"normal": info["normal"], "collider": c, "rid": info["rid"]}
+		skip.append(info["rid"])
+	return {}
+
+
+# Is there room to go over on `edge` ([way, reach], _edge_toward)? Its box part way down and lying flat must be
+# clear of the map's pieces (a wall a hand's width away stops it; other props don't, as before). A few cm of
+# slack (TIP_SLACK) all round: the end of a lamp landing on the edge of a block still goes over.
+const TIP_SLACK := 0.06
+func _tip_clear(edge: Array) -> bool:
+	if not prop.is_inside_tree():
+		return true
+	var dir: Vector3 = edge[0]
+	var pivot := Vector3(pos.x, pos.y - ground_offset, pos.z) + dir * float(edge[1])
+	var axis := Vector3.UP.cross(dir).normalized()
+	if axis.length() < 0.5:
+		return true
+	var space := prop.get_world_3d().direct_space_state
+	var up := Vector3.UP * (TIP_SLACK + 0.01)   # (clear of the floor it falls onto)
+	var skip := _overlaps(_box_query(basis, pos + up, TIP_SLACK + OVERLAP_IN, 0.0))
+	for ang: float in [PI * 0.25, PI * 0.5]:
+		var r := Basis(axis, ang)
+		var q := _box_query(r * basis, pivot + r * (pos - pivot) + up, TIP_SLACK, 0.0)
+		q.exclude = skip
+		for c: Dictionary in space.intersect_shape(q, 8):
+			if _map_piece(c["collider"]):
+				return false
+	return true
 
 
 # The map and props count; players, bots, minions and cherubs don't.

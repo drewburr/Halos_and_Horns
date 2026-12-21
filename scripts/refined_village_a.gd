@@ -3401,6 +3401,20 @@ static func _archery(root: Node3D, id: String) -> void:
 		_gable(k, _side(Vector3(X0, YW, Z0), Vector3.BACK), D, YR - YW - 0.12, LIME, 0.3, 160, Vector2(0.5, 0.55))
 		_gable(k, _side(Vector3(X1, YW, Z1), Vector3.FORWARD), D, YR - YW - 0.12, LIME, 0.3, 148)
 		_gable_roof(k, "slate", true, X0 - 0.07, X1 - 0.1, ZC, HALF, YE, YR, 0.1, Color(0.3, 0.35, 0.45), true, 161)   # (at X0 - 0.06 its end was in the top plate's face)
+		# (Dec 20, Ted: as a hatchet his sister "fell through the little roof piece": the roof stops square at the
+		# tower's flat face, but the tower is eight-sided, so either side of that face a wedge opened between the
+		# roof's end and the tower's slanting faces, under the jetty, and a thin disguise slid off the roof into it.
+		# The roof carries on into the slanting faces there, in the roof's own planes.)
+		var roof_y := func(z: float) -> float: return YE + (YR - YE) * (HALF - absf(z - ZC)) / (HALF - 0.01)
+		var face_x := TC.x - R * cos(PI / 8.0)   # (the flat face; the slanting ones run back from its ends at 45 degrees)
+		var face_half := fw * 0.5
+		for s: float in [1.0, -1.0]:
+			var z0: float = TC.y + s * (face_half - 0.07)            # (from just inside the flat face's end...)
+			var z1: float = (ZC + s * HALF) if s < 0.0 else (TC.y + R * cos(PI / 8.0) - 0.02)   # (...to the eave, or the tower's side)
+			var into := func(z: float) -> float: return face_x + maxf(absf(z - TC.y) - face_half, 0.0) + 0.16   # (into the wall)
+			var pts := [Vector3(X1 - 0.1, roof_y.call(z0), z0), Vector3(into.call(z0), roof_y.call(z0), z0),
+					Vector3(into.call(z1), roof_y.call(z1), z1), Vector3(X1 - 0.1, roof_y.call(z1), z1)]
+			_sheet(_s(k, "slate"), pts, 0.1, Color(0.3, 0.35, 0.45).darkened(0.03 if s > 0.0 else 0.0))
 		# ---- the yard: boulders, targets on easels, a bow rack and a basket of arrows
 		for e: Array in [[-4.35, 1.95, 0.58], [-4.3, 3.45, 0.62], [-3.45, 2.8, 0.42]]:
 			P.blob(st, Vector3(e[0], 0.0, e[1]), Vector3(e[2] * 1.1, e[2] * 0.85, e[2]), Color(0.55, 0.54, 0.5, 0.0).darkened(rng.randf_range(0.0, 0.1)), 0.18, rng.randf() * 6.0, Color(-1, 0, 0), 7)
