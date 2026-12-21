@@ -27,6 +27,7 @@
 extends RefCounted
 
 
+const Peepers = preload("res://scripts/peepers.gd")   # (the pictures of eyes, wings and halos)
 const Lamp = preload("res://scripts/lamp.gd")   # (only its `darkness`: lamp.gd preloads nothing)
 
 const MAX_PER_MAP := 150
@@ -38,9 +39,10 @@ const MAX_AMOUNT := 3.0
 
 # mode: 0 drifting about in a space, 1 rising, 2 falling, 3 drawn in to a point, 4 fireworks, 5 shooting stars,
 #       6 blown out one way (exhaust), 7 embers (thrown up, blown about, some falling back), 8 a fire
-#       (tongues of flame standing on the ground, sparks off the top), 9 a fountain of sparks
+#       (tongues of flame standing on the ground, sparks off the top), 9 a fountain of sparks,
+#       10 now and then: each stays in one spot for `out_for` seconds, then is gone till its next turn, somewhere else
 # shape: 0 glowing dot, 1 twinkle, 2 music notes, 3 feather, 4 puff of smoke, 5 heart, 6 bubble, 7 streak,
-#        8 leaf, 9 petal, 10 ghost, 11 tongue of flame
+#        8 leaf, 9 petal, 10 ghost, 11 tongue of flame, 12 demon eyes, 13 a pair of wings, 14 a halo (peepers.gd)
 # n sprites; radius / height in metres; life in seconds; size of one sprite in metres; add: glows (added to
 # what's behind it) instead of covering it. a, b, c: its own colours. "roles": the colours each have a job
 # (a feather's vane, its tip, its shaft; a flame's body, edge and heart) instead of being shared out among
@@ -116,6 +118,14 @@ const KINDS := {
 			"roles": true, "a": Color(1.0, 0.8, 0.35), "b": Color(1.0, 0.4, 0.1), "c": Color(1.0, 1.0, 0.9), "glow": 4.5, "light": 1.5},
 	"shooting_stars": {"label": "Shooting stars", "mode": 5, "shape": 7, "add": true, "n": 3, "radius": 130.0, "height": 95.0, "life": 9.0, "size": 1.1, "spread": 16.0,
 			"a": Color(1.0, 1.0, 1.0), "b": Color(0.75, 0.88, 1.0), "c": Color(1.0, 1.0, 1.0), "glow": 4.0, "far": true},
+	# (Ted, Dec 20: "occasionally blinking demon eyes? Or occasionally flapping angel wings or halos". life = how often each
+	# one has a turn, out_for = how long it is out, how_often = in how many of its turns it really comes: peepers.gd's pictures.)
+	"demon_eyes": {"label": "Demon eyes (blinking in the dark)", "mode": 10, "shape": 12, "add": true, "n": 4, "radius": 1.0, "height": 0.9, "life": 11.0, "size": 0.34, "sway": 0.0, "out_for": 4.4, "how_often": 0.8,
+			"roles": true, "a": Color(1.0, 0.3, 0.02), "b": Color(0.45, 0.04, 0.01), "c": Color(1.0, 0.85, 0.35), "glow": 1.9},
+	"little_wings": {"label": "Little wings (fluttering now and then)", "mode": 10, "shape": 13, "add": false, "n": 3, "radius": 0.9, "height": 0.9, "life": 12.0, "size": 0.4, "sway": 0.12, "out_for": 5.0, "how_often": 0.8,
+			"roles": true, "a": Color(0.97, 0.96, 0.98), "b": Color(0.62, 0.68, 0.86), "c": Color(1.0, 0.78, 0.32), "glow": 1.0},
+	"little_halo": {"label": "Little halos (glinting now and then)", "mode": 10, "shape": 14, "add": true, "n": 3, "radius": 0.9, "height": 1.0, "life": 11.0, "size": 0.42, "sway": 0.12, "out_for": 4.6, "how_often": 0.8,
+			"roles": true, "a": Color(1.0, 0.78, 0.25), "b": Color(0.85, 0.5, 0.1), "c": Color(1.0, 0.97, 0.8), "glow": 1.7},
 }
 
 # What a firework's burst can look like (the shader's `pattern`; a rocket prop names one, extra_props.gd).
@@ -167,6 +177,8 @@ uniform float glow = 1.0;
 uniform float gust = 0.0;
 uniform float sparks = 0.0;
 uniform float bursts = 1.0;
+uniform float out_for = 4.0;
+uniform float how_often = 1.0;
 uniform float alpha = 1.0;
 uniform float oneshot = -1.0;    // a single burst (a rocket prop going off): how far through it is, 0 to 1
 uniform float seed_u = 0.0;
@@ -186,6 +198,7 @@ varying float shp;
 varying float tm;
 varying float lit;
 varying float quad_w;
+varying vec3 act;          // mode 10: eyes: how open, where they look; wings: how spread; a halo: how far through
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 
 float hash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
@@ -211,8 +224,10 @@ vec3 pal(float h, out vec3 other) {
 	return mix(col_a.rgb, col_b.rgb, h);
 }
 
+PEEPERS
 void vertex() {
 	vec4 s = INSTANCE_CUSTOM;
+	act = vec3(0.0);
 	// every one of these on a map keeps its own time, from where it stands (nothing to send, nothing to store)
 	vec3 home = MODEL_MATRIX[3].xyz;
 	float big = length(MODEL_MATRIX[0].xyz);
@@ -432,6 +447,22 @@ void vertex() {
 		a = smoothstep(0.0, 0.2, age) * (1.0 - smoothstep(0.55, 1.0, age));
 		upright = 1.0;
 		foot = 1.0;
+	} else if (mode == 10) {
+		vec2 turn_n = pk_turn(time, s.w, life, out_for, how_often);
+		float u = turn_n.x;
+		float ang = pk_h(turn_n.y * 3.7 + s.x) * 6.2831853;
+		float r = sqrt(pk_h(turn_n.y * 5.9 + s.y)) * radius;
+		p = vec3(cos(ang) * r, (0.15 + 0.85 * pk_h(turn_n.y * 2.3 + s.z)) * height, sin(ang) * r);
+		float on = u * out_for;
+		if (shape == 12) {
+			act = vec3(pk_lids(u, out_for, turn_n.y), pk_look(u, out_for, turn_n.y));
+			a = u < 0.0 ? 0.0 : 1.0;
+		} else {
+			float rise = smoothstep(0.0, 0.7, on) * (1.0 - smoothstep(out_for - 0.7, out_for, on));
+			a = u < 0.0 ? 0.0 : rise;
+			p.y += sway * (rise - 1.0 + 0.3 * sin(time * 2.3 + s.x * 20.0));
+			act.x = shape == 13 ? pk_beat(u, out_for, turn_n.y) : u;
+		}
 	} else {
 		// A fountain: sparks thrown up out of one spot in a narrow fan, falling back in arcs.
 		float t = age * life;
@@ -712,6 +743,11 @@ void fragment() {
 		a = body * (0.3 + 0.7 * smoothstep(-0.4, 0.0, q.y));
 		colr = mix(tint2, tint, smoothstep(1.0, 0.2, abs(q.x) / max(halfw, 0.001)) * smoothstep(-0.38, 0.1, q.y));
 		colr = mix(colr, tint3, holes * 0.92);
+	} else if (sh > 11) {
+		vec4 o = sh == 12 ? pk_eyes(d * 2.0, act.x, act.yz, rnd, tint, tint2, tint3)
+				: (sh == 13 ? pk_wings(d * 2.0, act.x, tint, tint2, tint3) : pk_halo(d * 2.0, act.x, rnd, tint, tint2, tint3));
+		a = o.a;
+		colr = o.rgb / max(o.a, 0.001);
 	} else {
 		// A tongue of flame: a teardrop whose sides lick about on noise scrolling up through it; white-hot at
 		// its heart, its own colour round that, the edge colour at the fringe and the tip.
@@ -750,7 +786,7 @@ static var _marker_mesh: ArrayMesh
 static var _marker_mat: StandardMaterial3D
 
 const UNIFORMS := ["mode", "shape", "pattern", "radius", "height", "life", "size", "grow", "sway", "spin", "tumble", "rock", "spread",
-		"rainbow", "steady", "glow", "gust", "sparks", "bursts", "alpha"]
+		"rainbow", "steady", "glow", "gust", "sparks", "bursts", "alpha", "out_for", "how_often"]
 
 
 static func names() -> Array:
@@ -765,7 +801,7 @@ static func label(kind: String) -> String:
 static func _shader(_add := true) -> Shader:
 	if not _shaders.has(0):
 		var sh := Shader.new()
-		sh.code = SHADER
+		sh.code = SHADER.replace("PEEPERS", Peepers.GLSL)
 		_shaders[0] = sh
 	return _shaders[0]
 

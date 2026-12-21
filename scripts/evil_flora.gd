@@ -12,6 +12,7 @@ extends RefCounted
 
 const Flora = preload("res://scripts/flora.gd")
 const FloraBones = preload("res://scripts/flora_bones.gd")
+const Peepers = preload("res://scripts/peepers.gd")
 
 # What grows in the ground: scenery (plants.gd), never a disguise (Ted, Dec 2). [label, radius, height] as before.
 const GROWING := {
@@ -36,6 +37,12 @@ const GROWING := {
 const TYPES := {
 	"evil_pot_watchers": {"shape": "cylinder", "radius": 0.26, "height": 0.72, "label": "Potted watchers (demon)", "hp": 55, "speed": 6.8, "mass": 0.8, "cat": "Village & nature"},
 	"evil_pot_gnasher": {"shape": "cylinder", "radius": 0.3, "height": 0.86, "label": "Potted gnasher (demon)", "hp": 65, "speed": 6.4, "mass": 1.0, "cat": "Village & nature"},
+}
+# (Ted, Dec 20: "demon-eyes blinking in hellish bushes") a bush -> how many pairs of eyes, its radius and height, how wide
+# a pair is, how far out they sit. Only what grows in the ground: the potted ones are disguises and never get any.
+const PEEPERS := {
+	"evil_bush_small": [2, 0.42, 0.56, 0.17, 0.62], "evil_bush_med": [3, 0.64, 0.98, 0.22, 0.72],
+	"evil_bush_large": [4, 0.92, 1.45, 0.27, 0.74],
 }
 const TREES := {"evil_tree_small": "Claw sapling", "evil_tree_med": "Weeping cinder tree", "evil_tree_large": "Hellwood"}
 const SIZES := {"evil_tree_small": Vector3(1.6, 3.0, 1.6), "evil_tree_med": Vector3(6.2, 4.1, 6.4), "evil_tree_large": Vector3(8.0, 8.4, 5.4)}
@@ -76,6 +83,9 @@ static func make(type_name: String, root: Node3D) -> bool:
 	mi.mesh = Flora.cached(type_name, func(b: Flora.Bag) -> void: me.call("_" + type_name.trim_prefix("evil_"), b, _rng(type_name)))
 	mi.material_override = material(0)
 	root.add_child(mi)
+	if PEEPERS.has(type_name):
+		var p: Array = PEEPERS[type_name]
+		Peepers.add(root, type_name, Peepers.round_bush(p[0], p[1], p[2], p[3], [Peepers.EYES], p[4]))
 	return true
 
 

@@ -149,6 +149,34 @@ func _run() -> void:
 	check(fl[0] and not fl[2] and fl[4] < 0.3 and absf((fl[3] as Vector3).z) > 0.5, "as a flag: from the foot of its pole, off to the side, not under its cloth (%s)" % [fl[3]])
 	check(rooted.values().all(func(r): return r[-1]), "tipped over, from whatever is lowest then")
 
+	# ---- eyes in the hellish bushes, wings and halos in the holy ones (peepers.gd; Ted, Dec 20) ----
+	var Plants = load("res://scripts/plants.gd")
+	var Peep = load("res://scripts/peepers.gd")
+	var was_q: int = Graphics.quality
+	Graphics.quality = 1
+	var peeping := []
+	for pk: String in Plants.kinds():
+		var plant: Node3D = Plants.make(pk)
+		if plant.get_node_or_null("Peepers") != null:
+			peeping.append(pk)
+		plant.free()
+	check(peeping == ["evil_bush_small", "evil_bush_med", "evil_bush_large", "divine_gilded_bush", "divine_cloud_blossom"], "the hell garden's bushes and heaven's have something looking out of them now and then %s" % [peeping])
+	check(peeping.all(func(k): return not PL.TYPES.has(k)), "...and none of those can be a disguise")
+	var told := []
+	for kind: String in PL.TYPES:
+		if kind.begins_with("evil_") or kind.begins_with("flower_") or "cactus" in kind:
+			var pv: Node3D = PL.make_visual(kind)
+			if not pv.find_children("Peepers*", "", true, false).is_empty():
+				told.append(kind)
+			pv.free()
+	check(told.is_empty(), "no potted plant, which a demon can be, ever has any %s" % [told])
+	Graphics.quality = 0
+	var bare: Node3D = Plants.make("evil_bush_large")
+	check(bare.get_node_or_null("Peepers") == null and Peep.hedge_part(6.0, 2.4, 0.9, true, 0, Basis()).is_empty(), "none on Low graphics")
+	bare.free()
+	Graphics.quality = was_q
+	check(not "instance uniform" in Peep.SHADER and MapFx.names().slice(-3) == ["demon_eyes", "little_wings", "little_halo"], "the three placeable ones come last in the list, so what older maps hold is as it was")
+
 	# ---- props fall, flop and roll off as the round starts ----
 	var pieces := [
 		prop("crate", [5, 3, 25]),                                        # 0 in mid-air
