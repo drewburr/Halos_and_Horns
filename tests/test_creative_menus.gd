@@ -60,6 +60,12 @@ func _run() -> void:
 	check(not fg.any(func(g): return g[0] == "More"), "...and every effect kind in one group of the effect list %s" % [fg.filter(func(g): return g[0] == "More")])
 
 	# ---- in the editor ----
+	# (a map with a lit jack-o'-lantern on it registers "jack_o_lantern_grin#1": Creative listed it as a second
+	# "Jack-o'-lantern (grin)" with no picture: Ted, Dec 21)
+	var lit_jack: String = PropLib.with_state("jack_o_lantern_grin", 1)
+	check(lit_jack.contains("#") and PropLib.TYPES.has(lit_jack), "a lit jack-o'-lantern on a map is a type of its own (%s)" % lit_jack)
+	var old_jack: Dictionary = MapData.clean({"pieces": [{"type": "prop", "prop": "jack_o_lantern_scary#1", "pos": [1, 0, 1]}]})
+	check(old_jack["pieces"].any(func(q): return q.get("prop", "") == "jack_o_lantern_scary"), "...and one placed from that extra row still loads, as the plain one")
 	main.open_editor()
 	await frames(5)
 	var ed = main.editor
@@ -68,6 +74,32 @@ func _run() -> void:
 		quit(1)
 		return
 	# the palette
+	var names_seen := {}
+	var twice := []
+	var bare := []
+	var copies := []
+	var tips := []
+	for e in ed._palette_buttons:
+		var pb: Button = e[0]
+		var shown := pb.text.replace(ed._switch_mark(), "").strip_edges().to_lower()
+		if names_seen.has(shown) and names_seen[shown] != e[4]:
+			twice.append("%s (%s, %s)" % [shown, names_seen[shown], e[4]])
+		names_seen[shown] = e[4]
+		if pb.icon == null:
+			bare.append(e[4])
+		if "#" in e[4] or "@" in e[4]:
+			copies.append(e[4])
+		if pb.tooltip_text != "":
+			tips.append(e[4])
+	check(copies.is_empty(), "a map's lit or resized copies of a prop are not listed as props of their own %s" % [copies])
+	check(twice.is_empty(), "no two different things in the palette read the same %s" % [twice])
+	check(bare.is_empty(), "everything in the palette has its picture %s" % [bare])
+	check(tips.is_empty() and not ed._palette_families.any(func(f): return f[0].tooltip_text != ""), "no pop-up name covers the palette's pictures %s" % [tips.slice(0, 5)])
+	var star_row: Array = ed._palette_buttons.filter(func(e): return e[4] == "prop:jack_o_lantern_grin")
+	star_row[0][0].mouse_entered.emit()
+	check(ed._palette_hint.text.contains("E in a round") and ed._palette_hint.text.length() > 18, "what E does shows on the line under the list (%s)" % ed._palette_hint.text)
+	star_row[0][0].mouse_exited.emit()
+	check(ed._palette_hint.text == "", "...and goes again")
 	var fam: Array = []
 	for f in ed._palette_families:
 		if "Blacksmith" in (f[0] as Button).text:
@@ -79,6 +111,7 @@ func _run() -> void:
 		ed.open_flyout(fam[0], fam[2])
 		var col: VBoxContainer = ed._flyout.get_child(0)
 		check(ed._flyout.visible and col.get_child_count() == 3 and "Heavenly" in (col.get_child(1) as Button).text, "...and opens a fly-out with the three of them")
+		check(col.get_children().all(func(c): return c.tooltip_text == ""), "...with no pop-up names over them")
 		ed.close_flyout()
 		check(not ed._flyout.visible, "...which shuts again")
 	ed._filter_palette("blacksmith")

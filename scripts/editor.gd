@@ -88,6 +88,7 @@ var _palette_scroll: ScrollContainer
 var _palette_where: Button     # (RL 27 note 3: also the open list's header, kept at the top: click it to shut that list)
 var _where_section := []      # ...the section it stands for
 var _palette_families := []   # [family button, its section, members [[label, kind]...]] (RL 27: hover for the variants)
+var _palette_hint: Label      # what E does with the prop under the mouse: a line of its own under the list
 var _flyout: PanelContainer
 var _flyout_from: Button
 var _palette_buttons := []     # [button, lowercase search text, its section]
@@ -4287,6 +4288,12 @@ func _build_ui() -> void:
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	lcol.add_child(scroll)
 	_palette_scroll = scroll
+	_palette_hint = Label.new()   # (always there, so nothing jumps as it fills and empties)
+	_palette_hint.name = "PaletteHint"
+	_palette_hint.clip_text = true
+	_palette_hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_palette_hint.add_theme_color_override("font_color", Color(1.0, 0.86, 0.42))
+	lcol.add_child(_palette_hint)
 	var pal := VBoxContainer.new()
 	pal.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(pal)
@@ -4410,7 +4417,7 @@ func _build_ui() -> void:
 		built_in.append([GroundBlock.label(gk), "ground:" + gk, gcats])
 	built_in.append(["Light", "light", ["Lighting"]])
 	# (Structures first: Ted, Dec 2)
-	for group in [["Structures", Models.ids("structure"), "model:"], ["Props", PropLib.type_names().filter(PropLib.in_palette), "prop:"]]:
+	for group in [["Structures", Models.ids("structure"), "model:"], ["Props", PropLib.type_names().filter(func(t: String) -> bool: return PropLib.in_palette(t) and not "#" in t), "prop:"]]:   # ("x#1", a lit copy a map registered, is not another prop: Ted's two pairs of jack-o'-lanterns, Dec 21)
 		var entries := []   # [label, kind, cats]
 		for t in group[1]:
 			if group[2] == "prop:":
@@ -5127,14 +5134,19 @@ func _piece_button(parent: Control, text: String, kind: String) -> Button:
 		b.icon = load(thumb)
 		b.add_theme_constant_override("icon_max_width", 48)
 		b.custom_minimum_size.y = 52
-	b.tooltip_text = text
+	# (no tooltip: it only repeated the name, over the very pictures you were choosing from: Ted, Dec 21)
 	var switchable := kind.begins_with("prop:") and not PropLib.PropAnims.entry(kind.substr(5)).is_empty()
 	if switchable:
 		# (Ted, Nov 29: "a * or something which indicates very clearly that it is an animatable prop")
 		b.text = " %s %s" % [_switch_mark(), text]
 		b.add_theme_color_override("font_color", Color(1.0, 0.86, 0.42))
 		b.add_theme_color_override("font_hover_color", Color(1.0, 0.93, 0.62))
-		b.tooltip_text = "%s\n%s Does something in a round. E: %s" % [text, _switch_mark(), PropLib.PropAnims.verb(kind.substr(5))]
+		# what E does, on the line at the foot of the palette while the mouse is on it
+		b.set_meta("hint", "%s E in a round: %s" % [_switch_mark(), PropLib.PropAnims.verb(kind.substr(5))])
+		b.mouse_entered.connect(func(): _palette_hint.text = b.get_meta("hint"))
+		b.mouse_exited.connect(func():
+			if _palette_hint.text == b.get_meta("hint"):
+				_palette_hint.text = "")
 	return b
 
 
@@ -5143,7 +5155,6 @@ func _palette_family(sec: VBoxContainer, row: Dictionary, cat: String) -> void:
 	var members: Array = row["members"]
 	var b := _piece_button(sec, str(row["label"]), str(members[0][1]))
 	b.text = " %s   ▸ %d" % [row["label"], members.size()]
-	b.tooltip_text = "%s: %s\nHover to choose" % [row["label"], ", ".join(members.map(func(m): return str(m[0])))]
 	for c in b.pressed.get_connections():
 		b.pressed.disconnect(c["callable"])
 	b.pressed.connect(func(): open_flyout(b, members))

@@ -577,6 +577,9 @@ static func clean(raw: Dictionary) -> Dictionary:
 			if rep2 > 1 and Models.is_flat(c["model"]):
 				c["repeat2"] = mini(rep2, MAX_GRID / maxi(rep, 1))   # and side by side (a floor pulled out)
 		elif t == "prop":
+			if typeof(p.get("prop")) == TYPE_STRING and "#" in p["prop"]:   # ("jack_o_lantern_grin#1": the palette once offered
+				p = p.duplicate()                                            # a map's lit copies as props of their own, Dec 21)
+				p["prop"] = p["prop"].get_slice("#", 0)
 			if not PropLib.TYPES.has(p.get("prop")):
 				continue
 			c["prop"] = p["prop"]

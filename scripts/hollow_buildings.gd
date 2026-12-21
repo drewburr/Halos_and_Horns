@@ -26,7 +26,7 @@ const KINDS := {
 	"demon_school": "Demon School",   # (Ted, Dec 6: demon_school.gd)
 	"demon_store": "Demon Store",   # (Ted, Dec 6: demon_store.gd)
 	"barn": "Barn",
-	"tavern": "Tavern",   # (Ted, Dec 10: "we should be able to enter a Tavern": tavern.gd)
+	"tavern": "Tavern (walk-in)",   # (Ted, Dec 10: "we should be able to enter a Tavern": tavern.gd)
 	"computer_shop": "Computer Shop",   # (Ted, Dec 13: a tribute to a friend in IT; heaven, hell and plain looks: computer_shop.gd)
 	"wayside_shrine": "Wayside shrine (holy or unholy)",   # (Dec 13: wayside_shrine.gd, four looks)
 	"pawn_shop": "Hellmouth Pawn Shop",
