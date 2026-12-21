@@ -30,6 +30,7 @@ func _initialize() -> void:
 func _run() -> void:
 	await _gate()
 	_sconces()
+	await _shelves()
 	print("ALL PASS" if failures == 0 else "%d FAILED" % failures)
 	quit(1 if failures > 0 else 0)
 
@@ -43,6 +44,58 @@ func _free(at: Vector3) -> bool:
 	q.shape = c
 	q.transform = Transform3D(Basis(), at + Vector3(0, 0.9, 0))
 	return root.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+
+# Everything a prop shows: each mesh and exactly where it is.
+func _shown(n: Node3D) -> String:
+	var out := []
+	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+		var xf := mi.transform
+		var p := mi.get_parent()
+		var on := mi.visible
+		while p != n:
+			if p is Node3D:
+				xf = (p as Node3D).transform * xf
+				on = on and (p as Node3D).visible
+			p = p.get_parent()
+		if on:
+			out.append("%d %d %s" % [mi.mesh.get_instance_id(), mi.material_override.get_instance_id(), xf])
+	return "\n".join(out)
+
+
+func _shelves() -> void:
+	var PropLib = load("res://scripts/prop_library.gd")
+	var PropAnims = load("res://scripts/prop_anims.gd")
+	var Shelves = load("res://scripts/bookshelves.gd")
+	var Cats = load("res://scripts/palette_cats.gd")
+	var Menus = load("res://scripts/creative_menus.gd")
+	check(Shelves.TYPES.size() == 10, "five styles, a low one and a tall one each")
+	for t: String in Shelves.TYPES:
+		var a: Node3D = PropLib.make_visual(t)
+		var b: Node3D = PropLib.make_visual(t)
+		root.add_child(a)
+		root.add_child(b)
+		var tris := triangles(a)
+		var box := AABB()
+		var first := true
+		for mi: MeshInstance3D in a.find_children("*", "MeshInstance3D", true, false):
+			var bb := mi.global_transform * mi.get_aabb()
+			box = bb if first else box.merge(bb)
+			first = false
+		var size: Vector3 = PropLib.dims(t)
+		var fits := absf(box.size.x - size.x) < 0.012 and absf(box.size.y - size.y) < 0.012 and absf(box.size.z - size.z) < 0.012 \
+				and absf(box.get_center().x) < 0.006 and absf(box.get_center().z) < 0.006 and absf(box.position.y) < 0.004
+		check(tris < 14000 and fits, "%s: %d triangles, its collision box is its own size (%s, model %s at %s)" % [t, tris, size, box.size, box.position])
+		check("Furniture" in Cats.cats(t) and Menus.family("prop:" + t) != "" and PropLib.in_palette(t), "%s is in Creative's Furniture, with its family" % t)
+		var rest := _shown(a)
+		check(rest == _shown(b), "%s: a real one and a disguise are the same" % t)
+		PropAnims.press(a, t, 1)
+		await create_timer(0.8).timeout
+		var moved := _shown(a) != rest
+		await create_timer(float(Shelves.ACT_TIME[PropAnims.kind(t)]) - 0.4).timeout
+		check(PropAnims.verb(t) != "" and moved and _shown(a) == rest, "%s: E does something (%s), and every book goes back exactly" % [t, PropAnims.verb(t)])
+		a.free()
+		b.free()
 
 
 func _sconces() -> void:

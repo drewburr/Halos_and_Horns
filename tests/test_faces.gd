@@ -102,6 +102,9 @@ const PROPS := [
 		"prop:dungeon/trunk_medium_A", "prop:dungeon/trunk_medium_B", "prop:dungeon/trunk_medium_C",
 		"prop:dungeon/trunk_small_A", "prop:dungeon/trunk_small_B", "prop:dungeon/trunk_small_C", "prop:flour_sack",
 		"prop:honey_pot", "prop:medieval/flag_blue", "prop:medieval/target", "prop:medieval/weaponrack",
+		"prop:bookshelf_low_plain", "prop:bookcase_tall_plain", "prop:bookshelf_low_modern", "prop:bookcase_tall_modern",
+		"prop:bookshelf_low_medieval", "prop:bookcase_tall_medieval", "prop:bookshelf_low_holy", "prop:bookcase_tall_holy",
+		"prop:bookshelf_low_hell", "prop:bookcase_tall_hell",   # (Dec 20: bookshelves.gd)
 		"prop:pokey_cactus", "prop:potion_eye_jar", "prop:potion_jar_squat", "prop:potion_jar_tall",
 		"prop:potion_test_tubes", "prop:potion_vial_large", "prop:restaurant/chair_A", "prop:restaurant/chair_B",
 		"prop:restaurant/crate_carrots", "prop:restaurant/crate_ham", "prop:restaurant/crate_onions",

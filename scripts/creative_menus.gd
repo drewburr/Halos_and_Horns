@@ -41,6 +41,11 @@ const FAMILIES := {
 	"ground:hedge_tall_snow": "Tall hedge", "ground:hedge_tall_blossom": "Tall hedge", "ground:hedge_tall_thorn": "Tall hedge",
 	"building:cabin_log_1": "Cabin log", "building:cabin_log_2": "Cabin log", "building:cabin_log_3": "Cabin log",
 	"building:cabin_log_4": "Cabin log", "building:cabin_log_6": "Cabin log",
+	"prop:bookshelf_low_plain": "Bookshelf, low", "prop:bookcase_tall_plain": "Bookcase, tall",
+	"prop:bookshelf_low_modern": "Bookshelf, low", "prop:bookcase_tall_modern": "Bookcase, tall",
+	"prop:bookshelf_low_medieval": "Bookshelf, low", "prop:bookcase_tall_medieval": "Bookcase, tall",
+	"prop:bookshelf_low_holy": "Bookshelf, low", "prop:bookcase_tall_holy": "Bookcase, tall",
+	"prop:bookshelf_low_hell": "Bookshelf, low", "prop:bookcase_tall_hell": "Bookcase, tall",
 }
 
 
