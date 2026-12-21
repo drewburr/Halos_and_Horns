@@ -21,6 +21,7 @@
 # Everything is placed in the builder's own (raw) measures and mapped onto the fitted model by _f.
 extends RefCounted
 
+const CW = preload("res://scripts/cobweb.gd")
 const HH = preload("res://scripts/holy_houses.gd")
 const CK = preload("res://scripts/holy_houses/castle.gd")
 
@@ -261,8 +262,8 @@ static func _hell(k, look: int, rng: RandomNumberGenerator) -> void:
 	CK.kit_soot(k, f, d0[0], d0[1], d0[2], 0.55, 1.4, 0.7)
 	var sw := _tw(0, 7.98, APO_ST)
 	CK.kit_boards(k, f, (sw[0] as Vector3) - Vector3.UP * 0.45 + (sw[2] as Vector3) * 0.06, sw[1], sw[2], 0.64, 0.9, rng)
-	CK.kit_web(k, f, Vector3(-1.298, 2.247, HZ1 + 0.063), Vector3.RIGHT, Vector3.DOWN, 0.22, 0.2)
-	CK.kit_web(k, f, Vector3(-0.556, 2.247, HZ1 + 0.063), Vector3.LEFT, Vector3.DOWN, 0.2, 0.22)
+	CW.web(k, f.call(Vector3(-1.298, 2.247, HZ1 - 0.057)), Vector3.RIGHT, Vector3.DOWN, 0.26, 0.28, Vector3.BACK)
+	CW.web(k, f.call(Vector3(-0.556, 2.247, HZ1 - 0.057)), Vector3.LEFT, Vector3.DOWN, 0.24, 0.26, Vector3.BACK)
 	CK.kit_lantern(k, f, Vector3(-0.44, 2.05, HZ1 + 0.058), Vector3.BACK, false, rng)
 	# dead brambles up the tower and the hall's end
 	var br := _tw(2, 0.0, APO, 0.15, -0.56)
