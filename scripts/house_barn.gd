@@ -112,6 +112,17 @@ static func _roof(b, look: int, HB) -> void:
 	for sx: float in [-1.0, 1.0]:
 		var bas := Basis(Vector3.BACK, sx * atan(PU))
 		b.box(K.SHAKES, Vector3(sx * 0.11, R + 0.03 - 0.055 * PU + 0.01 * (sx + 1.0), 0), Vector3(0.24, 0.04, Z * 2.0 + 0.1), sh.darkened(0.15), false, bas)
+	# (solid to the boards' tops, and down into the roof under them: Dec 20, a flat disguise sank into them)
+	var crest := ConvexPolygonShape3D.new()
+	var cp := PackedVector3Array()
+	for z: float in [-Z - 0.05, Z + 0.05]:
+		for sx: float in [-1.0, 1.0]:
+			var out := 0.11 + 0.12 / sqrt(1.0 + PU * PU)
+			var top := R + 0.05 + 0.02 * sqrt(1.0 + PU * PU)
+			cp.append_array([Vector3(sx * out, top - PU * out, z), Vector3(sx * out, top - PU * out - 0.12, z)])
+		cp.append(Vector3(0, R + 0.05 + 0.02 * sqrt(1.0 + PU * PU), z))
+	crest.points = cp
+	b.shapes.append([crest, Transform3D.IDENTITY])
 	# the gable ends up under the roof (their tops buried in it), the infill over the side walls
 	var tvl: float = r["tvl"]
 	var tvu: float = r["tvu"]

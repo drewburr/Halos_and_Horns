@@ -36,6 +36,7 @@ const OH := 0.4       # the roof's overhang
 const RTH := 0.22     # ...and its thickness
 const ROOF_TOP := 9.57   # the roof's top surface is at ROOF_TOP - PITCH * |x|
 const SPINE_Y := 9.62    # the flat top of the iron spine along the ridge: the spikes stand on it
+const SPINE := [Vector2(-0.31, 9.13), Vector2(-0.22, 9.49), Vector2(-0.1, SPINE_Y), Vector2(0.1, SPINE_Y), Vector2(0.22, 9.49), Vector2(0.31, 9.13)]   # its outline from the front
 
 # The size the first den had (maps have it placed; Creative's footprint and the prop scatter read it).
 const SIZE_LO := Vector3(-4.5767825, 0.0, -6.21)
@@ -419,6 +420,15 @@ static func build(b, look: int) -> void:
 		var ln := e.distance_to(r) + RTH * PITCH * 0.5
 		var cc := (e + r) * 0.5 + nrm * RTH * 0.5 + dir * RTH * PITCH * 0.25
 		b.box(ROOF, cc, Vector3(length - (0.008 if sg < 0.0 else 0.0), RTH, ln), roof, true, bas)
+	# (the iron spine, solid as _ridge() draws it: a flat disguise lying on it sank out of sight, as on the chapel's
+	# ridge: Ted, Dec 19. The spikes on it stay looks only.)
+	var spine := ConvexPolygonShape3D.new()
+	var sp := PackedVector3Array()
+	for z: float in [-length * 0.5 - 0.04, length * 0.5 + 0.04]:
+		for p: Vector2 in SPINE:
+			sp.append(Vector3(p.x, p.y, z))
+	spine.points = sp
+	b.shapes.append([spine, Transform3D.IDENTITY])
 	for sz: float in [-1.0, 1.0]:
 		b.gable(BRICK, true, sz * (hd - T), sz * hd, hw, H, RIDGE, wall)
 	# four pillars to hide behind
@@ -1603,7 +1613,7 @@ static func _ridge(k: Dictionary) -> void:
 	var st := _st(k, "iron")
 	var z0 := -(D * 0.5 + OH) - 0.04
 	var z1 := D * 0.5 + OH + 0.04
-	var prof := [Vector2(-0.31, 9.13), Vector2(-0.22, 9.49), Vector2(-0.1, SPINE_Y), Vector2(0.1, SPINE_Y), Vector2(0.22, 9.49), Vector2(0.31, 9.13)]
+	var prof := SPINE
 	_flat(st)
 	for i in prof.size() - 1:
 		var a: Vector2 = prof[i]

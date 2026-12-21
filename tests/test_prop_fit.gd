@@ -223,6 +223,90 @@ func _run() -> void:
 	archery.queue_free()
 	await frames(2)
 
+	# ---- The chapel's ridge, the ledge under its bell and the like are as solid as they're drawn (Dec 19, Ted: as a
+	# hatchet his sister "fell through the little roof piece, right under the bell... I could see the handle poking
+	# out": the ridge cap and the belfry's floor and ledge were looks only) ----
+	var at_roof := ORG + Vector3(-25, 0, -25)
+	for e: Array in [["chapel", 0], ["chapel", 1], ["chapel", 2], ["chapel", 3], ["den", 0], ["classroom", 0], ["cloister", 0], ["barn", 0]]:
+		var b: Node3D = HB.make(e[0], e[1])
+		main.world_root.add_child(b)
+		b.global_position = at_roof
+		await frames(3)
+		var tris: PackedVector3Array = (b.get_node("Mesh") as MeshInstance3D).mesh.get_faces()
+		if e[0] == "den":   # (its spine is drawn by its dressing)
+			for mi: MeshInstance3D in b.find_children("*", "MeshInstance3D", true, false):
+				if mi.name != "Mesh" and mi.mesh:
+					tris.append_array((b.global_transform.affine_inverse() * mi.global_transform) * mi.mesh.get_faces())
+		# [what, where, look down from this height]
+		var places: Array = {"chapel": [["the ridge cap", 0.0, 0.0, 20.0], ["the ridge cap by the tower", 0.1, 4.9, 11.0], ["the floor under the bell", 0.3, 5.8, 9.5],
+				["the ledge over the roof", 0.3, 5.14, 9.5], ["the ledge at the front", 0.0, 6.45, 9.5], ["the ledge's side", 1.65, 5.8, 9.5],
+				["the tower's roof", 0.9, 5.8, 20.0], ["the tower's eave", 1.75, 5.8, 20.0], ["the tower's ridge", 0.0, 6.2, 14.4]],
+				"den": [["the iron spine", 0.05, -4.45, 9.8]], "classroom": [["the bell dome", 0.3, -0.3, 11.7]],
+				"barn": [["the ridge boards", 0.1, 2.0, 20.0]], "cloister": [["the room's ridge", 0.0, -8.0, 20.0]]}[e[0]]
+		var off := []
+		for w: Array in places:
+			var top := Vector3(w[1] + 0.004, w[3], w[2] + 0.003)
+			var drawn := -INF
+			for i in range(0, tris.size(), 3):
+				var hit = Geometry3D.ray_intersects_triangle(top, Vector3.DOWN, tris[i], tris[i + 1], tris[i + 2])
+				if hit != null:
+					drawn = maxf(drawn, (hit as Vector3).y)
+			var q := PhysicsRayQueryParameters3D.create(at_roof + top, at_roof + top + Vector3.DOWN * 25.0, 1)
+			var under: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(q)
+			var solid: float = under["position"].y - at_roof.y if not under.is_empty() else -INF
+			if absf(drawn - solid) > 0.05:
+				off.append("%s: drawn at %.2f, solid at %.2f" % [w[0], drawn, solid])
+		check(off.is_empty(), "%s %d: %d places on top are as solid as they're drawn (%s)" % [e[0], e[1], places.size(), "; ".join(off)])
+		if e[0] == "chapel" and e[1] == 3:   # (Battleground's: the real disguise, laid down and pushed about)
+			for w: Array in [["under the bell", Vector3(0.0, 9.07, 5.8), 0.0], ["on the ledge's lip", Vector3(0.0, 9.07, 5.16), 0.0], ["on the ridge cap", Vector3(0.0, 8.9, 3.0), 0.0],
+					["along the ridge at the tower", Vector3(0.0, 8.9, 4.2), 1.0], ["under the bell at a pier", Vector3(0.2, 9.07, 5.8), 2.0]]:
+				player.unpossess()
+				player.test_input = {}
+				await frames(2)
+				player.global_position = at_roof + Vector3(0, 30, 0)
+				player.force_possess("weapon_hatchet")
+				player.rotation.y = 0.0
+				player.visual_root.rotation.y = 0.0
+				player.global_position = at_roof + (w[1] as Vector3) + Vector3.UP * 0.1
+				player.velocity = Vector3.ZERO
+				await frames(30)
+				var dir: Vector3 = [Vector3.ZERO, Vector3.BACK, Vector3.RIGHT][int(w[2])]
+				var least := INF
+				var reach: float = 0.9   # (as far as the ledge goes: past it, it may fall)
+				for i in 60:
+					if dir != Vector3.ZERO:
+						player.pivot.rotation.y = wrapf(atan2(-dir.x, -dir.z) - player.rotation.y, -PI, PI)
+						player.test_input = {"dir": Vector2(0, -1)}
+					await frames(1)
+					if (player.global_position - at_roof - (w[1] as Vector3)).dot(dir) < reach:
+						least = minf(least, player.global_position.y - at_roof.y)
+				player.test_input = {}
+				check(least > (w[1] as Vector3).y - 0.05, "a hatchet %s lies on what you see, not in it (lowest %.2f, the top is at %.2f)" % [w[0], least, (w[1] as Vector3).y])
+		if e[0] in ["chapel", "classroom", "barn"] and e[1] == 0:   # ...and nothing jams against it: up one side, down the other
+			for t: String in ["weapon_hatchet", "crate", ""]:
+				player.unpossess()
+				player.test_input = {}
+				player.global_position = at_roof + Vector3(0, 30, 0)
+				if t != "":
+					player.force_possess(t)
+				player.rotation.y = 0.0
+				player.visual_root.rotation.y = 0.0
+				var side := at_roof + Vector3(0.9, 14.0, 2.0)
+				var hit: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(side, side + Vector3.DOWN * 14.0, 1))
+				player.global_position = (hit["position"] as Vector3) + Vector3.UP * 0.4
+				player.velocity = Vector3.ZERO
+				var across := 0.0
+				for i in 100:
+					player.pivot.rotation.y = wrapf(PI * 0.5 - player.rotation.y, -PI, PI)
+					player.test_input = {"dir": Vector2(0, -1)}
+					await frames(1)
+					across = maxf(across, at_roof.x + 0.9 - player.global_position.x)
+				player.test_input = {}
+				check(across > 1.8, "%s gets over the %s's ridge from the side (%.2f m)" % [t if t != "" else "the demon", e[0], across])
+		b.queue_free()
+		await frames(2)
+	player.unpossess()
+
 	# ---- Other screens lie its box the way it's drawn ----
 	var tip := Basis(Vector3.RIGHT, PI * 0.5)
 	var rp: Node3D = load("res://scripts/remote_player.gd").new()

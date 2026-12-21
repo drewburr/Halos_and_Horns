@@ -295,7 +295,16 @@ static func build(b, look: int, HB) -> void:
 		b.box(HB.GOLD, Vector3(mid.x, mid.y, hd - 0.02) - nrm * 0.135, Vector3(ln - 0.3, 0.035, dz - 0.06), gold, false, bas)
 	# the cupola's base on the ridge (the cupola itself is dress()'s)
 	b.ab(HB.DRESSED, Vector3(-0.85, RIDGE - 0.6, -1.25), Vector3(0.85, RIDGE + 0.55, 0.45), stone)
-	b.ab(HB.CARVED, Vector3(-0.95, RIDGE + 0.55, -1.35), Vector3(0.95, RIDGE + 0.68, 0.55), ent, false)
+	b.ab_solid(HB.CARVED, Vector3(-0.95, RIDGE + 0.55, -1.35), Vector3(0.95, RIDGE + 0.68, 0.55), ent)
+	# (its dome, solid as angel_school_outside.gd's _cupola draws it: Dec 20, things dropped through it onto the base)
+	var dome := ConvexPolygonShape3D.new()
+	var dp := PackedVector3Array()
+	for i in 16:
+		var out := Vector3(cos(TAU * i / 16.0), 0, sin(TAU * i / 16.0))
+		dp.append_array([out * 0.8, out * 0.86 + Vector3.UP * 0.25, out * 0.52 + Vector3.UP * 0.73])
+	dp.append(Vector3.UP * 0.93)
+	dome.points = dp
+	b.shapes.append([dome, Transform3D(Basis(), Vector3(0, RIDGE + 1.82, -0.4))])
 	# ---- the floors
 	b.ab(HB.CHECKER, Vector3(-hw + T, 0.0, -hd + T), Vector3(PX, F1, zi), stone)        # the hall
 	b.ab(HB.PLANKS, Vector3(PX, 0.0, -hd + T), Vector3(hw - T, F1, zi), Color("#e2cfae"))   # the classroom
