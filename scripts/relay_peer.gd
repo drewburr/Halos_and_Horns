@@ -108,9 +108,10 @@ func _why_ended(what: String, quiet: int) -> String:
 	if _goodbye:
 		return "The host left the game."
 	if quiet >= QUIET_IS_LOST_MS:
-		return "The connection was lost: nothing came through for %d seconds. (The internet at one end, or the relay server.) You can join again with the same code." % roundi(quiet / 1000.0)
+		return "The connection was lost: nothing came through for %d seconds. (The internet at one end, or the relay server.) %s" % [
+				roundi(quiet / 1000.0), "Host again to get a new room code." if _server else "You can join again with the same code."]
 	if _server:
-		return "The relay server closed the room."
+		return "The relay server closed the room. (It may have been restarted.) Host again to get a new room code."
 	return "The host's connection was lost, so the game ended."
 
 
