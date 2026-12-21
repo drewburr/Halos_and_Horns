@@ -1,4 +1,5 @@
-# The drawing engine of the HUD mock-ups (Dec 20): little sculpted pictures made of shapes, no image files.
+# The drawing engine of the play screen's gauges and of the skill icons (Ted, Dec 20: "something really cool looking"):
+# little sculpted pictures made of shapes, no image files.
 # A picture is a list of layers, each a closed shape ("poly", from an SVG-like path) or a tapered line ("stroke").
 # One shader draws them all from their outlines (signed distances), so edges are smooth at any size and every piece is
 # lit the same way, from the upper left: bevelled metal, glass, bone, molten fire. A layer can be partly "lit" (a gauge's
@@ -8,7 +9,8 @@
 #   var i := pic.poly("M10 10 L90 10 L50 80 Z", {"c1": Color.GOLD, "c2": Color.BROWN, "mat": Relief.METAL})
 #   pic.set_level(i, 0.5)
 # Numbers only go to the graphics card when something changed. Its own material each (no instance uniforms).
-# Cost: one quad; each pixel walks the edges of the layers whose box it is in (a 72 px icon: about 60 edges a pixel).
+# Cost: each pixel walks the edges of the layers whose box it is in (about 60 edges in a skill icon), so it is meant to be
+# shown through hud_picture.gd, which draws it once and keeps the picture until `stale` says it changed.
 extends Control
 
 enum { MATTE, METAL, GLASS, GLOW, BONE, FLAT }
@@ -37,7 +39,7 @@ uniform vec4 tint : source_color = vec4(1.0, 1.0, 1.0, 0.0);
 uniform int state_layers = 48;                 // the state touches the layers before this one
 uniform vec4 line_color : source_color = vec4(0.035, 0.02, 0.04, 1.0);
 uniform vec4 flash_color : source_color = vec4(1.0, 1.0, 1.0, 1.0);
-uniform float clock = -1.0;                    // (a fixed time for the pictures; below 0: running)
+uniform float clock = 0.0;                     // seconds, for what flows and ripples (hud_picture.gd sets it)
 varying vec2 pp;
 
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -50,7 +52,7 @@ float fbm(vec2 p) { return noise(p) * 0.68 + noise(p * 2.1 + 7.3) * 0.32; }
 void vertex() { pp = view.xy + UV * view.zw; }
 
 void fragment() {
-	float now = clock < 0.0 ? TIME : clock;
+	float now = clock;
 	vec2 p = pp;
 	float px = max(length(dFdx(pp)), length(dFdy(pp)));
 	vec4 col = vec4(0.0);
@@ -208,6 +210,10 @@ var _n := 0
 var _a := {}                     # shader array name -> PackedVector4Array
 var _mat: ShaderMaterial
 var _dirty := true
+var shown_layers := -1        # draw only this many of the layers (-1: all)
+var stale := true                # changed since it was last drawn (hud_picture.gd clears it)
+var _state := []
+var _params := {}
 
 
 func _init() -> void:
@@ -232,6 +238,7 @@ func clear() -> void:
 
 func _touch() -> void:
 	_dirty = true
+	stale = true
 	queue_redraw()
 
 
@@ -379,12 +386,20 @@ func set_glow(i: int, c: Color) -> void:
 
 # A look over the whole picture (or the layers before `upto`): grey 0..1, brightness, a flash, a tint.
 func set_state(grey: float, bright := 1.0, flash := 0.0, tint := Color(1, 1, 1, 0), upto := MAX_LAYERS) -> void:
+	var want := [grey, bright, flash, tint, upto]
+	if want == _state:
+		return
+	_state = want
+	stale = true
 	_mat.set_shader_parameter("state", Vector4(grey, bright, flash, 0.0))
 	_mat.set_shader_parameter("tint", tint)
 	_mat.set_shader_parameter("state_layers", upto)
 
 
 func set_param(what: String, v) -> void:
+	if _params.get(what) == v:
+		return
+	_params[what] = v
 	_mat.set_shader_parameter(what, v)
 
 
@@ -402,6 +417,6 @@ func _draw() -> void:
 		_mat.set_shader_parameter("pts", _pts)
 		for k in _a:
 			_mat.set_shader_parameter(k, _a[k])
-		_mat.set_shader_parameter("layers", _n)
+		_mat.set_shader_parameter("layers", _n if shown_layers < 0 else mini(shown_layers, _n))
 		_mat.set_shader_parameter("view", Vector4(view.position.x, view.position.y, view.size.x, view.size.y))
 	draw_rect(Rect2(Vector2.ZERO, size), Color.WHITE)

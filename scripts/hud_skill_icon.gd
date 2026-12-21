@@ -1,8 +1,9 @@
-# One skill's icon (HUD mock-up, Dec 20), drawn by hud_relief.gd: an angel's sits in a scalloped gold medal on blue
-# enamel, a demon's in a horned iron shield on dark red, so the team shows from the frame's shape alone.
-#   var ic := SkillIcon.new(); ic.set_skill("dash"); ic.size = Vector2(72, 72)
-#   ic.set_cooldown(left, whole, sweep, number)   ic.set_afford(hatred, cost)   ic.set_locked(seconds)
-# The same node is meant for the round, the lobby's skill cards and the shrine.
+# One skill's icon (Ted, Dec 20: "I'd rather identify an icon for each Skill for each team"), drawn by hud_relief.gd: an
+# angel's sits in a scalloped gold medal on blue enamel, a demon's in a horned iron shield on dark red, so the team shows
+# from the frame's shape alone. "melee" is the angels' F. **A new skill needs a `_g_<id>` here** (test_hud_relics says so).
+#   var ic := SkillIcon.new(); ic.set_skill("dash", "angel"); ic.size = Vector2(72, 72)
+#   ic.show_as(SkillIcon.COOLING, left, whole)   # or READY, POOR (Hatred, cost), LOCKED (seconds), OFF, ON
+# On the play screen: hud_relics.gd. In the lobby's pickers and at the shrine, as textures: skill_pictures.gd.
 extends "res://scripts/hud_relief.gd"
 
 const FONT := preload("res://assets/fonts/Inter-SemiBold.otf")
@@ -18,7 +19,9 @@ const BONE_C := Color(0.97, 0.9, 0.76)
 const BONE2 := Color(0.72, 0.56, 0.42)
 const PITCH := Color(0.1, 0.02, 0.04)
 const VIOLET := Color(0.78, 0.5, 1.0)
-const ANGELS := ["dash", "cherub", "vacuum", "leap", "scripture", "word", "kick", "neutralize", "stomp"]
+enum { READY, COOLING, POOR, LOCKED, OFF, ON }
+const SWEEP_STEPS := 180.0     # how finely the cooling-down shade moves (each step is one redraw)
+const ANGELS := ["dash", "cherub", "vacuum", "leap", "scripture", "word", "kick", "neutralize", "stomp", "melee"]
 const DEMONS := ["fly", "minion", "teleport", "fire", "fear", "pour", "powder", "possess"]
 const SHIELD := "M9 3 C13 14 25 18 50 18 C75 18 87 14 91 3 C98 20 95 34 92 48 C88 72 70 89 50 99 C30 89 12 72 8 48 C5 34 2 20 9 3 Z"
 const SHIELD_IN := "M15 20 C24 24 36 25 50 25 C64 25 76 24 85 20 C88 30 87 38 85 47 C81 68 67 82 50 91 C33 82 19 68 15 47 C13 38 12 30 15 20 Z"
@@ -31,7 +34,8 @@ var angel := true
 var _glyph_layers := 0
 var _cool := -1
 var _low := -1
-var _lock := []
+var _lock_at := 0          # layers from here on are the Vacuum lock's: drawn only while it is on
+var _as := ""
 var _text := ""
 var _cost := ""
 var _over: Control
@@ -59,22 +63,34 @@ func _at(pos: Vector2, scale := 1.0, turn := 0.0, mirror := false) -> void:
 	xf = Transform2D(turn, Vector2(-scale if mirror else scale, scale), 0.0, pos)
 
 
-func set_skill(which: String) -> void:
-	if which == id:
+# ("" is an empty slot of `team`: the frame alone, dimmed)
+func set_skill(which: String, team := "") -> void:
+	var for_angel: bool = team == "angel" if team != "" else not which in DEMONS
+	if which == id and for_angel == angel and layer_count() > 0:
 		return
 	id = which
-	angel = not which in DEMONS
+	angel = for_angel
 	clear()
+	_as = ""
 	_frame()
-	if has_method("_g_" + which):
+	if which != "" and has_method("_g_" + which):
 		call("_g_" + which)
 	xf = Transform2D.IDENTITY
 	_glyph_layers = layer_count()
 	# On top: the cooling-down shade, the not-enough-Hatred shade, the Vacuum lock.
 	var inside = ring(Vector2(50, 50), 39.5) if angel else SHIELD_IN
 	_cool = poly(inside, {"c1": Color(0, 0, 0, 0), "l1": Color(0.015, 0.01, 0.035, 0.72), "fill": FILL_CLOCK, "bevel": 0.01, "mat": FLAT})
-	_low = poly(inside, {"c1": Color(0.02, 0.0, 0.01, 0.0), "l1": Color(0, 0, 0, 0), "fill": FILL_UP, "bevel": 0.01, "mat": FLAT})
-	_lock = []
+	_low = poly(inside, {"c1": Color(0.02, 0.0, 0.01, 0.6), "l1": Color(0, 0, 0, 0), "fill": FILL_UP, "bevel": 0.01, "mat": FLAT})
+	_lock_at = layer_count()
+	for arm in 3:
+		var l := PackedVector2Array()
+		for i in 16:
+			var t := i / 15.0
+			l.append(Vector2(50, 52) + Vector2.from_angle(arm * TAU / 3.0 + 0.5 + t * 2.7) * lerpf(37.0, 15.0, t))
+		stroke([l], [0.4, 3.4, 1.0], {"c1": Color(0.93, 0.84, 1.0), "c2": Color(0.7, 0.42, 1.0), "mat": GLOW, "line": 1.5})
+	stroke("M41 50 L41 43 C41 32 59 32 59 43 L59 50", 3.0, {"c1": Color(0.95, 0.9, 1.0), "c2": Color(0.7, 0.62, 0.85), "mat": METAL, "line": 1.8}, 8)
+	poly("M35 49 L65 49 L65 71 L35 71 Z", {"c1": Color(0.88, 0.78, 1.0), "c2": Color(0.5, 0.3, 0.8), "mat": METAL, "bevel": 4.0, "line": 1.8})
+	show_as(READY)
 
 
 func _frame() -> void:
@@ -191,6 +207,15 @@ func _g_neutralize() -> void:
 	stroke("M35 53 Q32 60 35 68", [0.8, 2.4, 0.8], {"c1": Color(1, 1, 1, 0.9), "mat": GLOW}, 6)
 
 
+# (a fist from the front, in a burst: not the dash's, which flies sideways with a wing)
+func _g_melee() -> void:
+	poly(star(Vector2(50, 50), 37.0, 9, 0.62, 0.1), {"c1": Color(1.0, 0.95, 0.65), "c2": GOLD2, "mat": GLOW, "bevel": 12.0, "line": 1.8})
+	_ivory("M31 42 C31 36 69 36 69 42 L70 60 C69 70 62 74 50 74 C38 74 31 70 30 60 Z", {"bevel": 9.0, "line": 2.2})
+	for x in [35.0, 45.0, 55.0, 65.0]:
+		stroke("M%f 38 L%f 51" % [x, x], 5.6, {"c1": IVORY, "c2": IVORY2, "line": 1.6}, 1)
+	stroke("M33 61 Q46 66 61 59", [5.6, 4.6], {"c1": IVORY, "c2": Color(0.92, 0.83, 0.68), "line": 1.7}, 6)
+
+
 # ---- demons: ember, bone and pitch ----
 
 func _ember(shape, o := {}) -> int:
@@ -290,48 +315,44 @@ func _g_possess() -> void:
 
 # ---- states ----
 
-func set_ready() -> void:
-	set_level(_cool, 0.0)
-	_low_shade(0.0, 0.0)
-	_say("", "")
-	set_state(0.0)
-
-
-# Cooling down: the shade runs off clockwise from the top; the whole seconds count over it.
-func set_cooldown(left: float, whole: float, sweep := true, number := true) -> void:
-	set_level(_cool, clampf(left / maxf(whole, 0.01), 0.0, 1.0) if sweep else 0.0)
-	set_state(0.35 if sweep else 0.6, 1.0 if sweep else 0.38, 0.0, Color(1, 1, 1, 0), _glyph_layers)
-	_say(("%d" % ceili(left)) if number and left > 0.0 else "", "")
-
-
-# Not enough Hatred: drained of colour, filling back up from the bottom as Hatred comes, with what it costs.
-func set_afford(hatred: float, cost: float) -> void:
-	set_state(0.92, 0.95, 0.0, Color(1, 1, 1, 0), _glyph_layers)
-	_low_shade(0.6, clampf(hatred / maxf(cost, 0.01), 0.0, 1.0))
-	_say("", "%d" % roundi(cost) if cost > 0.0 else "")
-
-
-# Caught by a Vacuum Orb: violet, the vortex's arms wound over it, a lock and the seconds left.
-func set_locked(seconds: float) -> void:
-	set_state(1.0, 0.8, 0.0, Color(0.42, 0.22, 0.75, 0.8), _glyph_layers)
-	if _lock.is_empty():
-		for arm in 3:
-			var l := PackedVector2Array()
-			for i in 16:
-				var t := i / 15.0
-				l.append(Vector2(50, 52) + Vector2.from_angle(arm * TAU / 3.0 + 0.5 + t * 2.7) * lerpf(37.0, 15.0, t))
-			_lock.append(stroke([l], [0.4, 3.4, 1.0], {"c1": Color(0.93, 0.84, 1.0), "c2": Color(0.7, 0.42, 1.0), "mat": GLOW, "line": 1.5}))
-		_lock.append(stroke("M41 50 L41 43 C41 32 59 32 59 43 L59 50", 3.0, {"c1": Color(0.95, 0.9, 1.0), "c2": Color(0.7, 0.62, 0.85), "mat": METAL, "line": 1.8}, 8))
-		_lock.append(poly("M35 49 L65 49 L65 71 L35 71 Z", {"c1": Color(0.88, 0.78, 1.0), "c2": Color(0.5, 0.3, 0.8), "mat": METAL, "bevel": 4.0, "line": 1.8}))
-	_say("", "", "%.0f" % ceilf(seconds))
-
-
-func _low_shade(alpha: float, level: float) -> void:
-	var v := Vector4(0.02, 0.0, 0.01, alpha)
-	_a["c1"][_low] = v
-	_a["c2"][_low] = v
-	set_level(_low, level)
+#   COOLING left, whole   the shade runs off clockwise from the top and the whole seconds count over it (Ted named both)
+#   POOR    Hatred, cost  not enough: grey, filling back up from the bottom as Hatred comes, with what it costs
+#   LOCKED  seconds       caught by a Vacuum Orb: violet, the vortex's arms wound over it, a lock and the seconds left
+#   OFF                   can't be used this moment (stunned)      ON   working right now (flying)
+# Called every frame: does nothing unless what it shows would change.
+func show_as(kind: int, a := 0.0, b := 0.0) -> void:
+	var step := 0
+	var words := ""
+	match kind:
+		COOLING:
+			step = ceili(clampf(a / maxf(b, 0.01), 0.0, 1.0) * SWEEP_STEPS)
+			words = "%d" % ceili(a) if b >= 1.0 else ""   # (a swing's 0.6 s: a flicker of a 1)
+		POOR:
+			step = int(clampf(a / maxf(b, 0.01), 0.0, 1.0) * 60.0)
+			words = "%d" % roundi(b) if b >= 1.0 else ""
+		LOCKED:
+			words = "%d" % ceili(a)
+	var now := "%d %d %s" % [kind, step, words]
+	if now == _as:
+		return
+	_as = now
+	set_level(_cool, step / SWEEP_STEPS if kind == COOLING else 0.0)
+	set_level(_low, step / 60.0 if kind == POOR else 1.0)
+	shown_layers = -1 if kind == LOCKED else _lock_at
+	var over := _glyph_layers
+	match kind:
+		COOLING: set_state(0.35, 1.0, 0.0, Color(1, 1, 1, 0), over)
+		POOR: set_state(0.92, 0.95, 0.0, Color(1, 1, 1, 0), over)
+		LOCKED: set_state(1.0, 0.8, 0.0, Color(0.42, 0.22, 0.75, 0.8), over)
+		OFF: set_state(0.8, 0.55, 0.0, Color(1, 1, 1, 0), over)
+		ON: set_state(0.0, 1.3, 0.06, Color(1, 1, 1, 0), over)
+		_: set_state(0.0 if id != "" else 0.5, 1.0 if id != "" else 0.55, 0.0, Color(1, 1, 1, 0), over)
 	_touch()
+	_say(words if kind == COOLING else "", words if kind == POOR else "", words if kind == LOCKED else "")
+
+
+func shows() -> int:
+	return int(_as.get_slice(" ", 0))
 
 
 var _small := ""
@@ -340,13 +361,14 @@ func _say(big: String, cost: String, small := "") -> void:
 		_text = big
 		_cost = cost
 		_small = small
+		stale = true
 		_over.queue_redraw()
 
 
 func _draw_over() -> void:
 	var s := size.x
 	if _text != "":
-		_center(_text, Vector2(s * 0.5, s * 0.5), int(s * 0.48), Color.WHITE)
+		_center(_text, Vector2(s * 0.5, s * 0.5), int(s * 0.45), Color.WHITE)
 	if _small != "":
 		_center(_small, Vector2(s * 0.5, s * 0.595), int(s * 0.2), Color(0.14, 0.04, 0.3), 0)
 	if _cost != "":

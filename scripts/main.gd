@@ -15,6 +15,9 @@ const Blessings = preload("res://scripts/blessings.gd")
 const Taunts = preload("res://scripts/taunts.gd")
 const NetGame = preload("res://scripts/net_game.gd")
 const EffectIcons = preload("res://scripts/effect_icons.gd")
+const HudRelics = preload("res://scripts/hud_relics.gd")   # (the gauges and skill icons on the play screen)
+const SkillIcon = preload("res://scripts/hud_skill_icon.gd")
+const SkillPictures = preload("res://scripts/skill_pictures.gd")
 const Aura = preload("res://scripts/aura.gd")
 const RelayProtocol = preload("res://relay/relay_protocol.gd")
 # Drew's relay server. (relay_protocol.gd names it saucer.drewburr.com, after his
@@ -149,7 +152,9 @@ var _naughty_tick := 0.0
 var _cherub_check := 0.0
 var _possessions := {}       # who possesses which prop: user key -> prop index (decider only)
 var _loadout_buttons: Array = []   # [team, slot, OptionButton]
-var skill_label: Label
+var relics: HudRelics           # health, sprint, Hatred / Blessing, the skills and their keys
+var _hud_keys := ["", "", ""]   # the binds of skill 1, skill 2 and melee, looked up twice a second
+var _cd_whole := {}             # skill id -> how long its running cooldown was when it began
 var disguise_label: Label      # top left: the prop a demon looks like
 var bonus_label: Label
 var powerup_label: Label
@@ -234,7 +239,6 @@ var _hitmarker_time := 0.0
 var _hurt_time := 0.0
 var _sounds := {}             # name -> AudioStreamPlayer
 var _fly_sound: FlySound
-var bar_fills := {}           # HUD stamina bars: name -> [fill ColorRect, Label]
 var taunt_label: Label
 var hud_layer: CanvasLayer
 var _taunt_label_time := 0.0
@@ -842,6 +846,7 @@ func _build_shrine_panel() -> void:
 		var ob := OptionButton.new()
 		ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		ob.item_selected.connect(func(i): _on_shrine_pick(slot, ob.get_item_metadata(i)))
+		_skill_icons_on(ob)
 		row.add_child(ob)
 		_shrine_buttons.append(ob)
 	# the look: the big picture of you as the Wardrobe has it (Sara, Dec 7: "the same larger image... that shows what
@@ -960,7 +965,7 @@ func _try_open_shrine() -> void:
 		ob.add_item("%s: none" % keys[slot])
 		ob.set_item_metadata(0, "")
 		for id in Skills.for_team(role):
-			ob.add_item("%s: %s" % [keys[slot], Skills.label(id)])
+			ob.add_icon_item(SkillPictures.of(self, id), "%s: %s" % [keys[slot], Skills.label(id)])
 			ob.set_item_metadata(ob.item_count - 1, id)
 			ob.set_item_tooltip(ob.item_count - 1, Skills.SKILLS[id]["desc"])
 			if id == _shrine_pick[slot]:
@@ -3249,8 +3254,9 @@ func _build_loadout(parent: Control) -> void:
 			var ob := OptionButton.new()
 			ob.add_item("%s: none" % keys[slot])
 			ob.set_item_metadata(0, "")
+			_skill_icons_on(ob)
 			for id in Skills.for_team(team):
-				ob.add_item("%s: %s" % [keys[slot], Skills.label(id)])
+				ob.add_icon_item(SkillPictures.of(self, id), "%s: %s" % [keys[slot], Skills.label(id)])
 				ob.set_item_metadata(ob.item_count - 1, id)
 				ob.set_item_tooltip(ob.item_count - 1, Skills.SKILLS[id]["desc"])
 			ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -3259,6 +3265,14 @@ func _build_loadout(parent: Control) -> void:
 			_loadout_buttons.append([team, slot, ob])
 		parent.add_child(row)
 	_sync_loadout_buttons()
+
+
+# A skill picker with the skills' icons, on the button and down its list.
+const PICKER_ICON := 34
+
+func _skill_icons_on(ob: OptionButton) -> void:
+	ob.add_theme_constant_override("icon_max_width", PICKER_ICON)
+	ob.get_popup().add_theme_constant_override("icon_max_width", PICKER_ICON)
 
 
 func _on_loadout_pick(team: String, slot: int, id: String) -> void:
@@ -6969,18 +6983,11 @@ func _build_hud() -> void:
 	controls_label.visible = false
 	hud.add_child(controls_label)
 
-	# Stamina bars, bottom center
-	var bars := VBoxContainer.new()
-	bars.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	bars.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	bars.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	bars.position.y -= 70
-	bars.add_theme_constant_override("separation", 6)
-	bars.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud.add_child(bars)
-	_make_bar(bars, "health", Color(0.85, 0.2, 0.25))
-	_make_bar(bars, "sprint", Color(0.4, 0.85, 0.45))
-	_make_bar(bars, "power", Color(1.0, 0.85, 0.3))
+	# The gauges and the skill icons (hud_relics.gd); the lines written near them keep clear of them at any size.
+	relics = HudRelics.new()
+	relics.visible = false
+	relics.laid_out.connect(_place_hud_lines)
+	hud.add_child(relics)
 
 	# Hold-to-return progress bar, just under the crosshair
 	hold_bar = ColorRect.new()
@@ -6996,15 +7003,6 @@ func _build_hud() -> void:
 	hold_fill.size = Vector2(0, 6)
 	hold_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hold_bar.add_child(hold_fill)
-
-	# Skills, bottom right
-	skill_label = _make_label(18)
-	skill_label.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	skill_label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	skill_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	skill_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	skill_label.position += Vector2(-16, -76)   # above the two controls lines
-	hud.add_child(skill_label)
 
 	# Ping, top right
 	ping_label = _make_label(20)
@@ -7053,7 +7051,17 @@ func _build_hud() -> void:
 	hud.add_child(taunt_label)
 
 
-const BAR_WIDTH := 260.0
+# What is written near the gauges sits above them: taunts and "+4 Hatred" over the sprint, and chat (with the box you type
+# in, and between rounds the line that says how) over the heart in the lower left.
+func _place_hud_lines() -> void:
+	if taunt_label == null:
+		return
+	var u := relics.unit()
+	for l in [[taunt_label, 112.0 * u + 38.0], [bonus_label, 112.0 * u + 72.0], [powerup_label, 112.0 * u + 104.0],
+			[controls_label, 252.0 * u + 8.0], [chat_edit, 252.0 * u + 4.0], [chat_box, 252.0 * u + 46.0]]:
+		if l[0] != null:
+			l[0].offset_top += -l[1] - l[0].offset_bottom
+			l[0].offset_bottom = -l[1]
 
 
 # Hold Tab: both teams, ping and chosen skills.
@@ -7173,24 +7181,53 @@ func _fill_aura_list() -> void:
 		_scoreboard_auras.add_child(none)
 
 
-func _skill_line(key: String, id: String) -> String:
+# One skill as hud_relics.gd shows it: [id, state, two numbers for the state, its key, is it a skill you hold].
+func _slot_values(id: String, key: String) -> Array:
 	if id == "":
-		return "[%s] -" % key
-	if Skills.SKILLS[id].get("hold", false):
-		return "[Hold %s] %s%s" % [key, Skills.label(id), "   (flying)" if player.flying else ""]
+		return ["", SkillIcon.READY, 0.0, 0.0, key, false]
+	var held: bool = Skills.SKILLS[id].get("hold", false)
 	var cd: float = player.skill_cd.get(id, 0.0)
-	return "[%s] %s   %s" % [key, Skills.label(id), "ready" if cd <= 0.0 else "%ds" % ceili(cd)]
+	if cd <= 0.0:
+		_cd_whole.erase(id)
+	else:
+		_cd_whole[id] = maxf(_cd_whole.get(id, 0.0), cd)
+	if role == "demon" and player.skill_lock > 0.0:
+		return [id, SkillIcon.LOCKED, player.skill_lock, 0.0, key, held]
+	if player.stunned > 0.0:
+		return [id, SkillIcon.OFF, 0.0, 0.0, key, held]
+	if cd > 0.0:
+		return [id, SkillIcon.COOLING, cd, _cd_whole[id], key, held]
+	if role == "demon":
+		if held and player.flying:
+			return [id, SkillIcon.ON, 0.0, 0.0, key, held]
+		var cost := Skills.hatred_cost(id)
+		if player.hatred < (0.5 if held else cost):   # (flying takes any Hatred at all: player.gd)
+			return [id, SkillIcon.POOR, player.hatred, cost, key, held]
+	return [id, SkillIcon.READY, 0.0, 0.0, key, held]
 
 
-func _skill_text() -> String:
+# What the gauges show: our own numbers, and nobody else's.
+func _hud_values() -> Dictionary:
+	var angel := role == "angel"
 	var lo: Array = player.loadout[role]
-	if role == "angel":
-		var melee := "ready" if player.melee_cd <= 0.0 else "..."
-		return "%s\n%s\n[%s] Melee   %s" % [_skill_line(Keybinds.key_name("skill_1"), lo[0]), _skill_line(Keybinds.key_name("rmb"), lo[1]), Keybinds.key_name("melee"), melee]
-	var text := "%s\n%s" % [_skill_line(Keybinds.key_name("skill_1"), lo[0]), _skill_line(Keybinds.key_name("rmb"), lo[1])]
-	if player.skill_lock > 0.0:
-		text += "\nSKILLS LOCKED  %.1fs" % player.skill_lock
-	return text
+	var slots := [_slot_values(lo[0], _hud_keys[0]), _slot_values(lo[1], _hud_keys[1])]
+	var v := {"team": role, "health": -1.0, "hp": "", "sprint": player.sprint_stamina / player.SPRINT_MAX,
+			"tired": player._sprint_exhausted, "low": false, "slots": slots, "costs": []}
+	if angel:
+		v["power"] = player.throw_stamina / player.THROW_STAMINA_MAX
+		v["low"] = player.throw_stamina < player.throw_cost() or player.exhausted > 0.0
+		slots.append(["melee", SkillIcon.OFF if player.stunned > 0.0 else (SkillIcon.COOLING if player.melee_cd > 0.0 else SkillIcon.READY),
+				player.melee_cd, Skills.MELEE_COOLDOWN, _hud_keys[2], false])
+	else:
+		v["power"] = player.hatred / player.HATRED_MAX
+		v["costs"] = [Skills.hatred_cost(lo[0]) / player.HATRED_MAX, Skills.hatred_cost(lo[1]) / player.HATRED_MAX]
+		if mode == "online":
+			# (the heart is how much is left; the number is real hit points for the form we're in: a hay bale has more to
+			# lose than a stack of books)
+			var max_hp := PropLib.max_hp(player.possessed_type)
+			v["health"] = my_health
+			v["hp"] = "%d / %d" % [int(ceil(my_health * max_hp)), max_hp]
+	return v
 
 
 func _ping_color(ms: int) -> Color:
@@ -7201,39 +7238,6 @@ func _ping_color(ms: int) -> Color:
 	if ms < 170:
 		return Color(1.0, 0.9, 0.4)
 	return Color(1.0, 0.5, 0.4)
-
-
-func _make_bar(parent: Control, bar_name: String, color: Color) -> void:
-	var row := HBoxContainer.new()
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var lbl := _make_label(16)
-	lbl.custom_minimum_size.x = 70
-	row.add_child(lbl)
-	var back := ColorRect.new()
-	back.color = Color(0, 0, 0, 0.45)
-	back.custom_minimum_size = Vector2(BAR_WIDTH, 14)
-	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER   # don't stretch to the label's height
-	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(back)
-	var value := _make_label(16)      # optional number to the right of the bar
-	value.custom_minimum_size.x = 80
-	row.add_child(value)
-	var fill := ColorRect.new()
-	fill.color = color
-	fill.size = Vector2(BAR_WIDTH, 14)
-	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	back.add_child(fill)
-	parent.add_child(row)
-	bar_fills[bar_name] = [fill, lbl, value]
-
-
-func _set_bar(bar_name: String, text: String, fraction: float, color := Color.TRANSPARENT, value := "") -> void:
-	bar_fills[bar_name][2].text = value
-	var fill: ColorRect = bar_fills[bar_name][0]
-	fill.size.x = BAR_WIDTH * clampf(fraction, 0.0, 1.0)
-	if color != Color.TRANSPARENT:
-		fill.color = color
-	bar_fills[bar_name][1].text = text
 
 
 func _build_tuning_panel() -> void:
@@ -7467,6 +7471,7 @@ func _update_hud(delta: float) -> void:
 	_ping_timer -= delta
 	if _ping_timer <= 0.0:
 		_ping_timer = 0.5
+		_hud_keys = [Keybinds.current("skill_1"), Keybinds.current("rmb"), Keybinds.current("melee")]
 		if mode == "online" and net:
 			if net.is_host:
 				ping_label.text = "You're hosting"
@@ -7481,10 +7486,11 @@ func _update_hud(delta: float) -> void:
 	if _toast_time <= 0.0:
 		center_label.text = ""
 	var in_game := mode != "menu" and state != State.LOBBY
-	status_label.visible = in_game
+	# (blindfolded, Whack-an-Imp fills the screen and has a clock of its own: the gauges would sit on its cloud holes)
+	var on_screen: bool = in_game and not waiting_game.visible
+	status_label.visible = on_screen
 	crosshair.visible = in_game and not (is_instance_valid(player) and player.aim_forfeit())   # (an angel looking back with Alt: Dec 7)
 	_update_chat_hint()
-	bar_fills["sprint"][0].get_parent().get_parent().get_parent().visible = in_game
 	var t := maxi(int(ceil(time_left)), 0)
 	var clock := "%d:%02d" % [t / 60, t % 60]
 	var phase := "Hiding" if state == State.HIDING else ("Hunting" if state == State.HUNTING else "Round over")
@@ -7492,7 +7498,7 @@ func _update_hud(delta: float) -> void:
 		phase = "Testing"   # (an untimed test from Creative: no clock)
 	var text := phase + ("  " + clock if state != State.ENDED and time_left >= 0.0 else "")
 	if role == "angel":
-		text += "   |   Demons left: %d   |   %s" % [bots_left, Blessings.label(player.blessing)]
+		text += "      Demons left: %d" % bots_left
 	if status_label.text != text:
 		status_label.text = text
 
@@ -7543,28 +7549,10 @@ func _update_hud(delta: float) -> void:
 	my_aura.set_kind(Aura.shown_kind(player.powerups) if show_aura else "")
 	powerup_label.text = ""   # (power-ups show as icons in the top-right now)
 	_update_sense_bubble(delta)
-	skill_label.visible = in_game
-	skill_label.text = _skill_text()
-
-	# Health: the bar shows how much is left, the number shows real hit points for
-	# the current form (a hay bale has more to lose than a stack of books).
-	var health_row: Control = bar_fills["health"][0].get_parent().get_parent()
-	health_row.visible = mode == "online" and role == "demon"
-	if health_row.visible:
-		var max_hp := PropLib.max_hp(player.possessed_type)
-		# The bar's right end is 150% (the most a demon can heal up to); over 100% it glows green.
-		var over := my_health > 1.001
-		_set_bar("health", "Health", my_health / PowerUps.MAX_HEALTH, Color(0.3, 0.85, 0.35) if over else Color.TRANSPARENT,
-				"%d / %d" % [int(ceil(my_health * max_hp)), max_hp])
-
-	var sprint_color := Color(0.85, 0.35, 0.3) if player._sprint_exhausted else Color(0.4, 0.85, 0.45)
-	_set_bar("sprint", "Sprint", player.sprint_stamina / player.SPRINT_MAX, sprint_color)
-	if role == "angel":
-		var low := player.throw_stamina < player.throw_cost()
-		_set_bar("power", "Blessing", player.throw_stamina / player.THROW_STAMINA_MAX,
-				Color(0.6, 0.5, 0.25) if low else Color(1.0, 0.85, 0.3))
-	else:
-		_set_bar("power", "Hatred", player.hatred / player.HATRED_MAX, Color(0.8, 0.12, 0.12))
+	if relics.visible != on_screen:
+		relics.visible = on_screen
+	if on_screen:
+		relics.show_values(_hud_values(), delta)
 
 	hold_bar.visible = player.hold_fraction > 0.0
 	hold_fill.size.x = 80.0 * player.hold_fraction
