@@ -210,6 +210,15 @@ func _run() -> void:
 	check(absf(yb - ya - h) < 0.05, "...and the upper one lands on it (%.2f above, a crate is %.2f tall)" % [yb - ya, h])
 	ed.undo()
 	check(is_equal_approx(ed.map["pieces"][a]["pos"][1], 4.0) and is_equal_approx(ed.map["pieces"][b]["pos"][1], 9.0), "...and one Ctrl+Z hangs them both back up")
+	ed.select(a)
+	ed.members = []
+	ed._sync_inspector()
+	await frames(2)
+	var hl: CheckBox = ed._prop_hp_lock
+	# (across only: headless, the panel has no height)
+	check(hl.text == "Health-Lock" and hl.is_visible_in_tree() and hl.get_global_rect().position.x >= ed._right_panel.get_global_rect().position.x
+			and hl.get_global_rect().end.x <= ed._right_panel.get_global_rect().end.x,
+			"a prop's health has its own Health-Lock, inside the right-hand menu (%s in %s)" % [hl.get_global_rect(), ed._right_panel.get_global_rect()])
 	# a real stack: three layers of four crates set flush side by side, a barrel and a crate lying on its side on top,
 	# all one group, built in the air against a wall
 	var stack := []
