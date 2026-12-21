@@ -936,7 +936,8 @@ static func _compose(k: Dictionary, name: String) -> void:
 			g_plate(k, _t(Vector3(0.62, 0.45, 0.35), 0.0, 0.55))
 		"candle", "candle_lit": k["flames"] = [g_candle(k, here, 0.11, 0.6)]
 		"candle_melted": k["flames"] = [g_candle(k, here, 0.07, 0.42, true)]
-		"candle_thin", "candle_thin_lit": k["flames"] = [g_candle(k, here, 0.055, 0.6)]
+		"candle_thin": g_candle(k, here, 0.066, 0.6)   # (scenery since Dec 20: nothing for E to light)
+		"candle_thin_lit": g_flame(k, g_candle(k, here, 0.066, 0.6), 1.3)
 		"candle_triple":
 			k["flames"] = [g_candle(k, _t(Vector3(-0.09, 0, 0.0)), 0.085, 0.6), g_candle(k, _t(Vector3(0.09, 0, -0.03)), 0.075, 0.44), g_candle(k, _t(Vector3(0.03, 0, 0.08)), 0.06, 0.3, true)]
 		"chair": g_chair(k, here)

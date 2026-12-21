@@ -9,6 +9,7 @@ const Models = preload("res://scripts/models.gd")
 const PropLib = preload("res://scripts/prop_library.gd")
 const PropAnims = preload("res://scripts/prop_anims.gd")
 const MapData = preload("res://scripts/map_data.gd")
+const HollowBuildings = preload("res://scripts/hollow_buildings.gd")
 
 var main: Node
 var failures := 0
@@ -72,6 +73,19 @@ func _unknock(prop: Node) -> void:
 		k.free()
 
 
+func _bounds(n: Node, xf: Transform3D) -> AABB:
+	if n is Node3D:
+		xf = xf * (n as Node3D).transform
+	var out := AABB()
+	if n is MeshInstance3D and (n as MeshInstance3D).mesh != null:
+		out = xf * (n as MeshInstance3D).get_aabb()
+	for c in n.get_children():
+		var b := _bounds(c, xf)
+		if b.size != Vector3.ZERO:
+			out = b if out.size == Vector3.ZERO else out.merge(b)
+	return out
+
+
 func upright(prop: Node3D) -> bool:
 	return prop.global_transform.basis.y.normalized().dot(Vector3.UP) > 0.95
 
@@ -93,6 +107,27 @@ func _run() -> void:
 	await wait_rest(lamp)
 	check(at_rest(lamp), "...and comes to rest")
 
+	# ---- too small to be a disguise (Ted, Dec 20): the coin, the key and everything their size is scenery now ----
+	var sm_in_scatter := PropLib.SMALL.filter(func(t): return t in PropLib.scatter_names() or PropLib.in_palette(t))
+	check(PropLib.SMALL.size() == 15 and sm_in_scatter.is_empty(), "nothing the size of a coin is scattered, given to a bot or offered as a prop %s" % [sm_in_scatter])
+	var sm_bad := []
+	for t: String in PropLib.SMALL:
+		var pc := MapData.clean({"pieces": [{"type": "prop", "prop": t, "pos": [3, 1, 2], "rot": [0, 30, 0], "scale": 2.0}]})["pieces"][0] as Dictionary
+		var node: Node3D = Models.make_structure(pc["model"], MapData.vec(pc["size"])) if pc["type"] == "model" else HollowBuildings.make(pc["kind"])
+		var k := 1.0 if pc["type"] == "model" else float(pc["size"][0])
+		var was := PropLib.make_visual(PropLib.scaled(t, 2.0))
+		var a := _bounds(node, Transform3D.IDENTITY)
+		var b := _bounds(was, Transform3D.IDENTITY)
+		if pc["type"] == "prop" or pc["pos"][0] != 3 or not is_equal_approx(float(pc["rot"][1]), 30.0) or (a.size * k).distance_to(b.size) > 0.02 \
+				or node.find_children("*", "StaticBody3D", true, false).is_empty() and not node is StaticBody3D:
+			sm_bad.append([t, pc, a.size * k, b.size])
+		node.free()
+		was.free()
+	check(sm_bad.is_empty(), "an old map's coin, key, apple... loads as solid scenery, in its place, looking the same size %s" % [sm_bad])
+	main._spawn_prop("coconut", Vector3(-24, 0.5, 16), Vector3.ZERO)
+	var sm_nut: Node = main.props[main.props.size() - 1]
+	load("res://scripts/power_links.gd").round_start(main)
+	check(sm_nut.get_meta("no_possess", false) and sm_nut.get_meta("no_copy", false) and not main.copy_allowed("coconut", 99), "a palm's loose coconut can't be possessed or copied")
 	# ---- A coconut hung in a palm stays up until something hits it, then drops (Sara, Nov 28) ----
 	main._spawn_prop("coconut", Vector3(-24, 4.8, 14), Vector3.ZERO)
 	var nut: StaticBody3D = main.props[main.props.size() - 1]

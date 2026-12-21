@@ -1546,7 +1546,7 @@
 "path": "res://assets/kaykit/dungeon/candle_thin.gltf",
 "label": "Candle thin",
 "cat": "Dungeon & castle",
-"kind": "prop",
+"kind": "structure",
 "scale": 0.75,
 "size": [
 0.145,
@@ -1564,7 +1564,7 @@
 "path": "res://assets/kaykit/dungeon/candle_thin_lit.gltf",
 "label": "Candle thin lit",
 "cat": "Dungeon & castle",
-"kind": "prop",
+"kind": "structure",
 "scale": 0.75,
 "size": [
 0.145,
@@ -1654,7 +1654,7 @@
 "path": "res://assets/kaykit/dungeon/coin.gltf",
 "label": "Coin",
 "cat": "Dungeon & castle",
-"kind": "prop",
+"kind": "structure",
 "scale": 0.75,
 "size": [
 0.27,
@@ -2449,7 +2449,7 @@
 "path": "res://assets/kaykit/dungeon/key.gltf",
 "label": "Key",
 "cat": "Dungeon & castle",
-"kind": "prop",
+"kind": "structure",
 "scale": 0.75,
 "size": [
 0.672,
@@ -2593,7 +2593,7 @@
 "path": "res://assets/kaykit/dungeon/plate_small.gltf",
 "label": "Plate small",
 "cat": "Dungeon & castle",
-"kind": "prop",
+"kind": "structure",
 "scale": 0.75,
 "size": [
 0.364,
@@ -4256,7 +4256,7 @@
 "path": "res://assets/kaykit/furniture/book_single.gltf",
 "label": "Book single",
 "cat": "Furniture",
-"kind": "prop",
+"kind": "structure",
 "scale": 0.75,
 "size": [
 0.195,
@@ -5156,7 +5156,7 @@
 "path": "res://assets/kaykit/halloween/bone_A.gltf",
 "label": "Bone A",
 "cat": "Graveyard",
-"kind": "prop",
+"kind": "structure",
 "scale": 0.75,
 "size": [
 0.53,
@@ -5246,7 +5246,7 @@
 "path": "res://assets/kaykit/halloween/candle_thin.gltf",
 "label": "Candle thin",
 "cat": "Graveyard",
-"kind": "prop",
+"kind": "structure",
 "scale": 0.75,
 "size": [
 0.13,
@@ -8976,7 +8976,7 @@
 "path": "res://assets/kaykit/restaurant/food_ingredient_tomato_slice.gltf",
 "label": "Tomato slice",
 "cat": "Kitchen & food",
-"kind": "prop",
+"kind": "structure",
 "scale": 0.75,
 "size": [
 0.487,

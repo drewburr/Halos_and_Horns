@@ -182,6 +182,7 @@ static func _m() -> Node:
 # A round starts (main._reset_round_props, after the props are made, on every machine): every link off.
 static func round_start(main: Node) -> void:
 	_main = weakref(main)
+	load("res://scripts/prop_library.gd").guard_small(main.props)   # (a palm's coconuts: too small to be)
 	for id in links:
 		var L: Dictionary = links[id]
 		if int(L["count"]) % 2 == 1:
