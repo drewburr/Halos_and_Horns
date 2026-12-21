@@ -8,6 +8,7 @@
 extends CanvasLayer
 
 const TitleArt = preload("res://scripts/title_art.gd")
+const FrameProbe = preload("res://scripts/frame_probe.gd")
 
 signal gone
 
@@ -110,6 +111,7 @@ func finish() -> void:
 	if _closing:
 		return
 	_closing = true
+	FrameProbe.report("loading screen")
 	_bar_target = 1.0
 	_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tw := create_tween()
@@ -121,6 +123,8 @@ func finish() -> void:
 
 
 func _process(delta: float) -> void:
+	if not _closing:
+		FrameProbe.frame()
 	# (a step that froze the game for a while shows up as one long delta: the chase doesn't leap across the screen)
 	_t += minf(delta, 0.1)
 	_bar = move_toward(_bar, _bar_target, delta * 0.8)

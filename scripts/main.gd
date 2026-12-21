@@ -40,6 +40,7 @@ var _editor_gd: GDScript = null   # (editor.gd: one of the biggest scripts, read
 const SenseCherub = preload("res://scripts/sense_cherub.gd")
 const Bodies = preload("res://scripts/bodies.gd")
 const BgTasks = preload("res://scripts/bg_tasks.gd")
+const OffMain = preload("res://scripts/off_main.gd")
 const Graphics = preload("res://scripts/graphics.gd")
 const Lamp = preload("res://scripts/lamp.gd")
 const Portal = preload("res://scripts/portal.gd")
@@ -354,7 +355,7 @@ func _ready() -> void:
 	load_map(MapData.load_file(MapData.BUILT_IN[0]), MapData.BUILT_IN[0])
 	await _boot_step(0.35, "player")
 	_build_hud()
-	_build_sounds()
+	await _build_sounds()
 	player = Player.new()
 	player.role = role
 	add_child(player)
@@ -428,6 +429,7 @@ func _ready() -> void:
 
 # ---- the opening (Dec 10): loading_screen.gd while the game starts, then title_screen.gd behind the main menu ----
 const LoadingScreen = preload("res://scripts/loading_screen.gd")
+const FrameProbe = preload("res://scripts/frame_probe.gd")
 const TitleScreen = preload("res://scripts/title_screen.gd")
 const TitleArt = preload("res://scripts/title_art.gd")
 signal boot_done                    # _ready has finished (a windowed _ready waits between its steps)
@@ -439,12 +441,15 @@ var _boot_ms := 0
 
 # One startup step done: the loading screen gets a couple of frames and its bar moves. Headless: nothing, no wait.
 func _boot_step(fraction: float, what: String) -> void:
+	FrameProbe.note("")
 	if loading == null:
+		FrameProbe.note("boot " + what)
 		return
 	print("boot: %s at %d ms%s" % [what, Time.get_ticks_msec() - _boot_ms, " (the engine started %d ms before)" % _boot_ms if what == "start" else ""])
 	loading.step(fraction, what)
 	await get_tree().process_frame
 	await get_tree().process_frame
+	FrameProbe.note("boot " + what)
 
 
 # The game is ready: the loading screen fades into the title screen (or into whatever the command line started). The
@@ -470,6 +475,7 @@ func _finish_loading() -> void:
 # Runs with command line options, the render tools and headless runs build it at once, as before.
 signal _map_tick                # _process lets _map_work go on for another slice
 const MAP_QUIET_MS := 1200      # no input for this long before a slice (a big building can take a second)
+const MAP_HURRY_US := 25000    # a slice under the loading screen (Dec 20: was 40 ms, the screen at ~20 fps at best)
 var _map_later := ""            # not "" while the remembered map isn't (all) there
 var _map_token := 0             # counts up when another map is loaded: the work under way stops
 var _map_hurry := false         # somebody is waiting for it
@@ -490,17 +496,21 @@ func _tick_map_later() -> void:
 	if _map_later == "" or _closing:
 		return
 	if not _map_hurry and (mode != "menu" or wardrobe.visible or controls_panel.visible
-			or Time.get_ticks_msec() - Bodies.BodyBuilder.last_input_ms < MAP_QUIET_MS or Time.get_ticks_usec() < _map_rest):
+			or Time.get_ticks_msec() - Bodies.BodyBuilder.last_input_ms < MAP_QUIET_MS):
 		return
+	if not _map_hurry and Time.get_ticks_usec() < _map_rest:   # (behind the menu only: under the loading screen a rest
+		return                                                  # only stood the build still, Dec 20)
 	_map_slice = Time.get_ticks_usec()
+	FrameProbe.note("map slice")
 	_map_tick.emit()
+	FrameProbe.note("")
 	var took := Time.get_ticks_usec() - _map_slice
 	if took > 50000:
 		_map_rest = Time.get_ticks_usec() + maxi(took, 300000)   # (a big building: the title moves again for a while)
 
 
 func _map_slice_over() -> bool:
-	return Time.get_ticks_usec() - _map_slice > (40000 if _map_hurry else 6000)
+	return Time.get_ticks_usec() - _map_slice > (MAP_HURRY_US if _map_hurry else 6000)
 
 
 func _drop_map_later() -> void:
@@ -549,6 +559,7 @@ func _map_work() -> void:
 			await _map_tick
 			if token != _map_token:
 				return
+		FrameProbe.note("piece " + str(p.get("kind", p.get("model", ""))))
 		var was := Models.festive
 		Models.festive = festive
 		if p["type"] == "building":
@@ -574,10 +585,14 @@ func _when_map_ready(go: Callable) -> void:
 		_map_screen = LoadingScreen.new()
 		add_child(_map_screen)
 		_map_hurry = true
+		if title_screen != null:
+			title_screen.hold(true)
 		while _map_later != "" and mode == "menu":
 			_map_screen.step(_map_done, "map")
 			await get_tree().process_frame
 		_map_hurry = false
+		if title_screen != null:
+			title_screen.hold(false)
 		_map_screen.finish()
 		_map_screen = null
 		if mode != "menu":
@@ -1183,6 +1198,7 @@ func _fresh_map() -> void:
 func load_map(map: Dictionary, path := "", sliced := false) -> void:
 	if not sliced:
 		_drop_map_later()
+	OffMain.wait()   # (the title set still being built on a worker at start-up shares the building scripts' caches)
 	var token := _map_token
 	map_data = MapData.clean(map)
 	map_path = path
@@ -1407,6 +1423,8 @@ func _build_map(sliced := false) -> void:
 				await _map_tick
 				if token != _map_token:
 					return
+		if sliced:
+			FrameProbe.note("build " + str(p.get("kind", p.get("model", p["type"]))))
 		PowerLinks.mark(world_root, p)   # (powerables: the nodes added from here to the next piece are this piece's)
 		var pos := MapData.vec(p["pos"])
 		match p["type"]:
@@ -6786,22 +6804,8 @@ func _reset_tuning() -> void:
 
 func _build_sounds() -> void:
 	Sfx.setup_bus()
-	var streams := {
-		"hit": Sfx.hit_sound(),
-		"caught": Sfx.caught_sound(),
-		"boom": Sfx.boom_sound(),
-		"timpani": Sfx.timpani_sound(),
-		"distress": Sfx.distress_sound(),
-		"possess": Sfx.possess_sound(),
-		# Cherub Sense alarm: the cherub's little horn fanfare.
-		"sense": Sfx.voice([[784, 784, 0.09, 1.0, 0.02], [988, 988, 0.09, 1.0, 0.02], [1175, 1175, 0.22, 1.0, 0.0]], 0.24, 0.0, 0.03, 0.03),
-		"bounce": Sfx.voice([[180, 520, 0.16, 0.9, 0.0], [520, 380, 0.12, 0.5, 0.0]], 0.18, 0.0, 0.02, 0.02),
-		"powerup": Sfx.voice([[660, 990, 0.12, 0.8, 0.0], [990, 1320, 0.18, 0.7, 0.0]], 0.2, 0.0, 0.02, 0.02),
-		# Fear: a hellish shriek.
-		"fear": Sfx.voice([[260, 880, 0.12, 1.0, 0.0], [880, 640, 0.25, 1.0, 0.0], [640, 150, 0.45, 0.9, 0.0]], 0.28, 0.7, 0.08, 0.06),
-		# We got hit (as a demon): a gravelly grunt.
-		"hurt": Sfx.voice([[240, 150, 0.16, 1.0, 0.0], [150, 120, 0.08, 0.6, 0.0]], 0.3, 0.75, 0.06, 0.04),
-	}
+	# (synthesized on a worker: 0.3 s the loading screen stood still for, Dec 20)
+	var streams: Dictionary = await OffMain.run(_sound_streams, "game sounds")
 	for kind in Blessings.names():
 		streams["throw_" + kind] = null   # (FxWarmup.sounds makes these in the background; they were made twice. _play fetches them)
 	for sound_name in streams:
@@ -6820,6 +6824,26 @@ func _build_sounds() -> void:
 	_fly_sound.setup(false)
 	_fly_sound.source = func() -> bool: return is_instance_valid(player) and player.flying and mode != "menu"
 	add_child(_fly_sound)
+
+
+# The game's own sounds (a worker builds them: _build_sounds).
+static func _sound_streams() -> Dictionary:
+	return {
+		"hit": Sfx.hit_sound(),
+		"caught": Sfx.caught_sound(),
+		"boom": Sfx.boom_sound(),
+		"timpani": Sfx.timpani_sound(),
+		"distress": Sfx.distress_sound(),
+		"possess": Sfx.possess_sound(),
+		# Cherub Sense alarm: the cherub's little horn fanfare.
+		"sense": Sfx.voice([[784, 784, 0.09, 1.0, 0.02], [988, 988, 0.09, 1.0, 0.02], [1175, 1175, 0.22, 1.0, 0.0]], 0.24, 0.0, 0.03, 0.03),
+		"bounce": Sfx.voice([[180, 520, 0.16, 0.9, 0.0], [520, 380, 0.12, 0.5, 0.0]], 0.18, 0.0, 0.02, 0.02),
+		"powerup": Sfx.voice([[660, 990, 0.12, 0.8, 0.0], [990, 1320, 0.18, 0.7, 0.0]], 0.2, 0.0, 0.02, 0.02),
+		# Fear: a hellish shriek.
+		"fear": Sfx.voice([[260, 880, 0.12, 1.0, 0.0], [880, 640, 0.25, 1.0, 0.0], [640, 150, 0.45, 0.9, 0.0]], 0.28, 0.7, 0.08, 0.06),
+		# We got hit (as a demon): a gravelly grunt.
+		"hurt": Sfx.voice([[240, 150, 0.16, 1.0, 0.0], [150, 120, 0.08, 0.6, 0.0]], 0.3, 0.75, 0.06, 0.04),
+	}
 
 
 func _play(sound_name: String) -> void:
