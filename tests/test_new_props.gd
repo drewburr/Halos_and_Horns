@@ -33,6 +33,8 @@ func _run() -> void:
 	await _shelves()
 	_tools()
 	_medieval()
+	_outhouse()
+	_books()
 	print("ALL PASS" if failures == 0 else "%d FAILED" % failures)
 	quit(1 if failures > 0 else 0)
 
@@ -168,6 +170,95 @@ func _medieval() -> void:
 	var lit: Array = stand.get_meta("flame_spots", [])
 	check(lit.size() == 7 and lit.all(func(p: Vector3) -> bool: return p.y > 1.4 and p.y < PropLib.dims("med_candles").y + 0.05), "seven flames, one at each wick of the candle stand %s" % [lit])
 	stand.free()
+
+
+# The outhouse (Dec 21): a prop a demon can be, and the same thing as a walk-in building.
+func _outhouse() -> void:
+	var PropLib = load("res://scripts/prop_library.gd")
+	var PropAnims = load("res://scripts/prop_anims.gd")
+	var OH = load("res://scripts/outhouse.gd")
+	var HB = load("res://scripts/hollow_buildings.gd")
+	var Cats = load("res://scripts/palette_cats.gd")
+	var Sounds = load("res://scripts/prop_anim_sounds.gd")
+	var t: String = OH.PROP
+	var a: Node3D = PropLib.make_visual(t)
+	var b: Node3D = PropLib.make_visual(t)
+	root.add_child(a)
+	root.add_child(b)
+	var box := AABB()
+	var first := true
+	for mi: MeshInstance3D in a.find_children("*", "MeshInstance3D", true, false):
+		if not mi.is_visible_in_tree():
+			continue
+		for v in mi.mesh.get_faces():
+			box = AABB(mi.global_transform * v, Vector3.ZERO) if first else box.expand(mi.global_transform * v)
+			first = false
+	var size: Vector3 = PropLib.dims(t)
+	check(triangles(a) < 14000 and PropLib.in_palette(t) and Cats.cats(t) == ["Buildings"] and PropLib.label(t) == "Outhouse", "the outhouse is a prop in Creative's Buildings, under 14,000 triangles (%d)" % triangles(a))
+	check(box.size.distance_to(size) < 0.02 and absf(box.get_center().x) < 0.006 and absf(box.get_center().z) < 0.006 and absf(box.position.y) < 0.004, "...its collision box its own size, centred, on the ground %s %s" % [box, size])
+	var rest := _shown(a)
+	check(rest == _shown(b), "...a real one and a disguise are the same")
+	var kind: String = PropAnims.kind(t)
+	var T: float = OH.TIME[kind]
+	PropAnims.press(a, t, 1)
+	var acts: Dictionary = a.get_node("PropAnim")._p["acts"]
+	var seen := []
+	for f: float in [0.01, 0.31, 0.5]:
+		OH.pose(t, acts, T * f)
+		seen.append(acts["Head"].visible and acts["Demon"].visible)
+	check(seen == [false, true, true] and PropAnims.verb(t) != "", "E: the door opens and the demon looks out %s" % [seen])
+	OH.pose(t, acts, T)
+	check(_shown(a) == rest and not acts["Head"].visible, "...and it ends exactly as it began, the demon gone, the door shut")
+	var silent := []
+	for s: Array in OH.sounds(kind):
+		if (Sounds.get_sound(s[1]) as AudioStreamWAV).data.size() < 1000 or float(s[0]) >= T:
+			silent.append(s)
+	check(silent.is_empty(), "...and every sound it makes is there %s" % [silent])
+	a.free()
+	b.free()
+	# the walk-in one: a doorway an angel fits through, a floor to stand on, solid walls
+	var ok := []
+	for look in OH.LOOKS.size():
+		var h: Node3D = HB.make("outhouse", look)
+		root.add_child(h)
+		h.position = Vector3(40 + look * 4, 0, 40)
+		ok.append(h.find_children("*", "StaticBody3D", true, false).size() == 1 and triangles(h) < 40000)
+		h.queue_free()
+	check(ok.all(func(x: bool) -> bool: return x) and HB.KINDS.has("outhouse") and HB.size("outhouse").y > 2.5, "the walk-in outhouse: four looks, each one solid body %s" % [ok])
+
+
+# The row of books (Dec 21): whole books, and stretching an end leaves every book already there where it was.
+func _books() -> void:
+	var GB = load("res://scripts/ground_block.gd")
+	var BR = load("res://scripts/book_row.gd")
+	var look: int = GB.KINDS.keys().find("edge_books")
+	var piece := func(x: float, run: float) -> Dictionary:
+		return {"type": "ground", "look": look, "pos": [x, 0.9, 3.0], "size": [run, 0.28, 0.2], "rot": [0, 0, 0]}
+	var ends := func(p: Dictionary) -> Array:   # each book's foot, in the world
+		var bk := []
+		var size: Vector3 = BR.fit(Vector3(p["size"][0], p["size"][1], p["size"][2]))
+		var at: float = BR.start_of(Vector3(p["pos"][0], p["pos"][1], p["pos"][2]), Vector3.ZERO, size)
+		for b in range(floori(at), floori(at + size.x) + 1):
+			for u: Array in BR._block(b, size.y, size.z, true, Color.WHITE):
+				if float(u[0]) >= at + 0.001 and float(u[1]) <= at + size.x - 0.001:
+					for e: Array in u[2]:
+						bk.append((e[0] as Transform3D).origin.snapped(Vector3.ONE * 0.0001))
+		return bk
+	var a: Array = ends.call(piece.call(0.0, 2.0))
+	var b: Array = ends.call(piece.call(-0.25, 2.5))   # (its left end pulled out 50 cm)
+	var c: Array = ends.call(piece.call(0.25, 2.5))    # (its right end)
+	var lost := a.filter(func(p: Vector3) -> bool: return not b.has(p) and p.x > -0.85 or not c.has(p) and p.x < 0.85)
+	check(a.size() > 20 and lost.is_empty(), "a row of books pulled out at either end: every book already in it stays where it was (%d books) %s" % [a.size(), lost])
+	var n: Node3D = GB.from_piece(piece.call(0.0, 0.6))
+	var box := AABB()
+	var first := true
+	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+		var bb: AABB = mi.get_aabb()
+		box = bb if first else box.merge(bb)
+		first = false
+	check(box.size.x <= 0.6 + 0.001 and box.size.x > 0.56 and box.position.y > -0.001 and box.end.y <= 0.281 and box.size.z <= 0.201, "...the books stay inside its box, standing on its floor %s" % [box])
+	check(triangles(n) < 6000 and not GB.takes_bend("edge_books") and GB.label("edge_books") == "Row of books (stretchable)", "...0.6 m of books is %d triangles" % triangles(n))
+	n.free()
 
 
 func _tools() -> void:

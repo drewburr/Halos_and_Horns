@@ -4256,7 +4256,7 @@
 "path": "res://assets/kaykit/furniture/book_single.gltf",
 "label": "Book single",
 "cat": "Furniture",
-"kind": "structure",
+"kind": "prop",
 "scale": 0.75,
 "size": [
 0.195,

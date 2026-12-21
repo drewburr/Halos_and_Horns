@@ -1691,6 +1691,8 @@ func drag_update(ray_from: Vector3, ray_dir: Vector3, mouse_pos: Vector2) -> voi
 			if gcell > 0.0:   # (a shaped ground block grows and shrinks by whole squares: Dec 2)
 				length = clampf(roundf(length / gcell) * gcell, gcell, 200.0)
 			var soft_kind: String = GroundBlock.kind_of(_drag_piece)
+			if soft_kind == GroundBlock.BOOKS:   # (a row of books: 5 cm a step, never shorter than it is deep, a few metres at most)
+				length = clampf(snappedf(rel.dot(dir), minf(step, 0.05)), GroundBlock.BookRow.DEPTH.y + 0.01, GroundBlock.BookRow.MAX_RUN)
 			if soft_kind in GroundBlock.SOFT:   # (foam and clouds only go so far)
 				var want := sz0
 				want[ai] = length
@@ -3949,7 +3951,7 @@ func cycle_look(dir: int) -> void:
 	var look := posmod(int(piece(selected).get("look", 0)) + dir, _look_pick.item_count)
 	if t == "ground":   # (past foam and clouds: they would cut a big block down to their own size, and a map holds few clouds)
 		var kinds: Array = GroundBlock.KINDS.keys()
-		while kinds[look] in GroundBlock.SOFT:
+		while kinds[look] in GroundBlock.SOFT or kinds[look] == GroundBlock.BOOKS:   # (nor into a row of books)
 			look = posmod(look + dir, kinds.size())
 		_pick_ground_kind(kinds[look])
 	else:
@@ -5575,7 +5577,7 @@ func _pick_ground_kind(id: String) -> void:
 		return
 	# (a flat block turned into a cloud, or a cloud into foam: its own height, not the other's; each one selected by what it was)
 	var other := func(a: String) -> bool:
-		return (id in GroundBlock.SOFT) != (a in GroundBlock.SOFT) or (id in GroundBlock.CloudBank.KINDS) != (a in GroundBlock.CloudBank.KINDS)
+		return (id in GroundBlock.SOFT) != (a in GroundBlock.SOFT) or (id in GroundBlock.CloudBank.KINDS) != (a in GroundBlock.CloudBank.KINDS) or (id == GroundBlock.BOOKS) != (a == GroundBlock.BOOKS)
 	var tall: float = (GroundBlock.DEFAULT_SIZES.get(id, Vector3(4, 0.3, 4)) as Vector3).y
 	var resize := members.filter(func(m: int) -> bool: return piece(m).get("type") == "ground" and other.call(GroundBlock.kind_of(piece(m))))
 	set_value(selected, "look", GroundBlock.KINDS.keys().find(id), "look")
