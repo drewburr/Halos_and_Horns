@@ -482,8 +482,8 @@ func _finish_loading() -> void:
 # ---- the map you last played, built behind the menu (Ted, Dec 18: "The loading screen still just takes too long")
 # 16-20 s of every start went on building the map picked last, which the title screen then covers: it has a set of its
 # own, and a guest plays the host's map anyway. Now the game starts on the small built-in map; once the menu is up,
-# and only while nobody touches the mouse or keys, _map_work makes each kind of piece once (that is where the time
-# goes: every kind keeps its mesh, so the real build after it is quick), then builds the map a few pieces a frame.
+# and only while nobody touches the mouse or keys, _map_work has a worker make the pieces (that is where the time
+# goes; map_cache.gd keeps the slow parts on disk), then puts them into the map a few a frame.
 # Leaving Creative does the same. Practice or Host pressed before it's done: _when_map_ready puts the loading screen up for what is left.
 # The making is on a worker, one piece of work at a time (off_main.gd), putting them in on the main thread.
 # Runs with command line options, the render tools and headless runs build it at once, as before.
