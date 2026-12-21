@@ -6,7 +6,9 @@
 # and `yard` (bins, bags, a mattress, a sofa, tyres, a fence panel). All from dice of their own (`r2`), so a tick never
 # reshuffles the row. The walls' own decay is #ifdef ROUGH in world_border.gd's SHADER, `material` here.
 #
-# Graffiti is drawn strokes (GLYPHS), ours alone and family friendly: angels tease demons and the other way about.
+# Graffiti is drawn strokes (GLYPHS), ours alone and family friendly: angels tease demons and the other way about. A writer's
+# hand (Ted, Dec 21: "more like traditional graffiti"): leaning, crowded letters of uneven size off a slanted cap (NIB), an
+# outline thrown down to one side, a shine, paint that ran, and an arrow under it.
 extends RefCounted
 
 const WB = preload("res://scripts/world_border.gd")
@@ -14,36 +16,37 @@ const SPRAY := 13     # graffiti
 const CLOTH := 14     # mattress, sofa, tarpaulin
 const LAMP := 15      # a lit bulkhead that flickers (its red: a number of its own)
 
-# strokes of a letter: [curved, x, y, x, y...] in a unit square
+# strokes of a letter: [curved, x, y, x, y...] in a unit square, their ends flicked out past it
 const GLYPHS := {
-	"A": [[0, 0, 0, 0.5, 1, 1, 0], [0, 0.2, 0.36, 0.8, 0.36]],
-	"B": [[0, 0, 0, 0, 1], [1, 0, 1, 0.7, 0.94, 0.72, 0.62, 0, 0.53], [1, 0, 0.53, 0.88, 0.46, 0.9, 0.08, 0, 0]],
-	"C": [[1, 0.95, 0.8, 0.55, 1, 0.06, 0.7, 0.06, 0.3, 0.55, 0, 0.95, 0.2]],
-	"D": [[0, 0, 0, 0, 1], [1, 0, 1, 0.75, 0.92, 1, 0.5, 0.75, 0.08, 0, 0]],
-	"E": [[0, 0.95, 1, 0, 1, 0, 0, 0.95, 0], [0, 0, 0.52, 0.75, 0.52]],
-	"F": [[0, 0.95, 1, 0, 1, 0, 0], [0, 0, 0.5, 0.75, 0.5]],
-	"G": [[1, 0.95, 0.82, 0.55, 1, 0.06, 0.7, 0.06, 0.3, 0.5, 0, 0.92, 0.2, 0.95, 0.46], [0, 0.55, 0.46, 0.98, 0.46]],
-	"H": [[0, 0, 0, 0, 1], [0, 1, 0, 1, 1], [0, 0, 0.5, 1, 0.5]],
-	"I": [[0, 0.5, 0, 0.5, 1]],
-	"J": [[1, 0.85, 1, 0.85, 0.35, 0.45, 0, 0.05, 0.25]],
-	"K": [[0, 0, 0, 0, 1], [0, 0.95, 1, 0.05, 0.45, 0.98, 0]],
-	"L": [[0, 0, 1, 0, 0, 0.9, 0]],
-	"M": [[0, 0, 0, 0.08, 1, 0.5, 0.35, 0.92, 1, 1, 0]],
-	"N": [[0, 0, 0, 0, 1, 1, 0, 1, 1]],
-	"O": [[1, 0.5, 1, 0.04, 0.68, 0.04, 0.32, 0.5, 0, 0.96, 0.32, 0.96, 0.68, 0.5, 1]],
-	"P": [[0, 0, 0, 0, 1], [1, 0, 1, 0.8, 0.95, 0.85, 0.52, 0, 0.44]],
-	"R": [[0, 0, 0, 0, 1], [1, 0, 1, 0.8, 0.95, 0.82, 0.56, 0, 0.48], [0, 0.4, 0.48, 0.95, 0]],
-	"S": [[1, 0.92, 0.84, 0.5, 1, 0.08, 0.77, 0.5, 0.52, 0.94, 0.25, 0.5, 0, 0.04, 0.17]],
-	"T": [[0, 0, 1, 1, 1], [0, 0.5, 1, 0.5, 0]],
-	"U": [[1, 0, 1, 0.02, 0.35, 0.5, 0, 0.98, 0.35, 1, 1]],
-	"V": [[0, 0, 1, 0.5, 0, 1, 1]],
-	"W": [[0, 0, 1, 0.22, 0, 0.5, 0.65, 0.78, 0, 1, 1]],
-	"X": [[0, 0, 0, 1, 1], [0, 0, 1, 1, 0]],
-	"Y": [[0, 0, 1, 0.5, 0.5, 1, 1], [0, 0.5, 0.5, 0.5, 0]],
-	"Z": [[0, 0, 1, 0.95, 1, 0.05, 0, 1, 0]],
-	"2": [[1, 0.05, 0.78, 0.5, 1, 0.92, 0.72, 0.1, 0.02], [0, 0.05, 0, 0.98, 0]],
-	"4": [[0, 0.75, 0, 0.75, 1, 0, 0.3, 1, 0.3]],
+	"A": [[0, -0.08, -0.06, 0.54, 1.06, 1.0, -0.1], [0, -0.04, 0.27, 1.1, 0.42]],
+	"B": [[0, 0.08, 1.02, 0.02, -0.04], [0, -0.12, 0.96, 0.74, 1.05, 0.86, 0.76, 0.3, 0.54, 1.0, 0.34, 0.84, 0.03, -0.1, -0.05]],
+	"C": [[0, 0.98, 0.66, 1.02, 0.92, 0.6, 1.06, 0.1, 0.8, -0.03, 0.36, 0.3, -0.05, 1.04, 0.14]],
+	"D": [[0, 0.1, 1.0, 0.03, 0], [0, -0.14, 0.98, 0.62, 1.04, 1.02, 0.6, 0.82, 0.12, -0.12, -0.05]],
+	"E": [[0, 1.04, 1.08, 0.1, 0.92, 0.0, 0.08, 1.0, -0.05], [0, -0.08, 0.47, 0.88, 0.6]],
+	"F": [[0, 1.08, 1.08, 0.08, 0.92, 0.0, -0.14], [0, -0.06, 0.44, 0.86, 0.58]],
+	"G": [[0, 0.98, 0.72, 1.0, 0.94, 0.56, 1.06, 0.06, 0.76, 0.0, 0.26, 0.42, -0.06, 0.96, 0.14, 0.92, 0.5, 0.44, 0.42]],
+	"H": [[0, 0.1, 1.08, 0.0, -0.12], [0, 0.94, 1.12, 0.9, -0.06], [0, -0.14, 0.42, 1.1, 0.58]],
+	"I": [[0, 0.56, 1.0, 0.44, 0.0], [0, 0.1, 0.94, 0.94, 1.06], [0, 0.02, -0.06, 0.88, 0.04]],
+	"J": [[0, 0.2, 0.96, 1.08, 1.06], [0, 0.74, 1.0, 0.7, 0.22, 0.36, -0.06, -0.06, 0.24]],
+	"K": [[0, 0.1, 1.06, 0.02, -0.08], [0, 1.06, 1.06, 0.08, 0.46, 1.12, -0.12]],
+	"L": [[0, 0.12, 1.08, 0.0, 0.04, 0.94, -0.05, 1.06, 0.2]],
+	"M": [[0, -0.08, -0.1, 0.12, 1.04, 0.5, 0.38, 0.9, 1.08, 1.06, -0.12]],
+	"N": [[0, -0.04, -0.12, 0.1, 1.04, 0.86, -0.02, 1.0, 1.12]],
+	"O": [[0, 0.7, 1.06, 0.12, 0.84, -0.04, 0.34, 0.34, -0.06, 0.9, 0.14, 1.04, 0.66, 0.44, 1.06]],
+	"P": [[0, 0.12, 1.0, 0.0, -0.14], [0, -0.12, 0.96, 0.78, 1.05, 1.02, 0.74, 0.76, 0.46, 0.02, 0.38]],
+	"R": [[0, 0.1, 1.0, 0.0, -0.1], [0, -0.12, 0.96, 0.76, 1.05, 0.98, 0.76, 0.74, 0.52, 0.06, 0.44], [0, 0.38, 0.48, 1.12, -0.14]],
+	"S": [[0, 1.0, 0.76, 0.98, 0.98, 0.44, 1.05, 0.04, 0.78, 0.2, 0.56, 0.88, 0.46, 0.94, 0.16, 0.46, -0.06, -0.1, 0.14]],
+	"T": [[0, -0.12, 0.9, 1.14, 1.06], [0, 0.56, 1.0, 0.42, -0.14]],
+	"U": [[0, 0.02, 1.08, 0.0, 0.22, 0.38, -0.06, 0.9, 0.18, 1.02, 1.12]],
+	"V": [[0, -0.06, 1.06, 0.44, -0.1, 1.12, 1.12]],
+	"W": [[0, -0.08, 1.06, 0.2, -0.08, 0.52, 0.64, 0.76, -0.08, 1.12, 1.12]],
+	"X": [[0, -0.08, -0.08, 1.08, 1.1], [0, 0.0, 1.04, 1.08, -0.08]],
+	"Y": [[0, -0.06, 1.08, 0.5, 0.46], [0, 1.1, 1.1, 0.5, 0.46, 0.38, -0.16]],
+	"Z": [[0, 0, 0.92, 1.02, 1.05, -0.04, -0.02, 1.1, 0.08]],
+	"2": [[0, -0.04, 0.72, 0.44, 1.06, 0.98, 0.76, -0.08, -0.03, 1.1, 0.04]],
+	"4": [[0, 0.78, -0.14, 0.72, 1.08, -0.08, 0.3, 1.12, 0.38]],
 }
+const NIB := Vector2(0.82, 0.57)   # the slant of the cap: strokes along it come out thin, across it fat
 const TAGS := [["HORNS", "RULE"], ["HALOS", "DROOL"], ["GABE", "WOZ ERE"], ["LOST", "HALO"], ["BLESS", "THIS MESS"], ["HEAVEN", "CAN WAIT"],
 		["UP 2", "NO GOOD"], ["WINGS R 4", "CHICKENS"], ["BE NICE"], ["HOT", "STUFF"], ["HOLY", "MOLY"], ["SMITE", "CLUB"], ["NO ANGELS"], ["BAAAD"]]
 const SPRAYS := [Color(0.96, 0.36, 0.6), Color(0.98, 0.82, 0.2), Color(0.25, 0.78, 0.8), Color(0.56, 0.82, 0.25), Color(0.98, 0.52, 0.16), Color(0.93, 0.93, 0.9), Color(0.66, 0.46, 0.9)]
@@ -333,8 +336,9 @@ static func lamp(g: WB.G, at: Vector3, r2: RandomNumberGenerator) -> void:
 
 # ---------------------------------------------------------------- graffiti
 
-# A sprayed line through `pts` (metres on the wall round `o`), `w` wide, `d` off the wall.
-static func _spray(g: WB.G, o: Vector3, pts: PackedVector2Array, w: float, d: float, col: Color) -> void:
+# A sprayed line through `pts` (metres on the wall round `o`), about `w` wide, `d` off the wall: fat and thin with the way
+# it runs, its ends cut on the slant. `grow`: that much more all round (the outline under it).
+static func _spray(g: WB.G, o: Vector3, pts: PackedVector2Array, w: float, d: float, col: Color, grow := 0.0) -> void:
 	var n := pts.size()
 	var side := []
 	for i in n:
@@ -347,13 +351,22 @@ static func _spray(g: WB.G, o: Vector3, pts: PackedVector2Array, w: float, d: fl
 		var s := (a.orthogonal() + b.orthogonal()).normalized()
 		if s == Vector2.ZERO:
 			s = a.orthogonal()
-		side.append(s * w * 0.5 / maxf(s.dot(a.orthogonal()), 0.55))
+		var fat := 0.5 + 0.35 * (absf(a.cross(NIB)) + absf(b.cross(NIB)))
+		side.append(s * (w * 0.5 * fat + grow) / maxf(s.dot(a.orthogonal()), 0.55))
+	var left := PackedVector2Array()
+	var right := PackedVector2Array()
+	for i in n:
+		left.append(pts[i] + side[i])
+		right.append(pts[i] - side[i])
+	var back := (pts[0] - pts[1]).normalized()
+	var on := (pts[n - 1] - pts[n - 2]).normalized()
+	left[0] += back * (grow + w * 0.5)
+	right[0] += back * grow
+	left[n - 1] += on * grow
+	right[n - 1] += on * (grow + w * 0.5)
 	var at := func(p: Vector2) -> Vector3: return o + Vector3(p.x, p.y, d)
 	for i in n - 1:
-		g.quad(at.call(pts[i] - side[i]), at.call(pts[i + 1] - side[i + 1]), at.call(pts[i + 1] + side[i + 1]), at.call(pts[i] + side[i]), col, Vector3.BACK)
-	for e in [pts[0], pts[n - 1]]:
-		for i in range(1, 7):
-			g.flat(at.call(e + Vector2(w * 0.5, 0)), at.call(e + Vector2.from_angle(TAU * i / 8.0) * w * 0.5), at.call(e + Vector2.from_angle(TAU * (i + 1) / 8.0) * w * 0.5), col, Vector3.BACK)
+		g.quad(at.call(right[i]), at.call(right[i + 1]), at.call(left[i + 1]), at.call(left[i]), col, Vector3.BACK)
 
 
 static func _curve(p: PackedVector2Array, sub: int) -> PackedVector2Array:
@@ -388,35 +401,74 @@ static func tag(g: WB.G, xa: float, xb: float, zb: float, y: float, ui: int, tag
 	letters(g, c, room, tags[ui % tags.size()], fill, Color(0.1, 0.09, 0.14), r2, q)
 
 
-# Lines of fat outlined letters round `c` on the wall, inside `room` (metres).
+# Lines of outlined letters round `c` on the wall, inside `room` (metres).
 static func letters(g: WB.G, c: Vector3, room: Vector2, lines: Array, fill: Color, edge: Color, r2: RandomNumberGenerator, q: int) -> void:
 	var wide := 0.0
 	for s: String in lines:
 		wide = maxf(wide, _width(s))
-	var h := minf(room.x / wide, room.y / (lines.size() * 1.22))
-	var tilt := r2.randf_range(-0.05, 0.07)
+	var h := minf(room.x / (wide + 0.35), room.y / (lines.size() * 1.27 + 0.22))
+	var tilt := r2.randf_range(-0.02, 0.09)
+	var shine := fill.lerp(Color.WHITE, 0.7)
+	var ink := WB.m(edge, SPRAY)
+	var low := 0.0
+	var far := 0.0
 	for li in lines.size():
 		var s: String = lines[li]
 		var x := -_width(s) * 0.5 * h
-		var y := ((lines.size() - 1) * 0.5 - li) * h * 1.24 - h * 0.5
+		var y := ((lines.size() - 1) * 0.5 - li) * h * 1.27 - h * 0.4
+		low = y
+		far = -x
 		for i in s.length():
 			var gw := _glyph_w(s[i])
 			if GLYPHS.has(s[i]):
-				var lift := r2.randf_range(-0.05, 0.05) * h
-				var lean := Transform2D(tilt + r2.randf_range(-0.07, 0.07), Vector2(x + gw * h * 0.5, y + h * 0.5 + lift).rotated(tilt))
-				for layer in 2:
-					for st: Array in GLYPHS[s[i]]:
-						var p := PackedVector2Array()
-						for k in range(1, st.size(), 2):
-							p.append(lean * (Vector2(float(st[k]) - 0.5, float(st[k + 1]) - 0.5) * Vector2((gw - 0.3) * h, h * 0.8)))
-						if st[0] == 1:
-							p = _curve(p, 2 if q == 0 else 4)
-						_spray(g, c, p, h * (0.33 if layer == 0 else 0.19), 0.006 + layer * 0.006 + (i % 2) * 0.002, WB.m(edge if layer == 0 else fill, SPRAY))
+				# (the first letter big, the rest up and down; each over the one before it)
+				var big := 1.15 if i == 0 else r2.randf_range(0.92, 1.1)
+				var lift := r2.randf_range(-0.07, 0.07) * h
+				var mid_ := Vector2(x + gw * h * 0.5, y + h * 0.5 + lift).rotated(tilt)
+				var lean := Transform2D(tilt + r2.randf_range(-0.08, 0.08), mid_)
+				var d := 0.01 + i * 0.006
+				var strokes := []
+				for st: Array in GLYPHS[s[i]]:
+					var p := PackedVector2Array()
+					for k in range(1, st.size(), 2):
+						var u := Vector2(float(st[k]) - 0.5, float(st[k + 1]) - 0.5)
+						p.append(lean * (Vector2(u.x * (gw - 0.12) + u.y * 0.16, u.y * 0.86) * h * big))
+					strokes.append(_curve(p, 2 if q == 0 else 4) if st[0] == 1 else p)
+				var w := 0.2 * h
+				for p: PackedVector2Array in strokes:
+					if q > 0:   # (the outline thrown down to one side)
+						_spray(g, c + Vector3(0.075 * h, -0.075 * h, 0), p, w, 0.006, ink, 0.055 * h)
+					_spray(g, c, p, w, d, ink, 0.055 * h)
+				for p: PackedVector2Array in strokes:
+					_spray(g, c, p, w, d + 0.003, WB.m(fill, SPRAY))
+				if q > 0:
+					var p: PackedVector2Array = strokes[0]
+					var a := p[0].lerp(p[1], 0.12)
+					_spray(g, c + Vector3(-0.03 * h, 0.02 * h, 0), PackedVector2Array([a, p[0].lerp(p[1], 0.5)]), 0.045 * h, d + 0.005, WB.m(shine, SPRAY))
+				var runs := r2.randf()
+				var drip := r2.randf_range(0.25, 0.6) * h
+				if runs < 0.3:   # paint that ran
+					var foot: Vector2 = strokes[0][0]
+					for p: PackedVector2Array in strokes:
+						for e in [p[0], p[p.size() - 1]]:
+							if e.y < foot.y:
+								foot = e
+					_spray(g, c, PackedVector2Array([foot, foot - Vector2(0, drip)]), 0.05 * h, d + 0.002, WB.m(fill, SPRAY))
 			x += gw * h
+	# an arrow under the lot
+	if r2.randf() < 0.6:
+		var y := low - 0.24 * h
+		var e := Vector2(far + 0.12 * h, y + 0.1 * h).rotated(tilt)
+		var line := _curve(PackedVector2Array([Vector2(-far, y - 0.02 * h).rotated(tilt), Vector2(-far * 0.2, y + 0.07 * h).rotated(tilt), Vector2(far * 0.4, y - 0.04 * h).rotated(tilt), e]), 2 if q == 0 else 4)
+		var head := PackedVector2Array([e + Vector2(-0.3, 0.2) * h, e, e + Vector2(-0.2, -0.24) * h])
+		for p: PackedVector2Array in [line, head]:
+			_spray(g, c, p, 0.12 * h, 0.008, ink, 0.035 * h)
+			_spray(g, c, p, 0.12 * h, 0.011, WB.m(fill, SPRAY))
 
 
+# (letters crowd each other: a little less than they are wide)
 static func _glyph_w(ch: String) -> float:
-	return {" ": 0.45, "I": 0.42, "M": 1.12, "W": 1.15}.get(ch, 0.88)
+	return {" ": 0.42, "I": 0.5, "M": 0.98, "W": 1.0}.get(ch, 0.78)
 
 
 static func _width(s: String) -> float:
@@ -640,5 +692,7 @@ static func yard(g: WB.G, xa: float, xb: float, zb: float, zf: float, door_x: fl
 					for i in 3:
 						_bag(g, at + Vector3(-0.3 + i * 0.3, 0.0 if i != 1 else 0.02, r2.randf_range(-0.14, 0.2)), r2.randf_range(0.42, 0.58), r2)
 			x += w + r2.randf_range(0.05, 0.3)
+	var rw := RandomNumberGenerator.new()   # (fewer weeds on Low, and the next house is the same either way)
+	rw.seed = r2.randi()
 	for i in int((xb - xa) * (1.4 if q == 0 else 2.6)):
-		weed(Vector3(r2.randf_range(xa + 0.1, xb - 0.1), -0.01, zb + (r2.randf_range(0.04, 0.14) if r2.randf() < 0.55 or deep < 0.3 else r2.randf_range(0.1, deep - 0.05))), r2, q, leaf)
+		weed(Vector3(rw.randf_range(xa + 0.1, xb - 0.1), -0.01, zb + (rw.randf_range(0.04, 0.14) if rw.randf() < 0.55 or deep < 0.3 else rw.randf_range(0.1, deep - 0.05))), rw, q, leaf)

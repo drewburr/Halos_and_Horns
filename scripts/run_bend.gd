@@ -318,6 +318,10 @@ static func _bake(mm: MultiMesh, buf: PackedFloat32Array, stride: int, w: Warp) 
 	var sn: PackedVector3Array = src[Mesh.ARRAY_NORMAL]
 	var sc = src[Mesh.ARRAY_COLOR]
 	var si = src[Mesh.ARRAY_INDEX]
+	var suv = src[Mesh.ARRAY_TEX_UV]      # (a flower's petals are cut out by them)
+	var suv2 = src[Mesh.ARRAY_TEX_UV2]
+	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
 	var v := PackedVector3Array()
 	var nr := PackedVector3Array()
 	var col := PackedColorArray()
@@ -330,6 +334,10 @@ static func _bake(mm: MultiMesh, buf: PackedFloat32Array, stride: int, w: Warp) 
 		var tint := Color(buf[o + 12], buf[o + 13], buf[o + 14], buf[o + 15]) if mm.use_colors else Color.WHITE
 		var from := v.size()
 		v.append_array(t * sv)
+		if suv != null:
+			uv.append_array(suv)
+		if suv2 != null:
+			uv2.append_array(suv2)
 		for j in sn.size():
 			nr.append((nb * sn[j]).normalized())
 			col.append(tint * (sc[j] if sc != null and sc.size() > j else Color.WHITE))
@@ -345,6 +353,10 @@ static func _bake(mm: MultiMesh, buf: PackedFloat32Array, stride: int, w: Warp) 
 	arr[Mesh.ARRAY_NORMAL] = nr
 	arr[Mesh.ARRAY_COLOR] = col
 	arr[Mesh.ARRAY_INDEX] = idx
+	if uv.size() == v.size():
+		arr[Mesh.ARRAY_TEX_UV] = uv
+	if uv2.size() == v.size():
+		arr[Mesh.ARRAY_TEX_UV2] = uv2
 	var out := ArrayMesh.new()
 	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _warp_arrays(arr, w))
 	return out

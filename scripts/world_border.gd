@@ -1371,14 +1371,14 @@ static func _houses(len: float, tall: float, thick: float, base: Color, own: boo
 			var px := rng.randf_range(x0 + 0.4, x1 - 0.4)
 			var ph := rng.randf_range(0.4, 0.85) * eaves
 			var ivy := [Color(0.16, 0.3, 0.1), Color(0.2, 0.36, 0.12), Color(0.12, 0.24, 0.08)]
-			for i in int(ph * 1.2 * (80.0 if q == 0 else 200.0)):
+			for i in int(ph * 1.2 * 200.0):   # (Low throws the same dice and leaves most out: fewer throws there gave it other houses past an ivied one)
 				var y := pow(rng.randf(), 0.8) * ph
 				var ix := px + rng.randf_range(-1.0, 1.0) * (0.3 + 0.9 * (1.0 - y / ph))
 				if ix < x0 + 0.05 or ix > x1 - 0.05:
 					continue
 				ixf.append(_shoot_on(Vector3(ix, y + 0.05, zb + 0.004), Vector3(0, 0, 1), rng, rng.randf_range(0.1, 0.4), rng.randf_range(0.9, 1.3), 0.0))
 				icols.append((ivy[rng.randi() % ivy.size()] as Color).lightened(rng.randf_range(0.0, 0.1)))
-				if rough and y > 2.2:   # (torn down from over the graffiti)
+				if (rough and y > 2.2) or (q == 0 and i % 5 > 1):   # (torn down from over the graffiti)
 					ixf.pop_back()
 					icols.pop_back()
 	out.append([g.mesh(), R.material() if rough else material(), shadow, Transform3D(turn, Vector3.ZERO)])

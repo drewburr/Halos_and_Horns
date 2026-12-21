@@ -1374,8 +1374,11 @@ func _stands_in(at: Vector3, body: Node3D) -> bool:
 
 func _soft_bodies() -> Array:
 	var out := []
-	for n in nodes:
-		if is_instance_valid(n):
+	var soft := GroundBlock.SOFT.map(func(k: String) -> int: return GroundBlock.KINDS.keys().find(k))
+	for i in mini(nodes.size(), map["pieces"].size()):   # (asked at every move of the mouse: only the foam and clouds are looked into)
+		var p := piece(i)
+		var n = nodes[i]
+		if p["type"] == "ground" and int(p.get("look", 0)) in soft and is_instance_valid(n):
 			for b in (n as Node).find_children("*", "StaticBody3D", true, false):
 				if b.has_meta("soft"):
 					out.append((b as StaticBody3D).get_rid())
@@ -1681,6 +1684,11 @@ func drag_update(ray_from: Vector3, ray_dir: Vector3, mouse_pos: Vector2) -> voi
 			_refresh_piece(selected)
 			if turn:
 				var run := clampf(snappedf(absf(lat) - width * 0.5, step), min_len, 200.0)
+				if soft_kind in GroundBlock.SOFT:   # (no longer than one may be, or it would come away from the corner)
+					var most := sz0
+					most[ai] = width
+					most[oi] = run
+					run = GroundBlock.fit(soft_kind, most)[oi]
 				var q: Dictionary = _drag_piece.duplicate(true)
 				q.erase("group")
 				q.erase("cells")   # (the corner piece is a plain block)
@@ -3899,7 +3907,13 @@ func cycle_look(dir: int) -> void:
 		_say("This one has no other appearances.", 2.5)
 		return
 	var look := posmod(int(piece(selected).get("look", 0)) + dir, _look_pick.item_count)
-	set_value(selected, "look", look, "look")
+	if t == "ground":   # (past foam and clouds: they would cut a big block down to their own size, and a map holds few clouds)
+		var kinds: Array = GroundBlock.KINDS.keys()
+		while kinds[look] in GroundBlock.SOFT:
+			look = posmod(look + dir, kinds.size())
+		_pick_ground_kind(kinds[look])
+	else:
+		set_value(selected, "look", look, "look")
 	_say("%s: %s  (Ctrl + wheel for the next)" % ["Kind" if t == "ground" else "Appearance", _look_pick.get_item_text(look)], 2.5)
 
 
@@ -5517,11 +5531,21 @@ func _pick_ground_kind(id: String) -> void:
 	if id in GroundBlock.CloudBank.KINDS and not _cloud_room(fresh.map(func(_m: int) -> Dictionary: return {"type": "ground", "look": GroundBlock.KINDS.keys().find(id)})):
 		_sync_inspector()
 		return
+	# (a flat block turned into a cloud, or a cloud into foam: its own height, not the other's; each one selected by what it was)
+	var other := func(a: String) -> bool:
+		return (id in GroundBlock.SOFT) != (a in GroundBlock.SOFT) or (id in GroundBlock.CloudBank.KINDS) != (a in GroundBlock.CloudBank.KINDS)
+	var tall: float = (GroundBlock.DEFAULT_SIZES.get(id, Vector3(4, 0.3, 4)) as Vector3).y
+	var resize := members.filter(func(m: int) -> bool: return piece(m).get("type") == "ground" and other.call(GroundBlock.kind_of(piece(m))))
 	set_value(selected, "look", GroundBlock.KINDS.keys().find(id), "look")
-	# (a flat block turned into a cloud, or a cloud into foam: its own height, not the other's)
-	if (id in GroundBlock.SOFT) != (was in GroundBlock.SOFT) or (id in GroundBlock.CloudBank.KINDS) != (was in GroundBlock.CloudBank.KINDS):
+	for m: int in resize:
+		var q := piece(m)
+		if GroundBlock.kind_of(q) == id:
+			q["size"][1] = tall
+			map["pieces"][m] = _cleaned_piece(q)
+			_refresh_piece(m)
+	if other.call(was):
 		var sz := MapData.vec(piece(selected)["size"])
-		sz.y = (GroundBlock.DEFAULT_SIZES.get(id, Vector3(4, 0.3, 4)) as Vector3).y
+		sz.y = tall
 		set_value(selected, "size", sz, "look")
 
 

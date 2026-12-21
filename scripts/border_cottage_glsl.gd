@@ -45,7 +45,9 @@ void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	if (int(bmode) == 10) {   // washing: the hem stirs, the line does not
 		float t = TIME * 1.5 + UV2.x * 2.0 + dot(wp.xz, vec2(0.7, 0.4));
-		VERTEX += vec3(0.25, 0.0, 1.0) * (sin(t) + 0.4 * sin(t * 2.3 + UV.x * 4.0)) * 0.05 * UV2.y;
+		vec3 off = normalize(vec3(NORMAL.x, 0.0, NORMAL.z) + vec3(0.0, 0.0, 1e-4));   // (out of the cloth, both its sides the same way, however the row bends)
+		off *= dot(off, vec3(0.25, 0.0, 1.0)) < 0.0 ? -1.0 : 1.0;
+		VERTEX += off * (sin(t) + 0.4 * sin(t * 2.3 + UV.x * 4.0)) * 0.05 * UV2.y;
 	}
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }

@@ -2786,6 +2786,7 @@ static func _spot(rng: RandomNumberGenerator, hx: float, hz: float, r: float, ta
 # looks the same, on every screen. One box to bump into, the size of the block.
 
 static var _edge_cache := {}     # kind|size|colour|quality -> parts
+const EDGES_KEPT := 400          # (the oldest go first: one pulled about in Creative is built anew at every step)
 static var _edge_meshes := {}    # name -> Mesh
 static var _edge_mats := {}      # name -> Material
 
@@ -2852,6 +2853,8 @@ static func _make_edging(root: Node3D, kind: String, size: Vector3, color: Color
 	if not bent.is_empty():
 		key += "|%s" % str(bent)
 	if not _edge_cache.has(key):
+		while _edge_cache.size() >= EDGES_KEPT:
+			_edge_cache.erase(_edge_cache.keys()[0])
 		_edge_cache[key] = _build_edging(kind, size, color, q, rough) if bent.is_empty() else RunBend.warp_parts(kind, _build_edging(kind, size, color, q, rough, true), bent)
 	_add_parts(root, _edge_cache[key])
 	if kind in SOFT:

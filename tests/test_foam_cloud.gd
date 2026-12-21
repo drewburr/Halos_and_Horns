@@ -333,6 +333,31 @@ func _run() -> void:
 	# building together: the host refuses one too many, and takes a change to one that is there
 	var net = load("res://scripts/net_game.gd").new()
 	net.main = main
+	# Ctrl + wheel goes through the kinds of ground without cutting a big block down to a cloud's size
+	ed.place("ground:grass", Vector3(40, 0, 40))
+	ed.set_value(ed.selected, "size", Vector3(40, 0.3, 40))
+	var whole: Array = (ed.piece(ed.selected)["size"] as Array).duplicate()
+	var soft_seen := 0
+	for i in 12:
+		ed.cycle_look(-1)
+		soft_seen += 1 if GroundBlock.kind_of(ed.piece(ed.selected)) in GroundBlock.SOFT else 0
+	for i in 12:
+		ed.cycle_look(1)
+	check(soft_seen == 0 and ed.piece(ed.selected)["size"] == whole and GroundBlock.kind_of(ed.piece(ed.selected)) == "grass", "the wheel goes past foam and clouds, and a big lawn stays as big (%s)" % [ed.piece(ed.selected)["size"]])
+	ed.delete_selected()
+	# a foam corner pulled further than foam may be: held to it, and still joined on
+	ed.place("ground:foam_suds", Vector3(60, 0, 60))
+	ed.set_value(ed.selected, "size", Vector3(6, 0.3, 2))
+	var first: String = ed.piece(ed.selected)["id"]
+	var before_pull: int = ed.map["pieces"].size()
+	ed.pull_tab(2, 1)
+	ed.drag_update(Vector3(63, 30, 100), Vector3.DOWN, Vector2.ZERO)
+	ed._end_drag(true)
+	check(ed.map["pieces"].size() == before_pull + 1, "(a corner was pulled)")
+	var f0: Dictionary = ed.piece(ed.index_of(first))
+	var f1: Dictionary = ed.map["pieces"][-1]
+	var edge_: float = float(f1["pos"][2]) - float(f1["size"][2]) * 0.5 - (float(f0["pos"][2]) + float(f0["size"][2]) * 0.5)
+	check(absf(edge_) < 0.02 and float(f1["size"][2]) == FoamBank.BIGGEST.x, "a corner pulled too far is held to foam's longest and still meets the first (gap %.3f m, %s)" % [edge_, f1["size"]])
 	var extra: Dictionary = MapData.clean_piece(_piece("cloud_white", [6, 2, 3], {"id": "zz1"}))
 	check(net._build_check(2, {"o": "put", "id": "zz1", "p": extra}).is_empty(), "building together, the host refuses a cloud too many")
 	var same: Dictionary = ed.piece(ed.index_of(cid)).duplicate(true)

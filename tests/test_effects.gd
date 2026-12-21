@@ -513,6 +513,18 @@ func _run() -> void:
 			return out
 		var rs := Vector3(20, 7.5, 6)
 		var as_was: Array = solid.call(GroundBlock.make("border_houses", rs))
+		# (a run-down row's lamps have a number each off the same dice as everything broken: alike means all of it is)
+		var lamps := func(q: int) -> Dictionary:
+			var out := {}
+			for e: Array in GroundBlock._build_edging("border_houses", Vector3(150, rs.y, rs.z), Color.WHITE, q, true):
+				if e[0] is ArrayMesh:
+					for c: Color in e[0].surface_get_arrays(0)[Mesh.ARRAY_COLOR]:
+						if int(c.a * 16.0) == 15:
+							out[c.to_html()] = true
+			return out
+		var lamps_low: Dictionary = lamps.call(0)
+		var lamps_high: Dictionary = lamps.call(2)
+		check(lamps_low.size() > 2 and lamps_low.has_all(lamps_high.keys()) and lamps_high.size() == lamps_low.size(), "a rough row is broken the same way whatever the graphics (%d lamps, %d)" % [lamps_low.size(), lamps_high.size()])
 		check(as_was.size() == 1 and solid.call(GroundBlock.make("border_houses", rs, Color.WHITE, 0, true)) == as_was and solid.call(GroundBlock.make("border_cottages", rs)) == as_was
 				and solid.call(GroundBlock.make("border_cottages", rs, Color.WHITE, 0, true)) == as_was, "all four rows are solid just as the house backs are: one box, end to end")
 		var ri: int = ed.place("model:city/road_straight", Vector3(10, 0, 3))

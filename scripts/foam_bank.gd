@@ -157,7 +157,7 @@ static func _mound(a: Dictionary, g: Dictionary) -> void:
 			a["n"].append(n)
 			a["uv"].append(Vector2(x, z))
 			a["uv2"].append(Vector2(-1.0, 0.0))
-			a["c"].append(Color(clampf(hc.y, 0.0, 1.0), clampf(hc.x / s.y, 0.0, 1.0), 0, 1))
+			a["c"].append(Color(clampf(hc.y, 0.0, 1.0), clampf(hc.x / s.y, 0.0, 1.0), clampf(s.y, 0.0, 1.0), 1))
 	for j in nz:
 		for i in nx:
 			var q := [j * (nx + 1) + i, j * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i]
@@ -209,7 +209,7 @@ static func _beads(a: Dictionary, g: Dictionary, rng: RandomNumberGenerator, d: 
 				a["n"].append(n)
 				a["uv"].append([Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)][k])
 				a["uv2"].append(Vector2(r, seed))
-				a["c"].append(Color(clampf(hc.y, 0.0, 1.0), clampf(hc.x / s.y, 0.0, 1.0), 0, 1))
+				a["c"].append(Color(clampf(hc.y, 0.0, 1.0), clampf(hc.x / s.y, 0.0, 1.0), clampf(s.y, 0.0, 1.0), 1))
 			for k in [0, 2, 1, 0, 3, 2]:
 				a["i"].append(at + k)
 			break
@@ -258,8 +258,9 @@ varying vec3 lay;           // which way the pile faces here, in its own turn
 varying vec2 cover;          // how thick the foam is here, how high up the pile
 
 // the whole pile heaves a little, slowly (the same for the mound and what sits on it)
-float heave(vec3 p) {
-	return 1.0 + moving * 0.025 * (sin(TIME * 0.9 + p.x * 3.1) + sin(TIME * 0.7 - p.z * 4.3 + p.x));
+// (metres up; `tall`: how high the foam is there, for on a slope VERTEX.y holds the lie of the land as well)
+float heave(vec3 p, float tall) {
+	return tall * moving * 0.025 * (sin(TIME * 0.9 + p.x * 3.1) + sin(TIME * 0.7 - p.z * 4.3 + p.x));
 }
 // the colours of a thin film: light bounced off its two faces, some wavelengths cancelling (thick in 0.1 microns)
 vec3 rainbow(float thick) {
@@ -269,13 +270,13 @@ vec3 rainbow(float thick) {
 
 const _BUBBLE_VERTEX := """
 	// a bubble: swells from nothing, sits, and pops (a last quick swell), each on its own clock
-	float r = UV2.x;
+	float r = UV2.x * length(MODEL_MATRIX[0].xyz);   // (a waterfall can be made bigger or smaller)
 	float clock = TIME / (period * (0.6 + 0.8 * fract(UV2.y * 7.31))) + UV2.y;
 	float life = moving > 0.5 ? fract(clock) : 0.5;
 	float grown = 1.0 - pow(1.0 - min(life / 0.6, 1.0), 3.0);
 	r *= grown * (0.92 + 0.08 * life) * (1.0 + 0.16 * smoothstep(0.975, 1.0, life));
 	vec3 slide = NORMAL * 0.0 + vec3(NORMAL.x * 0.6, 0.0, 1.0 + NORMAL.z * 0.6) * drift * (life - 0.5) * moving * COLOR.r;
-	vec3 centre = VERTEX * vec3(1.0, heave(VERTEX), 1.0) + slide;
+	vec3 centre = VERTEX + vec3(0.0, heave(VERTEX, COLOR.g * COLOR.b), 0.0) + slide;
 	centre.y -= max(slide.z, 0.0) * 0.25;
 	vec3 vc = (MODELVIEW_MATRIX * vec4(centre, 1.0)).xyz;
 	// never under a pixel or so across: far beads would twinkle
@@ -333,7 +334,7 @@ void vertex() {
 		spot = UV;
 		place = VERTEX;
 		lay = NORMAL;
-		VERTEX.y *= heave(VERTEX);
+		VERTEX.y += heave(VERTEX, COLOR.g * COLOR.b);
 		VERTEX = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 		NORMAL = normalize((MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	} else {

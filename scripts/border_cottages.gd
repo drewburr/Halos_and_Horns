@@ -813,11 +813,15 @@ static func parts(len: float, tall: float, thick: float, base: Color, own: bool,
 	out.append([b.mesh(), material(("low" if q == 0 else "full") + (" rough" if rough else "")), shadow, Transform3D(turn, Vector3.ZERO)])
 	if not webs.is_empty() and q > 0:
 		var Cobweb = load("res://scripts/cobweb.gd")
-		var kit := Webs.new()
+		var kits := {}   # (a mesh per length of the row, so each fades on its own distance)
 		for e: Array in webs:
-			Cobweb.web(kit, e[0], e[1], e[2], e[3], e[4], e[5])
-		kit.s.generate_normals()
-		out.append([kit.s.commit(), Cobweb.material(), GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, Transform3D(turn, Vector3.ZERO), 30.0])
+			var at := floori((e[0] as Vector3).x / WB.CHUNK)
+			if not kits.has(at):
+				kits[at] = Webs.new()
+			Cobweb.web(kits[at], e[0], e[1], e[2], e[3], e[4], e[5])
+		for kit: Webs in kits.values():
+			kit.s.generate_normals()
+			out.append([kit.s.commit(), Cobweb.material(), GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, Transform3D(turn, Vector3.ZERO), 30.0])
 	WB._cards(out, Flora.shoot(0.24), Flora.material(), shadow, leaf.map(func(e: Array) -> Transform3D: return e[0]), leaf.map(func(e: Array) -> Color: return e[1]), len, turn)
 	WB._cards(out, Flora.bed_flower("daisy"), Flora.material(), shadow, bloom.map(func(e: Array) -> Transform3D: return e[0]), bloom.map(func(e: Array) -> Color: return e[1]), len, turn)
 	return out
@@ -845,6 +849,7 @@ static func _dice(r: RandomNumberGenerator) -> RandomNumberGenerator:
 
 static func _cottage(b: B, x0: float, x1: float, tall: float, thick: float, base: Color, own: bool, r: RandomNumberGenerator, q: int, rough: bool, r2: RandomNumberGenerator, last: Dictionary, leaf: Array, bloom: Array, webs: Array) -> void:
 	var from := b.v.size()
+	var webs_from := webs.size()
 	var uw := x1 - x0
 	var xm := (x0 + x1) * 0.5
 	var zf := -thick * 0.5
@@ -901,6 +906,8 @@ static func _cottage(b: B, x0: float, x1: float, tall: float, thick: float, base
 	for i in bays:
 		use.append("win" if r.randf() < 0.78 else "")
 	var door := r.randi() % bays if r.randf() < 0.85 else -1
+	if bw < 1.1:   # (a very short row: no room for one)
+		door = -1
 	if door >= 0:
 		use[door] = "door"
 	if yard > 0.7 and not gable and r.randf() < 0.4:
@@ -1044,12 +1051,15 @@ static func _cottage(b: B, x0: float, x1: float, tall: float, thick: float, base
 		sag = r2.randf_range(0.3, 0.5) * clampf(uw / 5.0, 0.5, 1.1) * clampf(rise / 2.5, 0.2, 1.0)
 		tilt = r2.randf_range(0.02, 0.045) * (1.0 if r2.randf() < 0.5 else -1.0)
 		lean = -r2.randf_range(0.0, 0.03)
-	for i in range(from, b.v.size()):
-		var p := b.v[i]
+	var settle := func(p: Vector3) -> Vector3:
 		var t := clampf(((p.z - zf) / depth) if gable else ((p.x - x0) / uw), 0.0, 1.0)
 		p.y += tilt * (p.x - xm) * clampf(p.y / eaves, 0.0, 1.2) - sag * 4.0 * t * (1.0 - t) * smoothstep(eaves * 0.98, eaves + rise, p.y)
 		p.z += lean * maxf(p.y - 0.3, 0.0) * smoothstep(zf, zf + 0.5, p.z)
-		b.v[i] = p
+		return p
+	for i in range(from, b.v.size()):
+		b.v[i] = settle.call(b.v[i])
+	for i in range(webs_from, webs.size()):
+		webs[i][0] = settle.call(webs[i][0])
 	if yard < 0.6:
 		return
 	# --- the yard
@@ -1071,8 +1081,9 @@ static func _cottage(b: B, x0: float, x1: float, tall: float, thick: float, base
 		if r2.randf() < 0.6:
 			_wheel(b, Vector3(x0 + uw * r2.randf_range(0.25, 0.75), 0, zb + 0.55), 0.52, 0.42, r2, q)
 		_mud(b, Vector3(x0 + uw * r2.randf_range(0.3, 0.7), 0, zb + yard * 0.55), uw * 0.3, yard * 0.42, r2)
+		var rw := _dice(r2)   # (fewer of them on Low, and the next cottage is the same either way)
 		for i in (6 if q == 0 else 12):   # weeds along the foot of the wall and in the yard
-			Rough.weed(Vector3(r2.randf_range(x0 + 0.1, x1 - 0.1), -0.01, zb + (r2.randf_range(0.08, 0.2) if r2.randf() < 0.6 else r2.randf_range(0.2, yard - 0.1))), r2, q, leaf)
+			Rough.weed(Vector3(rw.randf_range(x0 + 0.1, x1 - 0.1), -0.01, zb + (rw.randf_range(0.08, 0.2) if rw.randf() < 0.6 else rw.randf_range(0.2, yard - 0.1))), rw, q, leaf)
 
 
 # Where a rough roof is through: one big hole in the middle of it, a small one low down.
