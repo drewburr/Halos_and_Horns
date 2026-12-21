@@ -7,7 +7,7 @@
 #     moustache joined round the mouth to the chin, the cheeks clean-shaven (beard_sd / beard_th, the same mask in
 #     SHADER; the skin itself pushed out where it grows, no shell);
 #   - two moods (`variant`): "kind" (the angel: an easy, even smile) and "smug" (the demon: one corner hitched well up,
-#     and an imp's pointed ears). Each is its own mesh and material (the caches are keyed by it).
+#     and an imp's long pointed ears; the same face and hair since Dec 20). Each is its own mesh and material (the caches are keyed by it).
 # Model space at rest, KayKit units, +Z his front, +X his left; skinned by tall_kit.gd's Bag.
 #
 #   add(sk, role, palette, variant)   the head, ears, neck and hair on the skeleton (palette overrides PALETTE keys)
@@ -52,7 +52,7 @@ const EYE_W := 0.0236
 const MOUTH_Y := -0.0715      # the closed mouth's line at its middle
 const MOUTH_W := 0.0305
 # The mouth's corners by variant: [his left drawn up by, his right]
-const GRINS := {"kind": [0.0034, 0.0026], "smug": [0.0096, -0.0006]}
+const GRINS := {"kind": [0.0034, 0.0026], "smug": [0.0132, -0.0012]}
 static var _v := "kind"       # the variant being built (set by every public entry before it builds)
 
 # The hairline by the angle round the head (0 the front, PI the back): a natural line across the forehead, a little
@@ -278,15 +278,9 @@ static func _mouth_z(p: Vector3) -> float:
 
 # ---------------- the hair ----------------
 
-# (Dec 14, Ted: "Trash-Talk Imp's hair should be shorter, but still well-kept") The "smug" variant's (gloat_imp.gd's) crop:
-# the taper at the sides and nape and the top each kept to this share of the angel's depth off the scalp, and his
-# swept-back locks lie lower (SMUG_LOCKS). The same shell, hairline and waves, so it is as tidy as the angel's, only
-# closer cut. The angel ("kind") is unchanged. (Since Dec 16 his colour is the angel's too.)
-const SMUG_HAIR := Vector2(0.9, 0.65)    # (Dec 16: was 0.8, 0.5; with HAIR_PUFF, still shorter than the angel's)
 # (Dec 16, Ted: "slightly puffier hair" for both) the hair's depth off the skull, times this: x the taper at the sides and
-# nape, y the long top (both heads; the smug crop's SMUG_HAIR on top of it)
+# nape, y the long top (both heads)
 const HAIR_PUFF := Vector2(1.45, 1.8)
-const SMUG_LOCKS := 0.55
 
 # How much of the long top a direction is (1 the top and the front's long hair, 0 the taper at the sides and nape).
 # The same weight is in SHADER (top_w).
@@ -312,8 +306,6 @@ static func _cap_r(d: Vector3) -> Vector3:
 	var tw := _top_w(d, p.y, line)
 	top_v += 0.0026 * sin(d.z * 15.0 + d.x * 2.5 + 0.6) * smoothstep(0.35, 0.75, d.y)
 	var vol := lerpf(side_v, top_v, tw) * lerpf(HAIR_PUFF.x, HAIR_PUFF.y, tw)
-	if _v == "smug":
-		vol *= lerpf(SMUG_HAIR.x, SMUG_HAIR.y, tw)
 	vol *= 0.9 + 0.2 * K.noise2(az * 4.2 + (3.1 if d.x < 0.0 else 0.0), d.y * 5.5)
 	return p + d * lerpf(-0.005, vol, mm)
 
@@ -408,7 +400,7 @@ static func _lock(b, L: Array, pts: PackedVector3Array) -> void:
 		var rise := 0.0012 * exp(-pow((t - 0.16) / 0.16, 2.0)) + 0.0012 * (0.5 + 0.5 * sin(t * 9.0 + float(L[4]) * 6.0 + 1.2))
 		path.append(_over_shell(a, s0, t, back_len, rise))
 		ws.append(1.15 * w0 * (0.55 + 0.45 * smoothstep(0.0, 0.2, t)) * (1.0 - 0.9 * smoothstep(0.45, 1.0, t)))
-		hs.append((SMUG_LOCKS if _v == "smug" else 1.0) * 2.6 * h0 * pow(sin(PI * clampf(t * 0.92 + 0.06, 0.0, 1.0)), 0.7) * (1.0 - 0.6 * smoothstep(0.5, 1.0, t)))
+		hs.append(2.6 * h0 * pow(sin(PI * clampf(t * 0.92 + 0.06, 0.0, 1.0)), 0.7) * (1.0 - 0.6 * smoothstep(0.5, 1.0, t)))
 	var sides := 8
 	var up0: Vector3 = ((path[0] as Vector3) - DC).normalized()
 	b.sweep(path, up0, sides, func(i: int, j: int) -> Vector2:
@@ -524,6 +516,8 @@ static func _skin_mesh() -> ArrayMesh:
 	_cache["skin_pts" + _v] = pts
 	for s: float in [-1.0, 1.0]:
 		b.group()
+		if _v == "smug":
+			b.paint(Color(1, 1, 1, 0.85), P_SKIN)   # (skin all over: SHADER would paint hair on the points, up beside his head)
 		_ear(b, s)
 	# the neck, down into the torso's sheath (M.NECK), skinned chest-to-head as the figure's neck is (COLOR.a 0.5: plain
 	# skin in SHADER, so where the torso's sheath dives into it the two are one colour)
@@ -535,25 +529,32 @@ static func _skin_mesh() -> ArrayMesh:
 	return _cache["skin" + _v]
 
 
-# An ear: turned out and a little forward, the top leaning back; a rolled rim, a soft bowl, a lobe.
+# An ear: turned out and a little forward, the top leaning back; a rolled rim, a soft bowl, a lobe. The imp's ("smug")
+# runs on up, out and back to a point (IMP_EAR: how far, along the ear's own out / up / forward), long enough to stand
+# clear of his headset's cup (gloat_imp.gd CUP: Dec 20, Ted wants the points back, and the cup had hidden the short ones).
+const IMP_EAR := Vector3(0.062, 0.088, -0.062)
+
+
 static func _ear(b, s: float) -> void:
 	var c := DC + _f_ear() * Vector3(s, 1, 1)
 	var out := Vector3(s, 0.0, 0.3).normalized()
 	var up := Vector3(0.0, 1.0, -0.22).normalized()
 	up = (up - out * up.dot(out)).normalized()
 	var fwd := out.cross(up) * s
-	b.blob(c, 9, 12, func(d: Vector3) -> Vector3:
+	var smug := _v == "smug"
+	b.blob(c, 14 if smug else 9, 14 if smug else 12, func(d: Vector3) -> Vector3:
 		var u := d.x * s
 		var v := d.y
 		var w := d.z
 		var lobe := lerpf(0.76, 1.0, smoothstep(-0.9, 0.1, v))
-		var imp := 1.0 if _v == "smug" and v > 0.0 else 0.0
-		lobe *= 1.0 - 0.55 * imp * smoothstep(0.2, 1.0, v)
+		var imp := 1.0 if smug and v > 0.0 else 0.0
 		var rr := v * v + w * w
 		var bowl := 0.0056 * maxf(0.0, 1.0 - rr / 0.5) if u > 0.0 else 0.0
 		var rim := 0.0013 * exp(-pow((rr - 0.75) / 0.12, 2.0)) if u > 0.0 else 0.0
-		var tip := imp * pow(v, 3.0)
-		return out * (u * 0.012 - bowl + rim + 0.003 + 0.01 * tip) + up * (v * 0.03 + 0.024 * tip) + fwd * (w * 0.0175 * lobe - 0.012 * tip))
+		var tip := imp * pow(v, 1.8)
+		# (back first, then out: it comes up from behind the cup)
+		return out * (u * 0.012 - bowl + rim + 0.003 + IMP_EAR.x * imp * pow(v, 2.3)) + up * (v * 0.03 + IMP_EAR.y * tip) \
+				+ fwd * (w * 0.0175 * lobe + IMP_EAR.z * imp * pow(v, 1.2)))
 
 
 # ---------------- the material ----------------
@@ -973,6 +974,7 @@ void fragment() {
 	float fuzz = pw(1.0 - clamp(dot(nv, vv), 0.0, 1.0), 2.5);
 	vec3 q = rp - DC;
 	bool neck = vcol.a < 0.75;
+	bool ear_skin = vcol.a > 0.75 && vcol.a < 0.95;   // (the imp's long ears: no hair, no beard)
 	float hair_a = 0.0;
 	vec3 hair_c = vec3(0.0);
 	float shine = 0.0;
@@ -993,7 +995,7 @@ void fragment() {
 		}
 		// the stubble (on the head and the neck alike: one function of the rest position): a cool shadow in the skin
 		// that reads at a distance, fine dark hairs up close
-		float st = stubble(q);
+		float st = ear_skin ? 0.0 : stubble(q);
 		if (st > 0.0) {
 			c = mix(c, mix(c * vec3(0.85, 0.85, 0.9), stubble_col, 0.2), st * 0.68);
 			float k = 4200.0;
@@ -1005,14 +1007,14 @@ void fragment() {
 		}
 		// the scruffy beard over it (the skin pushed out there by beard_th)
 		vec4 bd = beard(rp, q);
-		if (bd.a > 0.0) {
+		if (bd.a > 0.0 && !ear_skin) {
 			c = mix(c, bd.rgb, bd.a);
 			rough = mix(rough, 0.7, bd.a);
 			spec = mix(spec, 0.2, bd.a);
 			rim = mix(rim, 0.35, bd.a);
 		}
 	}
-	if (part < 1.5 && !neck && q.y > -0.15) {
+	if (part < 1.5 && !neck && !ear_skin && q.y > -0.15) {
 		// the hair on the skin and the shell over it, painted the same
 		float wt;
 		float al;

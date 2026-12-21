@@ -1,7 +1,7 @@
 # The Trash-Talk Imp's crown, "horns_gloat" (gloat_imp.gd): two short glossy horns up through his headset's band,
 # each growing from a ring of rainbow light (the same slow hue cycle as his gear: colour moving, never flashing). Black
 # at the root warming to a deep red at the tips, ringed as they grow, sweeping up, a little out and back with the tips
-# turned forward a touch (cocky). Built on his own head (sysop_head.gd, "kind" since Dec 20: the roots sunk in his hair just in
+# turned forward a touch (cocky). Built on his own head (sysop_head.gd, "smug": the roots sunk in his hair just in
 # front of the band) and fitted to any other head the hull describes (scaled to its width, set on its top), as
 # fallen_paladin_head.gd's horns are. Model space, then the head bone's space (the crown rides a BoneAttachment3D).
 extends RefCounted
@@ -25,7 +25,7 @@ static func crown(hull: PackedVector3Array) -> Node3D:
 	mi.name = "Horns"
 	mi.mesh = horn_mesh()
 	mi.material_override = K.material("gloat_horns", SHADER)
-	var own := H.hull("kind")
+	var own := H.hull("smug")
 	var top0 := -INF
 	var hs0 := 0.0
 	for p in own:
@@ -47,7 +47,7 @@ static func crown(hull: PackedVector3Array) -> Node3D:
 static func horn_mesh() -> ArrayMesh:
 	if _cache.has("horns"):
 		return _cache["horns"]
-	H.hull("kind")
+	H.hull("smug")
 	var b := K.Bag.new()
 	b.use(K.HEAD)
 	var to_bone := K.space("head")
