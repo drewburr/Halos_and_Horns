@@ -6234,6 +6234,7 @@ func bump(thing: Node, push: Vector3, by: Node) -> void:
 # what keeps one where it is, whatever happens to it.
 const SETTLE_GAP := 0.06
 const SETTLE_FRAME_MS := 4.0   # (worked out a little each frame: a map with a hundred loose props doesn't stall)
+const SETTLE_FIRST_MS := 40.0  # (but a whole map's look starts with a longer go, so a stack hung in the air comes down at once)
 var HOOK_SPOTS: Array = []     # where the map's hooks hold things (world space; filled as the map loads)
 var _settling: RefCounted = null
 var _settle_next := []         # (asked for again while one was at work)
@@ -6274,6 +6275,8 @@ func _settle_props(near := Vector3.INF) -> void:
 	if was.is_empty():
 		return
 	s.budget_ms = SETTLE_FRAME_MS
+	if near == Vector3.INF:
+		s.first_ms = SETTLE_FIRST_MS
 	var sent := was.duplicate()   # (where each was last sent to: a prop that falls on again is told again, from there)
 	s.on_moved = func(i, m: Dictionary) -> void:
 		if not is_authority() or state not in [State.HIDING, State.HUNTING]:

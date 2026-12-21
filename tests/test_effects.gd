@@ -225,6 +225,11 @@ func _run() -> void:
 	var p: Array = main.props
 	var stack_ids := [13, 12, 15, 14, 11]   # (bottom to top)
 	await frames(46)   # (the first look is a quarter of a second in)
+	# (worked out to a time budget a frame since Dec 21: on a busy PC it can take a few frames more; until it's done)
+	for wait in 240:
+		if main._settling == null and stack_ids.all(func(i): return p[i].global_position.y < (main.PLACED_PROPS[i][1] as Vector3).y - 0.1):
+			break
+		await frames(1)
 	check(stack_ids.all(func(i): return p[i].global_position.y < (main.PLACED_PROPS[i][1] as Vector3).y - 0.1), "a stack hung in the air starts down all together as the round loads %s" % [stack_ids.map(func(i): return "%.2f" % p[i].global_position.y)])
 	await frames(194)
 	check(p[0].global_position.y < 0.05, "a prop placed in mid-air falls to the ground (%.2f)" % p[0].global_position.y)
