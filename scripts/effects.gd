@@ -1348,6 +1348,7 @@ class FlyFlames extends Node3D:
 	var _roots := FlameRoots.new()
 	var _nt := 0
 	var _spread := 0.0
+	var _trim := 1.0
 	var _rng := RandomNumberGenerator.new()
 	const LIFE := 0.55          # a flame's life, seconds
 	const SMOKE_LIFE := 1.2     # a puff's (black smoke)
@@ -1502,13 +1503,13 @@ class FlyFlames extends Node3D:
 		var turned := Basis(Quaternion(Vector3.DOWN, axis))
 		var hollow := _roots.ok and _roots.hollow
 		var long := clampf(at.y - gp.y + JET_LEN * 0.88, 0.8, 1.35)
-		_mm.set_instance_transform(0, inv * Transform3D(turned * Basis.from_scale(Vector3(JET_WIDE * lerpf(1.0, 0.8, _spread), long, JET_WIDE)), at) if _power > 0.01 and not hollow else NONE)
+		_mm.set_instance_transform(0, inv * Transform3D(turned * Basis.from_scale(Vector3(JET_WIDE * lerpf(1.0, 0.8, _spread) * _trim, long, JET_WIDE)), at) if _power > 0.01 and not hollow else NONE)
 		_mm.set_instance_custom_data(0, Color(_power, 0.37, clampf(_roots.wide / JET_WIDE, 0.3, 1.0) if _roots.ok else 0.6, 1.0))
 		# ...and the little flames that feed it, each rooted on the body itself, all leaning in to join it
 		var nt := _tongue_count()
 		var join := at + axis * long * 0.75
 		var t_len := FEET_LEN if hollow else TONGUE_LEN
-		var t_wide := clampf((FEET_AREA if hollow else TONGUE_AREA) * lerpf(1.0, 0.75 if hollow else 0.5, _spread) / (t_len * maxi(nt, 1)), 0.15, 0.42 if hollow else 0.3)
+		var t_wide := clampf((FEET_AREA if hollow else TONGUE_AREA) * lerpf(1.0, 0.75 if hollow else 0.5, _spread) / (t_len * maxi(nt, 1)), minf(0.15, 0.9 / maxi(nt, 1)), 0.42 if hollow else 0.3) * _trim
 		for i in _nt:
 			var here := _roots.ok and i < nt and _power > 0.01
 			if here:
@@ -1586,10 +1587,13 @@ class FlyFlames extends Node3D:
 			return
 		var b: Array = body_of.call()
 		_roots.follow(b[0] if is_instance_valid(b[0]) else null, b[1])
-		_roots.update(delta, _nt)
+		_roots.update(delta, _nt, global_position - Vector3.UP * 0.1)
 		# (spread out under a wide thing the same fire would show more of itself than in one heap: less of it there, so
 		# a big disguise is no easier to see flying than it was)
 		_spread = smoothstep(0.3, 1.3, _roots.wide) if _roots.ok else 0.0
+		_trim = _roots.trim if _roots.ok else 1.0   # (a disguise shows no more fire than it did: flame_roots.gd _trim)
+		if _roots.ok and str(b[1]) != "" and q >= 2:
+			_trim *= 0.94   # (High sheds more flames, all in the open now)
 
 	func _tongue_count() -> int:
 		return clampi(_roots.many, 1, _nt)
@@ -1630,7 +1634,9 @@ class FlyFlames extends Node3D:
 		elif MOTION.has(look):
 			f[2] *= MOTION[look][4]
 		f[4] = HEART_LIFE if heart else (SMOKE_LIFE if smoky else LIFE * _life_x()) * _rng.randf_range(0.85, 1.15)
-		f[5] = _rng.randf_range(0.85, 1.2) * lerpf(0.95, 0.7, _spread)
+		# (smaller under a disguise that used to hide them, but not once it is leaving them behind it, where nothing did)
+		var trail := smoothstep(1.5, 6.0, Vector2(_vel.x, _vel.z).length())
+		f[5] = _rng.randf_range(0.85, 1.2) * lerpf(lerpf(0.95, 0.7, _spread) * _trim, 0.9, trail)
 		f[6] = 1.0 if heart else 0.0
 
 

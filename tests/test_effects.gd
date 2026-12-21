@@ -134,7 +134,7 @@ func _run() -> void:
 		var rt = Roots.new()
 		rt.follow(pv, want)
 		rt.update(0.016, 6)
-		rooted[want] = [rt.ok, rt.many, rt.hollow, rt.centre, rt.wide, rt.spots.duplicate()]
+		rooted[want] = [rt.ok, rt.many, rt.hollow, rt.centre, rt.wide, rt.spots.duplicate(), rt.trim]
 		pv.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 2, 0))
 		for i in 120:
 			rt.update(0.016, 6)
@@ -145,8 +145,9 @@ func _run() -> void:
 		pv.free()
 	var tb: Array = rooted["dungeon/table_medium"]
 	var fl: Array = rooted["medieval/flag_blue"]
-	check(tb[0] and tb[1] == 4 and tb[2] and (tb[5] as PackedVector3Array)[0].y < 0.05, "flying as a table: a flame at each of its four feet, none in the empty middle (%s)" % [tb.slice(0, 3)])
+	check(tb[0] and tb[1] == 4 and tb[2] and (tb[5] as PackedVector3Array)[0].y < 0.05 and tb[6] > 0.7, "flying as a table: a flame at each of its four feet, none in the empty middle (%s)" % [tb.slice(0, 3)])
 	check(fl[0] and not fl[2] and fl[4] < 0.3 and absf((fl[3] as Vector3).z) > 0.5, "as a flag: from the foot of its pole, off to the side, not under its cloth (%s)" % [fl[3]])
+	check(rooted["barrel"][6] < 0.75 and fl[6] > 0.8, "a solid disguise, which used to hide half its fire, burns with less of it now, a bare pole with nearly all (%.2f, %.2f)" % [rooted["barrel"][6], fl[6]])
 	check(rooted.values().all(func(r): return r[-1]), "tipped over, from whatever is lowest then")
 
 	# ---- eyes in the hellish bushes, wings and halos in the holy ones (peepers.gd; Ted, Dec 20) ----
@@ -170,6 +171,11 @@ func _run() -> void:
 				told.append(kind)
 			pv.free()
 	check(told.is_empty(), "no potted plant, which a demon can be, ever has any %s" % [told])
+	for hk: String in ["hedge_tall_thorn", "hedge_tall_blossom"]:
+		var hedge: Node3D = load("res://scripts/ground_block.gd").make(hk, Vector3(6, 2.4, 0.9))
+		var has: bool = hedge.get_children().any(func(q): return q is MeshInstance3D and (q as MeshInstance3D).material_override == Peep.material())
+		check(has, "%s has them too" % hk)
+		hedge.free()
 	Graphics.quality = 0
 	var bare: Node3D = Plants.make("evil_bush_large")
 	check(bare.get_node_or_null("Peepers") == null and Peep.hedge_part(6.0, 2.4, 0.9, true, 0, Basis()).is_empty(), "none on Low graphics")

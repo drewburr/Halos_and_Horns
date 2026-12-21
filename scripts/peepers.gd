@@ -149,7 +149,7 @@ void vertex() {
 	float sz = UV2.x * big;
 	float stay = kind < 0.5 ? 4.2 : (kind < 1.5 ? 5.0 : 4.6);
 	float every = kind < 0.5 ? 19.0 : 27.0;
-	vec2 turn = pk_turn(TIME, sd, every, stay, kind < 0.5 ? mix(0.4, 0.9, night) : 0.7);
+	vec2 turn = pk_turn(TIME, sd, every, stay, kind < 0.5 ? mix(0.6, 0.95, night) : 0.8);
 	float u = turn.x;
 	vec3 at = VERTEX;
 	vec3 out_w = normalize(NORMAL);
@@ -290,21 +290,22 @@ static func round_bush(n: int, r: float, h: float, size: float, kinds: Array, de
 	return out
 
 
-# A tall hedge's (ground_block.gd's parts: [mesh, material, shadow, where, how far it is drawn]): one every couple of metres,
-# on each side by turns. `hell`: eyes, else wings and halos.
+# A tall hedge's (ground_block.gd's parts: [mesh, material, shadow, where, how far it is drawn]): eyes about every 0.85 m of
+# each side, wings and halos a little further apart, out among the tips of the leaves (in the green they were all but
+# hidden). `hell`: eyes, else wings and halos.
 static func hedge_part(len: float, tall: float, thick: float, hell: bool, q: int, turn: Basis) -> Array:
 	if q == 0:
 		return []
-	var n := clampi(int(len / 1.6), 2, 40)
+	var n := clampi(int(len / (0.42 if hell else 0.7)), 2, 80)   # (each pair of eyes is only out about a fifth of the time)
 	var spots := []
 	for i in n:
 		var side := 1.0 if i % 2 == 0 else -1.0
 		var x := (float(i) + 0.5 + 0.6 * (fposmod(i * 0.618, 1.0) - 0.5)) / n * len - len * 0.5
 		var y := lerpf(0.35, 0.85, fposmod(i * 0.38 + 0.2, 1.0)) * tall
 		if hell:
-			spots.append([Vector3(x, y, side * (thick * 0.5 + 0.01)), Vector3(0, 0.15, side), 0.24 + 0.08 * fposmod(i * 0.41, 1.0), EYES])
+			spots.append([Vector3(x, y, side * (thick * 0.5 + 0.1)), Vector3(0, 0.15, side), 0.24 + 0.08 * fposmod(i * 0.41, 1.0), EYES])
 		elif i % 2 == 0:
-			spots.append([Vector3(x, y, side * thick * 0.5), Vector3(0, 0.2, side), 0.3, WINGS])
+			spots.append([Vector3(x, y, side * (thick * 0.5 + 0.06)), Vector3(0, 0.2, side), 0.32, WINGS])
 		else:
-			spots.append([Vector3(x, tall, 0.0), Vector3(0, 1, side * 0.2), 0.32, HALO])
+			spots.append([Vector3(x, tall + 0.08, 0.0), Vector3(0, 1, side * 0.2), 0.32, HALO])
 	return [[mesh(spots), material(), GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, Transform3D(turn, Vector3.ZERO), RANGE + 8.0 + len * 0.5]]

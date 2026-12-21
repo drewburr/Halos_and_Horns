@@ -14,6 +14,8 @@ extends RefCounted
 const SAMPLES := 260          # points kept of one disguise's surface
 const TRIS := 1400            # triangles looked at, at most (spread evenly over the mesh)
 const TURN := 0.985           # it looks for the underside again once turned about 10 degrees
+const FILL := 0.87             # (measured: so much, in the open, shows as much light as the old fire)
+const FILL_FEW := 0.97        # (...from a narrow foot, or a few feet apart)
 const BONES := [["foot.l", "toes.l"], ["foot.r", "toes.r"]]
 
 static var _known := {}       # disguise -> its surface (in its own space), a PackedVector3Array
@@ -23,6 +25,7 @@ var centre := Vector3.ZERO            # the middle of what is lowest, in the wor
 var wide := 0.0                       # how far across what is lowest is, m
 var many := 0                         # how many of the spots are worth a flame (the rest lie close beside these)
 var hollow := false                   # nothing hangs down in the middle (a table, a chair): no one big flame there
+var trim := 1.0                       # how big the fire may be (a disguise may show no more of it than it did: _trim)
 var ok := false                       # false: nothing to go by (burn from the flier's origin)
 
 var _node: Node3D
@@ -62,8 +65,10 @@ func follow(node: Node3D, key: String) -> void:
 	_pts = _known[key]
 
 
-func update(delta: float, n: int) -> void:
+# `flier`: where the flier itself is, its feet (the old fire hung from there: _trim).
+func update(delta: float, n: int, flier := Vector3.INF) -> void:
 	ok = false
+	_flier = flier
 	if not is_instance_valid(_node) or not _node.is_inside_tree():
 		return
 	if is_instance_valid(_sk):
@@ -92,6 +97,7 @@ func _on_feet(n: int) -> void:
 		all += w
 	centre = sum / all
 	wide = 0.16
+	trim = 1.0
 	many = mini(n, 4)
 	hollow = false
 	for i in n:
@@ -127,6 +133,9 @@ func _on_underside(delta: float, n: int) -> void:
 var _to := PackedVector3Array()
 var _mid := Vector3.INF
 var _mid_to := Vector3.ZERO
+
+
+var _flier := Vector3.INF
 
 
 func _pick(b: Basis, n: int) -> void:
@@ -166,6 +175,8 @@ func _pick(b: Basis, n: int) -> void:
 		if p[i].y < feet and Vector2(p[i].x - mid.x, p[i].z - mid.z).length() < maxf(0.14, across * 0.45):
 			hollow = false
 			break
+	if not hollow and across > 0.4:   # (not right out at the rim of a wide thing: from above, it hid the old fire altogether)
+		keep = keep.filter(func(i): return Vector2(p[i].x - mid.x, p[i].z - mid.z).length() < maxf(across * 0.72, 0.3))
 	# spread out over it: each new spot is the one farthest from those already picked
 	var got := []
 	var best := INF
@@ -213,6 +224,65 @@ func _pick(b: Basis, n: int) -> void:
 		mid = b * _local[0]
 		wide = 0.1
 	_mid_to = inv * mid
+	trim = _trim(p, lo, hi, mid, PackedVector3Array(Array(_local).map(func(q): return b * q)))
+
+
+# How much of its size a disguise's fire may keep (Dec 20). The old fire hung from the disguise's middle, so a solid
+# thing (a barrel, a crate, a boulder) hid the hottest part of it inside itself; the fire that starts on its underside is
+# all in the open, and the same size would show angels up to 70% more. So: how much of each this thing hides, seen from
+# all round (from a little below to well above), worked out from its own surface, and the fire made smaller by the
+# difference. Once per disguise and way up (2 to 5 ms), kept. Checked by measuring light and lit pixels, old and new.
+const LOOKS_FROM := [Vector3(0.1, 0.1, 1.0), Vector3(1.0, 0.05, 0.1), Vector3(0.5, -0.3, 0.8), Vector3(-0.6, 0.35, 0.7),
+		Vector3(-1.0, 0.15, -0.3), Vector3(0.3, 0.35, -0.9)]
+static var _trims := {}       # disguise and way up -> trim
+
+
+func _trim(p: PackedVector3Array, lo: Vector3, hi: Vector3, mid: Vector3, at: PackedVector3Array) -> float:
+	var id := "%s|%d %d %d" % [_key, roundi(_down.x * 2.0), roundi(_down.y * 2.0), roundi(_down.z * 2.0)]
+	if _trims.has(id):
+		return _trims[id]
+	var from := _flier - _node.global_position if _flier.is_finite() else Vector3(0.0, lo.y, 0.0)
+	var was := []             # the old fire: [where, how much of its light], from the disguise's origin, 0.1 m up
+	var now := []
+	for k in 6:
+		was.append([from + Vector3(0.0, 0.25 - 0.2 * k, 0.0), [1.0, 1.2, 1.2, 1.0, 0.7, 0.4][k]])
+	if not hollow:
+		for k in 5:
+			now.append([Vector3(mid.x, mid.y - 0.05 - 0.2 * k, mid.z), [0.8, 1.2, 1.2, 0.9, 0.5][k]])
+	for i in mini(many, 6):
+		for k in 3:
+			now.append([at[i] - Vector3(0.0, 0.08 + 0.2 * k, 0.0), (1.4 if hollow else 0.35) / many])
+	var box := hi - lo
+	var long := box[box.max_axis_index()]
+	var broad := box.x + box.y + box.z - long - box[box.min_axis_index()]
+	var fat := clampf(sqrt(long * broad) * 0.085, 0.04, 0.22)   # (each point stands for this much of it)
+	var t := clampf((FILL_FEW if hollow or wide < 0.4 else FILL) * _seen(p, was, fat) / maxf(_seen(p, now, fat), 0.05), 0.4, 1.0)
+	_trims[id] = t
+	return t
+
+
+# The share of some fire's light that is seen past the disguise.
+static func _seen(p: PackedVector3Array, fire: Array, fat: float) -> float:
+	var got := 0.0
+	var all := 0.0
+	for v: Vector3 in LOOKS_FROM:
+		var d := v.normalized()
+		var side := d.cross(Vector3.UP).normalized() * 0.17
+		for f: Array in fire:
+			for s in 3:
+				var at: Vector3 = f[0] + side * (s - 1)
+				var w: float = f[1] * (1.0 if s == 1 else 0.6)
+				all += w
+				var shut := false
+				for q in p:
+					var r := q - at
+					var a := r.dot(d)
+					if a > 0.03 and r.length_squared() - a * a < fat * fat:
+						shut = true
+						break
+				if not shut:
+					got += w
+	return got / all
 
 
 # Points spread over everything drawn of `node`, in its own space.
