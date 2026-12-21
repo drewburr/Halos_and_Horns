@@ -749,6 +749,7 @@ class Preview extends SubViewportContainer:
 		if is_instance_valid(_next):
 			_next.queue_free()   # (a look clicked past before it was ready: its build is dropped if not started)
 		_next = BodyBuilder.body(role, outfit, 1.7, Callable(), true, spares)
+		_next.set("wings_open", true)   # (Ted, Dec 20: demons' wings out and open here, "so you can see what they're supposed to look like")
 		_stage.add_child(_next)
 		_next.rotation.y = _yaw
 		var ready := str(_next.get("pending")) == ""
