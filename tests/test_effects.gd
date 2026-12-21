@@ -332,12 +332,76 @@ func _run() -> void:
 	await frames(3)
 	check(player.possessed_type == "crate!", "a demon may take a fixed prop over, and still passes for a fixed one: bumping it gives nothing away (%s)" % player.possessed_type)
 	var took: Vector3 = player.global_position
+	# (Ted, Dec 21: "Hang until it moves". The real one stays in mid-air, so a demon who dropped out of it was found out)
+	var hung_at: Vector3 = main.PLACED_PROPS[20][1]
+	await frames(120)
+	check(player.hanging and player.global_position == hung_at, "...hanging in the air just where it was (%s)" % player.global_position)
+	player.rotation.y += 1.0
+	main.bump(player, Vector3(6, 0, 0), null)
+	await frames(30)
+	check(player.global_position == hung_at, "...looking round or being bumped doesn't bring it down")
 	player.test_input = {"dir": Vector2(0, -1), "run": true}
 	await frames(60)
 	player.test_input = {}
 	check(player.global_position.distance_to(took) > 1.0, "...walking off with it as usual (%.1f m)" % player.global_position.distance_to(took))
 	await frames(140)
 	check(p[21].global_position.y < 0.05 and absf(p[22].global_position.y - crate_h) < 0.05, "...and what stood on it comes down, still stacked (%.2f, %.2f)" % [p[21].global_position.y, p[22].global_position.y])
+	check(not player.hanging and player.global_position.y < 0.2, "...and once it has moved it falls and stands like any other (%.2f)" % player.global_position.y)
+
+	# keys still held from flying up to it don't count; letting go and pressing again does; what throws a demon still does
+	player.unpossess()
+	await frames(2)
+	for way: String in ["held", "fly", "jump", "pull"]:
+		player.global_position = Vector3(-12, 0.1, 15)
+		player.velocity = Vector3.ZERO
+		player.loadout["demon"] = ["possess", "fly"]
+		player.hatred = 100.0
+		player.test_input = {"dir": Vector2(0, -1), "fly": true} if way == "held" else {}
+		await frames(2)
+		player.become_possessed("crate!", Vector3(-12, 4.0, 18), 0.0, 23)
+		await frames(40)
+		var kept: bool = player.hanging and player.global_position == Vector3(-12, 4.0, 18)
+		match way:
+			"held":
+				player.test_input = {}
+				await frames(3)
+				kept = kept and player.hanging
+				player.test_input = {"dir": Vector2(0, -1)}
+			"fly":
+				player.test_input = {"fly": true}
+			"jump":
+				player.queue_jump()
+			"pull":
+				player.pull_to(Vector3(-12, 0.1, 24), 1.0)
+		await frames(20)
+		var off: Vector3 = player.global_position - Vector3(-12, 4.0, 18)
+		var right: bool = off.y > 0.1 if way == "fly" else (off.y < -0.1)
+		check(kept and not player.hanging and right, "...%s: hangs, then lets go (%s)" % [way, off])
+		player.test_input = {}
+		player.possessed_index = -1
+		player.unpossess()
+		await frames(2)
+	# a real one stays when what it stands on goes; so does a disguise
+	var stand := StaticBody3D.new()
+	var stand_box := CollisionShape3D.new()
+	stand_box.shape = BoxShape3D.new()
+	stand.add_child(stand_box)
+	main.world_root.add_child(stand)
+	stand.global_position = Vector3(-12, 0.5, 18)
+	await frames(2)
+	player.become_possessed("crate!", Vector3(-12, 1.0, 18), 0.0, 23)
+	await frames(20)
+	stand.free()
+	await frames(60)
+	check(player.global_position == Vector3(-12, 1.0, 18), "a demon in a fixed prop stays when what it stood on is gone, as the real one does (%s)" % player.global_position)
+	player.possessed_index = -1
+	player.unpossess()
+	player.become_possessed("crate", Vector3(-12, 3.0, 18), 0.0, 23)
+	await frames(90)
+	check(not player.hanging and player.global_position.y < 0.1, "...and in an ordinary prop left in the air they fall (%.2f)" % player.global_position.y)
+	player.possessed_index = -1
+	player.unpossess()
+	await frames(2)
 
 	# ---- the coin piles are scenery; two heaps of treasure ----
 	check(not PropLib.TYPES.has("dungeon/coin_stack_large") and Models.entry("dungeon/coin_stack_small")["kind"] == "structure" and PropLib.TYPES.has("dungeon/coin"),

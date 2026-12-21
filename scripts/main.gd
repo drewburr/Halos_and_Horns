@@ -5429,6 +5429,13 @@ func _authority_possess(user: Node3D, user_key: int, index: int) -> void:
 	print("[decider] a demon possessed a %s" % type_name)
 
 
+# Host: a demon still in the very spot of the Fixed in place prop they took over may hang there (player.gd `hanging`).
+func hangs_at(user_key: int, pos: Vector3) -> bool:
+	var i: int = _possessions.get(user_key, -1)
+	return i >= 0 and i < props.size() and is_instance_valid(props[i]) and PropLib.is_fixed(str(props[i].get_meta("prop_type", ""))) \
+			and props[i].global_position.distance_to(pos) < 0.1
+
+
 # Host / practice: may a demon (user_key) take this form? Not a type that only "can't be copied" props on the map
 # have (Sara, Dec 13), unless it is the prop they possess (possessing it is still allowed). A type with no prop of
 # its own on the map is left alone (as before).

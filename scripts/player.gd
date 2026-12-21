@@ -290,6 +290,7 @@ func _apply_trail() -> void:
 
 
 func _apply_form() -> void:
+	hanging = false
 	_rig = null
 	_tumble = Basis()
 	_tip_left = 0.0
@@ -678,6 +679,16 @@ func _physics_step(delta: float) -> void:
 		var shake := Skills.FEAR_SHAKE * delta
 		rotation.y += shake * (sin(tt * 5.3 + _fear_phase.x) + 0.6 * sin(tt * 11.7 + _fear_phase.y))
 		pivot.rotation.x = clampf(pivot.rotation.x + shake * 0.6 * (sin(tt * 6.1 + _fear_phase.y) + 0.5 * sin(tt * 13.3 + _fear_phase.x)), LOOK_DOWN, LOOK_UP)
+	if hanging:
+		# (let go for a key pressed since we took it over, or because something moved or shoved us)
+		_hang_walk = _hang_walk or input_dir == Vector2.ZERO
+		_hang_fly = _hang_fly or not want_fly
+		if (_hang_walk and input_dir != Vector2.ZERO) or want_jump or _jump_buffer > 0.0 or _pull_time > 0.0 or _rocket_burn > 0.0 \
+				or not velocity.is_zero_approx() or global_position.distance_to(_hang_at) > 0.01:
+			hanging = false
+		else:
+			input_dir = Vector2.ZERO
+			want_fly = want_fly and _hang_fly
 	_move_dir = input_dir
 	_steer_minion()
 	_settle_view(delta, input_dir)
@@ -693,6 +704,7 @@ func _physics_step(delta: float) -> void:
 		hatred = clampf(hatred, 0.0, HATRED_MAX)
 	else:
 		flying = false
+	hanging = hanging and not flying
 
 	# Walking speed is everything except the dash momentum riding on top of it.
 	var current := Vector2(velocity.x, velocity.z) - _momentum
@@ -730,7 +742,7 @@ func _physics_step(delta: float) -> void:
 			var thrust := FLY_THRUST * GameRules.f("fly_lift") * (FLY_CATCH_BOOST if velocity.y < 0.0 else 1.0)
 			velocity.y = minf(velocity.y + (thrust - g_fly) * delta, FLY_MAX_RISE * GameRules.f("fly_rise"))
 			_fall_speed = 0.0
-		elif not on_floor:
+		elif not on_floor and not hanging:
 			var g: float = gravity * tuning["gravity_scale"] * GameRules.f("gravity")
 			if velocity.y < 0.0:
 				g *= tuning["fall_multiplier"]   # fall faster than you rise: less floaty
@@ -804,6 +816,8 @@ func _physics_step(delta: float) -> void:
 	var pos_before := global_position
 	_face_home(delta, (test_input.get("run", false) if not test_input.is_empty() else Input.is_action_pressed("run")) and controls_ok(), input_dir)
 	_sync_shape()
+	if hanging:
+		velocity = Vector3.DOWN * 0.5   # (only to feel whether there's a floor or a ride under us)
 	var brush := _push_through(delta)
 	var pushed := velocity
 	move_and_slide()
@@ -811,6 +825,9 @@ func _physics_step(delta: float) -> void:
 		_try_step_up(pushed, delta)
 	velocity.x /= brush
 	velocity.z /= brush
+	if hanging:
+		global_position = _hang_at
+		velocity = Vector3.ZERO
 	_fit_to_gaps(delta, global_position - pos_before)
 	_note_struggle(delta, global_position - pos_before)
 	_ride_check()
@@ -827,7 +844,8 @@ func _physics_step(delta: float) -> void:
 		var under := get_world_3d().direct_space_state.intersect_ray(q)
 		_on_ice = not under.is_empty() and under["collider"] is Node and (under["collider"] as Node).is_in_group("ice")
 	_check_bumps(pushed)
-	_slide_off_heads()
+	if not hanging:   # (a real fixed prop doesn't slide off anybody)
+		_slide_off_heads()
 	_dash_grab = maxf(_dash_grab - delta, 0.0)
 	if role == "angel" and not is_on_floor() and is_on_wall() and (input_dir != Vector2.ZERO or _dash_grab > 0.0) and not frozen and _ladder.is_empty():
 		_try_ledge_grab()
@@ -1889,6 +1907,16 @@ func melee() -> bool:
 	return true
 
 
+# A prop marked Fixed in place stays where it is, even in mid-air, so a demon who takes one over does too, or it would
+# give them away (Ted, Dec 21: "Hang until it moves"). Nothing holds it up or pulls it down until they walk, jump or
+# fly, or something throws them; from then on they fall and move like any disguise. Keys already held as they took it
+# over (you may well have flown up to it) count only once they've been let go. The host allows it (main.hangs_at).
+var hanging := false
+var _hang_at := Vector3.ZERO
+var _hang_walk := false   # the walking keys have been let go since
+var _hang_fly := false    # ...and the flying key
+
+
 # The host / practice game approved a possession: we ARE that prop now, exactly
 # where it stood. No puff: possessing is meant to be sneaky.
 func become_possessed(type_name: String, pos: Vector3, yaw: float, index: int) -> void:
@@ -1898,6 +1926,14 @@ func become_possessed(type_name: String, pos: Vector3, yaw: float, index: int) -
 	global_position = pos
 	velocity = Vector3.ZERO
 	_apply_form()
+	if PropLib.is_fixed(type_name):
+		hanging = true
+		_hang_at = pos
+		_hang_walk = false
+		_hang_fly = false
+		_jump_buffer = 0.0
+		clear_dash()
+		_ride_on = _ride_at(pos + Vector3.UP * 0.2, 0.5)
 	# Keep looking where we were looking; only the prop keeps its own facing.
 	visual_root.rotation.y = wrapf(yaw - rotation.y, -PI, PI)
 	# And glide the camera over to the new prop instead of jumping there.

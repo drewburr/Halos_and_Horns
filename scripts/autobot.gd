@@ -189,9 +189,20 @@ func _physics_process(delta: float) -> void:
 			var pr: Node3D = main.props[i]
 			print("prop-rest %d %.2f %.2f %.2f up %.2f from %.2f" % [i, pr.global_position.x, pr.global_position.y, pr.global_position.z,
 					pr.global_basis.y.normalized().y, main.PLACED_PROPS[i][1].y])
+		for r in main.net.remotes.values():
+			if r.team == "demon" and r.form != "":
+				print("demon-rest %s %.2f %.2f %.2f" % [r.form, r.global_position.x, r.global_position.y, r.global_position.z])
 	if options.has("drop-probe") and main.role == "demon":
 		_drop_probe(delta, p)
 		return
+	if options.has("possess") and not _used.has("possess-at") and _role_time > 4.0:
+		# (tests/test_stack_net.sh: take over the map's prop number N, from wherever we are; the host checks how far)
+		_used["possess-at"] = true
+		var it: Node3D = main.props[int(options["possess"])]
+		p.skill_used.emit("possess", p.global_position, Vector3.FORWARD, it.global_position, int(options["possess"]))
+	if options.has("possess") and not _used.has("possess-report") and _role_time > float(options.get("report-props", "12")):
+		_used["possess-report"] = true
+		print("possessed-rest %s %.2f %.2f %.2f" % [p.possessed_type, p.global_position.x, p.global_position.y, p.global_position.z])
 	if options.has("walk-into") and _role_time > 4.0 and _role_time < 9.0:
 		# (tests/test_stack_net.sh: run at the map's prop number N, from here on our own legs, for five seconds)
 		var into: Node3D = main.props[int(options["walk-into"])]
