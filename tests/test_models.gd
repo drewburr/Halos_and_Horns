@@ -933,7 +933,7 @@ func _run() -> void:
 	var shown: Array = ed._palette_buttons.filter(func(e): return e[0].visible).map(func(e): return e[0].text.strip_edges())
 	check(shown.size() >= 2 and shown.all(func(t): return "coffin" in t.to_lower()), "the palette search finds coffins %s" % [shown])
 	ed._filter_palette("")
-	check(ed._palette_buttons.all(func(e): return e[0].visible), "...and clearing it shows everything again")
+	check(ed._palette_buttons.all(func(e): return e[0].visible or e[5] == "variant"), "...and clearing it shows everything again (variants fold back under their family row)")
 	# Categories (Ted's wife, Nov 27): her list, things in more than one where they fit, "Other" for the rest
 	var titles: Array = ed._palette_sections.map(func(s): return s[2])
 	var PC = load("res://scripts/palette_cats.gd")

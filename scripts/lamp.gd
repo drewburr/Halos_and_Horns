@@ -18,17 +18,19 @@ var light: Light3D
 var base := 1.0                 # its energy when on
 var sensor := true              # follows the daylight (false: always on)
 var flicker := 0.0              # flickers this many times a second (0: steady); above 2 a bad bulb that sags
+var bad_bulb := false           # sags now and then (a street light's bad bulb) at the pace `flicker` asks, up to MAX_RATE
 var _on := -1.0
 var _since_on := 99.0
 var _seed := 0
 var _rate := -1.0               # this lamp's own pace (changes a second; -1 until its first frame)
 
 
-func setup(l: Light3D, follow_daylight: bool, flicker_hz: float) -> void:
+func setup(l: Light3D, follow_daylight: bool, flicker_hz: float, bad := false) -> void:
 	light = l
 	base = l.light_energy
 	sensor = follow_daylight
 	flicker = flicker_hz
+	bad_bulb = bad or flicker_hz >= 2.0
 	add_child(l)
 
 
@@ -83,7 +85,7 @@ func _process(delta: float) -> void:
 		var pace := _rate * (0.8 + 0.4 * _noise(now * 0.05, 3))
 		var ft := now * pace + _u(_seed, 4) * 50.0
 		var v := _noise(ft, 5)
-		if flicker >= 2.0:
+		if bad_bulb:
 			# a bad bulb: mostly steady, now and then it sags to a dull glow and swells back
 			e *= 1.0 - 0.7 * smoothstep(0.55, 0.95, v)
 		else:
