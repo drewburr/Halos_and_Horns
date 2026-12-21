@@ -171,7 +171,31 @@ static func _walk_shut(space: PhysicsDirectSpaceState3D, shape: Shape3D, rel: Tr
 
 # Trapped: boxed in, and the walk can't get out.
 static func trapped(space: PhysicsDirectSpaceState3D, shape: Shape3D, rel: Transform3D, feet: Vector3, height: float, skip: Array = []) -> bool:
-	return boxed(space, feet + Vector3.UP * height * 0.5, skip) and _walk_shut(space, shape, rel, feet, skip)
+	return how_trapped(space, shape, rel, feet, height, skip) != FREE
+
+
+# FREE, in a ROOM (a person's walk can't get out of it: sure), or in a NOOK (no room for a person where it is, and its own
+# shape's coarse walk finds no way either: not sure at all). A prop on a shelf, under a table or behind a counter looks
+# just like the second (Dec 20: 18 of the 773 props Ted's and his wife's maps place stand in spots that did, so a demon
+# sitting there as one was "moved out" again and again): a nook only counts for somebody who is pushing to get out
+# (player.trying_to_get_out).
+# A shut door doesn't shut anybody in: it opens.
+enum { FREE, ROOM, NOOK }
+const DOORS_NEAR := 14.0
+
+
+static func how_trapped(space: PhysicsDirectSpaceState3D, shape: Shape3D, rel: Transform3D, feet: Vector3, height: float, skip: Array = []) -> int:
+	var open := skip.duplicate()
+	var tree := Engine.get_main_loop() as SceneTree
+	for d in (tree.get_nodes_in_group("door") if tree != null else []):
+		if (d as Node3D).global_position.distance_to(feet) < DOORS_NEAR:
+			for leaf in d.leaves:
+				open.append((leaf[0] as CollisionObject3D).get_rid())
+	if not boxed(space, feet + Vector3.UP * height * 0.5, open):
+		return FREE
+	if fits(space, probe(), PROBE_REL, feet, open):
+		return ROOM if shut_in(space, probe(), PROBE_REL, feet, open) else FREE
+	return NOOK if shut_in(space, shape, rel, feet, open) else FREE
 
 
 # The nearest spot round about `feet` where the body stands clear and isn't shut in; null if none within 12 m.

@@ -3723,9 +3723,14 @@ var _trap_still := Vector3(INF, INF, INF)
 var _trap_since := 0.0
 var _trap_left := 0.5
 var _trap_count := 0
+var _struggle_left := 0.0      # till our game may tell the host again that we're pushing and getting nowhere
 
 
 func _tick_trapped(delta: float) -> void:
+	_struggle_left -= delta
+	if net != null and _struggle_left <= 0.0 and player.trying_to_get_out():
+		_struggle_left = 1.0
+		net.on_local_struggle()
 	_trap_left -= delta
 	if mode != "practice" or _trap_left > 0.0 or not (state in [State.HIDING, State.HUNTING]) or not is_instance_valid(player) \
 			or not player.is_inside_tree() or player.linger_left > 0.0:
@@ -3744,7 +3749,8 @@ func _tick_trapped(delta: float) -> void:
 	if body.is_empty():
 		return
 	var space: PhysicsDirectSpaceState3D = player.get_world_3d().direct_space_state
-	if not Unstick.trapped(space, body[0], body[1], pos, body[2], [player.get_rid()]):
+	var how := Unstick.how_trapped(space, body[0], body[1], pos, body[2], [player.get_rid()])
+	if how == Unstick.FREE or (how == Unstick.NOOK and not player.trying_to_get_out()):
 		_trap_count = 0
 		_trap_since = t
 		return

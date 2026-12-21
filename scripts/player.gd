@@ -758,6 +758,7 @@ func _physics_step(delta: float) -> void:
 	if floored and not flying and is_on_wall() and Vector2(before_slide.x, before_slide.z).length() > 0.5:
 		_try_step_up(before_slide, delta)
 	_fit_to_gaps(delta, global_position - pos_before)
+	_note_struggle(delta, global_position - pos_before)
 	_ride_check()
 	# (stepping up pops us up a little: the camera and body catch up smoothly)
 	if _step_lift < 0.0:
@@ -1086,6 +1087,32 @@ func _sync_shape() -> void:
 	var xf := Transform3D(b, Vector3.UP * PropLib.half_tall(possessed_type, b))
 	if not shape_node.transform.is_equal_approx(xf):
 		shape_node.transform = xf
+
+
+# Pushing and getting nowhere (Dec 20): the moving keys held for STRUGGLE_FOR s, give or take a pause, with next to no
+# movement to show for it. Being moved out of a nook takes this (unstick.gd): somebody sitting still as a prop in one,
+# however tight, is hiding, not stuck.
+const STRUGGLE_FOR := 1.0
+const STRUGGLE_REST := 3.0
+var _struggled := 0.0
+var _struggle_rest := 0.0
+
+
+func trying_to_get_out() -> bool:
+	return _struggled >= STRUGGLE_FOR
+
+
+func _note_struggle(delta: float, moved: Vector3) -> void:
+	if _move_dir == Vector2.ZERO or frozen:
+		_struggle_rest += delta
+		if _struggle_rest > STRUGGLE_REST:
+			_struggled = 0.0
+		return
+	_struggle_rest = 0.0
+	if moved.length() < 0.6 * delta:   # (under 0.6 m/s)
+		_struggled = minf(_struggled + delta, STRUGGLE_FOR + 1.0)
+	else:
+		_struggled = maxf(_struggled - delta * 2.0, 0.0)
 
 
 func _fit_to_gaps(delta: float, moved: Vector3) -> void:

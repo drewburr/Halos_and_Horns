@@ -1514,6 +1514,7 @@ func c_state(pos: Vector3, yaw: float, form: String, flying: bool, sneaking := f
 # body (a disguise's real box), and sends nothing but the move to that player. Numbers are first guesses.
 const STUCK_LOOK := 0.5
 const STUCK_STILL := 3.0
+const STUCK_STRUGGLE := 6.0   # s: someone in a nook was pushing to get out this lately (their game says so: c_struggle)
 var _stuck_left := STUCK_LOOK
 var _stuck_turn := 0
 
@@ -1547,7 +1548,8 @@ func _check_trapped(delta: float) -> void:
 	if body.is_empty():
 		return
 	var space: PhysicsDirectSpaceState3D = main.get_viewport().world_3d.direct_space_state
-	if not Unstick.trapped(space, body[0], body[1], pos, body[2]):
+	var how := Unstick.how_trapped(space, body[0], body[1], pos, body[2])
+	if rec.get("loading", false) or how == Unstick.FREE or (how == Unstick.NOOK and t - float(rec.get("struggle_at", -100.0)) > STUCK_STRUGGLE):
 		rec["trap_count"] = 0
 		rec["trap_since"] = t   # (looked: not again for STUCK_STILL s)
 		return
@@ -1558,7 +1560,7 @@ func _check_trapped(delta: float) -> void:
 	var to = Unstick.way_out(space, body[0], body[1], pos)
 	if to == null:
 		to = main.rescue_spot(rec["role"])
-	print("[host] %s was shut inside something at %s: moved out to %s" % [rec["name"], _short(pos), _short(to)])
+	print("[host] %s was shut inside something at %s: moved out to %s (%s)" % [rec["name"], _short(pos), _short(to), "a closed room" if how == Unstick.ROOM else "wedged, and pushing"])
 	rec["trap_at"] = to
 	rec["trap_since"] = t
 	teleport_player(id, to)
@@ -1566,6 +1568,23 @@ func _check_trapped(delta: float) -> void:
 		main.unstuck_note()
 	else:
 		s_unstuck.rpc_id(id)
+
+
+# Our own keys are held and we're getting nowhere (player.trying_to_get_out): said now and then while it lasts. It only
+# makes the host look; the host decides.
+func on_local_struggle() -> void:
+	if is_host:
+		if peers.has(1):
+			peers[1]["struggle_at"] = now()
+	elif main.in_online_round():
+		c_struggle.rpc_id(1)
+
+
+@rpc("any_peer", "call_remote", "unreliable")
+func c_struggle() -> void:
+	var id := multiplayer.get_remote_sender_id()
+	if is_host and peers.has(id):
+		peers[id]["struggle_at"] = now()
 
 
 @rpc("authority", "call_remote", "reliable")

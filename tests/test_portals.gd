@@ -118,6 +118,7 @@ func _run() -> void:
 	# ---- room at the other side (Ted, Dec 17: "As a demon, I used a portal that clipped me into the blacksmith
 	# building (which has no entrance/exit) and I was just stuck there") ----
 	await _blacksmith_checks()
+	await _nook_checks()
 
 	# ---- Creative ----
 	main.open_editor()
@@ -148,6 +149,54 @@ func _run() -> void:
 
 const Unstick = preload("res://scripts/unstick.gd")
 const SMITH := Vector3(-12, 0, -12)
+
+
+# (Dec 20: "You were stuck inside something: moved you out" "even when she's just sitting there as a prop".) A demon that
+# possesses a cottage's own chest, plates and torch and sits still, right where they stand: tight, but nobody is stuck.
+func _nook_checks() -> void:
+	var pieces := [{"type": "building", "kind": "hell_cottage", "look": 1, "pos": [12.5, 0.033, 1.0], "rot": [0, 133, 0]},
+			{"type": "prop", "prop": "dungeon/chest", "scale": 0.45, "pos": [10.755, 0.183, -1.377], "rot": [0, 42, 0]},
+			{"type": "prop", "prop": "dungeon/table_medium", "scale": 0.95, "pos": [12.5, 0.183, 0.0]},
+			{"type": "prop", "prop": "dungeon/plate", "scale": 0.4, "pos": [12.0, 0.895, 0.5], "rot": [0, 15, 0]},
+			{"type": "prop", "prop": "dungeon/plate_stack", "scale": 0.5, "pos": [12.181, 0.896, -0.149]},
+			{"type": "prop", "prop": "dungeon/torch_lit", "scale": 0.35, "state": 1, "pos": [11.5, 1.671, -1.0]}]
+	main.load_map(MapData.clean({"pieces": pieces}))
+	main.role = "demon"
+	main.start_practice()
+	main.role = "demon"
+	main.start_round()
+	await frames(90)
+	var p = main.player
+	var tight := 0
+	var left_alone := 0
+	var tried := 0
+	var got_out := 0
+	for i in main.PLACED_PROPS.size():
+		var prop: Node3D = main.props[i]
+		p.test_input = {"jump": false}
+		p._struggled = 0.0
+		p.become_possessed(prop.get_meta("prop_type"), prop.global_position, prop.rotation.y, i)
+		prop.collision_layer = 0   # (possessed: the prop itself is gone from there)
+		await frames(40)
+		var at: Vector3 = p.global_position
+		var was_tight: bool = trapped_here(p)
+		await frames(420)
+		tight += 1 if was_tight else 0
+		tried += 1
+		left_alone += 1 if Vector2(p.global_position.x - at.x, p.global_position.z - at.z).length() < 0.5 else 0   # (it may settle)
+		if was_tight:
+			for k in 60:   # ...until a key is held down to get out, and nothing gives
+				p._struggled = 2.0
+				p._struggle_rest = 0.0
+				await frames(10)
+				if p.global_position.distance_to(at) > 1.0:
+					got_out += 1
+					break
+		prop.collision_layer = 1
+		p.unpossess()
+	check(left_alone == tried and tight > 0, "sitting still 7 s as each of a cottage's %d props, %d of them in spots that look like a trap: %d left alone" % [tried, tight, left_alone])
+	check(got_out == tight, "...and each of those is moved out once it is pushing to get out (%d of %d)" % [got_out, tight])
+	p.test_input = {}
 
 
 func trapped_here(p) -> bool:
