@@ -68,6 +68,15 @@ func _ray(from: Vector3, to: Vector3, mask: int) -> Dictionary:
 	return player.get_world_3d().direct_space_state.intersect_ray(q)
 
 
+# (hopping, as someone who is stuck would)
+func _walk(dir: Vector3, n: int) -> void:
+	for i in n:
+		player.pivot.rotation.y = wrapf(atan2(-dir.x, -dir.z) - player.rotation.y, -PI, PI)
+		player.test_input = {"dir": Vector2(0, -1), "jump": i % 30 == 5}
+		await physics_frame
+	player.test_input = {}
+
+
 func _run() -> void:
 	await frames(5)
 	main.start_practice()
@@ -157,6 +166,24 @@ func _run() -> void:
 			if y - thick < 1.4 or (y - thick < 1.75 and thick < 0.21):
 				low.append("%s %.2f" % [k, y - thick])
 	check(low.is_empty(), "nothing it adds hangs where a head might go by (%s)" % ", ".join(low.slice(0, 5)))
+	# ---- nobody is shut in by it (a moulding round the Demon School's turret held a demon for good, Dec 21; the whole hunt,
+	# beside every piece, is tools/free_roof_solids.gd) ----
+	var school: Node3D = HB.make("demon_school", 0)
+	main.world_root.add_child(school)
+	school.global_position = ORG
+	await frames(3)
+	for x: float in [-1.6, 1.6]:
+		player.global_position = ORG + Vector3(x, 11.9, 0)
+		player.velocity = Vector3.ZERO
+		await frames(10)
+		await _walk(Vector3(-signf(x), 0, 0), 50)
+		var was := player.global_position
+		var far := 0.0
+		for e in 8:
+			await _walk(Vector3(cos(TAU * e / 8.0), 0, sin(TAU * e / 8.0)), 40)
+			far = maxf(far, player.global_position.distance_to(was))
+		check(was.y - ORG.y > 10.5 and far > 1.0, "a demon who walks up to the Demon School's turret gets away again (%.2f m, from %.2f m up)" % [far, was.y - ORG.y])
+	school.queue_free()
 	check(SPOTS.size() >= 20, "every walk-in building looked at (%d)" % SPOTS.size())
 
 	print("\n%s: %d failure(s)" % ["ALL PASSED" if failures == 0 else "SOME FAILED", failures])

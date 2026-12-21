@@ -4,6 +4,7 @@
 # against its solid ones; what is flat enough to stand on, out of doors, over 2 m up and more than 4 cm above anything
 # solid is gathered into sloped rectangles. Run it again after changing a building's roof, and commit what it writes:
 #   godot --headless --fixed-fps 60 -s res://tools/make_roof_solids.gd          (-- --kinds=barn,shop for only those)
+# Then always run tools/free_roof_solids.gd (same --kinds): it takes out the few pieces that would shut someone in.
 # tests/test_eaves.gd says when it is out of date.
 extends SceneTree
 
@@ -216,9 +217,10 @@ func _joined(r: Array) -> bool:
 		if out.dot((a + b) * 0.5 - mid) < 0.0:
 			out = -out
 		for t in [0.1, 0.3, 0.5, 0.7, 0.9]:
-			var p := ORG + a.lerp(b, t) + Vector3.DOWN * 0.04 - out * 0.03
-			if not _ray(p, p + out * 0.2, 1).is_empty():
-				return true
+			for down: float in [0.04, 0.12, 0.22]:   # (a cornice may cap the wall it stands out from)
+				var p := ORG + a.lerp(b, t) + Vector3.DOWN * down - out * 0.03
+				if not _ray(p, p + out * 0.2, 1).is_empty():
+					return true
 	return false
 
 
@@ -235,7 +237,20 @@ func _slope(g: Dictionary, c: Vector2i, y: float, reach: int) -> Vector2:
 	return s
 
 
+static func unpack(data: String) -> Array:
+	var b := Marshalls.base64_to_raw(data)
+	var list := []
+	for i in range(0, b.size() - 17, 18):
+		var r := []
+		for k in 9:
+			r.append(b.decode_s16(i + k * 2) / 400.0)
+		list.append(r)
+	return list
+
+
 static func pack(list: Array) -> String:
+	if list.is_empty():
+		return ""
 	var b := PackedByteArray()
 	b.resize(list.size() * 18)
 	for i in list.size():
@@ -304,9 +319,13 @@ func _run() -> void:
 			for look in 4:
 				data["%s:%d" % [kind, look]] = packs[look]
 		print("ROOF %s: %s pieces" % [kind, counts])
+	write(data)
+	quit(0)
+
+
+static func write(data: Dictionary) -> void:
 	var src := FileAccess.get_file_as_string("res://scripts/roof_solids.gd").replace("\r\n", "\n")
-	var head := src.substr(0, src.find("const DATA := {"))
-	var out := head + "const DATA := {\n"
+	var out := src.substr(0, src.find("const DATA := {")) + "const DATA := {\n"
 	var names := data.keys()
 	names.sort()
 	for k: String in names:
@@ -316,4 +335,3 @@ func _run() -> void:
 	fa.store_string(out)
 	fa.close()
 	print("ROOF written: %d kB" % (out.length() / 1024))
-	quit(0)
