@@ -487,8 +487,9 @@ static func _add_grime(node: Node, look := 0, still := true) -> void:
 		var mi: MeshInstance3D = c
 		if mi.get_meta("no_grime", false):
 			continue   # (glass, brass, flames, lettering: dirt blotches over glass or a glow turn it to mud)
-		mi.material_overlay = grime_for(look, Color.WHITE, mi.get_meta("own_cracks", false), still)
-		mi.set_meta("grime", [look, still])
+		var lk := 1 if look == 0 and mi.get_meta("clean", false) else look   # (food, tableware, wax: fine_kit.gd: the blotches are for wood and stone)
+		mi.material_overlay = grime_for(lk, Color.WHITE, mi.get_meta("own_cracks", false), still)
+		mi.set_meta("grime", [lk, still])
 
 
 # Any structure in a chosen colour (Ted's wife, Nov 27: "give all structure blocks the ability to change their
