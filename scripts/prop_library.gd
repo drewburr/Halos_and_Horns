@@ -553,7 +553,7 @@ const ALL_ROUND := [
 		"restaurant/lid_large", "restaurant/plate", "restaurant/plate_dirty", "restaurant/plate_small",
 		"restaurant/pot_A", "restaurant/pot_A_stew", "restaurant/pot_B", "restaurant/pot_B_stew",
 		"restaurant/pot_large", "restaurant/table_round_A", "restaurant/table_round_A_small",
-		"restaurant/table_round_B",
+		"restaurant/table_round_B", "tool_nails",
 ]
 
 
