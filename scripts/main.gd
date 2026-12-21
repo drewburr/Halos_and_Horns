@@ -42,6 +42,7 @@ const Bodies = preload("res://scripts/bodies.gd")
 const BgTasks = preload("res://scripts/bg_tasks.gd")
 const OffMain = preload("res://scripts/off_main.gd")
 const MapCache = preload("res://scripts/map_cache.gd")
+const PropsAhead = preload("res://scripts/props_ahead.gd")
 const FirstDraw = preload("res://scripts/first_draw.gd")
 const Graphics = preload("res://scripts/graphics.gd")
 const Lamp = preload("res://scripts/lamp.gd")
@@ -584,6 +585,25 @@ func _map_work() -> void:
 	_free_made(made)   # (none left, unless the build was dropped)
 	if token != _map_token:
 		return
+	# The round's props, each kind once (props_ahead.gd): the map's own, those the next round will scatter (its seed is
+	# picked here instead of as it starts), and any other the scatter may ever bring if nobody is waiting.
+	_next_seed = randi()
+	var sure := PLACED_PROPS + _scattered(_next_seed)
+	for scatter in [false, true]:
+		var kinds := PropsAhead.left(sure, scatter)
+		while not kinds.is_empty() and not (scatter and _map_hurry):
+			if not _map_go:
+				await _map_tick
+			if token == _map_token:
+				var looks = await OffMain.run(PropsAhead.make.bind(kinds, 200), "round's props", true)
+				_ahead.append_array(looks if looks is Array else [])
+			if token != _map_token:
+				_free_ahead()
+				return
+	# Drawn once with the map as well (_draw_ahead) if this PC may not have their shaders yet: a new version, or a map
+	# mostly new to it. With them that takes a second behind the screen to save 0.07 s in the round.
+	if _map_screen == null or not (FirstDraw.fresh or MapCache.misses > MapCache.hits):
+		_free_ahead()
 	_map_later = ""
 	print("boot: map \"%s\" ready behind the menu (pieces %d ms, build %d ms; %d kinds from disk, %d kept there)" % [map_data["name"], t2 - t, Time.get_ticks_msec() - t2, MapCache.hits, MapCache.misses])
 	_read_editor()
@@ -595,6 +615,15 @@ func _read_editor() -> void:
 		await get_tree().create_timer(5.0).timeout
 	if _editor_gd == null and mode == "menu" and not _closing:
 		_editor_gd = load("res://scripts/editor.gd")
+
+
+var _ahead := []   # looks of the round's props, made by _map_work, waiting to be drawn once (_draw_ahead)
+
+func _free_ahead() -> void:
+	for n in _ahead:
+		if is_instance_valid(n):
+			n.free()
+	_ahead.clear()
 
 
 # The map drawn once behind the loading screen, a little at a time (first_draw.gd), in a small view from above: the round's
@@ -615,6 +644,12 @@ func _draw_ahead() -> void:
 	cam.rotation.x = -PI / 2
 	view.add_child(cam)
 	# (everything in the game's own world: the map, and the player, the weather and the rest that hang on this node)
+	var looks := Node3D.new()
+	looks.process_mode = Node.PROCESS_MODE_DISABLED
+	add_child(looks)
+	for i in _ahead.size():
+		_ahead[i].position = Vector3(i % 16 * 2.0 - 15.0, 20.0, i / 16 * 2.0 - 15.0)
+		looks.add_child(_ahead[i])
 	var all := get_children().filter(func(c): return c != title_screen and c != _map_screen)
 	for c in all:
 		FirstDraw.hide(c)
@@ -622,6 +657,8 @@ func _draw_ahead() -> void:
 	cam.current = true
 	await FirstDraw.reveal(all, view)
 	view.queue_free()
+	looks.queue_free()   # (and the looks in it)
+	_ahead.clear()
 
 
 # Practice and Host go through here: at once when the map is there, else behind the loading screen.
@@ -643,6 +680,7 @@ func _when_map_ready(go: Callable) -> void:
 			await get_tree().process_frame
 		if mode == "menu":
 			await _draw_ahead()
+		_free_ahead()
 		_map_hurry = false
 		_loading_up(false)
 		FxWarmup.under_screen = false
@@ -2018,7 +2056,28 @@ func _apply_own_look(tries := 0) -> void:
 var round_theme := "hunt"
 
 
+var _next_seed := 0   # the next practice round's, already picked (_map_work); 0: not
+
+# The kinds of props (and bots) a round with this seed scatters, [[kind], ...]: the same draws as _reset_round_props and
+# start_round, nothing made. Only to have them made ahead: a wrong guess would cost a moment, nothing else.
+func _scattered(seed_value: int) -> Array:
+	var was := [rng.seed, rng.state, used_spots]
+	rng.seed = seed_value
+	used_spots = []
+	var out := []
+	for i in PROP_COUNT + BOT_COUNT:
+		var t := PropLib.scatter_pick(rng)
+		_random_spot(_reach(t))
+		rng.randf_range(0, TAU)
+		out.append([t])
+	rng.seed = was[0]
+	rng.state = was[1]
+	used_spots = was[2]
+	return out
+
+
 func _reset_round_props(seed_value: int) -> void:
+	OffMain.wait()   # (props being made ahead for a map just left)
 	round_theme = ROUND_THEMES[absi(seed_value) % ROUND_THEMES.size()]
 	Models.TownFronts.TownWindows.set_round(seed_value)   # (each round a new night: other town windows lit)
 	if round_root:
@@ -3642,7 +3701,8 @@ func _apply_round_environment() -> void:
 
 
 func start_round() -> void:
-	_reset_round_props(randi())
+	_reset_round_props(_next_seed if _next_seed != 0 else randi())
+	_next_seed = 0
 	SetBonuses.set_active(SetBonuses.compute([[role, outfits[role]]]))   # (practice: only our own outfit wears a set)
 	_apply_round_environment()
 	Sfx.heal_bus(true)
@@ -3984,8 +4044,11 @@ func _process(delta: float) -> void:
 		_loading_up(false)   # (joined a game from behind the loading screen: physics at once)
 	preload("res://scripts/cache_guard.gd").tick()
 	# (looks never drawn on this PC get their first draw, unseen, only while nobody is playing: body_builder.gd)
-	Bodies.BodyBuilder.predraw_ok = state == State.LOBBY and _map_screen == null and not (editor != null and (editor.active() or editor.testing))
+	# (nor in an online lobby, Dec 21: each may hold a frame for a second or more, and a host's players hang on its frames)
+	Bodies.BodyBuilder.predraw_ok = mode == "menu" and state == State.LOBBY and _map_screen == null and not (editor != null and (editor.active() or editor.testing))
 	Bodies.BodyBuilder.set_round(_map_screen != null or mode in ["practice", "online"] and state != State.LOBBY)
+	if state == State.LOBBY and _map_screen == null and not map_pending() and mode in ["menu", "online"] and _map_can_wait():
+		PropsAhead.tick(PLACED_PROPS)
 	_tick_views()
 	if _blind_after_linger and player.linger_left <= 0.0:
 		_blind_after_linger = false

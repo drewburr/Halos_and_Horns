@@ -2,7 +2,8 @@
 # loading screen (main._map_work, Dec 20); with what map_cache.gd keeps on disk being written; with it read back; with only
 # half of it there; and with it damaged. Every node of the two worlds is compared in order: class, place, every
 # mesh's vertices, every collision shape, every MultiMesh, the materials' shaders and values, and the numbers the game
-# keeps about the map (keep-clear spots, props, shrine). Meshes are kept for the whole run once made, so each way is
+# keeps about the map (keep-clear spots, props, shrine). Then a round's props laid out on it, each kind made ahead or not
+# (props_ahead.gd, Dec 21). Meshes are kept for the whole run once made, so each way is
 # built in a game of its own (this script again, with --dump=).
 #   godot --headless -s res://tests/test_map_same.gd                    (a map of its own, hills and all)
 #   godot --headless -s res://tests/test_map_same.gd -- <map.json> ...  (these too)
@@ -11,6 +12,7 @@ extends SceneTree
 
 const MapData = preload("res://scripts/map_data.gd")
 const MapCache = preload("res://scripts/map_cache.gd")
+const PropsAhead = preload("res://scripts/props_ahead.gd")
 var DIR := "user://map_cache_test_%d/" % OS.get_process_id()
 
 var main: Node
@@ -50,6 +52,8 @@ func _own_map() -> Dictionary:
 	put.call({"type": "building", "kind": "ruin", "look": 2, "size": [1, 1, 1]})
 	put.call({"type": "bouncy_super"})
 	put.call({"type": "ground", "kind": "grass", "size": [6, 0.3, 6]})
+	for k in main.PropLib.scatter_names():   # (every kind of prop a round may have)
+		put.call({"type": "prop", "prop": k})
 	return m
 
 
@@ -141,6 +145,9 @@ func _dump(how: String, into: String, file: String) -> void:
 		while main.map_pending() and Time.get_ticks_msec() - t < 300000:
 			await process_frame
 			main.world_root.process_mode = Node.PROCESS_MODE_DISABLED
+	if how != "once":
+		for n: Node in PropsAhead.make(PropsAhead.left(main.PLACED_PROPS, true), 600000):   # (what the menus and the lobby do bit by bit)
+			n.free()
 	for i in 5:   # (the sky settles: the scenery takes its light from it)
 		await process_frame
 	var f := FileAccess.open(into, FileAccess.WRITE)
@@ -214,6 +221,10 @@ func _world() -> Array:
 	out.append("structures %s" % hash(var_to_str(main.structures)))
 	out.append("props %s" % hash(var_to_str(main.PLACED_PROPS)))
 	out.append("shrine %s" % main.SHRINE_POS)
+	main._reset_round_props(4321)
+	main.round_root.process_mode = Node.PROCESS_MODE_DISABLED
+	out.append("round's props %d" % main.props.size())
+	_node(main.round_root, "round", out)
 	return out
 
 
