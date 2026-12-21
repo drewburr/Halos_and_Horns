@@ -124,6 +124,31 @@ func _run() -> void:
 	check(marked.get_node_or_null("Marker") != null and (marked.get_node("Tag") as Label3D).text == "Music notes", "Creative's copy has a star and its name")
 	marked.free()
 
+	# ---- a flying demon's flames start on what is drawn (flame_roots.gd; Ted, Dec 20) ----
+	var Roots = load("res://scripts/flame_roots.gd")
+	var PL = load("res://scripts/prop_library.gd")
+	var rooted := {}
+	for want: String in ["dungeon/table_medium", "medieval/flag_blue", "barrel"]:
+		var pv: Node3D = PL.make_visual(want)
+		get_root().add_child(pv)
+		var rt = Roots.new()
+		rt.follow(pv, want)
+		rt.update(0.016, 6)
+		rooted[want] = [rt.ok, rt.many, rt.hollow, rt.centre, rt.wide, rt.spots.duplicate()]
+		pv.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 2, 0))
+		for i in 120:
+			rt.update(0.016, 6)
+		var lowest := INF
+		for q in Roots._known[want]:
+			lowest = minf(lowest, (pv.transform * q).y)
+		rooted[want].append(rt.ok and absf(rt.centre.y - lowest) < 0.06)
+		pv.free()
+	var tb: Array = rooted["dungeon/table_medium"]
+	var fl: Array = rooted["medieval/flag_blue"]
+	check(tb[0] and tb[1] == 4 and tb[2] and (tb[5] as PackedVector3Array)[0].y < 0.05, "flying as a table: a flame at each of its four feet, none in the empty middle (%s)" % [tb.slice(0, 3)])
+	check(fl[0] and not fl[2] and fl[4] < 0.3 and absf((fl[3] as Vector3).z) > 0.5, "as a flag: from the foot of its pole, off to the side, not under its cloth (%s)" % [fl[3]])
+	check(rooted.values().all(func(r): return r[-1]), "tipped over, from whatever is lowest then")
+
 	# ---- props fall, flop and roll off as the round starts ----
 	var pieces := [
 		prop("crate", [5, 3, 25]),                                        # 0 in mid-air
