@@ -89,6 +89,8 @@ func build() -> void:
 	sign.pixel_size = 0.01
 	sign.modulate = Color(1.0, 0.93, 0.7)
 	sign.position.y = 2.7
+	sign.render_priority = 6   # (read the same inside a walk-through cloud: cloud_bank.gd)
+	sign.outline_render_priority = 5
 	add_child(sign)
 
 	_voice = AudioStreamPlayer3D.new()

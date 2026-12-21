@@ -1,7 +1,7 @@
-# Pictures, frames and timings of the foam and cloud prototypes (foam_bank.gd, cloud_bank.gd), under the game's own
+# Pictures, frames and timings of foam and walk-through clouds (foam_bank.gd, cloud_bank.gd), under the game's own
 # sky and light. Hidden, like every tool that draws:
 #   tools\render_hidden.ps1 --fixed-fps 20 -s res://tools/foam_cloud_view.gd '--' --shots=falls_near,tub --out=E:/somewhere
-#   --shots=all, or a comma list of SHOTS below; --size=1280x720; --lite (Low graphics' version); --q=0..2
+#   --shots=all, or a comma list of SHOTS below; --size=1280x720; --q=0..2 (graphics quality)
 #   --frames=40 --every=2   a run of frames instead of one picture (for a moving one)
 #   --weather=fog --time=dusk   whatever graphics.gd knows
 #   --cost                  milliseconds a frame on this graphics card (add --gpu-index before -s to pick another)
@@ -9,8 +9,7 @@ extends SceneTree
 
 const Graphics = preload("res://scripts/graphics.gd")
 const Surfaces = preload("res://scripts/surfaces.gd")
-const Foam = preload("res://scripts/foam_bank.gd")
-const Cloud = preload("res://scripts/cloud_bank.gd")
+const GroundBlock = preload("res://scripts/ground_block.gd")
 const Waterfall = preload("res://scripts/waterfall.gd")
 const PropLib = preload("res://scripts/prop_library.gd")
 const Bodies = preload("res://scripts/bodies.gd")
@@ -36,13 +35,24 @@ const SHOTS := {
 	"check_bare": ["check_bare", Vector3(-0.4, 1.65, 7.6), Vector3(-0.2, 1.05, 0), 60.0],
 	"check_in": ["check", Vector3(-1.6, 1.6, -0.9), Vector3(2.0, 0.9, 0.2), 75.0],
 	"through": ["cloud_big", Vector3(-8.5, 1.6, 0.9), Vector3(0, 1.35, 0.3), 75.0],   # (with --frames: the camera walks through it)
+	# a demon and a barrel in the middle of a cloud, from 3, 10 and 30 m, drawn the same size
+	"hide_3": ["hide", Vector3(0, 1.5, 3), Vector3(0, 1.0, 0), 80.0],
+	"hide_10": ["hide", Vector3(0, 1.7, 10), Vector3(0, 1.0, 0), 26.0],
+	"hide_30": ["hide", Vector3(0, 3.0, 30), Vector3(0, 1.0, 0), 8.8],
+	"hide_end": ["hide", Vector3(10, 1.7, 1.0), Vector3(0, 1.0, 0), 26.0],
+	"hide_in": ["hide", Vector3(-3.3, 1.5, 0.2), Vector3(0, 1.0, 0), 80.0],
+	"hide_none": ["hide_none", Vector3(0, 1.7, 10), Vector3(0, 1.0, 0), 26.0],
+	"looks_all": ["looks_all", Vector3(0, 2.6, 10.5), Vector3(0, 0.7, 0), 60.0],
+	"falls_clear": ["falls0", Vector3(2.6, 1.7, 6.6), Vector3(0, 1.1, 1.0), 55.0],
+	"falls_glacier": ["falls1", Vector3(2.6, 1.7, 6.6), Vector3(0, 1.1, 1.0), 55.0],
+	"falls_heaven": ["falls2", Vector3(2.6, 1.7, 6.6), Vector3(0, 1.1, 1.0), 55.0],
+	"falls_lava": ["falls3", Vector3(2.6, 1.7, 6.6), Vector3(0, 1.1, 1.0), 55.0],
 	"walk": ["walk", Vector3(1.0, 1.65, 5.6), Vector3(0.0, 0.95, 0), 60.0],
 }
 
 var args := {}
 var world: Node3D
 var walker: Node3D = null
-var lite := false
 
 
 func _initialize() -> void:
@@ -53,7 +63,6 @@ func _initialize() -> void:
 
 
 func _go() -> void:
-	lite = args.has("lite")
 	Graphics.quality = int(args.get("q", "2"))
 	var wh := str(args.get("size", "1280x720")).split("x")
 	var vp := SubViewport.new()
@@ -141,42 +150,62 @@ func _scene(name: String) -> void:
 		"falls":
 			_ground()
 			_put(Waterfall.make("waterfall", 0))
-			_put(Foam.make("falls", Vector3(4.4, 0.3, 2.6), lite), Vector3(0, 0.05, Waterfall.fall_z(0.0) + 0.2))
+		"falls0", "falls1", "falls2", "falls3":
+			_ground()
+			var fall := Waterfall.make("waterfall", int(name.right(1)))
+			if args.has("nofoam"):   # (as it was before)
+				for part in ["Foam", "FoamBubbles"]:
+					if fall.has_node(part):
+						fall.get_node(part).free()
+			_put(fall)
+		"hide", "hide_none":
+			_ground()
+			if name == "hide":
+				_put(GroundBlock.make("cloud_" + str(args.get("look", "white")), Vector3(8.0, 2.6, 3.4)))
+			_person("demon", Vector3(-0.8, 0, 0), 180)
+			_put(PropLib.make_visual("barrel"), Vector3(0.8, 0, 0))
+		"looks_all":
+			_ground()
+			_put(GroundBlock.make("cloud_white", Vector3(4.2, 2.0, 2.6)), Vector3(-5.2, 0, -0.5))
+			_put(GroundBlock.make("cloud_sunset", Vector3(4.2, 2.0, 2.6)), Vector3(0, 0, -0.5))
+			_put(GroundBlock.make("cloud_storm", Vector3(4.2, 2.0, 2.6)), Vector3(5.2, 0, -0.5))
+			_put(GroundBlock.make("foam_falls", Vector3(3.6, 0.25, 1.4)), Vector3(-2.4, 0, 3.4))
+			_put(GroundBlock.make("foam_suds", Vector3(3.6, 0.4, 1.4)), Vector3(2.4, 0, 3.4))
 		"tub":
 			_ground("tile")
 			_tub(Vector3.ZERO)
-			_put(Foam.make("suds", Vector3(1.72, 0.27, 0.86), lite), Vector3(0, 0.52, 0))
+			_put(GroundBlock.make("foam_suds", Vector3(1.72, 0.27, 0.86)), Vector3(0, 0.52, 0))
 		"sink":
 			_ground("tile")
 			_put(Models.make_structure("restaurant/kitchencounter_sink") if Models.is_structure("restaurant/kitchencounter_sink") else Models.instance("restaurant/kitchencounter_sink"))
 			print("sink size ", Models.size("restaurant/kitchencounter_sink"))
-			_put(Foam.make("suds", Vector3(0.84, 0.17, 0.74), lite), Vector3(0, 0.88, 0.2))
+			_put(GroundBlock.make("foam_suds", Vector3(0.84, 0.17, 0.74)), Vector3(0, 0.88, 0.2))
 		"foam_sizes":
 			_ground()
 			_ground("water", Vector3(0, 0.02, 1.2), Vector2(9.6, 5.6))
-			_put(Foam.make("falls", Vector3(1.2, 0.25, 1.0), lite), Vector3(-3.9, 0.02, 2.9))
-			_put(Foam.make("falls", Vector3(6.4, 0.3, 1.2), lite), Vector3(1.0, 0.02, 2.9))
-			_put(Foam.make("suds", Vector3(1.2, 0.35, 1.0), lite), Vector3(-3.9, 0.02, 0.3))
-			_put(Foam.make("suds", Vector3(6.4, 0.45, 1.8), lite), Vector3(1.0, 0.02, 0.1))
+			_put(GroundBlock.make("foam_falls", Vector3(1.2, 0.25, 1.0)), Vector3(-3.9, 0.02, 2.9))
+			_put(GroundBlock.make("foam_falls", Vector3(6.4, 0.3, 1.2)), Vector3(1.0, 0.02, 2.9))
+			_put(GroundBlock.make("foam_suds", Vector3(1.2, 0.35, 1.0)), Vector3(-3.9, 0.02, 0.3))
+			_put(GroundBlock.make("foam_suds", Vector3(6.4, 0.45, 1.8)), Vector3(1.0, 0.02, 0.1))
 			_put(PropLib.make_visual("barrel"), Vector3(5.6, 0, 1.0))
 		"cloud":
 			_ground()
-			_put(Cloud.make("white", Vector3(5.0, 2.0, 2.6), lite))
+			_put(GroundBlock.make("cloud_white", Vector3(5.0, 2.0, 2.6)))
 			_put(PropLib.make_visual("barrel"), Vector3(3.6, 0, 1.2))
 		"cloud_sizes":
 			_ground()
-			_put(Cloud.make("white", Vector3(2.6, 1.3, 2.2), lite), Vector3(-7.2, 0, 3))
-			_put(Cloud.make("white", Vector3(4.5, 2.2, 3.0), lite), Vector3(-2.6, 0, 2.5))
-			_put(Cloud.make("white", Vector3(20.0, 2.2, 3.0), lite), Vector3(0, 0, -3.5))
+			_put(GroundBlock.make("cloud_white", Vector3(2.6, 1.3, 2.2)), Vector3(-7.2, 0, 3))
+			_put(GroundBlock.make("cloud_white", Vector3(4.5, 2.2, 3.0)), Vector3(-2.6, 0, 2.5))
+			_put(GroundBlock.make("cloud_white", Vector3(20.0, 2.2, 3.0)), Vector3(0, 0, -3.5))
 			_person("angel", Vector3(2.0, 0, 3.2), 200)
 		"cloud_looks":
 			_ground()
-			_put(Cloud.make("white", Vector3(4.2, 2.0, 2.6), lite), Vector3(-4.6, 0, 0))
-			_put(Cloud.make("sunset", Vector3(4.2, 2.0, 2.6), lite), Vector3(0, 0, 0))
-			_put(Cloud.make("storm", Vector3(4.2, 2.0, 2.6), lite), Vector3(4.6, 0, 0))
+			_put(GroundBlock.make("cloud_white", Vector3(4.2, 2.0, 2.6)), Vector3(-4.6, 0, 0))
+			_put(GroundBlock.make("cloud_sunset", Vector3(4.2, 2.0, 2.6)), Vector3(0, 0, 0))
+			_put(GroundBlock.make("cloud_storm", Vector3(4.2, 2.0, 2.6)), Vector3(4.6, 0, 0))
 		"cloud_big":
 			_ground()
-			_put(Cloud.make("white", Vector3(12.0, 2.6, 5.0), lite))
+			_put(GroundBlock.make("cloud_white", Vector3(12.0, 2.6, 5.0)))
 			_person("angel", Vector3(-1.6, 0, 0.0), 110)
 			_put(PropLib.make_visual("barrel"), Vector3(0.6, 0, -1.0))
 			_put(PropLib.make_visual("barrel"), Vector3(9.0, 0, -2.0))
@@ -184,14 +213,14 @@ func _scene(name: String) -> void:
 			# the same angel and barrel: in front of the cloud, just inside, in its middle, and behind it
 			_ground()
 			if name == "check":
-				_put(Cloud.make("white", Vector3(14.0, 2.5, 3.4), lite))
+				_put(GroundBlock.make("cloud_white", Vector3(14.0, 2.5, 3.4)))
 			var z := [2.0, 0.75, 0.0, -2.1]
 			for i in 4:
 				_person("angel", Vector3(-5.0 + i * 3.0, 0, z[i]), 200)
 				_put(PropLib.make_visual("barrel"), Vector3(-4.0 + i * 3.0, 0, z[i]))
 		"walk":
 			_ground()
-			_put(Cloud.make("white", Vector3(6.0, 2.1, 2.8), lite))
+			_put(GroundBlock.make("cloud_white", Vector3(6.0, 2.1, 2.8)))
 			walker = _person("angel", Vector3(0.2, 0, 0.35), -90)
 
 
@@ -252,17 +281,23 @@ func _tub(at: Vector3) -> void:
 func _cost(vp: SubViewport, cam: Camera3D) -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
-	print("on ", RenderingServer.get_video_adapter_name(), " at ", vp.size, " quality ", Graphics.quality, " lite" if lite else "")
+	print("on ", RenderingServer.get_video_adapter_name(), " at ", vp.size, " quality ", Graphics.quality)
 	cam.fov = 75
 	var rows := [
-		["foam 2 x 1.2 m, from 3 m", func(): return Foam.make("suds", Vector3(2, 0.35, 1.2), lite), Vector3(0, 1.6, 3), Vector3(0, 0.1, 0)],
-		["foam falls 3.6 x 1.9 m, from 4 m", func(): return Foam.make("falls", Vector3(3.6, 0.3, 1.9), lite), Vector3(0, 1.6, 4), Vector3(0, 0.1, 0)],
-		["foam 12 x 3 m, from 5 m", func(): return Foam.make("suds", Vector3(12, 0.45, 3), lite), Vector3(0, 1.6, 5), Vector3(0, 0.1, 0)],
-		["foam 12 x 3 m, standing in it", func(): return Foam.make("suds", Vector3(12, 0.45, 3), lite), Vector3(-5, 1.6, 0), Vector3(-2.5, 0, 0)],
-		["cloud 5 x 2 x 2.6 m, from 8 m", func(): return Cloud.make("white", Vector3(5, 2, 2.6), lite), Vector3(0, 1.6, 8), Vector3(0, 1, 0)],
-		["cloud 20 x 2.2 x 3 m, from 8 m", func(): return Cloud.make("white", Vector3(20, 2.2, 3), lite), Vector3(0, 1.6, 8), Vector3(0, 1, 0)],
-		["cloud 20 x 2.2 x 3 m, inside it, full screen", func(): return Cloud.make("white", Vector3(20, 2.2, 3), lite), Vector3(-4, 1.2, 0), Vector3(5, 1.0, 0)],
+		["foam 2 x 1.2 m, from 3 m", func(): return GroundBlock.make("foam_suds", Vector3(2, 0.35, 1.2)), Vector3(0, 1.6, 3), Vector3(0, 0.1, 0)],
+		["foam falls 3.6 x 1.9 m, from 4 m", func(): return GroundBlock.make("foam_falls", Vector3(3.6, 0.3, 1.9)), Vector3(0, 1.6, 4), Vector3(0, 0.1, 0)],
+		["foam 12 x 3 m, from 5 m", func(): return GroundBlock.make("foam_suds", Vector3(12, 0.45, 3)), Vector3(0, 1.6, 5), Vector3(0, 0.1, 0)],
+		["foam 12 x 3 m, standing in it", func(): return GroundBlock.make("foam_suds", Vector3(12, 0.45, 3)), Vector3(-5, 1.6, 0), Vector3(-2.5, 0, 0)],
+		["cloud 5 x 2 x 2.6 m, from 8 m", func(): return GroundBlock.make("cloud_white", Vector3(5, 2, 2.6)), Vector3(0, 1.6, 8), Vector3(0, 1, 0)],
+		["cloud 20 x 2.2 x 3 m, from 8 m", func(): return GroundBlock.make("cloud_white", Vector3(20, 2.2, 3)), Vector3(0, 1.6, 8), Vector3(0, 1, 0)],
+		["cloud 20 x 2.2 x 3 m, inside it, full screen", func(): return GroundBlock.make("cloud_white", Vector3(20, 2.2, 3)), Vector3(-4, 1.2, 0), Vector3(5, 1.0, 0)],
 	]
+	rows.append(["three 20 m clouds in one spot, inside them", func():
+		var all := Node3D.new()
+		for i in 3:
+			var c := GroundBlock.make("cloud_white", Vector3(20, 2.2, 3 + i))
+			all.add_child(c)
+		return all, Vector3(-4, 1.2, 0), Vector3(5, 1.0, 0)])
 	_ground()
 	if args.has("only"):   # (just the rows with this in their name)
 		rows = rows.filter(func(r): return str(args["only"]) in r[0])
@@ -270,12 +305,13 @@ func _cost(vp: SubViewport, cam: Camera3D) -> void:
 		cam.position = r[2]
 		cam.look_at(r[3])
 		var bare := await _time(vp)
-		var n: MeshInstance3D = r[1].call()
-		if args.has("steps") and n.name == "Cloud":
-			(n.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("steps", int(args["steps"]))
+		var n: Node3D = r[1].call()
 		world.add_child(n)
 		var with := await _time(vp)
-		var tris: int = Foam.triangles(n) if n.name == "Foam" else 12
+		var tris := 0
+		for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+			for sf in mi.mesh.get_surface_count():
+				tris += (mi.mesh as ArrayMesh).surface_get_array_index_len(sf) / 3 if mi.mesh is ArrayMesh else 12
 		print("%s: %.2f ms (view alone %.2f), %d triangles" % [r[0], with - bare, bare, tris])
 		n.free()
 

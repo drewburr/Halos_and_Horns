@@ -58,6 +58,7 @@ const MATERIALS := [
 	["holy_houses", "_mats", "_mat"],
 	["holy_houses/lantern_kit", "_mats", "material"],
 	["evil_flora", "_mats", "material"],
+	["foam_bank", "_mats", "material"],
 ]
 # ...or there is one of it, and a function that gives it.
 const ONE_MATERIAL := [["ground_block", "_tufts_mat"], ["ground_block", "_plants_mat"], ["ground_block", "_flowers_mat"],

@@ -1,67 +1,76 @@
-# PROTOTYPE (not used by the game yet): a pile of foam you can stretch to any length and width.
-# Two looks: "falls" (the white, fine, drifting foam at the foot of a waterfall) and "suds" (soap bubbles in a sink).
+# Foam you can stretch to any length and width (Ground kinds "foam_falls" and "foam_suds": ground_block.gd's edgings), and
+# the foam at the foot of a waterfall (waterfall.gd). Walked through, never stood on.
+# Two looks: waterfall foam (white, fine, drifting) and soapsuds (glossy bubbles with a faint rainbow).
 #
-# One mesh, two materials:
-#   0 the solid part: a low lumpy mound whose fragment shader packs it with small bubbles, thinning at its rim to lace
+# Two meshes:
+#   the solid part: a low lumpy mound whose fragment shader packs it with small bubbles, thinning at its rim to lace
 #     and then to nothing; and on it a few hundred beads (a square each that the shader turns into a round bubble,
-#     writing its true depth, so beads that touch meet along a wall as real bubbles do).
-#   1 the big clear films (a square each, blended): a bright rim, a faint rainbow, almost nothing in the middle.
-# Everything moves in the vertex shader from TIME (each bubble swells, pops and starts again on its own clock). No
-# particles, no instance uniforms, no per-frame script. Placed from a seed of look and size: the same on every machine.
-# `lite` (Low graphics: no true depth for the beads, one size of small bubble) is the SAME mound and the same beads standing still, without the big films: it hides
-# as much as the moving one, to within a bubble.
+#     writing its true depth, so beads that touch meet along a wall as real bubbles do);
+#   the big clear films (a square each, blended): a bright rim, a faint rainbow, almost nothing in the middle.
+# Everything moves in the vertex shader from TIME (each bubble swells, pops and starts again on its own clock). Placed
+# from a seed of look and size: the same on every machine. On Low it is the SAME mound and the same beads standing still
+# (no true depth for the beads, one size of small bubble, no films): it hides as much as the moving one, to within a bubble.
 extends RefCounted
 
 const LOOKS := {
-	# cell: the small bubbles' width (m), finer: the smallest; bead: least and most radius; skew: how rare big ones are;
-	# beads, films: how many a square metre; lump: how uneven the top is
-	"falls": {"cell": 0.030, "bead": Vector2(0.007, 0.026), "skew": 3.4, "beads": 1000.0, "films": 10.0, "film": Vector2(0.02, 0.04),
+	# cell: the small bubbles' width (m); bead: least and most radius; skew: how rare big ones are;
+	# beads, films: how many a square metre; lump: how uneven the top is; stray: how ragged the outline is
+	"foam_falls": {"cell": 0.030, "bead": Vector2(0.007, 0.026), "skew": 3.4, "beads": 1000.0, "films": 10.0, "film": Vector2(0.02, 0.04),
 			"tint": Color(0.95, 0.98, 1.0), "sheen": 0.10, "drift": 0.16, "period": 4.5, "lump": 0.45, "gloss": 0.35, "full": 1.7, "stray": 0.24},
-	"suds": {"cell": 0.034, "bead": Vector2(0.006, 0.042), "skew": 3.6, "beads": 3600.0, "films": 90.0, "film": Vector2(0.022, 0.06),
+	"foam_suds": {"cell": 0.034, "bead": Vector2(0.006, 0.042), "skew": 3.6, "beads": 3600.0, "films": 90.0, "film": Vector2(0.022, 0.06),
 			"tint": Color(0.96, 0.975, 1.0), "sheen": 0.34, "drift": 0.0, "period": 11.0, "lump": 0.55, "gloss": 0.8, "full": 2.9, "stray": 0.12},
 }
 const MAX_BEADS := 6000
 const MAX_FILMS := 500
 const MAX_CELLS := 3200   # (squares in the mound's grid)
+const LEAST := Vector3(0.3, 0.04, 0.3)
+const BIGGEST := Vector3(24.0, 0.6, 12.0)   # its run, how high, how wide (it is solid to look at: deep foam would hide a prop whole)
 
 static var _shaders := {}
+static var _mats := {}    # "kind|part|low|colour" -> ShaderMaterial
 
 
-# size: x its length, y how high it piles, z its width (metres).
-static func make(look: String, size: Vector3, lite := false) -> MeshInstance3D:
-	var d: Dictionary = LOOKS[look]
+# Its parts, as ground_block.gd's edgings give theirs: [mesh, material, shadow, where]. size: x its run, y how high it
+# piles, z its width; `q` the graphics quality.
+static func parts(kind: String, size: Vector3, color: Color, q: int, turn := Basis()) -> Array:
+	var d: Dictionary = LOOKS[kind]
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([look, snappedf(size.x, 0.01), snappedf(size.y, 0.01), snappedf(size.z, 0.01)])
+	rng.seed = hash("%s|%.2f|%.2f|%.2f" % [kind, size.x, size.y, size.z])
 	var noise := FastNoiseLite.new()
 	noise.seed = rng.randi() % 100000
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	noise.fractal_octaves = 2
 	var g := {"size": size, "noise": noise, "lump": float(d["lump"]), "stray": float(d["stray"])}
-	var mesh := ArrayMesh.new()
+	var out := []
 	var a := _new_arrays()
 	_mound(a, g)
 	_beads(a, g, rng, d, false)
-	_commit(mesh, a)
-	mesh.surface_set_material(0, _mat("solid_low" if lite else "solid", SOLID.replace("shader_type spatial;", "shader_type spatial;\n#define LOW") if lite else SOLID, d, lite))
-	if not lite:
+	out.append(_part(a, kind, "solid", q, color, turn))
+	if q > 0:
 		var b := _new_arrays()
 		_beads(b, g, rng, d, true)
 		if not b["v"].is_empty():
-			_commit(mesh, b)
-			mesh.surface_set_material(1, _mat("film", FILM, d, lite))
-	mesh.custom_aabb = AABB(Vector3(-size.x * 0.5 - 0.2, -0.1, -size.z * 0.5 - 0.2), size + Vector3(0.4, 0.5, 0.4))
-	var mi := MeshInstance3D.new()
-	mi.name = "Foam"
-	mi.mesh = mesh
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return mi
+			out.append(_part(b, kind, "film", q, color, turn))
+	return out
 
 
-static func triangles(mi: MeshInstance3D) -> int:
-	var n := 0
-	for s in mi.mesh.get_surface_count():
-		n += mi.mesh.surface_get_array_index_len(s) / 3
-	return n
+static func _part(a: Dictionary, kind: String, part: String, q: int, color: Color, turn: Basis) -> Array:
+	var mesh := ArrayMesh.new()
+	_commit(mesh, a)
+	return [mesh, material("%s|%s|%d|%s" % [kind, part, 0 if q <= 0 else 1, color.to_html(false)]),
+			GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, Transform3D(turn, Vector3.ZERO)]
+
+
+# The size foam may have, whatever was asked for.
+static func fit(size: Vector3) -> Vector3:
+	var x := clampf(size.x, LEAST.x, BIGGEST.x)
+	var z := clampf(size.z, LEAST.z, BIGGEST.x)
+	if minf(x, z) > BIGGEST.z:
+		if x >= z:
+			z = BIGGEST.z
+		else:
+			x = BIGGEST.z
+	return Vector3(x, clampf(size.y, LEAST.y, BIGGEST.y), z)
 
 
 # How thick the foam is at (x, z): [height, cover]. Cover runs from 0 at the ragged outline to 1 well inside.
@@ -84,9 +93,23 @@ static func _at(g: Dictionary, x: float, z: float) -> Vector2:
 	return Vector2(maxf(h, 0.0) * smoothstep(0.0, 0.25, k) + 0.012, clampf(inside / minf(short * 0.5, 0.35), -0.2, 1.0))
 
 
-static func _normal(g: Dictionary, x: float, z: float) -> Vector3:
-	var e := 0.03
-	return Vector3(_at(g, x - e, z).x - _at(g, x + e, z).x, 2.0 * e, _at(g, x, z - e).x - _at(g, x, z + e).x).normalized()
+# The same read off the mound's own grid (far quicker: a tab pulled in Creative builds it again at every step), and the
+# way the pile faces there.
+static func _spot(g: Dictionary, x: float, z: float) -> Vector2:
+	var s: Vector3 = g["size"]
+	var nx: int = g["nx"]
+	var fx := clampf((x / s.x + 0.5) * nx, 0.0, nx - 0.001)
+	var fz := clampf((z / s.z + 0.5) * int(g["nz"]), 0.0, int(g["nz"]) - 0.001)
+	var i := int(fx)
+	var at := int(fz) * (nx + 1) + i
+	var hc: PackedVector2Array = g["grid"]
+	return hc[at].lerp(hc[at + 1], fx - i).lerp(hc[at + nx + 1].lerp(hc[at + nx + 2], fx - i), fz - int(fz))
+
+
+static func _facing(g: Dictionary, x: float, z: float) -> Vector3:
+	var hc := _spot(g, x, z)
+	var e := 0.04
+	return Vector3(_spot(g, x - e, z).x - _spot(g, x + e, z).x, 2.0 * e, _spot(g, x, z - e).x - _spot(g, x, z + e).x).normalized() if hc.y > 0.0 else Vector3.UP
 
 
 static func _new_arrays() -> Dictionary:
@@ -114,17 +137,22 @@ static func _mound(a: Dictionary, g: Dictionary) -> void:
 	var nz := maxi(ceili(s.z / step), 6)
 	var idx := PackedInt32Array()
 	idx.resize((nx + 1) * (nz + 1))
-	var cov := PackedFloat32Array()
-	cov.resize(idx.size())
+	var grid := PackedVector2Array()   # (height, cover)
+	grid.resize(idx.size())
+	for j in nz + 1:
+		for i in nx + 1:
+			grid[j * (nx + 1) + i] = _at(g, lerpf(-s.x * 0.5, s.x * 0.5, float(i) / nx), lerpf(-s.z * 0.5, s.z * 0.5, float(j) / nz))
+	g["grid"] = grid
+	g["nx"] = nx
+	g["nz"] = nz
 	for j in nz + 1:
 		for i in nx + 1:
 			var x := lerpf(-s.x * 0.5, s.x * 0.5, float(i) / nx)
 			var z := lerpf(-s.z * 0.5, s.z * 0.5, float(j) / nz)
-			var hc := _at(g, x, z)
-			var n := _normal(g, x, z)
 			var at := j * (nx + 1) + i
+			var hc := grid[at]
+			var n := _facing(g, x, z)
 			idx[at] = a["v"].size()
-			cov[at] = hc.y
 			a["v"].append(Vector3(x, hc.x, z))
 			a["n"].append(n)
 			a["uv"].append(Vector2(x, z))
@@ -133,7 +161,7 @@ static func _mound(a: Dictionary, g: Dictionary) -> void:
 	for j in nz:
 		for i in nx:
 			var q := [j * (nx + 1) + i, j * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i]
-			if maxf(maxf(cov[q[0]], cov[q[1]]), maxf(cov[q[2]], cov[q[3]])) <= 0.0:
+			if maxf(maxf(grid[q[0]].y, grid[q[1]].y), maxf(grid[q[2]].y, grid[q[3]].y)) <= 0.0:
 				continue   # (nothing of the foam in this square)
 			for k in [0, 1, 2, 0, 2, 3]:
 				a["i"].append(idx[q[k]])
@@ -156,7 +184,7 @@ static func _beads(a: Dictionary, g: Dictionary, rng: RandomNumberGenerator, d: 
 		for go in 5:
 			var x := rng.randf_range(-0.5, 0.5) * s.x
 			var z := rng.randf_range(-0.5, 0.5) * s.z
-			var hc := _at(g, x, z)
+			var hc := _spot(g, x, z)
 			# the bigger the bubble the further from the thin rim (and films sit on the heaps)
 			if hc.y < (0.5 if films else 0.25) * rng.randf() + 0.05 + r * 4.0:
 				continue
@@ -172,7 +200,7 @@ static func _beads(a: Dictionary, g: Dictionary, rng: RandomNumberGenerator, d: 
 			if not grid.has(key):
 				grid[key] = []
 			grid[key].append(Vector3(x, z, r))
-			var n := _normal(g, x, z)
+			var n := _facing(g, x, z)
 			var c := Vector3(x, hc.x, z) + n * r * (0.45 if films else rng.randf_range(0.0, 0.45))
 			var at: int = a["v"].size()
 			var seed := rng.randf()
@@ -187,20 +215,29 @@ static func _beads(a: Dictionary, g: Dictionary, rng: RandomNumberGenerator, d: 
 			break
 
 
-static func _mat(key: String, code: String, d: Dictionary, lite: bool) -> ShaderMaterial:
-	if not _shaders.has(key):
+static func material(key: String) -> ShaderMaterial:
+	if _mats.has(key):
+		return _mats[key]
+	var w := key.split("|")   # (kind, part, 0 on Low, colour)
+	var d: Dictionary = LOOKS[w[0]]
+	var low := w[2] == "0"
+	var sk := w[1] + ("_low" if low else "")
+	if not _shaders.has(sk):
 		var sh := Shader.new()
-		sh.code = code
-		_shaders[key] = sh
+		sh.code = SOLID if w[1] == "solid" else FILM
+		if low:
+			sh.code = sh.code.replace("shader_type spatial;", "shader_type spatial;\n#define LOW")
+		_shaders[sk] = sh
 	var m := ShaderMaterial.new()
-	m.shader = _shaders[key]
-	var t: Color = d["tint"]
+	m.shader = _shaders[sk]
+	var t: Color = d["tint"] * Color(w[3])
 	m.set_shader_parameter("tint", Vector3(t.r, t.g, t.b))
-	m.set_shader_parameter("moving", 0.0 if lite else 1.0)
+	m.set_shader_parameter("moving", 0.0 if low else 1.0)
 	for k in ["sheen", "drift", "period", "gloss", "cell", "full"]:
 		m.set_shader_parameter(k, float(d[k]))
-	if key == "film":
-		m.render_priority = 1
+	if w[1] == "film":
+		m.render_priority = 4 if w[0] == "foam_falls" else 0   # (over the waterfall pool's own see-through water)
+	_mats[key] = m
 	return m
 
 
@@ -222,7 +259,7 @@ varying vec2 cover;          // how thick the foam is here, how high up the pile
 
 // the whole pile heaves a little, slowly (the same for the mound and what sits on it)
 float heave(vec3 p) {
-	return 1.0 + moving * 0.05 * (sin(TIME * 0.9 + p.x * 3.1) + sin(TIME * 0.7 - p.z * 4.3 + p.x));
+	return 1.0 + moving * 0.025 * (sin(TIME * 0.9 + p.x * 3.1) + sin(TIME * 0.7 - p.z * 4.3 + p.x));
 }
 // the colours of a thin film: light bounced off its two faces, some wavelengths cancelling (thick in 0.1 microns)
 vec3 rainbow(float thick) {

@@ -251,6 +251,8 @@ func show_item(id: int, kind: String, pos: Vector3, from: Vector3 = pos, left :=
 	tag.pixel_size = 0.008
 	tag.modulate = color.lightened(0.3)
 	tag.position.y = 0.6
+	tag.render_priority = 6   # (read the same inside a walk-through cloud: cloud_bank.gd)
+	tag.outline_render_priority = 5
 	n.add_child(tag)
 	n.set_meta("t", randf() * 10.0)
 	n.set_meta("kind", kind)
