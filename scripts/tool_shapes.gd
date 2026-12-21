@@ -382,7 +382,7 @@ static func _smith_hammer(k: Dictionary, y := 0.9) -> void:
 	_loft(_s(k, "x_iron"), [[Vector3(0.14, y, 0), 0.05, 0.05, IRON_W], [Vector3(0.128, y, 0), 0.057, 0.057, IRON_W], [Vector3(0.075, y, 0), 0.057, 0.057, IRON], [Vector3(0.045, y, 0), 0.048, 0.05], [Vector3(-0.03, y, 0), 0.05, 0.052], [Vector3(-0.1, y, 0), 0.03, 0.056], [Vector3(-0.152, y, 0), 0.011, 0.058, IRON_W], [Vector3(-0.16, y, 0), 0.006, 0.054, IRON_W]],
 			Vector3.UP, IRON, 0.35, 2, 20)
 	_eye_top(k, y + 0.055, 0.024, 0.018, ASH)
-	_wound(k, 0.075, 0.2, 0.0335, 0.0275, LEATHER, 8)
+	_wound(k, 0.075, 0.2, 0.036, 0.0295, LEATHER, 8)
 
 
 static func _pick(k: Dictionary, y: float, r: float, b: String, col: Color, old: bool) -> void:
@@ -531,7 +531,7 @@ static func _chisel_roll(k: Dictionary) -> void:
 		k["@Chis%d" % i] = Transform3D(Basis(Vector3.RIGHT, -PI * 0.5 + tilt), Vector3(x, r + 0.021, 0.34))
 		_chisel(k, L, ws[i], [OAK, BEECH, DARK][i % 3], false, "Chis%d" % i)
 		# the pocket: a strip of hide bridged over the blade
-		_loft(st, [[Vector3(x - 0.07, 0.016, -0.14), 0.09, 0.004], [Vector3(x - 0.058, 0.044, -0.14), 0.09, 0.004], [Vector3(x, 0.06, -0.14), 0.09, 0.004], [Vector3(x + 0.058, 0.044, -0.14), 0.09, 0.004], [Vector3(x + 0.07, 0.016, -0.14), 0.09, 0.004]], Vector3.BACK, LEATHER.lightened(0.05), 0.6, 3, 8)
+		_loft(st, [[Vector3(x - 0.07, 0.016, -0.14), 0.09, 0.004], [Vector3(x - 0.06, 0.05, -0.14), 0.09, 0.004], [Vector3(x, 0.07, -0.14), 0.09, 0.004], [Vector3(x + 0.06, 0.05, -0.14), 0.09, 0.004], [Vector3(x + 0.07, 0.016, -0.14), 0.09, 0.004]], Vector3.BACK, LEATHER.lightened(0.05), 0.6, 3, 8)
 
 
 # A decorator's wide brush, dipped: an enamelled handle with a hole, a steel ferrule, bristles thick with paint.
@@ -893,7 +893,10 @@ static func _bellows(k: Dictionary) -> void:
 		var p := "Puff%d" % i
 		k["!" + p] = true
 		k["@" + p] = Vector3(0, 1.03, -0.035)
-		FK.egg(_s(k, "x_snow", p), Vector3(0.05, 0.05, 0.05), Color(0.9, 0.9, 0.92), 8, 12, 0.2 * i)
+		for j in 6:   # (a little cloud, not a snowball)
+			var a := j * 2.4 + i * 1.1
+			var r := 0.036 - 0.0035 * j
+			FK.place(k, Transform3D(Basis(), Vector3(cos(a) * 0.036, (j - 2.5) * 0.017, sin(a) * 0.024) if j > 0 else Vector3.ZERO), func(kk: Dictionary) -> void: FK.egg(_s(kk, "x_snow"), Vector3(r, r, r), Color(0.93, 0.93, 0.95), 6, 9, 0.2 * i), p)
 
 
 static func _anvil(k: Dictionary) -> void:
