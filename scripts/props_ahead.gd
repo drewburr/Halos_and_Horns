@@ -1,0 +1,62 @@
+# The round's props made once before the round (Dec 21). Laying a round out makes every kind of prop on the map for the
+# first time, in one frame: 88 kinds on Battleground, 1.8 s of standing still right as the loading screen went (and for
+# a host, the connection with it). Every kind keeps its meshes, so a kind made once costs next to nothing after.
+# Nothing in the game hangs on this: what is made here is thrown away, and a kind not made yet is made by the round
+# as before. (tests/test_map_same.gd: the round's props come out the same.)
+#   main._map_work            behind the loading screen or the quiet menus, on a worker: `make`
+#   main._process             in the menus and the lobby, one kind now and then (guests' maps, changed maps): `tick`
+# (No class_name: use it through `const PropsAhead = preload("res://scripts/props_ahead.gd")`.)
+extends RefCounted
+
+const PropLib = preload("res://scripts/prop_library.gd")
+const Models = preload("res://scripts/models.gd")
+const TICK_MS := 60          # a kind at most this often...
+const REST := 4              # ...and four times as long as the last one took
+
+static var _made := {}       # kind and settings -> true
+static var _next := 0
+static var _list := []       # what tick() still has to make
+static var _list_for := []   # ...and the placed props it was worked out from
+
+
+static func _key(kind: String) -> String:
+	return "%s %s %s" % [kind, Models.smooth_on, Models.festive]
+
+
+# The kinds not made yet that this map has (`placed`: main.PLACED_PROPS), and with `scatter` the ones a round may add.
+static func left(placed: Array, scatter: bool) -> Array:
+	var out := {}
+	for p in placed:
+		out[str(p[0])] = true
+	if scatter:
+		for k in PropLib.scatter_names():
+			out[str(k)] = true
+	return out.keys().filter(func(k): return not _made.has(_key(k)))
+
+
+# Makes kinds off the front of `kinds` for about `ms`; their looks, not in the tree, for the caller to show or free.
+static func make(kinds: Array, ms: int) -> Array:
+	var out := []
+	var until := Time.get_ticks_msec() + ms
+	while not kinds.is_empty() and Time.get_ticks_msec() < until:
+		var k: String = kinds.pop_front()
+		_made[_key(k)] = true
+		out.append(PropLib.make_visual(k))
+		PropLib.make_shape(k)
+		PropLib.height(k)
+	return out
+
+
+static func tick(placed: Array) -> void:
+	var now := Time.get_ticks_msec()
+	if now < _next:
+		return
+	if not is_same(placed, _list_for):
+		_list_for = placed
+		_list = left(placed, true)
+	if _list.is_empty():
+		_next = now + 1000
+		return
+	for n: Node in make(_list, 1):
+		n.free()
+	_next = Time.get_ticks_msec() + maxi(TICK_MS, REST * (Time.get_ticks_msec() - now))

@@ -97,7 +97,7 @@ func host(port: int, player_name: String) -> Error:
 	multiplayer.peer_connected.connect(_patient)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	peers[1] = _new_record(_clean_name(player_name))
-	peers[1]["outfits"] = _clean_outfits(main.outfits)
+	peers[1]["outfits"] = _clean_outfits(main.worn_outfits())
 	_broadcast_lobby()
 	return OK
 
@@ -129,7 +129,7 @@ func host_relay(relay_host: String, relay_port: int, player_name: String) -> Err
 	multiplayer.server_disconnected.connect(func(): main.online_disconnected(
 			_relay_trouble(peer, "Lost the connection to the relay server.")))
 	peers[1] = _new_record(_clean_name(player_name))
-	peers[1]["outfits"] = _clean_outfits(main.outfits)
+	peers[1]["outfits"] = _clean_outfits(main.worn_outfits())
 	_broadcast_lobby()
 	return OK
 
@@ -146,7 +146,7 @@ func join_relay(relay_host: String, relay_port: int, code: String, player_name: 
 
 func _client_signals(player_name: String, cant_connect: String) -> void:
 	multiplayer.connected_to_server.connect(func(): c_hello.rpc_id(1, player_name, main.game_build,
-			main.loadout["angel"], main.loadout["demon"], main.outfits))
+			main.loadout["angel"], main.loadout["demon"], main.worn_outfits()))
 	multiplayer.connection_failed.connect(func(): main.online_disconnected(_relay_trouble(multiplayer.multiplayer_peer, cant_connect)))
 	multiplayer.server_disconnected.connect(func(): main.online_disconnected(_relay_trouble(multiplayer.multiplayer_peer, "The host left the game.")))
 
@@ -465,24 +465,26 @@ const LOADERS_WAIT := 60.0
 var _start_by := 0.0             # a round is waiting for players still loading: it starts by then (0 = none waiting)
 
 
-func _loaders() -> int:
+# (`within`: only those who began less than this long ago)
+func _loaders(within := INF) -> int:
 	var n := 0
 	for id in _client_ids():
-		if peers[id].get("loading", false):
+		if peers[id].get("loading", false) and now() - float(peers[id].get("loading_since", 0.0)) < within:
 			n += 1
 	return n
 
 
-func _hold_for_loaders() -> bool:
+func _hold_for_loaders(by_itself := false) -> bool:
 	if _start_by > 0.0:
 		_start_by = 0.0
 		return false   # (pressed again, or it has waited long enough)
 	for id in _client_ids():
 		send_map(id)
-	var n := _loaders()
+	var n := _loaders(LOADERS_WAIT if by_itself else INF)
 	if n == 0:
 		return false
 	_start_by = now() + LOADERS_WAIT
+	_start_itself = by_itself
 	print("[host] waiting for %d player(s) still loading the map" % n)
 	main.online_loaders(n)
 	return true
@@ -491,7 +493,7 @@ func _hold_for_loaders() -> bool:
 func _tick_loaders() -> void:
 	if _start_by <= 0.0:
 		return
-	if phase != "lobby":
+	if phase != "lobby" or (_start_itself and not _next_on()):   # (nobody pressed Start: too few left, or switched off)
 		_start_by = 0.0
 		return
 	var n := _loaders()
@@ -511,11 +513,120 @@ func c_map_ready() -> void:
 		print("[host] %s has the map (%.1f s)" % [peers[id]["name"], now() - float(peers[id].get("loading_since", now()))])
 
 
-func start_round() -> void:
+# ---------- the next round by itself (Ted, Dec 21) ----------
+# After a round, with NEXT_MIN_PLAYERS or more in the lobby, a countdown runs and the round starts on its own, or as soon
+# as everybody has said they're ready. All of it is decided here, on the host; the others only say "ready" or "not
+# ready" and show what they're told (s_next_round; next_round.gd). The host can switch it off or change the seconds
+# (the lobby; saved in their settings) and can still press Start.
+# Not in a fresh lobby, nor after a solo round, a test round or building together. Fewer than three: it stops, nobody is
+# ready any more, and it begins again in full with the third. Somebody new, or another map: held while the map loads,
+# then the whole time again (whoever was ready still is). Somebody leaving doesn't change the clock.
+const NEXT_MIN_PLAYERS := 3
+const NEXT_SECS_MIN := 10
+const NEXT_SECS_MAX := 120
+const NEXT_SECS := 30
+enum { NEXT_OFF, NEXT_COUNTING, NEXT_HELD }   # (next_round.gd's kinds)
+const READY_GAP := 0.2           # seconds between one player's ready / not ready clicks
+var auto_next := true
+var auto_secs := float(NEXT_SECS)
+var _after_round := false        # a real round has ended since this lobby began
+var _next_at := 0.0              # when the next round starts (0 = not counting)
+var _next_said: Array = []       # what everyone was last told
+var _start_itself := false       # the start being held for loaders was the countdown's, not the host's
+
+
+func _next_on() -> bool:
+	return auto_next and _after_round and phase == "lobby" and not test_round and peers.size() >= NEXT_MIN_PLAYERS
+
+
+func _tick_next_round() -> void:
+	var kind := NEXT_OFF
+	if _next_on():
+		kind = NEXT_HELD if _start_by > 0.0 or main.map_pending() or _loaders(LOADERS_WAIT) > 0 else NEXT_COUNTING
+	elif phase == "lobby":
+		_nobody_ready()
+	if kind != NEXT_COUNTING:
+		_next_at = 0.0
+	else:
+		if _next_at <= 0.0:
+			_next_at = now() + auto_secs
+		var all_ready := peers.values().all(func(rec): return rec.get("ready", false))
+		if all_ready or now() >= _next_at:
+			print("[host] the next round starts by itself (%s)" % ("everyone is ready" if all_ready else "the time is up"))
+			_next_at = 0.0
+			main.start_online_round(true)
+			return
+	_say_next_round(kind)
+
+
+# Told only when something about it changed (each game counts down by its own clock).
+func _say_next_round(kind: int) -> void:
+	if kind == NEXT_OFF and (_next_said.is_empty() or _next_said[0] == NEXT_OFF):
+		return
+	var names := []
+	if kind != NEXT_OFF:
+		for id in peers:
+			if peers[id].get("ready", false):
+				names.append(peers[id]["name"])
+	var loading := _loaders() if kind == NEXT_HELD else 0
+	var said := [kind, _next_at, names, loading, _client_ids()]
+	if said == _next_said:
+		return
+	_next_said = said
+	var left := maxf(_next_at - now(), 0.0) if kind == NEXT_COUNTING else 0.0
+	main.online_next_round(kind, left, names, loading)
+	for id in _client_ids():
+		s_next_round.rpc_id(id, kind, left, names, loading)
+
+
+@rpc("authority", "call_remote", "reliable")
+func s_next_round(kind: int, seconds: float, names: Array, loading: int) -> void:
+	main.online_next_round(kind, seconds, names, loading)
+
+
+func set_next_round(on: bool, seconds: float) -> void:
+	seconds = clampf(seconds, NEXT_SECS_MIN, NEXT_SECS_MAX)
+	if seconds != auto_secs:
+		_next_at = 0.0   # (counting already: again, from the new time)
+	auto_next = on
+	auto_secs = seconds
+
+
+func send_ready(on: bool) -> void:
+	if is_host:
+		_set_ready(1, on)
+	elif multiplayer.multiplayer_peer:
+		c_ready.rpc_id(1, on)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func c_ready(on) -> void:
+	if is_host:
+		_set_ready(multiplayer.get_remote_sender_id(), on)
+
+
+func _set_ready(id: int, on) -> void:
+	if typeof(on) != TYPE_BOOL or not peers.has(id) or not _next_on():
+		return
+	var rec: Dictionary = peers[id]
+	if now() - float(rec.get("ready_at", -10.0)) < READY_GAP:
+		return   # (no flooding: each change goes out to everybody)
+	rec["ready_at"] = now()
+	rec["ready"] = on
+
+
+func _nobody_ready() -> void:
+	for id in peers:
+		peers[id]["ready"] = false
+
+
+func start_round(by_itself := false) -> void:
 	if not can_start():
 		return
-	if not test_round and _hold_for_loaders():
+	if not test_round and _hold_for_loaders(by_itself):
 		return
+	_after_round = false
+	_nobody_ready()
 	round_seed = randi()
 	GameRules.current = main.active_rules()
 	_used_eids.clear()
@@ -1179,6 +1290,7 @@ func _check_round_over() -> void:
 func _back_to_lobby() -> void:
 	print("[host] back to the lobby")
 	phase = "lobby"
+	_after_round = not test_round and not solo_round
 	for id in peers:
 		peers[id]["in_round"] = false
 	minions.clear()
@@ -1245,6 +1357,8 @@ func _host_stalled() -> bool:
 
 func _host_tick(delta: float) -> void:
 	if _host_stalled() and now() >= _stall_until:
+		if _next_at > 0.0 and _ticked_at >= 0.0:
+			_next_at += now() - _ticked_at   # (the host's game stood still: nobody's Ready got through meanwhile)
 		_stall_until = now() + STALL_GRACE
 	_ticked_at = now()
 	_score_accum += delta
@@ -1269,6 +1383,7 @@ func _host_tick(delta: float) -> void:
 	if phase == "building":
 		_build_tick(delta)
 	_tick_loaders()
+	_tick_next_round()
 	_check_idle()
 	# Host's own player into the shared state.
 	var me: Dictionary = peers[1]
@@ -1693,7 +1808,7 @@ func _check_flight(id: int, rec: Dictionary, pos: Vector3, flying: bool, dt: flo
 	if main.near_pad(pos):
 		rec["bounce_until"] = t + 6.0   # a bounce: up to ~5 s in the air is fine
 	var excused: bool = flying or t < rec["grace_until"] or t < rec["dash_until"] or t < rec.get("bounce_until", 0.0) \
-			or Ladders.near(get_tree(), pos)
+			or Ladders.near(get_tree(), pos) or main.hangs_at(id, pos)
 	if excused or _has_ground_below(pos, remotes.get(rec["eid"])):
 		rec["air_time"] = 0.0
 		return
@@ -3218,6 +3333,7 @@ func start_building() -> void:
 		main.alert("%s has that map open in Creative right now, so it's locked.\nAsk %s to host the Build together session, and join it.\n(If %s has closed the game, a copy may still be running hidden on that PC: end Halos & Horns in Task Manager there.)" % [holder, holder, holder], 12.0)
 		return
 	phase = "building"
+	_after_round = false
 	build_claims.clear()
 	build_cams.clear()
 	for id in peers:

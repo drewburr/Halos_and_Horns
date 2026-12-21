@@ -8,6 +8,8 @@
 #        RELAY=1 GODOT=... tests/test_multiplayer.sh    the same match through a relay
 #                                                       server running on this computer
 # PORT=7831 / RELAY_PORT=24731: other ports, so several matches can run on one PC at once.
+# (bodies built in the background, as in the real game: without it a headless game stands still for seconds on each new look)
+export HH_ASYNC_BODIES=1
 set -u
 GODOT="${GODOT:-godot}"
 OUT="$(mktemp -d)"

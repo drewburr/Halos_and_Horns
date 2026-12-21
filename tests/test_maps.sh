@@ -1,5 +1,7 @@
 #!/bin/bash
 # A host on a custom map: the joiner must get the map and play a round on it.
+# (bodies built in the background, as in the real game: without it a headless game stands still for seconds on each new look)
+export HH_ASYNC_BODIES=1
 GODOT=${GODOT:-godot}
 PORT=${PORT:-7777}   # (another port, so several of these can run on one PC at once)
 cd "$(dirname "$0")/.."

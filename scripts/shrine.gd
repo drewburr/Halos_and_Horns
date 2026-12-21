@@ -27,6 +27,16 @@ static var _chime: AudioStreamWAV
 
 
 func _ready() -> void:
+	build()
+
+
+# Everything in it. May be called before it is in the tree, on a worker (main._piece_node).
+var _made := false
+
+func build() -> void:
+	if _made:
+		return
+	_made = true
 	if _chime == null:
 		_chime = Sfx.voice([[1047, 1047, 0.25, 0.8, 0.0], [1319, 1319, 0.25, 0.7, 0.0], [1568, 1568, 0.6, 0.6, 0.0]], 0.18, 0.0, 0.01, 0.01)
 	var dais := StaticBody3D.new()
