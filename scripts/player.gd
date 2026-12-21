@@ -23,6 +23,7 @@ const GameRules = preload("res://scripts/game_rules.gd")
 const PropLib = preload("res://scripts/prop_library.gd")
 const PropAnims = preload("res://scripts/prop_anims.gd")
 const Projectile = preload("res://scripts/projectile.gd")
+const Brush = preload("res://scripts/brush.gd")   # (landscaping you push through: Dec 20)
 const Effects = preload("res://scripts/effects.gd")
 const FxWarmup = preload("res://scripts/fx_warmup.gd")
 const Blessings = preload("res://scripts/blessings.gd")
@@ -414,6 +415,9 @@ func _update_boom(delta: float) -> void:
 	q.transform = Transform3D(Basis(), from)
 	q.motion = spring.global_transform.basis.z.normalized() * cam_back
 	q.collision_mask = 1
+	if brushing < Brush.THICK:   # (out of a hedge or a big bush, as ever; not when we're pushing through one)
+		q.collision_mask |= Brush.THICK_LAYER
+		q.collide_with_areas = true
 	q.exclude = [get_rid()]
 	var r := get_world_3d().direct_space_state.cast_motion(q)
 	var target := cam_back * (r[0] if r.size() > 0 else 1.0)
@@ -798,10 +802,15 @@ func _physics_step(delta: float) -> void:
 	var before_slide := velocity
 	var floored := is_on_floor()
 	var pos_before := global_position
+	_face_home(delta, (test_input.get("run", false) if not test_input.is_empty() else Input.is_action_pressed("run")) and controls_ok(), input_dir)
 	_sync_shape()
+	var brush := _push_through(delta)
+	var pushed := velocity
 	move_and_slide()
-	if floored and not flying and is_on_wall() and Vector2(before_slide.x, before_slide.z).length() > 0.5:
-		_try_step_up(before_slide, delta)
+	if floored and not flying and is_on_wall() and Vector2(pushed.x, pushed.z).length() > 0.5:
+		_try_step_up(pushed, delta)
+	velocity.x /= brush
+	velocity.z /= brush
 	_fit_to_gaps(delta, global_position - pos_before)
 	_note_struggle(delta, global_position - pos_before)
 	_ride_check()
@@ -817,7 +826,7 @@ func _physics_step(delta: float) -> void:
 		q.exclude = [get_rid()]
 		var under := get_world_3d().direct_space_state.intersect_ray(q)
 		_on_ice = not under.is_empty() and under["collider"] is Node and (under["collider"] as Node).is_in_group("ice")
-	_check_bumps(before_slide)
+	_check_bumps(pushed)
 	_slide_off_heads()
 	_dash_grab = maxf(_dash_grab - delta, 0.0)
 	if role == "angel" and not is_on_floor() and is_on_wall() and (input_dir != Vector2.ZERO or _dash_grab > 0.0) and not frozen and _ladder.is_empty():
@@ -1043,6 +1052,57 @@ func _update_prop_pose(delta: float, steady: bool) -> void:
 	v.transform = _prop_pose_now * _prop_built
 
 
+# ---- Its front to you (Ted, Dec 20) ----
+# "If I am a demon hidden as a gravestone, which has writing on one side, if I am knocked over and I press <shift>, it
+# should both "right" me and then x/z-orient me... if I'm holding shift and moving forward with "w", with the writing
+# towards my POV, if I then try to strafe with "a" or "d", while using the mouse to look in a different direction, the
+# writing should be oriented with respect to which direction I am moving."
+# Every prop has a front (PropLib.front). While Shift is held (which also rights you: _update_prop_pose):
+#   moving           it swings round smoothly to face straight back from the way you are really going
+#   standing still   as Shift goes down it swings round to face your own camera, and then stays put: the mouse, with
+#                    Shift, turns you and your view together as it always has, so you can still point it any way you like
+# Without Shift nothing here happens. Things that look the same all round are only righted. It is the prop's facing that
+# turns, box and all, so everyone sees it (net_game c_state) as they see any other turn; it never swings into a wall.
+const HOME_TURN := 9.0        # how briskly it swings round (a share of what's left a second...)
+const HOME_FASTEST := 7.0     # ...but never faster than this, radians a second (first guesses)
+const HOME_MOVING := 0.7      # m/s: slower than this is standing still
+var _home_left := 0.0         # standing: how far it still has to swing round to the camera
+var _home_held := false
+
+
+func _face_home(delta: float, held: bool, input_dir: Vector2) -> void:
+	var fresh := held and not _home_held
+	_home_held = held
+	if not held or possessed_type == "" or _prop_visual() == null:
+		_home_left = 0.0
+		return
+	var front = PropLib.front(possessed_type)
+	if front == null or _fit_on or _stuck > 0.0:   # (squeezing through a gap has its own way to turn: _fit_to_gaps)
+		_home_left = 0.0
+		return
+	var going := Vector2(velocity.x, velocity.z)
+	var left := 0.0
+	if input_dir != Vector2.ZERO and going.length() > HOME_MOVING:
+		_home_left = 0.0
+		left = wrapf(atan2(-going.x, -going.y) - float(front) - shown_yaw(), -PI, PI)
+	else:
+		if fresh:
+			_home_left = wrapf(rotation.y + pivot.rotation.y - float(front) - shown_yaw(), -PI, PI)
+		left = _home_left
+	if absf(left) < 0.002:
+		_home_left = 0.0
+		return
+	var turn := clampf(left * minf(1.0, delta * HOME_TURN), -HOME_FASTEST * delta, HOME_FASTEST * delta)
+	if absf(left) < 0.02:
+		turn = left
+	var b := Basis(Vector3.UP, shown_yaw() + turn) * _fit
+	if not _pose_clear(b, global_position) and _pose_clear(Basis(Vector3.UP, shown_yaw()) * _fit, global_position):   # (no room to turn that way here: it stays as it is)
+		return
+	visual_root.rotation.y = wrapf(visual_root.rotation.y + turn, -PI, PI)
+	if _home_left != 0.0:
+		_home_left -= turn
+
+
 # The nearest way a prop leaning like `b` can lie at rest. A ball rests any way up. A barrel (round, but not a
 # ball) stands if it leans less than the angle at which it would topple, else lies on its side. A box rests
 # on whichever face is nearest the ground.
@@ -1154,10 +1214,44 @@ func _note_struggle(delta: float, moved: Vector3) -> void:
 			_struggled = 0.0
 		return
 	_struggle_rest = 0.0
-	if moved.length() < 0.6 * delta:   # (under 0.6 m/s)
+	if moved.length() < 0.6 * delta and brushing <= 0.0:   # (under 0.6 m/s; pushing through a hedge is slow, not stuck)
 		_struggled = minf(_struggled + delta, STRUGGLE_FOR + 1.0)
 	else:
 		_struggled = maxf(_struggled - delta * 2.0, 0.0)
+
+
+# Pushing through a bush or a hedge (brush.gd, Ted, Dec 20): whatever moves us, a run, a dash, a leap or flying, gets us
+# that much less far this step. The speed itself is kept (_physics_step gives it back after the move), so you come out
+# the other side running. Landing on top of a thick one you sink into it. Returns what the speed was multiplied by.
+var brushing := 0.0   # how much of our speed plants are taking just now (eased, so a hedge isn't a wall)
+var _rustle: AudioStreamPlayer
+var _rustle_left := 0.0
+
+
+func _push_through(delta: float) -> float:
+	var here := 0.0
+	if _pull_time <= 0.0 and _ladder.is_empty() and shape_node.shape != null:
+		here = Brush.loss_at(get_world_3d().direct_space_state, shape_node.shape, shape_node.global_transform)
+	brushing = here if Vector2(velocity.x, velocity.z).length() > 10.0 else move_toward(brushing, here, delta * 6.0)   # (a dash is through it before it could ease in)
+	if brushing <= 0.0:
+		return 1.0
+	velocity.x *= 1.0 - brushing
+	velocity.z *= 1.0 - brushing
+	if brushing > Brush.THICK and not _stomping:
+		velocity.y = maxf(velocity.y, -Brush.SINK)
+	# our own rustle, for our own ears only: nobody else's game is told, so it can't give a hidden demon away
+	_rustle_left -= delta * Vector2(velocity.x, velocity.z).length()
+	if _rustle_left <= 0.0 and brushing > 0.1:
+		_rustle_left = 0.9
+		if _rustle == null:
+			_rustle = AudioStreamPlayer.new()
+			_rustle.stream = Brush.rustle_sound()
+			_rustle.bus = Sfx.BUS
+			add_child(_rustle)
+		_rustle.volume_db = linear_to_db(clampf(brushing, 0.15, 0.7))
+		_rustle.pitch_scale = 1.25 - brushing * 0.5 + 0.15 * sin(global_position.x * 7.0 + global_position.z * 5.0)
+		_rustle.play()
+	return 1.0 - brushing
 
 
 func _fit_to_gaps(delta: float, moved: Vector3) -> void:

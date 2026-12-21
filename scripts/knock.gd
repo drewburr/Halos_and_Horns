@@ -28,6 +28,8 @@ const WOBBLE_MAX := 0.3         # radians
 const CHAIN_SPEED := 2.5        # sliding into another prop this fast shoves it too
 const MAX_TIME := 8.0           # give up and settle after this long, whatever happens
 
+const Brush = preload("res://scripts/brush.gd")
+var _ball: SphereShape3D
 static var _thud: AudioStreamWAV
 
 var main: Node                  # main.gd (decides chain bumps and sends the resting spot)
@@ -99,6 +101,13 @@ func _ready() -> void:
 # and slides along it (Ted, Nov 27: "everything should roll, especially if it's already tipped over").
 func _lying_roller() -> bool:
 	return tipped and PropLib.TYPES.get(type_name, {}).get("shape", "") == "cylinder" and not _round()
+
+
+func _brush_shape() -> Shape3D:
+	if _ball == null:
+		_ball = SphereShape3D.new()
+		_ball.radius = maxf(_radius(), 0.05)
+	return _ball
 
 
 func _round() -> bool:
@@ -189,7 +198,8 @@ func _physics_process(delta: float) -> void:
 
 	# Sideways: slide or roll, stopping at walls and other props.
 	if speed > 0.001:
-		var move := flat * delta
+		# (slower through a bush or a hedge, as a disguise shoved into one is: Dec 20)
+		var move := flat * delta * (1.0 - Brush.loss_at(prop.get_world_3d().direct_space_state, _brush_shape(), Transform3D(Basis(), pos + basis * Vector3(0.0, _height() * 0.5, 0.0))))
 		var probe_y := pos.y - ground_offset + minf(_height(), 0.6) * 0.5
 		var from := Vector3(pos.x, probe_y, pos.z)
 		var hit := _cast(from, from + move + flat / speed * _radius())

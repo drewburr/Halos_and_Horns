@@ -126,6 +126,7 @@ const _KIND_ID := {"grass": 0, "dirt": 1, "gravel": 2, "landscaping": 3, "flower
 		"grass_messy": 0, "grass_meadow": 0}
 const END_MARGIN := 0.5   # a lot's plain asphalt past the first and last stalls (Ted's wife, Nov 27)
 # Default sizes for new pieces of these kinds
+const Brush = preload("res://scripts/brush.gd")   # (the hedges are pushed through: Dec 20)
 const DEFAULT_SIZES := {"parking": Vector3(STALL_W * 5 + END_MARGIN * 2, 0.1, 5.2), "parking_spot": Vector3(STALL_W, 0.1, 5.2),
 		"parking_accessible": Vector3(7.2, 0.1, 5.2),   # (two spots and the aisle between: Dec 20) "asphalt": Vector3(6, 0.1, 6), "concrete": Vector3(4, 0.12, 4),
 		"paving": Vector3(3, 0.1, 3), "crazy": Vector3(3, 0.1, 3), "cobbles": Vector3(3, 0.1, 3), "pavers": Vector3(3, 0.1, 3),
@@ -2766,6 +2767,13 @@ static func _make_edging(root: Node3D, kind: String, size: Vector3, color: Color
 	cs.position.y = size.y / 2.0
 	body.add_child(cs)
 	root.add_child(body)
+	if Brush.is_hedge(kind):   # (Dec 20: you push your way through a hedge; its box is only for Creative to click)
+		body.collision_layer = 0
+		body.collision_mask = 0
+		body.set_meta("pick_only", true)
+		var z := Brush.box_zone(Brush.DENSE[kind], size)
+		if z != null:
+			root.add_child(z)
 	var q := _quality()
 	var key := "%s|%.3f|%.3f|%.3f|%s|%d" % [kind, size.x, size.y, size.z, color.to_html(false), q]
 	if not _edge_cache.has(key):

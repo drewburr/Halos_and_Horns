@@ -19,6 +19,8 @@ const HeraldDagger = preload("res://scripts/herald_dagger.gd")   # (the Doom Her
 const RainbowBubble = preload("res://scripts/rainbow_bubble.gd")   # (the Rainbow Keeper's soap bubble, Dec 17)
 const RollingPin = preload("res://scripts/rolling_pin.gd")   # (the Sugarwing Seraph's rolling pin, Dec 17)
 
+const Brush = preload("res://scripts/brush.gd")
+var _free_of_brush := -1   # 1: thrown from inside a hedge or a big bush, and not out of it yet (-1: not looked)
 const DAMAGE := 25
 const GameRules = preload("res://scripts/game_rules.gd")
 const LIFETIME := 3.0
@@ -84,6 +86,22 @@ func _physics_process(delta: float) -> void:
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if hit.is_empty() and book:
 		hit = _book_sweep(from, to)   # a big book: it hits anything it brushes, not just dead center
+	# A hedge or a big bush (brush.gd, Dec 20): it flies in, so nobody is safe inside one, but it doesn't come out the
+	# far side. One thrown from inside gets out. (Flowers, grass and small plants never stop anything.)
+	var space := get_world_3d().direct_space_state
+	if _free_of_brush < 0:
+		_free_of_brush = 1 if Brush.in_thick(space, from) else 0
+	var far = Brush.way_out(space, from, to)
+	if far != null and _free_of_brush == 1:
+		_free_of_brush = 0
+	elif far != null and (hit.is_empty() or from.distance_to(hit["position"]) > from.distance_to(far)):
+		_impact_look(far, -velocity.normalized(), false)
+		_impact_sound(far)
+		if not visual_only and on_impact.is_valid():
+			on_impact.call(far)
+		_leave_trail()
+		queue_free()
+		return
 	if hit.is_empty():
 		global_position = to
 		return
