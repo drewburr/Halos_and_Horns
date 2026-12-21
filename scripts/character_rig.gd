@@ -314,10 +314,11 @@ func _process(delta: float) -> void:
 	if _wm:
 		_wm.update(delta, grounded, own, pos)
 	if _crouch:
-		_crouch.amount = move_toward(_crouch.amount, 1.0 if crouching and _air < 0.2 else 0.0, delta * 5.0)
+		_crouch.amount = move_toward(_crouch.amount, 1.0 if crouching and (_air < 0.2 or low < 1.0) else 0.0, delta * 5.0)
+	_mind_your_head(pos, delta)
 	var gaiting := false
 	if Time.get_ticks_msec() / 1000.0 >= _action_until:
-		if flying or _air > 0.2:
+		if (flying or _air > 0.2) and low >= 1.0:   # (arms up in the air: not with a floor right over their head)
 			_play("Jump_Idle")
 		elif _speed > 0.4:
 			_pace(delta)
@@ -326,6 +327,40 @@ func _process(delta: float) -> void:
 			_play("Idle")
 	_steer(delta, gaiting)
 	_punch_lean(delta)
+
+
+# A low ceiling (Ted, Dec 20: on a stack of crates in the Tavern "my head poked out through the floor of the 2nd story,
+# and if I jumped, most of my body would pop up"). The body that collides never went through; its look did: hair and
+# horns stand taller than it, a body crouched in the air was drawn standing, and a jump throws the arms up. So under a
+# low ceiling the look is squashed to fit, feet on the floor (standing in the Tavern: 15% shorter, hardly seen). Every
+# screen works this out by itself; nothing is sent. (Crouching lower instead was tried: a full crouch only brings the
+# head down 12 cm, and the look needs up to 60.)
+const LOOK_TALLER := 1.18          # a look with its hair and horns, against the body that collides (demons' 1.0 to 1.3)
+const LOW_LEAST := 0.5
+var low := 1.0                     # how tall it is drawn now (1: as built)
+var _tall_y := 0.0                 # the drawn body's own scale
+
+
+func _mind_your_head(feet: Vector3, delta: float) -> void:
+	var look := anim.get_parent() as Node3D
+	var body := get_parent()
+	while body != null and not body is CollisionObject3D:   # (ours, another player's, a minion's; none in the Wardrobe)
+		body = body.get_parent()
+	if body == null or look == null or not is_inside_tree():
+		return
+	var h: float = load("res://scripts/bodies.gd").height_for(role) * LOOK_TALLER
+	var rise := clampf(_vel.y, 0.0, 10.0) * 0.05   # (on the way up: where the head will be in a moment)
+	var q := PhysicsRayQueryParameters3D.create(feet + Vector3.UP * h * 0.3, feet + Vector3.UP * (h + rise), 1, [(body as CollisionObject3D).get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	var want := 1.0
+	if not hit.is_empty() and not hit["collider"] is CharacterBody3D and not hit["collider"] is AnimatableBody3D and not (hit["collider"] as Node).is_in_group("prop"):
+		want = clampf((hit["position"].y - feet.y - rise) / h, LOW_LEAST, 1.0)
+	if want == low:
+		return
+	if low >= 1.0:
+		_tall_y = look.scale.y
+	low = want if want < low else move_toward(low, want, delta * 3.0)
+	look.scale.y = _tall_y * low
 
 
 # Which way the legs should run (see BACK_IN): the travel direction against the way the skeleton faces, the hips eased

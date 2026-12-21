@@ -327,6 +327,7 @@ func _apply_form() -> void:
 
 
 func _apply_camera() -> void:
+	_pivot_low = 0.0
 	if first_person[role]:
 		# Eyes at the top of the body, or just above the possessed prop.
 		pivot.position.y = _form_height * 0.9 if possessed_type == "" else _form_height + 0.15
@@ -361,7 +362,45 @@ func _set_boom(length: float) -> void:
 	spring.spring_length = length
 
 
+# A floor or ceiling close over our head: the point the camera hangs from (0.45 m above it) comes down under it. It
+# used to end up on the storey above, and the whole view with it (Ted, Dec 20: standing on crates in the Tavern he saw
+# the room upstairs). Only that, so the view changes as little as it can (he hates a view that swings about near walls),
+# and only for something as wide as a floor: a prop hiding under a table or a cart keeps its view from above it.
+const ROOF_GAP := 0.26       # m the camera's point stays under it (more than BOOM_BALL, or the ball starts stuck)
+const ROOF_WIDE := 1.3       # m: it goes on this far to at least three sides
+const ROOF_BACK := 1.5       # m/s back up again
+var _pivot_low := 0.0        # how far the point is down now
+
+
+func _roof_low() -> float:
+	if first_person[role] or pivot.top_level:
+		return 0.0
+	var space := get_world_3d().direct_space_state
+	var want := _pivot_base + _step_lift
+	var from := global_position + Vector3.UP * minf(_form_height * 0.5, want * 0.5)
+	var q := PhysicsRayQueryParameters3D.create(from, global_position + Vector3.UP * (want + ROOF_GAP), 1, [get_rid()])
+	var hit := space.intersect_ray(q)
+	if hit.is_empty() or hit["collider"] is CharacterBody3D or hit["collider"] is AnimatableBody3D or (hit["collider"] as Node).is_in_group("prop"):
+		return 0.0
+	var roof: float = hit["position"].y
+	var sides := 0
+	for d: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]:
+		q.from = Vector3(global_position.x, roof - 0.1, global_position.z) + d * ROOF_WIDE
+		q.to = q.from + Vector3.UP * 0.5
+		if not space.intersect_ray(q).is_empty():
+			sides += 1
+	if sides < 3:
+		return 0.0
+	return clampf(want + ROOF_GAP - (roof - global_position.y), 0.0, want - _form_height * 0.5)
+
+
 func _update_boom(delta: float) -> void:
+	if is_inside_tree():
+		var low := _roof_low()
+		if low > 0.0 or _pivot_low > 0.0:
+			_pivot_low = low if low > _pivot_low else move_toward(_pivot_low, low, delta * ROOF_BACK)
+			if not pivot.top_level:
+				pivot.position.y = _pivot_base + _step_lift - _pivot_low
 	if cam_back <= 0.0 or not is_inside_tree():
 		spring.spring_length = cam_back
 		return
@@ -769,7 +808,7 @@ func _physics_step(delta: float) -> void:
 	if _step_lift < 0.0:
 		_step_lift = minf(_step_lift + delta * 3.0, 0.0)
 		visual_root.position.y = _step_lift
-		pivot.position.y = _pivot_base + _step_lift
+		pivot.position.y = _pivot_base + _step_lift - _pivot_low
 	_slip_cooldown = maxf(_slip_cooldown - delta, 0.0)
 	_on_ice = false
 	if is_on_floor():
