@@ -1529,6 +1529,12 @@ static func make_structure(id: String, extra_scale := Vector3.ONE, look := 0) ->
 	if id.begins_with("city/building"):
 		for core in _building_core(id, extra_scale):
 			body.add_child(core)
+		for ab: AABB in load("res://scripts/town_buildings.gd").roof_boxes(id, extra_scale):   # (the air conditioners on its roof: Dec 21)
+			var unit := CollisionShape3D.new()
+			unit.shape = BoxShape3D.new()
+			(unit.shape as BoxShape3D).size = ab.size
+			unit.position = ab.get_center()
+			body.add_child(unit)
 	if is_ladder(id):
 		body.add_child(Ladders().marker(id, size(id), extra_scale))
 	if Brush.MODELS.has(id):   # (water plants and the wheat: pushed through, Dec 20)

@@ -1602,7 +1602,7 @@ static func _side(o: Vector3, u: Vector3) -> Array:
 # A plastered, oak-framed wall side from y0 to y1 (w long): the plaster face with its openings, what fills them, and
 # the frame (sole plate, wall plate, posts beside every opening and at the ends, a middle rail, braces at the ends).
 # holes: [x0, x1, y0, y1, arch, kind] in the side's own coordinates (from its left end, from y0 = 0).
-static func _framed(k: Dictionary, sd: Array, w: float, hgt: float, holes: Array, plaster := LIME, wear := 0.15, rail := 0.5, seed := 0, braces := true) -> void:
+static func _framed(k: Dictionary, sd: Array, w: float, hgt: float, holes: Array, plaster := LIME, wear := 0.15, rail := 0.5, seed := 0, braces := true, drop := 0.0) -> void:
 	var o: Vector3 = sd[0]
 	var u: Vector3 = sd[1]
 	var v: Vector3 = sd[2]
@@ -1611,6 +1611,8 @@ static func _framed(k: Dictionary, sd: Array, w: float, hgt: float, holes: Array
 	_face(_s(k, "plaster"), o, u, v, [Vector2(0, 0), Vector2(w, 0), Vector2(w, hgt), Vector2(0, hgt)], holes, 0.13, pc)
 	for h: Array in holes:
 		_fill(k, o, u, v, h, 0.13, h[5] if h.size() > 5 else "glass", seed)
+	var ry := hgt * rail   # (the middle rails)
+	hgt -= drop   # (the frame only: the plaster still closes the wall up to the roof)
 	var T := 0.17   # (a timber's width on the face)
 	var D := 0.09
 	var f := out * 0.03   # (its face stands 3 cm proud of the plaster... its middle 1.5 cm behind)
@@ -1644,7 +1646,6 @@ static func _framed(k: Dictionary, sd: Array, w: float, hgt: float, holes: Array
 		var x: float = kept[i]
 		_beam(k, at.call(x, T), at.call(x, hgt - T), T, D * 0.96, out, OAK, seed + 10.0 + i)
 	# rails: across bays without an opening at the middle; over and under each opening
-	var ry := hgt * rail
 	for i in kept.size() - 1:
 		var xa: float = kept[i] + T * 0.5
 		var xb: float = kept[i + 1] - T * 0.5
@@ -2189,6 +2190,12 @@ static func _home_a(root: Node3D, id: String) -> void:
 # A jettied house on a stone undercroft: steps up to the door, ochre-washed panels in an oak frame, the upper floor
 # standing out over the street on its joists, a slate roof (ridge along x) with a dormer, a gable stack at the back,
 # no loose barrels or crates (the map's own props go there).
+# How much lower a wall's frame under the eaves stops than the roof line it carries (_framed `drop`): its head plate stands 6 cm
+# proud of the wall, where the slates have already come down 4 or 5 cm, and showed along the roof as a wooden rail. (Ted, Dec 21,
+# of Building F: "protruding through the roof. Please fix that and any other building with this issue".)
+const PLATE_DROP := 0.09
+
+
 static func _home_b(root: Node3D, id: String) -> void:
 	_build(root, id, func(k: Dictionary, rng: RandomNumberGenerator) -> void:
 		var st := _s(k, "stone")
@@ -2246,8 +2253,8 @@ static func _home_b(root: Node3D, id: String) -> void:
 		var ur := _side(Vector3(X1, UY, ZJ), Vector3.FORWARD)
 		var ul := _side(Vector3(X0, UY, Z0), Vector3.BACK)
 		var DU := ZJ - Z0
-		_framed(k, uf, W, U, [[0.5, 1.4, 0.6, 1.5, 0, "glass"], [W - 1.4, W - 0.5, 0.6, 1.5, 0, "glass"]], ochre, 0.2, 0.5, 21)
-		_framed(k, ub, W, U, [[W * 0.5 - 0.4, W * 0.5 + 0.4, 0.65, 1.45, 0, "glass"]], ochre, 0.25, 0.5, 22)
+		_framed(k, uf, W, U, [[0.5, 1.4, 0.6, 1.5, 0, "glass"], [W - 1.4, W - 0.5, 0.6, 1.5, 0, "glass"]], ochre, 0.2, 0.5, 21, true, PLATE_DROP)
+		_framed(k, ub, W, U, [[W * 0.5 - 0.4, W * 0.5 + 0.4, 0.65, 1.45, 0, "glass"]], ochre, 0.25, 0.5, 22, true, PLATE_DROP)
 		_framed(k, ur, DU, U, [[DU * 0.5 - 0.35, DU * 0.5 + 0.35, 0.65, 1.45, 0, "glass"]], ochre, 0.2, 0.5, 23)
 		_framed(k, ul, DU, U, [], ochre, 0.3, 0.5, 24)
 		# the roof: ridge along x over the middle of the upper storey
@@ -2274,7 +2281,9 @@ static func _home_b(root: Node3D, id: String) -> void:
 			_face(_s(k, "plaster"), o, Vector3.BACK if sx < 0.0 else Vector3.FORWARD, Vector3.UP, [Vector2(0, 0), Vector2(ZJ - dz0, 0), Vector2(ZJ - dz0, dy1 - dy0), Vector2(0, dy1 - dy0)], [], 0.1, Color(ochre.r, ochre.g, ochre.b, 0.2))
 		var drise := 0.62
 		_gable(k, _side(Vector3(DX0, dy1, ZJ), Vector3.RIGHT), DX1 - DX0, drise, ochre, 0.15, 32)
-		_gable_roof(k, "slate", false, dz0, ZJ + 0.18, (DX0 + DX1) * 0.5, (DX1 - DX0) * 0.5 + 0.18, dy1 - 0.12, dy1 + drise + 0.06, 0.08, SLATE.darkened(0.04), true, 33)
+		# (Dec 21: its roof runs back into the big one, ridge and all; it stopped 40 cm short, its open end and barge boards standing on the slates)
+		var drz := ZC + (YR - (dy1 + drise + 0.06)) / slope - 0.12
+		_gable_roof(k, "slate", false, drz, ZJ + 0.18, (DX0 + DX1) * 0.5, (DX1 - DX0) * 0.5 + 0.18, dy1 - 0.12, dy1 + drise + 0.06, 0.08, SLATE.darkened(0.04), true, 33)
 		# the chimney: against the back wall, off to the right; a stepped breast, a stack through the eaves, pots
 		var CX := 1.0
 		var cz0 := -3.296
@@ -3197,8 +3206,8 @@ static func _blacksmith(root: Node3D, id: String) -> void:
 		var W := X1 - X0
 		var D := Z1 - Z0
 		_prism(st, [Vector2(X0 - 0.05, Z0 - 0.05), Vector2(X1 + 0.05, Z0 - 0.05), Vector2(X1 + 0.05, Z1 + 0.05), Vector2(X0 - 0.05, Z1 + 0.05)], 0.0, FY, Color(0.54, 0.52, 0.48, RUBBLE), false)
-		_framed(k, _side(Vector3(X0, FY, Z1), Vector3.RIGHT), W, WH, [[W * 0.5 - 0.48, W * 0.5 + 0.48, 0.0, 2.0, 1, "door"]], LIME, 0.35, 0.5, 111)
-		_framed(k, _side(Vector3(X1, FY, Z0), Vector3.LEFT), W, WH, [[1.3, 2.0, 0.85, 1.6, 0, "glass"]], LIME, 0.4, 0.5, 112)
+		_framed(k, _side(Vector3(X0, FY, Z1), Vector3.RIGHT), W, WH, [[W * 0.5 - 0.48, W * 0.5 + 0.48, 0.0, 2.0, 1, "door"]], LIME, 0.35, 0.5, 111, true, PLATE_DROP)
+		_framed(k, _side(Vector3(X1, FY, Z0), Vector3.LEFT), W, WH, [[1.3, 2.0, 0.85, 1.6, 0, "glass"]], LIME, 0.4, 0.5, 112, true, PLATE_DROP)
 		_framed(k, _side(Vector3(X0, FY, Z0), Vector3.BACK), D, WH, [[D * 0.5 - 0.4, D * 0.5 + 0.4, 0.8, 1.6, 0, "glass"]], LIME, 0.4, 0.5, 113)
 		_framed(k, _side(Vector3(X1, FY, Z1), Vector3.FORWARD), D, WH, [], LIME, 0.45, 0.5, 114)
 		_sill(st, Vector3(X0, FY, Z0), Vector3.BACK, Vector3.UP, [D * 0.5 - 0.4, D * 0.5 + 0.4, 0.8, 1.6], dr)
@@ -3404,8 +3413,8 @@ static func _archery(root: Node3D, id: String) -> void:
 		_beam(k, Vector3(X0 - 0.06, Y2 + 0.06, Z0 - 0.06), Vector3(X0 - 0.06, Y2 + 0.06, Z1 + 0.06), 0.18, 0.12, Vector3.LEFT, OAK_D, 156.0)
 		# (and on the tower's side: Ted, Dec 14: beside the tower, between the floors, you looked in through a 15 cm slot)
 		_beam(k, Vector3(X1 + 0.06, Y2 + 0.06, Z0 - 0.12), Vector3(X1 + 0.06, Y2 + 0.06, Z1 + 0.12), 0.18, 0.12, Vector3.RIGHT, OAK_D, 147.0)
-		_framed(k, _side(Vector3(X0, Y2 + 0.15, Z1), Vector3.RIGHT), W, G2, [[W * 0.5 - 0.35, W * 0.5 + 0.35, 0.55, 1.35, 0, "glass"]], Color(0.9, 0.88, 0.8), 0.2, 0.5, 157)
-		_framed(k, _side(Vector3(X1, Y2 + 0.15, Z0), Vector3.LEFT), W, G2, [], Color(0.9, 0.88, 0.8), 0.3, 0.5, 158)
+		_framed(k, _side(Vector3(X0, Y2 + 0.15, Z1), Vector3.RIGHT), W, G2, [[W * 0.5 - 0.35, W * 0.5 + 0.35, 0.55, 1.35, 0, "glass"]], Color(0.9, 0.88, 0.8), 0.2, 0.5, 157, true, PLATE_DROP)
+		_framed(k, _side(Vector3(X1, Y2 + 0.15, Z0), Vector3.LEFT), W, G2, [], Color(0.9, 0.88, 0.8), 0.3, 0.5, 158, true, PLATE_DROP)
 		_framed(k, _side(Vector3(X0, Y2 + 0.15, Z0), Vector3.BACK), D, G2, [[D * 0.5 - 0.35, D * 0.5 + 0.35, 0.55, 1.35, 0, "glass"]], Color(0.9, 0.88, 0.8), 0.25, 0.5, 159)
 		_framed(k, _side(Vector3(X1, Y2 + 0.15, Z1), Vector3.FORWARD), D, G2, [], Color(0.9, 0.88, 0.8), 0.3, 0.5, 149)
 		var YW := Y2 + 0.15 + G2
