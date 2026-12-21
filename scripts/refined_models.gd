@@ -156,7 +156,7 @@ static func _script_for(id: String) -> GDScript:
 		if fg.live and fg.BUILDERS.has(id):
 			return fg
 	if id.begins_with("halloween/"):   # (the graveyard's last KayKit pieces, rebuilt: Dec 9 night, each file a switch)
-		for f in ["graveyard_stone", "graveyard_props", "graveyard_small"]:
+		for f in ["graveyard_stone", "graveyard_props", "graveyard_bones", "graveyard_small"]:
 			var g := _late(f)
 			if g.live and g.BUILDERS.has(id):
 				return g
