@@ -1257,6 +1257,7 @@ func pull_to(target: Vector3, seconds := 1.0) -> void:
 # and pull yourself up onto it.
 const LEDGE_REACH := 0.55       # how far above your head your hands reach
 const MANTLE_TIME := 0.35
+const MANTLE_SLIM := 0.6        # share of the body's width that must have room on the ledge
 var _mantle_time := 0.0
 var _mantle_total := MANTLE_TIME
 var _mantle_from := Vector3.ZERO
@@ -1309,10 +1310,20 @@ func _try_ledge_grab() -> void:
 	across.exclude = [get_rid()]
 	if not space.intersect_ray(climb).is_empty() or not space.intersect_ray(across).is_empty():
 		return
+	# ...and the body itself must have room where it lands (Dec 20: "My brother was able to clip right through the
+	# corner"). A timber or a course of stone standing out of a wall a hand's width is a ledge by all the lines above,
+	# with the wall itself right behind it: the pull-up ended in the wall, and the way out of that was the far side.
+	# (A slim body: on a sloping roof the full one always touches. Only angels climb, which is why Ted, a demon, couldn't)
+	var to := land + Vector3.UP * 0.05 - wall_n * 0.15
+	var slim := CapsuleShape3D.new()
+	slim.radius = _body_radius() * MANTLE_SLIM
+	slim.height = h - 0.1
+	if not _fits(slim, h, false, to):
+		return
 	clear_dash()
 	_dash_grab = 0.0
 	_mantle_from = feet
-	_mantle_to = land + Vector3.UP * 0.05 - wall_n * 0.15
+	_mantle_to = to
 	_mantle_total = MANTLE_TIME * clampf((land.y - feet.y) / 1.3, 1.0, 2.4)   # (a long pull-up takes longer)
 	_mantle_time = _mantle_total
 	velocity = Vector3.ZERO
