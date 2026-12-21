@@ -24,7 +24,7 @@ try {
     # -WindowStyle says, so the 64 x 64 box still sat on his screen. It now opens far off every monitor.)
     "[display]`nwindow/size/viewport_width=64`nwindow/size/viewport_height=64`nwindow/size/no_focus=true`nwindow/size/borderless=true`nwindow/size/initial_position_type=0`nwindow/size/initial_position=Vector2i(-32000, -32000)`n[rendering]`nrendering_device/pipeline_cache/enable=false`n" | Out-File -Encoding ascii $cfg
     $log = Join-Path $env:TEMP ("hh_render_{0}.log" -f ([guid]::NewGuid().ToString('N').Substring(0, 8)))
-    $all = @('--path', $proj, '--position', '-32000,-32000') + $args
+    $all = @('--path', $proj, '--position', '-32000,-32000', '--audio-driver', 'Dummy') + $args   # (Dec 20: no sound from a render, ever: Ted heard game music from one)
     if (-not ('HHWin' -as [type])) {
         Add-Type -TypeDefinition @"
 using System; using System.Runtime.InteropServices;
