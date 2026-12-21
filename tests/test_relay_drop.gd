@@ -195,6 +195,29 @@ func _run() -> void:
 	await _until([player], func(): return not _connected(player), 14000)
 	check(player.ended.begins_with("The connection was lost: nothing came through for"), "a dead line: \"%s\"" % player.ended)
 	room[0].close()
+	_bag.lock()
+	_pause_until = 0
+	_bag.unlock()
+
+	# A host alone in the room (Ted, Dec 21): the relay's answers count as hearing from it, so the message is right both
+	# when the relay closes the room and when the line goes dead.
+	for dead: bool in [false, true]:
+		var alone := _peer()
+		alone.host("127.0.0.1", port, 4)
+		await _until([alone], func(): return alone.room_code != "")
+		await _until([alone], func(): return false, RelayPeer.QUIET_IS_LOST_MS + 1500)
+		check(_connected(alone) and alone.quiet_ms() < 2000, "a host alone still hears the relay (%d ms ago)" % alone.quiet_ms())
+		_bag.lock()
+		if dead:
+			(alone._line.client._server as ENetPacketPeer).set_timeout(32, 5000, 6000)
+			_pause_until = Time.get_ticks_msec() + 15000
+		else:
+			(server._peers[server._rooms[alone.room_code]["host"]] as ENetPacketPeer).peer_disconnect()
+		_bag.unlock()
+		await _until([alone], func(): return not _connected(alone), 14000)
+		check(alone.ended.begins_with("The connection was lost" if dead else "The relay server closed the room") and "Host again" in alone.ended,
+				"alone, %s: \"%s\"" % ["a dead line" if dead else "the relay closes the room", alone.ended])
+		alone.close()
 	_finish()
 
 

@@ -14,8 +14,9 @@
 #                 the folder is removed straight away, and that run's saves build a fresh, small file.
 #    The editor's own file (*.editor.cache) is left alone.
 # 2. In the background, at most once a day (TRIM_EVERY): Godot's shader cache (user://shader_cache: one file per shader
-#    version, never removed), the Wardrobe's drawn pictures (user://outfit_thumbs), and songs/stems of an old VERSION
-#    (user://music_cache, user://band_cache). A file counts as used when it was last read or written (Windows keeps a
+#    version, never removed), the Wardrobe's drawn pictures (user://outfit_thumbs), songs of an old VERSION
+#    (user://music_cache), and all of user://band_cache (the band's stems were made there until Dec 21; now they ship
+#    with the game). A file counts as used when it was last read or written (Windows keeps a
 #    last-read time, to the hour); one unused for AGE days goes, and over a cap the least recently used go first.
 #    Whatever is removed and still wanted is simply made again.
 # 3. Two faults in how Godot 4.7.2 saves that pipeline cache (Dec 20; found in its source, both seen here):
@@ -209,7 +210,7 @@ static func trim_later(force := false) -> void:
 	# (the versions are read here, on the main thread)
 	var versions := {
 		"user://music_cache": preload("res://scripts/music.gd").VERSION,
-		"user://band_cache": preload("res://scripts/band_music.gd").VERSION,
+		"user://band_cache": 0,   # (every version of them)
 	}
 	BgTasks.add(trim.bind(versions, now), "cache trim")
 

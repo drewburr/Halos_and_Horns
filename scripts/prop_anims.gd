@@ -245,7 +245,7 @@ static func dress(visual: Node3D, type_name: String) -> void:
 	if e["kind"] in ["light", "lamp", "jack", "frost"]:   # (Cakie's candles flicker from the start)
 		_animator(visual, type_name)
 	elif e["kind"] == "band":
-		BandMusic.want(Band.instrument(type_name))   # (its music is made in the background, ready for when it plays)
+		BandMusic.want(Band.instrument(type_name))   # (its music is loaded in the background, ready for when it plays)
 
 
 # The n-th press of E on this visual (n = 1, 2, 3...).

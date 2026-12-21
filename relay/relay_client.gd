@@ -13,6 +13,7 @@ extends RefCounted
 ##           "data": handle(ev[1], ev[2], ev[3])            # from id, bytes, channel
 ##           "refused": print(ev[2])                        # ev[1] is a P.Refusal
 ##           "failed", "closed": pass                      # couldn't connect / connection lost
+##                                                         # (after P.DROP_AFTER_MSEC without a word)
 ##   relay.send(P.HOST_ID, bytes)    # client -> host; host: a client id, or 0 for every client
 ##
 ## Events arrive in order. After "refused", "failed" or "closed" the client is
@@ -20,7 +21,7 @@ extends RefCounted
 ## multiplayer (RPCs, MultiplayerSynchronizer); you send bytes yourself.
 
 const P = preload("relay_protocol.gd")
-const CONNECT_TIMEOUT_MS := 8000
+const CONNECT_TIMEOUT_MS := 8000 # to reach the relay at all; once in, see P.DROP_AFTER_MSEC
 
 var is_host := false
 var my_id := 0 # 1 for the host, once "joined" has arrived
@@ -70,6 +71,7 @@ func _connect(address: String, port: int, channel_count: int) -> Error:
 		_conn.destroy()
 		_conn = null
 		return ERR_CANT_CONNECT
+	P.set_drop_timeout(_server)
 	_started_ms = Time.get_ticks_msec()
 	return OK
 
@@ -83,22 +85,34 @@ func is_linked() -> bool:
 func poll() -> Array:
 	if _conn == null or _closed:
 		return []
-	var ev: Array = _conn.service(0)
+	var ev: Array = _service()
 	while ev[0] != ENetConnection.EVENT_NONE and not _closed:
 		match ev[0]:
 			ENetConnection.EVENT_CONNECT:
 				_server.send(0, _hello, ENetPacketPeer.FLAG_RELIABLE)
 			ENetConnection.EVENT_RECEIVE:
 				_receive(_server.get_packet(), ev[3])
-			ENetConnection.EVENT_DISCONNECT, ENetConnection.EVENT_ERROR:
+			ENetConnection.EVENT_DISCONNECT:
+				_end("closed" if _linked else "failed")
+			ENetConnection.EVENT_ERROR:
+				# The system refused to send or receive one packet. That's a lost
+				# packet, not a lost connection: try again at the next poll. If it
+				# goes on, ENet's timeout (P.DROP_AFTER_MSEC) ends it as usual.
+				if _server.is_active() and _server.get_state() != ENetPacketPeer.STATE_DISCONNECTED:
+					break
 				_end("closed" if _linked else "failed")
 		if not _closed:
-			ev = _conn.service(0)
+			ev = _service()
 	if not _closed and not _linked and Time.get_ticks_msec() - _started_ms > CONNECT_TIMEOUT_MS:
 		_end("failed")
 	var out := _events
 	_events = []
 	return out
+
+
+## On its own so tests/test_relay_send_error.gd can make it fail.
+func _service() -> Array:
+	return _conn.service(0)
 
 
 func _receive(p: PackedByteArray, channel: int) -> void:
