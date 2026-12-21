@@ -267,10 +267,9 @@ static func torch(k: Dictionary) -> Vector3:
 
 # A screw lid from y0 to y1 on a neck rn wide: knurled, a turned-in foot.
 static func _lid(k: Dictionary, rn: float, y0: float, y1: float, col: Color, seed := 0.1) -> void:
-	var n := 80
+	var n := 44
 	var c := Color(col.r, col.g, col.b, 0.75)
-	FK.turn(FK.s(k, "x_plastic"), [[rn * 0.9, y0 + 0.004, c.darkened(0.25)], [rn, y0], [rn * 1.012, y0 + 0.006, c], [rn * 1.012, y0 + 0.014], [rn * 1.012, y1 - 0.018], [rn * 1.004, y1 - 0.007], [rn * 0.965, y1 - 0.001, c.lightened(0.05)], [rn * 0.88, y1], [rn * 0.86, y1 - 0.003], [0.0, y1 - 0.003]], n, seed, func(v: float, a: float) -> float:
-		return 1.0 - (0.022 if int(roundf(a / TAU * n)) % 2 == 0 else 0.0) * smoothstep(0.1, 0.13, v) * (1.0 - smoothstep(0.42, 0.45, v)))
+	FK.turn(FK.s(k, "x_plastic"), [[rn * 0.9, y0 + 0.004, c.darkened(0.25)], [rn, y0], [rn * 1.012, y0 + 0.006, c], [rn * 1.012, y0 + 0.014], [rn * 1.012, y1 - 0.018], [rn * 1.004, y1 - 0.007], [rn * 0.965, y1 - 0.001, c.lightened(0.05)], [rn * 0.88, y1], [rn * 0.86, y1 - 0.003], [0.0, y1 - 0.003]], n, seed)
 
 
 # A storage jar. kind "A": a white tub with a blue lid; "B": glass, full of pepper; "C": a stoneware crock and its bung; "D":
@@ -314,7 +313,7 @@ static func jar(k: Dictionary, kind: String, r: float, h: float, seed := 0.15) -
 			var ru := _radius_at(prof, up) - 0.008
 			inn.append_array([[ru, up], [ru * 0.96, up, null, true], [0.0, up + (0.022 if kind == "B" else 0.0)]])
 			if kind == "B":   # peppercorns: a lumpy heap against the glass
-				FK.turn(FK.s(k, "x_patty"), inn.map(func(e): return [e[0], e[1], Color(fill.r, fill.g, fill.b, 0.5)]), 40, seed)
+				FK.turn(FK.s(k, "x_corns"), inn, 40, seed)
 			else:
 				FK.turn(FK.s(k, "x_brew"), inn, 32, seed)
 			_lid(k, nk + 0.018, top - 0.028, h, Color(0.15, 0.15, 0.17) if kind == "B" else Color(0.34, 0.22, 0.14))
@@ -327,14 +326,12 @@ static func jar(k: Dictionary, kind: String, r: float, h: float, seed := 0.15) -
 # nozzle whose tip is the top.
 static func squeeze_bottle(k: Dictionary, what: String, r := 0.108, h := 0.58) -> void:
 	var col := Color(0.78, 0.07, 0.04, 0.85) if what == "ketchup" else Color(0.96, 0.74, 0.08, 0.85)
-	var prof := FK.curve([[0.0, 0.006, col.darkened(0.25)], [r * 0.8, 0.0], [r * 0.95, 0.008, col], [r, 0.035], [r * 0.985, h * 0.16], [r * 0.945, h * 0.29], [r * 0.985, h * 0.42], [r, h * 0.5], [r * 0.95, h * 0.58], [r * 0.76, h * 0.655], [r * 0.54, h * 0.705], [r * 0.48, h * 0.725]], 3)
-	FK.turn(FK.s(k, "x_plastic"), prof + [[0.0, h * 0.725]], 36, 0.2)
+	var prof := FK.curve([[0.0, 0.006, col.darkened(0.25)], [r * 0.8, 0.0], [r * 0.95, 0.008, col], [r, 0.035], [r * 0.985, h * 0.16], [r * 0.945, h * 0.29], [r * 0.985, h * 0.42], [r, h * 0.5], [r * 0.95, h * 0.58], [r * 0.76, h * 0.655], [r * 0.54, h * 0.705], [r * 0.48, h * 0.725]], 2)
+	FK.turn(FK.s(k, "x_plastic"), prof + [[0.0, h * 0.725]], 32, 0.2)
 	var cap := col.darkened(0.25) if what == "ketchup" else col.darkened(0.2)
 	cap.a = 0.6
-	var n := 56
-	FK.turn(FK.s(k, "x_plastic"), [[r * 0.44, h * 0.715, cap.darkened(0.2)], [r * 0.56, h * 0.715, cap], [r * 0.58, h * 0.722], [r * 0.58, h * 0.728], [r * 0.58, h * 0.79], [r * 0.565, h * 0.8], [r * 0.47, h * 0.812], [r * 0.38, h * 0.83], [r * 0.27, h * 0.875], [r * 0.185, h * 0.93], [r * 0.13, h * 0.98], [r * 0.11, h * 0.996], [r * 0.08, h], [r * 0.05, h * 0.996, cap.darkened(0.5)], [0.0, h * 0.99]], n, 0.3,
-			func(v: float, a: float) -> float: return 1.0 - (0.05 if int(roundf(a / TAU * n)) % 2 == 0 else 0.0) * smoothstep(0.1, 0.12, v) * (1.0 - smoothstep(0.24, 0.27, v)))
-	FK.wrap(FK.s(k, "x_print"), func(y: float) -> float: return _radius_at(prof, y), h * 0.15, h * 0.47, 1.62, what, Color(1, 1, 1, 0.0), 6, 22, 0.0012)
+	FK.turn(FK.s(k, "x_plastic"), [[r * 0.44, h * 0.715, cap.darkened(0.2)], [r * 0.56, h * 0.715, cap], [r * 0.58, h * 0.722], [r * 0.58, h * 0.728], [r * 0.58, h * 0.79], [r * 0.565, h * 0.8], [r * 0.47, h * 0.812], [r * 0.38, h * 0.83], [r * 0.27, h * 0.875], [r * 0.185, h * 0.93], [r * 0.13, h * 0.98], [r * 0.11, h * 0.996], [r * 0.08, h], [r * 0.05, h * 0.996, cap.darkened(0.5)], [0.0, h * 0.99]], 26, 0.3)
+	FK.wrap(FK.s(k, "x_print"), func(y: float) -> float: return _radius_at(prof, y), h * 0.15, h * 0.47, 1.62, what, Color(1, 1, 1, 0.0), 5, 18, 0.0012)
 
 
 # ---------------------------------------------------------------- the menu and the kitchen paper
@@ -374,7 +371,7 @@ static func paper_towel(k: Dictionary, r := 0.15, h := 0.69, stand := true) -> v
 		var wd := FK.s(k, "x_wood")
 		FK.turn(wd, FK.curve([[0.0, 0.0, beech.darkened(0.2)], [r * 1.18, 0.0], [r * 1.26, 0.008, beech], [r * 1.26, 0.022], [r * 1.2, 0.032], [r * 1.12, 0.034], [r * 1.08, 0.041], [r * 0.95, 0.05], [r * 0.5, 0.055], [0.0, 0.055]], 2), 44, 0.1)
 		FK.turn(wd, FK.curve([[0.02, 0.05, beech], [0.02, h - 0.075], [0.026, h - 0.066], [0.02, h - 0.058], [0.031, h - 0.04], [0.036, h - 0.024], [0.028, h - 0.006], [0.0, h]], 2), 18, 0.6)
-	var pap := Color(0.97, 0.96, 0.93, 1.0)
+	var pap := Color(0.98, 0.97, 0.95, 1.0)
 	var st := FK.s(k, "x_towel")
 	var n := 48
 	FK.sheet(st, 6, n, func(i: int, j: int) -> Array:
@@ -672,3 +669,16 @@ static func boulder(k: Dictionary, r := 0.64) -> void:
 		var p := d * g * r
 		p.y = maxf(p.y, -r * 0.975)
 		return [p + Vector3.UP * r, Color(0.56, 0.54, 0.5), Vector2(float(j) / lon, float(i) / lat)], true, 0.3)
+
+
+# The loose end of a roll lying along x (its middle at y = at.x, z = at.y, r thick): off its front, hanging `drop`, w wide.
+static func hung_sheet(k: Dictionary, w: float, at: Vector2, r: float, drop: float) -> void:
+	for side: bool in [true, false]:
+		FK.sheet(FK.s(k, "x_towel"), 12, 6, func(i: int, j: int) -> Array:
+			var t := i / 12.0
+			var a := PI * 0.5 * (1.0 - minf(t * 3.0, 1.0))
+			var down := maxf(t * 1.5 - 0.5, 0.0)
+			var p := Vector2(at.x + sin(a) * r, at.y + cos(a) * r) + Vector2(-drop * down, 0.012 * sin(down * 3.0) + 0.004 * sin(j * 1.4) * down)
+			if not side:
+				p.y -= 0.0016
+			return [Vector3((j / 6.0 - 0.5) * w, p.x, p.y), Color(0.98, 0.97, 0.95, 1.0), Vector2((j / 6.0 - 0.5) * w, t * (drop + r))], side)

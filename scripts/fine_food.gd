@@ -10,7 +10,7 @@ const TOMATO := Color(0.84, 0.11, 0.07)
 const CARROT := Color(0.96, 0.49, 0.09)
 const ONION := Color(0.84, 0.56, 0.27)
 const POTATO := Color(0.83, 0.66, 0.38)
-const LEAF := Color(0.5, 0.74, 0.18)
+const LEAF := Color(0.36, 0.55, 0.16)
 const TOPS := Color(0.24, 0.52, 0.13)
 const CHEESE := Color(0.98, 0.79, 0.27)
 const CRUST := Color(0.8, 0.5, 0.19)
@@ -166,8 +166,8 @@ static func potato(k: Dictionary, r := Vector3(0.22, 0.29, 0.25), seed := 1.0, l
 			e = maxf(e, 1.0 - smoothstep(0.0, float(q[1]), off.length()))
 		return e
 	FK.place(k, Transform3D(Basis(), Vector3(0, r.y, 0)), func(kk: Dictionary) -> void:
-		FK.egg(FK.s(kk, "x_potato"), r, func(d: Vector3) -> Color: return POTATO.lerp(Color(0.45, 0.31, 0.17), float(dent.call(d)) * 0.75),
-				26 if lod == 0 else 11, 34 if lod == 0 else 15, fposmod(seed * 0.137, 1.0), func(d: Vector3) -> float: return 0.055 * _wave(d, seed) - 0.05 * float(dent.call(d))))
+		FK.egg(FK.s(kk, "x_potato"), r, func(d: Vector3) -> Color: return POTATO.lerp(Color(0.4, 0.27, 0.15), float(dent.call(d))),
+				26 if lod == 0 else 11, 34 if lod == 0 else 15, fposmod(seed * 0.137, 1.0), func(d: Vector3) -> float: return 0.055 * _wave(d, seed) - 0.07 * float(dent.call(d))))
 
 
 # A piece cut off one: a pale chunk with a strip of skin left on.
@@ -178,10 +178,10 @@ static func potato_chunk(k: Dictionary, c: Vector3, size: Vector3, bas := Basis(
 # Mash: a spooned mound, its swirl still in it, a pat of butter going soft on top.
 static func mash(k: Dictionary, r := 0.24, h := 0.15, seed := 0.3, lod := 0) -> void:
 	var c := Color(0.97, 0.88, 0.6, 0.35)
-	var prof := FK.curve([[0.0, 0.0, c], [r * 0.88, 0.0], [r * 0.99, h * 0.07], [r * 0.9, h * 0.27], [r * 0.7, h * 0.5], [r * 0.5, h * 0.72], [r * 0.33, h * 0.9], [r * 0.17, h * 0.9], [0.0, h * 0.86]], 4 if lod == 0 else 2)
+	var prof := FK.curve([[0.0, 0.0, c], [r * 0.88, 0.0], [r * 0.98, h * 0.1], [r * 0.92, h * 0.33], [r * 0.74, h * 0.6], [r * 0.52, h * 0.82], [r * 0.34, h * 0.95], [r * 0.17, h * 0.93], [0.0, h * 0.89]], 4 if lod == 0 else 2)
 	FK.turn(FK.s(k, "x_moist"), prof, 44 if lod == 0 else 28, seed, func(v: float, a: float) -> float:
 		return 1.0 + 0.07 * sin(a * 3.0 + v * 16.0 + seed) * smoothstep(0.1, 0.5, v) + 0.03 * sin(a * 7.0 + v * 9.0) + 0.04 * sin(a * 2.0),
-			func(v: float, a: float) -> float: return h * 0.05 * sin(a + v * 21.0) * smoothstep(0.35, 0.6, v) * (1.0 - smoothstep(0.93, 1.0, v)))
+			func(v: float, a: float) -> float: return h * 0.1 * sin(a + v * 26.0) * smoothstep(0.35, 0.6, v) * (1.0 - smoothstep(0.93, 1.0, v)))
 	FK.chunk(FK.s(k, "x_moist"), Vector3(0.01, h * 0.95, 0.0), Vector3(0.085, 0.034, 0.08), 0.012, Color(1.0, 0.84, 0.32, 0.8), Basis(Vector3.UP, 0.4) * Basis(Vector3.RIGHT, 0.12), 0.6)
 
 
@@ -189,7 +189,7 @@ static func mash(k: Dictionary, r := 0.24, h := 0.15, seed := 0.3, lod := 0) -> 
 static func lettuce(k: Dictionary, r := 0.34, h := 0.6, seed := 0.1, lod := 0) -> void:
 	FK.place(k, Transform3D(Basis(), Vector3(0, h * 0.44, 0)), func(kk: Dictionary) -> void:
 		FK.egg(FK.s(kk, "x_leaf"), Vector3(r * 0.62, h * 0.42, r * 0.62), Color(0.72, 0.86, 0.36, 0.4), 12 if lod == 0 else 7, 20 if lod == 0 else 11, seed, func(d: Vector3) -> float: return 0.05 * sin(atan2(d.z, d.x) * 4.0 + d.y * 5.0)))
-	var rings := [[4, 0.42, 0.98, 0.1], [5, 0.58, 0.9, 0.34], [6, 0.7, 0.74, 0.62]]
+	var rings := [[4, 0.46, 1.04, 0.02], [5, 0.64, 1.03, 0.1], [6, 0.78, 0.92, 0.24]]
 	for q in rings.size():
 		var n: int = rings[q][0]
 		if lod > 0:
@@ -201,10 +201,10 @@ static func lettuce(k: Dictionary, r := 0.34, h := 0.6, seed := 0.1, lod := 0) -
 			var tall: float = h * float(rings[q][2]) * (1.0 + 0.05 * sin(i * 2.3 + q))
 			var reach: float = r * float(rings[q][1])
 			var flop: float = r * float(rings[q][3])
-			var col := LEAF.lerp(Color(0.7, 0.86, 0.34), 0.55 - 0.25 * q)
+			var col := LEAF.lerp(Color(0.6, 0.78, 0.28), 0.6 - 0.28 * q)
 			col.a = 0.85
-			var rows := 10 if lod == 0 else 5
-			var cols := 12 if lod == 0 else 6
+			var rows := 12 if lod == 0 else 5
+			var cols := 18 if lod == 0 else 6
 			var fr := r * (0.075 if lod == 0 else 0.06)
 			var sdv := seed + 0.13 * i + 0.31 * q
 			FK.sheet(FK.s(k, "x_leaf"), rows, cols, func(ri: int, ci: int) -> Array:
@@ -405,7 +405,7 @@ static func bun_top(k: Dictionary, r := 0.265, h := 0.23, seed := 0.12, lod := 0
 	var n := 46 if lod == 0 else 9
 	for i in n:   # (a sunflower's spacing, jostled: even, not in rows)
 		var a := i * 2.39996 + rng.randf_range(-0.35, 0.35)
-		var d := sqrt((i + 0.5) / n) * 0.8
+		var d := sqrt((i + 0.5) / n) * 0.76
 		var y := h
 		for q in prof.size() - 1:
 			var r0: float = float(prof[q][0]) / r
@@ -415,15 +415,15 @@ static func bun_top(k: Dictionary, r := 0.265, h := 0.23, seed := 0.12, lod := 0
 		var out := (Vector3(cos(a) * d * 0.8, 0.55 + 0.45 * (1.0 - d), sin(a) * d * 0.8)).normalized()
 		var tang := out.cross(Vector3(sin(i * 5.1), 0.3, cos(i * 5.1))).normalized()
 		var bas := Basis(tang, out, tang.cross(out))
-		var ln := r * 0.047
-		FK.place(k, Transform3D(bas, Vector3(cos(a) * d * r, y + r * 0.002, sin(a) * d * r)), func(kk: Dictionary) -> void:
+		var ln := r * (0.066 if lod == 0 else 0.085)
+		FK.place(k, Transform3D(bas, Vector3(cos(a) * d * r, y, sin(a) * d * r) + out * r * 0.022), func(kk: Dictionary) -> void:
 			FK.sheet(FK.s(kk, "x_moist"), 4 if lod == 0 else 2, 7 if lod == 0 else 4, func(ii: int, jj: int) -> Array:
 				var ro := 4 if lod == 0 else 2
 				var co := 7 if lod == 0 else 4
 				var t := float(ii) / ro
 				var w := sin(PI * t) * (1.25 - 0.8 * t)   # (a teardrop)
 				var b := TAU * (jj % co) / co
-				return [Vector3((t - 0.5) * 2.0 * ln, sin(b) * w * ln * 0.34, cos(b) * w * ln * 0.55), Color(0.97, 0.9, 0.7, 0.25), Vector2(t, 0)], false, 0.1 * (i % 9)))
+				return [Vector3((t - 0.5) * 2.0 * ln, sin(b) * w * ln * 0.36, cos(b) * w * ln * 0.52), Color(0.99, 0.94, 0.79, 0.25), Vector2(t, 0)], true, 0.1 * (i % 9)))
 
 
 static func bun_bottom(k: Dictionary, r := 0.26, h := 0.15, seed := 0.2, lod := 0) -> void:
@@ -458,7 +458,7 @@ static func patty(k: Dictionary, r := 0.265, h := 0.15, kind := "cooked", grille
 			var on_rim := i % 3 == 0
 			var d := r * (0.985 if on_rim else sqrt(rng.randf()) * 0.84)
 			var bit: Color = [Color(0.27, 0.6, 0.16, 0.5), Color(0.96, 0.58, 0.12, 0.5), Color(0.99, 0.83, 0.28, 0.5), Color(0.82, 0.16, 0.1, 0.5)][i % 4]
-			var s := r * rng.randf_range(0.035, 0.055)
+			var s := r * rng.randf_range(0.045, 0.07)
 			FK.place(k, Transform3D(Basis(Vector3.UP, a), Vector3(cos(a) * d, h * (rng.randf_range(0.25, 0.75) if on_rim else 0.985), sin(a) * d)), func(kk: Dictionary) -> void:
 				if i % 4 == 0:
 					FK.egg(FK.s(kk, "x_moist"), Vector3(s, s, s), bit, 6, 8, 0.1)
@@ -545,8 +545,8 @@ static func steak_cubes(k: Dictionary, r := 0.2, n := 8, seared := false) -> voi
 		var fat_at := lerpf(0.55, 0.95, rng.randf())
 		FK.chunk(FK.s(k, "x_meat"), p + Vector3.UP * size.y * 0.5, size, size.y * 0.24, func(q: Vector3) -> Color:
 			var c := lean.darkened(0.25 * smoothstep(0.6, 1.0, absf(q.y) / (size.y * 0.5))) if seared else lean
-			c.a = smoothstep(-1.0, -fat_at + 0.45, q.x / (size.x * 0.5))
-			return c, bas, rng.randf(), 3, 0.02)
+			c.a = smoothstep(-1.0, -fat_at + 0.45, q.x / (size.x * 0.5)) if not seared else 0.75
+			return c, bas, rng.randf(), 3 if not seared else 2, 0.02)
 
 
 # A bone's knuckled end sticking out along +x from `from` to `to`, r thick.
@@ -607,3 +607,62 @@ static func peas(k: Dictionary, at: Vector3, r: float, n: int, spread: float, lo
 		var up := r * 1.45 if i % 5 == 4 and i > 4 else 0.0
 		FK.place(k, Transform3D(Basis(Vector3.RIGHT, i * 1.3), at + Vector3(cos(a) * d * (0.5 if up > 0.0 else 1.0), r + up, sin(a) * d * (0.5 if up > 0.0 else 1.0))), func(kk: Dictionary) -> void:
 			FK.egg(FK.s(kk, "x_moist"), Vector3(r, r, r), Color(0.27, 0.53, 0.11, 0.55).lightened(0.08 * (i % 3)), 7 if lod == 0 else 5, 10 if lod == 0 else 8, 0.1 * (i % 9), func(q: Vector3) -> float: return -0.05 * smoothstep(0.85, 1.0, q.y)))
+
+
+# A cut cube of cheese standing at xf's origin, holes in its top and front.
+static func cheese_cube(k: Dictionary, xf: Transform3D, s: Vector3, seed := 0.2) -> void:
+	FK.place(k, xf, func(kk: Dictionary) -> void:
+		var st := FK.s(kk, "x_cheese")
+		var h := s * 0.5
+		var rng := RandomNumberGenerator.new()
+		rng.seed = int(seed * 700.0) + 5
+		for f in 6:
+			var ax := f / 2
+			var out := Vector3.ZERO
+			out[ax] = 1.0 if f % 2 == 0 else -1.0
+			var u := (ax + 1) % 3
+			var w := (ax + 2) % 3
+			var holes := []
+			if f != 3:
+				for tries in 20:
+					if holes.size() >= 3:
+						break
+					var r := minf(h[u], h[w]) * rng.randf_range(0.1, 0.27)
+					var p := Vector2(rng.randf_range(-1, 1) * (h[u] - r - 0.02), rng.randf_range(-1, 1) * (h[w] - r - 0.02))
+					if holes.all(func(q): return p.distance_to(q[0]) > r + float(q[1]) + 0.012):
+						holes.append([p, r])
+			_holed(st, [Vector2(-h[u], -h[w]), Vector2(h[u], -h[w]), Vector2(h[u], h[w]), Vector2(-h[u], h[w])], holes, func(p: Vector2) -> Vector3:
+				var q := Vector3.ZERO
+				q[ax] = out[ax] * h[ax]
+				q[u] = p.x
+				q[w] = p.y
+				return q + Vector3.UP * h.y, out, CHEESE, seed, 0.7))
+
+
+# Stew to the brim of a pot or bowl r wide: gravy, and in it potato, carrot, beef and peas (never floating clear of it).
+static func stew(k: Dictionary, at: Vector3, r: float, seed := 3) -> void:
+	var gravy := Color(0.44, 0.2, 0.08, 0.95)
+	FK.place(k, Transform3D(Basis(), at), func(kk: Dictionary) -> void:
+		# (under the surface a shallow skirt and a floor, tucking in faster than a bowl's wall: Dec 15 sweep)
+		FK.turn(FK.s(kk, "x_moist"), [[0.0, -r * 0.06, gravy.darkened(0.3)], [r * 0.92, -r * 0.06], [r, 0.0, gravy.lightened(0.08)], [r * 0.93, 0.0035, gravy], [r * 0.6, 0.004], [0.0, 0.004]], 40, 0.1)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = seed
+		var n := 17
+		for i in n:   # (a sunflower's spacing: they jostle but do not stand in one another)
+			var a := i * 2.39996 + rng.randf_range(-0.2, 0.2)
+			var d := sqrt((i + 0.4) / n) * r * 0.84
+			var turn := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.3, 0.3)) * Basis(Vector3.BACK, rng.randf_range(-0.25, 0.25))
+			var p := Vector3(cos(a) * d, 0.0, sin(a) * d)
+			match (i * 2 + int(i / 5) * 3 + int(i / 3)) % 5:
+				0, 3:
+					var s := r * rng.randf_range(0.17, 0.23)
+					FK.chunk(FK.s(kk, "x_moist"), p, Vector3(s * 1.2, s * 0.8, s), s * 0.2, Color(0.88, 0.73, 0.4, 0.6).darkened(rng.randf() * 0.12), turn, rng.randf(), 2, 0.03)
+				1: FK.place(kk, Transform3D(turn, p - Vector3.UP * 0.004), func(q: Dictionary) -> void: carrot_coin(q, r * 0.125, 0.024, 0.13 * i, 16))
+				2:
+					var s := r * rng.randf_range(0.17, 0.23)
+					FK.chunk(FK.s(kk, "x_meat"), p, Vector3(s * 1.25, s * 0.8, s), s * 0.2, Color(0.33, 0.16, 0.09, 1.0), turn, rng.randf(), 2, 0.05)
+				4: peas(kk, p - Vector3.UP * r * 0.045, r * 0.052, 3, r * 0.09)
+		for i in 16:   # herbs
+			var a := rng.randf() * TAU
+			var d := sqrt(rng.randf()) * r * 0.85
+			leaf(kk, Vector3(cos(a) * d, 0.0062, sin(a) * d), Vector3(cos(i * 2.0), 0, sin(i * 2.0)), Vector3.UP, r * 0.075, r * 0.04, Color(0.24, 0.42, 0.1, 0.1), 0.0, 0.0, 0.0, 2, 2, 0.1 * i))

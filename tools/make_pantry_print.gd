@@ -22,6 +22,14 @@ class Sheet extends Control:
 		_jar(FK.SHEET["jar_D"], Color(0.99, 0.94, 0.74), Color(0.55, 0.32, 0.04), "Bee Nice", "HOLY HONEY", "From well-behaved bees")
 		_sauce(FK.SHEET["ketchup"], Color(0.98, 0.95, 0.88), Color(0.72, 0.05, 0.04), "Sinfully Red", "TOMATO KETCHUP", true)
 		_sauce(FK.SHEET["mustard"], Color(0.24, 0.3, 0.12), Color(0.99, 0.86, 0.3), "Halo Yellow", "ENGLISH MUSTARD", false)
+		_note(FK.SHEET["note_1"], Color(0.98, 0.93, 0.6), ["Milk", "Eggs", "Souls", "(free range)"])
+		_note(FK.SHEET["note_2"], Color(0.96, 0.95, 0.92), ["WHOEVER ATE MY HAM:", "I will find you.", "- Management"])
+		_note(FK.SHEET["note_3"], Color(0.75, 0.88, 0.98), ["This is", "NOT a", "fridge.", "Shhh."])
+		draw_rect(FK.SHEET["display"], Color(0.03, 0.05, 0.04))
+		mid(bold, FK.SHEET["display"].get_center() + Vector2(0, 21), "6:66", 60, Color(0.35, 1.0, 0.55))
+		draw_rect(FK.SHEET["badge"], Color(0.93, 0.94, 0.95))
+		frame(FK.SHEET["badge"], 5, Color(0.45, 0.47, 0.5), 4)
+		mid(rocker, FK.SHEET["badge"].get_center() + Vector2(0, 18), "Hell Freezer", 50, Color(0.12, 0.3, 0.3), 270)
 		_coin(FK.SHEET["coin_halo"], true)
 		_coin(FK.SHEET["coin_horns"], false)
 
@@ -129,6 +137,13 @@ class Sheet extends Control:
 		draw_rect(Rect2(c + Vector2(-238, 8), Vector2(476, 74)), ink)
 		mid(bold, c + Vector2(0, 62), what, 50, paper, 440)
 		mid(inter, c + Vector2(0, 132), small, 34, Color(0.22, 0.18, 0.15), 480)
+
+	func _note(r: Rect2, paper: Color, lines: Array) -> void:
+		draw_rect(r, paper)
+		var y := r.position.y + 62
+		for s: String in lines:
+			mid(bold, Vector2(r.get_center().x, y), s, 30, Color(0.14, 0.14, 0.24), r.size.x - 14)
+			y += 34
 
 	func _sauce(r: Rect2, paper: Color, ink: Color, name: String, what: String, hot: bool) -> void:
 		draw_rect(r, paper)

@@ -99,7 +99,7 @@ void fragment() {
 		float net2 = 1.0 - smoothstep(0.0, 0.12, abs(n3(q * 95.0) - 0.5));
 		float fl = seen(95.0, w);
 		col *= 0.78 + 0.4 * big;
-		col = mix(col, col * vec3(0.72, 0.6, 0.48), net * 0.4 + net2 * 0.25 * fl);
+		col = mix(col, col * vec3(0.78, 0.68, 0.56), net * 0.22 * smoothstep(0.35, 0.65, n3(q * 13.0)) + net2 * 0.25 * fl);
 		col = mix(col, vec3(0.34, 0.24, 0.15), smoothstep(0.6, 0.8, n3(q * 7.0 + 11.0)) * 0.45 * (0.5 + 0.5 * n3(q * 60.0)));
 		col = mix(col, vec3(0.93, 0.8, 0.52), smoothstep(0.86, 0.9, n3(q * 160.0)) * 0.4 * seen(160.0, w));
 		rough = 0.86;
@@ -108,10 +108,10 @@ void fragment() {
 	} else if (mode == 4) {                // carrot: creases round it, a green collar
 		float cr = n3(vec3(cy.xy * 2.4, v * 58.0) + sd);
 		float cr2 = n3(vec3(cy.xy * 1.5, v * 23.0) + sd + 7.0);
-		float crease = smoothstep(0.68, 0.84, cr) + smoothstep(0.7, 0.86, cr2) * 0.8;
+		float crease = smoothstep(0.74, 0.86, cr) + smoothstep(0.78, 0.9, cr2) * 0.7;
 		float lon = n3(vec3(cy.xy * 16.0, v * 2.0) + sd);
 		col *= 0.86 + 0.16 * lon + 0.14 * n3(vec3(cy.xy * 1.5, v * 4.0) + sd);
-		col = mix(col, col * vec3(0.66, 0.5, 0.42), clamp(crease, 0.0, 1.0) * 0.6);
+		col = mix(col, col * vec3(0.66, 0.5, 0.42), clamp(crease, 0.0, 1.0) * 0.38);
 		col = mix(col, vec3(0.42, 0.42, 0.16), smoothstep(0.9, 0.985, v) * 0.8);
 		col = mix(col, vec3(0.5, 0.3, 0.14), smoothstep(0.04, 0.0, v) * 0.6);
 		rough = 0.44 + 0.2 * crease;
@@ -121,16 +121,16 @@ void fragment() {
 	} else if (mode == 5) {                // a leaf: x -1..1 across, y stalk to tip (alpha: how blistered and pale-ribbed)
 		float x = abs(UV.x);
 		float side = UV.x < 0.0 ? 3.0 : 0.0;
-		float rib = 1.0 - smoothstep(0.03 + 0.1 * al * (1.0 - v), 0.07 + 0.2 * al * (1.0 - v), x);
+		float rib = 1.0 - smoothstep(0.02 + 0.05 * al * (1.0 - v), 0.06 + 0.13 * al * (1.0 - v), x);
 		float ph = v * 6.5 - x * 1.9 + 0.35 * n3(vec3(UV.x * 3.0, v * 4.0, sd)) + side * 0.13;
 		float vn = (1.0 - smoothstep(0.03, 0.13, abs(fract(ph) - 0.5))) * (1.0 - 0.6 * x) * (1.0 - rib);
 		float net = 1.0 - smoothstep(0.0, 0.1, abs(n3(vec3(UV.x * 13.0, v * 18.0, sd)) - 0.5));
 		float bl = n3(vec3(UV.x * 7.0, v * 9.0, sd + 4.0));
 		col *= 0.8 + 0.32 * bl + 0.1 * n3(vec3(UV * 60.0, sd));
 		vec3 pale = vec3(0.93, 0.96, 0.75);
-		col = mix(col, mix(col * 1.35 + 0.05, pale, al * 0.85), rib * (0.55 + 0.45 * al));
-		col = mix(col, mix(col * 1.3 + 0.03, pale, 0.35 * al), vn * 0.55 + net * 0.14);
-		col = mix(col, mix(col, pale, 0.75), al * smoothstep(0.38, 0.0, v) * 0.9);
+		col = mix(col, mix(col * 1.25 + 0.03, pale, al * 0.55), rib * (0.5 + 0.4 * al));
+		col = mix(col, mix(col * 1.2 + 0.02, pale, 0.3 * al), vn * (0.3 + 0.2 * al) + net * 0.14);
+		col = mix(col, mix(col, pale, 0.75), al * smoothstep(0.3, 0.0, v) * 0.8);
 		rough = 0.42;
 		spec = 0.35;
 		back = col * vec3(0.55, 0.7, 0.2);
@@ -182,9 +182,9 @@ void fragment() {
 		glow = col * (0.05 + 0.08 * fres);
 	} else if (mode == 9) {                // cheese (alpha 0: its rind)
 		float m1 = n3(lp * 14.0 + sd);
-		float pin = smoothstep(0.86, 0.9, n3(lp * 95.0 + sd)) * seen(95.0, w);
+		float pin = smoothstep(0.9, 0.94, n3(lp * 95.0 + sd)) * seen(95.0, w);
 		col *= 0.94 + 0.09 * m1;
-		col = mix(col, col * vec3(0.84, 0.72, 0.5), pin * 0.6);
+		col = mix(col, col * vec3(0.88, 0.78, 0.6), pin * 0.35);
 		vec3 rind = col * (0.82 + 0.3 * n3(lp * vec3(40.0, 160.0, 40.0)));
 		col = mix(rind, col, al);
 		rough = mix(0.6, 0.34 + 0.12 * m1, al);
@@ -195,27 +195,27 @@ void fragment() {
 		float big = n3(lp * 17.0 + sd);
 		float pore = n3(lp * 130.0 + sd);
 		float bl = smoothstep(0.62, 0.8, n3(lp * 48.0 + sd)) * seen(48.0, w);
-		vec3 crust = col * (0.84 + 0.22 * big) * (0.96 + 0.07 * pore * seen(130.0, w));
-		crust = mix(crust, crust * vec3(1.12, 1.08, 0.98) + 0.02, bl * 0.5);
+		vec3 crust = col * (0.92 + 0.12 * big) * (0.96 + 0.07 * pore * seen(130.0, w));
+		crust = mix(crust, crust * vec3(1.08, 1.05, 0.98), bl * 0.35);
 		float hole = smoothstep(0.58, 0.72, n3(lp * 70.0 + sd)) * seen(70.0, w) + smoothstep(0.6, 0.74, n3(lp * 160.0 + sd)) * 0.7 * seen(160.0, w);
-		vec3 crumb = col * (0.92 + 0.12 * big) * (1.0 - 0.32 * clamp(hole, 0.0, 1.0));
+		vec3 crumb = col * (0.92 + 0.12 * big) * mix(vec3(1.0), vec3(0.88, 0.8, 0.66), clamp(hole, 0.0, 1.0));
 		crumb = mix(crumb, vec3(0.8, 0.56, 0.28), smoothstep(0.55, 0.8, n3(lp * 26.0 + sd)) * 0.3);
 		col = mix(crumb, crust, al);
 		rough = mix(0.95, 0.4 + 0.15 * big, al);
 		spec = mix(0.1, 0.42, al);
-		hh = mix(-hole * 0.0022, big * 0.002 + bl * 0.0008, al);
+		hh = mix(-hole * 0.0008, big * 0.002 + bl * 0.0008, al);
 	} else if (mode == 11) {               // a patty of mince (uv: planar, rim at 1; alpha 1 grilled, 0.5 not, 0 burnt)
 		vec3 q = lp + sd;
 		vec3 wr = vec3(n3(q * 30.0), n3(q * 30.0 + 5.0), n3(q * 30.0 + 9.0)) * 0.022;
 		float c1 = n3((q + wr) * 52.0);
 		float c2 = n3((q + wr) * 125.0);
 		float gap = smoothstep(0.42, 0.2, c1 * 0.65 + c2 * 0.35);
-		col *= 0.62 + 0.5 * c1 + 0.32 * c2 * seen(125.0, w);
-		col = mix(col, col * 0.3, gap * 0.75);
+		col *= 0.72 + 0.38 * c1 + 0.22 * c2 * seen(125.0, w);
+		col = mix(col, col * 0.5, gap * 0.6);
 		float fat = smoothstep(0.7, 0.8, n3(q * 85.0 + 17.0)) * step(0.3, al);
 		col = mix(col, col * 1.5 + vec3(0.1, 0.07, 0.05), fat * 0.35);
-		float g = dot(UV, vec2(0.86, 0.5)) * 2.4 + 0.12 * (c1 - 0.5);
-		float bar = (1.0 - smoothstep(0.1, 0.17, abs(fract(g + 0.5) - 0.5))) * smoothstep(0.75, 1.0, al) * smoothstep(0.4, 0.8, abs(ln.y)) * smoothstep(0.99, 0.9, length(UV));
+		float g = dot(UV, vec2(0.86, 0.5)) * 2.1 + 0.05 * (c1 - 0.5);
+		float bar = (1.0 - smoothstep(0.12, 0.19, abs(fract(g + 0.5) - 0.5))) * smoothstep(0.75, 1.0, al) * smoothstep(0.4, 0.8, abs(ln.y)) * smoothstep(0.99, 0.9, length(UV));
 		col = mix(col, vec3(0.09, 0.045, 0.03) * (0.6 + c2), bar * 0.88);
 		if (al < 0.3) {
 			col = mix(col, vec3(0.34, 0.32, 0.31), smoothstep(0.62, 0.85, c2) * 0.4);
@@ -223,7 +223,7 @@ void fragment() {
 		}
 		rough = mix(0.9, 0.42 + 0.3 * c2, step(0.3, al));
 		spec = 0.4;
-		hh = c1 * 0.0055 + c2 * 0.002 * seen(125.0, w) - bar * 0.0035 - gap * 0.003;
+		hh = c1 * 0.0042 + c2 * 0.0013 * seen(125.0, w) - bar * 0.0035 - gap * 0.003;
 	} else if (mode == 12) {               // the face of a T-bone (uv: across its width, -1..1; alpha 0 at the rim, 1 inside)
 		vec2 p = UV + 0.05 * (vec2(n3(vec3(UV * 3.0, sd)), n3(vec3(UV * 3.0, sd + 9.0))) - 0.5);
 		float fib = n3(vec3(dot(p, vec2(0.5, 0.86)) * 40.0, dot(p, vec2(0.86, -0.5)) * 6.0, sd));
@@ -260,7 +260,7 @@ void fragment() {
 		float cut = 1.0 - smoothstep(0.012, 0.06, edge);
 		float soft = smoothstep(0.35, 0.06, edge);
 		float rind = smoothstep(0.35, 0.6, al) * smoothstep(0.1, 0.17, v);
-		col *= 0.82 + 0.22 * big + 0.14 * fib;
+		col *= 0.86 + 0.2 * big + 0.07 * fib;
 		vec3 glaze = mix(col * vec3(1.1, 0.95, 0.8), col * vec3(0.55, 0.42, 0.36), smoothstep(0.35, 0.8, n3(vec3(cy.xy * 3.0, v * 6.0) + sd + 3.0)) * 0.7);
 		glaze = mix(glaze, vec3(0.86, 0.5, 0.17), (1.0 - soft) * 0.35);
 		vec3 skin = mix(vec3(0.97, 0.83, 0.77), col, 0.45 + 0.4 * (1.0 - soft));
@@ -276,7 +276,7 @@ void fragment() {
 		glow = vec3(0.9, 0.2, 0.03) * burnt * smoothstep(0.045, 0.0, abs(n3(vec3(cy.xy * 3.0, v * 9.0) + sd) - 0.5)) * 0.12;
 		rough = mix(mix(0.34, 0.22, rind * (1.0 - raw)), 0.92, burnt) + 0.15 * cut;
 		spec = 0.5;
-		hh = fib * 0.0012 - cut * rind * 0.005 + clove * 0.003 + (1.0 - soft) * rind * 0.0015;
+		hh = fib * 0.0006 - cut * rind * 0.005 + clove * 0.003 + (1.0 - soft) * rind * 0.0015;
 	} else if (mode == 14) {               // clean bone
 		float g = n3(lp * 60.0 + sd);
 		col *= 0.88 + 0.16 * g;
@@ -339,7 +339,7 @@ void fragment() {
 		float rm = room(normalize(rv + vec3(0.0, (br - 0.4) * 0.35 * (1.0 - al), 0.0)), mix(0.3, 0.02, al) + 0.08 * mot);
 		col *= rm * (0.97 + 0.08 * (br - 0.4)) * 0.98;
 		col = mix(col, vec3(0.9, 0.95, 1.0), fres * 0.35);
-		metal = 0.25;
+		metal = 0.08 + 0.17 * al;
 		rough = mix(0.34, 0.12, al) + 0.1 * mot;
 		spec = 0.7;
 		hh = br * 0.00006;
@@ -359,6 +359,12 @@ void fragment() {
 		spec = 0.5;
 		glow = COLOR.rgb * (0.03 + 0.07 * fres);
 		hh = g * 0.00012;
+		if (al > 0.55 && al < 0.8 && ln.y < 0.5 && ln.y > -0.5) {   // a cap's ribs
+			float band = smoothstep(0.08, 0.11, v) * (1.0 - smoothstep(0.38, 0.41, v)) * seen(110.0, w);
+			float rb = smoothstep(0.2, 0.4, abs(fract(u * 36.0) - 0.5));
+			col *= 1.0 - 0.22 * rb * band;
+			hh -= rb * band * 0.0026;
+		}
 	} else if (mode == 22) {               // print on paper (uv into the sheet; alpha 0: glossy)
 		vec4 t = texture(sheet, UV);
 		float fibre = n3(lp * 520.0) * seen(520.0, w);
@@ -433,15 +439,15 @@ void fragment() {
 		vec2 q = vec2(u + v, u - v) * 32.0;
 		vec2 f = abs(fract(q) - 0.5);
 		float quilt = smoothstep(0.02, 0.2, min(0.5 - f.x, 0.5 - f.y)) * seen(32.0, w);
-		float dot1 = (1.0 - smoothstep(0.05, 0.1, length(fract(q) - 0.5))) * seen(60.0, w);
+		float dot1 = (1.0 - smoothstep(0.05, 0.1, length(fract(q) - 0.5))) * seen(60.0, w) * 0.5;
 		float perf = line(fract(v / 0.125 + 0.5) - 0.5, 0.018) * seen(60.0, w);
 		float lay = n3(vec3(v * 900.0, 2.0, 1.0)) * 0.6 + n3(vec3(v * 260.0, lp.xz * 9.0)) * 0.4;
-		vec3 wall = col * (0.9 + 0.08 * quilt) * (1.0 - perf * 0.2) - dot1 * vec3(0.12, 0.06, 0.02);
+		vec3 wall = col * (0.95 + 0.04 * quilt) * (1.0 - perf * 0.2) - dot1 * vec3(0.12, 0.06, 0.02);
 		vec3 ends = col * (0.72 + 0.32 * lay);
 		col = mix(ends, wall, al);
 		rough = 0.95;
 		spec = 0.1;
-		hh = mix(lay * 0.0008, quilt * 0.0024 - perf * 0.0012, al);
+		hh = mix(lay * 0.0008, quilt * 0.0011 - perf * 0.0012, al);
 	} else if (mode == 29) {               // macaron (alpha 1 the smooth shell, 0.5 its frilled foot, 0 the filling)
 		float g = n3(lp * 260.0 + sd) * seen(260.0, w);
 		float fr = n3(lp * 130.0 + sd);
@@ -475,6 +481,30 @@ void fragment() {
 		rough = 0.5 + 0.2 * por;
 		spec = 0.35;
 		hh = year * 0.0002 - por * 0.0004;
+	} else if (mode == 33) {               // peppercorns heaped behind glass
+		vec3 q = lp * 62.0;
+		vec3 ip = floor(q);
+		float best = 9.0;
+		vec3 id = vec3(0.0);
+		for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
+			vec3 g = ip + vec3(float(x), float(y), float(z));
+			vec3 o = g + 0.25 + 0.5 * vec3(h3(g), h3(g + 7.0), h3(g + 13.0));
+			float d = length(q - o);
+			if (d < best) { best = d; id = g; }
+		}
+		float ball = sqrt(clamp(1.0 - best * best * 1.7, 0.0, 1.0));
+		col = mix(vec3(0.14, 0.1, 0.08), vec3(0.4, 0.3, 0.22), h3(id + 3.0) * h3(id + 5.0));
+		col *= (0.25 + 0.9 * ball) * (0.8 + 0.4 * n3(lp * 330.0));
+		rough = 0.55;
+		hh = ball * 0.006 * seen(62.0, w);
+	} else if (mode == 32) {               // stoved enamel on steel (alpha 0: matt, in a cooker's inside)
+		float peel = n3(lp * 55.0);
+		col *= 0.97 + 0.05 * n3(lp * 5.0);
+		col *= mix(1.0, room(rv, 0.12), 0.3 * al);
+		col += vec3(0.9, 0.95, 1.0) * fres * 0.12 * al;
+		rough = mix(0.6, 0.16, al);
+		spec = 0.55;
+		hh = peel * 0.00025 * seen(55.0, w);
 	}
 	ALBEDO = pow(clamp(col, vec3(0.0), vec3(1.0)), vec3(2.2));
 	EMISSION = pow(max(glow, vec3(0.0)), vec3(1.6));

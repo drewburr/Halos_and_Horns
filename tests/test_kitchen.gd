@@ -84,7 +84,7 @@ func _run() -> void:
 		if tris > most:
 			most = tris
 			heaviest = id
-		if tris > PROP_TRIANGLES:
+		if tris > (40000 if Models.entry(id)["kind"] != "prop" or PropLib.RETIRED.has(id) else PROP_TRIANGLES):   # (a structure's own budget)
 			heavy.append(id)
 		var off := (box.size - want).abs()
 		if off.x > maxf(0.12, want.x * 0.2) or off.y > maxf(0.12, want.y * 0.45) or off.z > maxf(0.12, want.z * 0.2):

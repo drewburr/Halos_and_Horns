@@ -27,6 +27,8 @@ const SHEET := {
 	"jar_A": Rect2(816, 496, 600, 400), "jar_B": Rect2(1432, 496, 600, 400),
 	"jar_C": Rect2(816, 912, 600, 400), "jar_D": Rect2(1432, 912, 600, 400),
 	"ketchup": Rect2(0, 1376, 1000, 330), "mustard": Rect2(0, 1712, 1000, 330),
+	"note_1": Rect2(1024, 1866, 135, 176), "note_2": Rect2(1170, 1866, 234, 176), "note_3": Rect2(1416, 1866, 140, 176),
+	"display": Rect2(1568, 1866, 240, 80), "badge": Rect2(1568, 1956, 300, 76),
 	"coin_halo": Rect2(1024, 1376, 480, 480), "coin_horns": Rect2(1520, 1376, 480, 480),
 }
 
@@ -34,7 +36,7 @@ const MODES := {
 	"x_moist": 0, "x_tomato": 1, "x_onion": 2, "x_potato": 3, "x_carrot": 4, "x_leaf": 5, "x_cut_tomato": 6, "x_cut_carrot": 7,
 	"x_cut_onion": 8, "x_cheese": 9, "x_bun": 10, "x_patty": 11, "x_steak": 12, "x_ham": 13, "x_bone": 14, "x_wax": 15,
 	"x_pewter": 16, "x_iron": 17, "x_coin": 18, "x_steel": 19, "x_stoneware": 20, "x_plastic": 21, "x_print": 22, "x_apple": 23,
-	"x_snow": 24, "x_pitch": 25, "x_cork": 26, "x_stone": 27, "x_towel": 28, "x_macaron": 29, "x_meat": 30, "x_wood": 31,
+	"x_snow": 24, "x_pitch": 25, "x_cork": 26, "x_stone": 27, "x_towel": 28, "x_macaron": 29, "x_meat": 30, "x_wood": 31, "x_enamel": 32, "x_corns": 33,
 }
 
 static var _mats := {}
@@ -289,7 +291,7 @@ static func egg(st: SurfaceTool, r: Vector3, col, lat: int, lon: int, seed := 0.
 
 
 # A soft-cornered box, full size `size`, its middle at c, turned by bas: six domed-edge faces, each with UV -1..1 across
-# it. col(face) or a Color. Corners rounded by r.
+# it. col(face) or a Color. Corners rounded by r, more finely with n over 2.
 static func chunk(st: SurfaceTool, c: Vector3, size: Vector3, r: float, col, bas := Basis(), seed := 0.0, n := 3, wob := 0.0) -> void:
 	var h := size * 0.5
 	r = minf(r, minf(h.x, minf(h.y, h.z)) * 0.98)
@@ -299,12 +301,9 @@ static func chunk(st: SurfaceTool, c: Vector3, size: Vector3, r: float, col, bas
 		var sg := 1.0 if f % 2 == 0 else -1.0
 		var u := (ax + 1) % 3
 		var w := (ax + 2) % 3
-		var steps := []
-		for i in n + 1:   # (bunched toward the edges, where the rounding is)
-			steps.append(-1.0 if i == 0 else 1.0 if i == n else 0.0)
 		var cuts := func(half: float) -> Array:
 			var e := r / half
-			return [-1.0, -1.0 + e * 0.42, -1.0 + e, 1.0 - e, 1.0 - e * 0.42, 1.0]
+			return [-1.0, -1.0 + e * 0.42, -1.0 + e, 1.0 - e, 1.0 - e * 0.42, 1.0] if n > 2 else [-1.0, -1.0 + e * 0.7, 1.0 - e * 0.7, 1.0]
 		var cu: Array = cuts.call(h[u])
 		var cw: Array = cuts.call(h[w])
 		var pt := func(a: float, b: float) -> Array:
@@ -319,9 +318,86 @@ static func chunk(st: SurfaceTool, c: Vector3, size: Vector3, r: float, col, bas
 			return [c + bas * q, col.call(p) if col is Callable else col, Vector2(a, b)]
 		var out := Vector3.ZERO
 		out[ax] = sg
-		for i in 5:
-			for j in 5:
+		for i in cu.size() - 1:
+			for j in cu.size() - 1:
 				quad(st, pt.call(cu[i], cw[j]), pt.call(cu[i + 1], cw[j]), pt.call(cu[i + 1], cw[j + 1]), pt.call(cu[i], cw[j + 1]), bas * out)
+
+
+# A housing of pressed sheet: a box, full size s, its middle at c, its edges rolled to radius r, its faces dead flat (each a
+# smoothing group of its own, so no edge's shading creeps over them). UVs in metres. hole: an opening in its front (+z face),
+# its middle at hole_c on that face.
+static func casing(st: SurfaceTool, c: Vector3, s: Vector3, r: float, col: Color, bas := Basis(), hole := Vector2.ZERO, hole_c := Vector2.ZERO, steps := 3) -> void:
+	var h := s * 0.5
+	r = minf(r, minf(h.x, minf(h.y, h.z)) * 0.96)
+	var lip := minf(r * 0.12, 0.004)   # (a hair of the flat goes with the roll, so the two meet at one angle)
+	grp(st)
+	var roll := _group
+	for f in 6:
+		var ax := f / 2
+		var sg := 1.0 if f % 2 == 0 else -1.0
+		var ui := (ax + 1) % 3 if ax != 2 else 0
+		var wi := (ax + 2) % 3 if ax != 2 else 1
+		var out := Vector3.ZERO
+		out[ax] = sg
+		var cuts := func(half: float) -> Array:
+			var q := []
+			for i in range(steps, 0, -1):
+				q.append(-(half - r) - r * tan(PI * 0.25 * i / steps))
+			q.append_array([-(half - r), -(half - r) + minf(lip, (half - r) * 0.5), (half - r) - minf(lip, (half - r) * 0.5), half - r])
+			for i in range(1, steps + 1):
+				q.append((half - r) + r * tan(PI * 0.25 * i / steps))
+			return q
+		var cu: Array = cuts.call(h[ui])
+		var cw: Array = cuts.call(h[wi])
+		var pt := func(a: float, b: float) -> Array:
+			var p := Vector3.ZERO
+			p[ax] = sg * h[ax]
+			p[ui] = a
+			p[wi] = b
+			var core := Vector3(clampf(p.x, -h.x + r, h.x - r), clampf(p.y, -h.y + r, h.y - r), clampf(p.z, -h.z + r, h.z - r))
+			var d := p - core
+			return [c + bas * (core + d.normalized() * r), col, Vector2(a, b)]
+		var mid := steps + 1
+		st.set_smooth_group(roll)
+		st.set_uv2(Vector2(roll, 0.0))
+		for i in cu.size() - 1:
+			for j in cw.size() - 1:
+				if i == mid and j == mid:
+					continue
+				quad(st, pt.call(cu[i], cw[j]), pt.call(cu[i + 1], cw[j]), pt.call(cu[i + 1], cw[j + 1]), pt.call(cu[i], cw[j + 1]), bas * out)
+		grp(st)
+		var x0: float = cu[mid]
+		var x1: float = cu[mid + 1]
+		var y0: float = cw[mid]
+		var y1: float = cw[mid + 1]
+		if hole == Vector2.ZERO or f != 4:
+			quad(st, pt.call(x0, y0), pt.call(x1, y0), pt.call(x1, y1), pt.call(x0, y1), bas * out)
+			continue
+		var hx0 := hole_c.x - hole.x * 0.5
+		var hx1 := hole_c.x + hole.x * 0.5
+		var hy0 := hole_c.y - hole.y * 0.5
+		var hy1 := hole_c.y + hole.y * 0.5
+		for q: Array in [[x0, y0, x0, y1, hx0, hy1, hx0, hy0], [x1, y0, x1, y1, hx1, hy1, hx1, hy0], [x0, y0, x1, y0, hx1, hy0, hx0, hy0], [x0, y1, x1, y1, hx1, hy1, hx0, hy1]]:
+			quad(st, pt.call(q[0], q[1]), pt.call(q[2], q[3]), pt.call(q[4], q[5]), pt.call(q[6], q[7]), bas * out)
+
+
+# A flat card facing bas.z, a hair thick to nothing (it lies on something), its middle at c: `what` from PRINT, or plain.
+static func card(st: SurfaceTool, c: Vector3, s: Vector2, what := "", bas := Basis(), col := Color.WHITE) -> void:
+	grp(st)
+	var q := []
+	for p: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]:
+		q.append([c + bas * Vector3((p.x - 0.5) * s.x, (p.y - 0.5) * s.y, 0.0), col, rect_uv(what, p.x, p.y) if what != "" else (p - Vector2(0.5, 0.5)) * s])
+	quad(st, q[0], q[1], q[2], q[3], bas.z)
+
+
+# A cooker's knob on a face at `at`, standing out along `out`: a skirt, a gripped dial, a white line on it.
+static func dial(st: SurfaceTool, at: Vector3, out: Vector3, r: float, col: Color) -> void:
+	var b := Basis(Vector3.UP.cross(out).normalized(), Vector3.UP.angle_to(out)) if absf(out.dot(Vector3.UP)) < 0.99 else Basis()
+	var rim := Color(0.8, 0.81, 0.83)
+	into(st, Transform3D(b, at), func(t: SurfaceTool) -> void:
+		turn(t, [[r * 1.12, 0.0, rim], [r * 1.12, r * 0.1], [r * 1.02, r * 0.18], [r * 0.9, r * 0.18]], 20)
+		turn(t, [[r * 0.92, r * 0.16, col.darkened(0.2)], [r * 0.9, r * 0.9, col], [r * 0.86, r * 1.1], [r * 0.74, r * 1.18, col.lightened(0.05)], [0.0, r * 1.2]], 24, 0.0, func(v: float, a: float) -> float: return 1.0 - 0.07 * smoothstep(0.8, 1.0, cos(a * 12.0)) * (1.0 if v < 0.55 else 0.0))
+		P.hbox(t, Vector3(0.0, r * 1.2, -r * 0.42), Vector3(r * 0.13, r * 0.04, r * 0.72), Color(0.95, 0.95, 0.94)))
 
 
 # A printed slip wrapped on a round body: radius(y) gives the body's, from y0 to y1, `half` radians either side of +z. UVs
