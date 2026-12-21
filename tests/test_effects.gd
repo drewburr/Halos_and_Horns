@@ -125,6 +125,7 @@ func _run() -> void:
 	marked.free()
 
 	# ---- props fall, flop and roll off as the round starts ----
+	var crate_h: float = PropLib.height("crate")
 	var pieces := [
 		prop("crate", [5, 3, 25]),                                        # 0 in mid-air
 		prop("crate", [8, 3, 25], {"fixed": true}),                       # 1 in mid-air, fixed
@@ -139,6 +140,13 @@ func _run() -> void:
 		prop("lamp", [29, 0, 25], {"rot": [80, 0, 0]}),                   # 9 a tall thing laid nearly flat
 		prop("books", [11, 2.0, 20]),                                     # 10 in mid-air, hung on a hook
 		{"type": "building", "kind": "hook_wall", "pos": [11, 2.0 + PropLib.height("books") - 0.035, 19.93]},
+		# (Dec 20: hung stacks and Locked props) 11-15 a stack of five crates hung in mid-air, not in order; 16 a Locked
+		# crate in mid-air; 17 a crate with 18, a Locked apple, on it; 19 a Locked barrel leaning
+		prop("crate", [5, 2.0 + 4 * crate_h, 12]), prop("crate", [5, 2.0 + crate_h, 12]), prop("crate", [5, 2.0, 12]),
+		prop("crate", [5, 2.0 + 3 * crate_h, 12]), prop("crate", [5, 2.0 + 2 * crate_h, 12]),
+		prop("crate", [9, 3, 12], {"locked": true}),
+		prop("crate", [23, 0, 12]), prop("apple", [23, crate_h, 12], {"locked": true}),
+		prop("barrel", [14, 0, 12], {"rot": [0, 0, 35], "locked": true}),
 		{"type": "effect", "pos": [0, 0, 30], "kind": "fireworks"},
 		{"type": "effect", "pos": [4, 0, 30], "kind": "exhaust", "rot": [0, 45, 0], "scale": 2.0},
 	]
@@ -149,10 +157,17 @@ func _run() -> void:
 	var shown: Array = get_nodes_in_group("map_effect").filter(func(n): return main.world_root.is_ancestor_of(n))
 	check(shown.size() == 2 and shown.all(func(n): return n.get_node_or_null("Marker") == null), "a map's effects are in the round, without Creative's markers (%d)" % shown.size())
 	check(main.props.size() >= 10 and is_equal_approx(main.props[0].global_position.y, 3.0), "as the round starts a prop is where the map put it")
-	await frames(240)
 	var p: Array = main.props
+	var stack_ids := [13, 12, 15, 14, 11]   # (bottom to top)
+	await frames(46)   # (the first look is a quarter of a second in)
+	check(stack_ids.all(func(i): return p[i].global_position.y < (main.PLACED_PROPS[i][1] as Vector3).y - 0.1), "a stack hung in the air starts down all together as the round loads %s" % [stack_ids.map(func(i): return "%.2f" % p[i].global_position.y)])
+	await frames(194)
 	check(p[0].global_position.y < 0.05, "a prop placed in mid-air falls to the ground (%.2f)" % p[0].global_position.y)
 	check(is_equal_approx(p[1].global_position.y, 3.0), "...unless it is fixed in place")
+	check(range(5).all(func(k): return absf(p[stack_ids[k]].global_position.y - k * crate_h) < 0.03 and Vector2(p[stack_ids[k]].global_position.x - 5.0, p[stack_ids[k]].global_position.z - 12.0).length() < 0.05),
+			"...and lands still stacked, in the same order %s" % [stack_ids.map(func(i): return "%.2f" % p[i].global_position.y)])
+	check(is_equal_approx(p[16].global_position.y, 3.0) and p[16].get_node_or_null("Knock") == null, "a Locked prop stays hanging where it was built (%.2f)" % p[16].global_position.y)
+	check(p[19].global_transform.basis.y.y < 0.9 and p[19].get_node_or_null("Knock") == null, "...and a Locked leaning one keeps leaning (up %.2f)" % p[19].global_transform.basis.y.y)
 	check(PropLib.at_rest("barrel", p[2].global_transform.basis) and absf(p[2].global_position.y - float(p[2].get_meta("ground_offset", 0.0))) < 0.05,
 			"a barrel placed leaning ends up standing or lying, on the ground (up %.2f)" % p[2].global_transform.basis.y.y)
 	check(PropLib.hangs("dungeon/keyring_hanging") and not PropLib.hangs("crate"), "anything made to hang would stay hanging (no such prop yet: they are all scenery)")
@@ -199,6 +214,17 @@ func _run() -> void:
 	check(main._possessions.get(1, -1) == 6, "...and allows the one next to it")
 	await frames(140)
 	check(p[7].global_position.y < 0.2, "what stood on a prop that got possessed falls (%.2f)" % p[7].global_position.y)
+
+	player.global_position = Vector3(23, 0.1, 9)
+	await frames(2)
+	main._authority_possess(player, 1, 17)
+	main._settle_props(p[16].global_position)
+	await frames(140)
+	check(p[18].global_position.y < 0.2, "a Locked prop that stood on something falls when that is possessed (%.2f)" % p[18].global_position.y)
+	check(is_equal_approx(p[16].global_position.y, 3.0), "...one built hanging still hangs when something near it goes")
+	main.knock_prop(16, Vector3(1.0, 0.0, 0.0))
+	await frames(140)
+	check(p[16].global_position.y < 0.1, "...until something knocks it (%.2f)" % p[16].global_position.y)
 
 	# ---- the coin piles are scenery; two heaps of treasure ----
 	check(not PropLib.TYPES.has("dungeon/coin_stack_large") and Models.entry("dungeon/coin_stack_small")["kind"] == "structure" and PropLib.TYPES.has("dungeon/coin"),

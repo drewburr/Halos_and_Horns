@@ -19,6 +19,7 @@ const REBUILD_EVERY := 0.12
 const SIZE_SHARE := 0.22         # a mark's half-size: this share of its box's middle measurement...
 const SIZE_MIN := 0.16           # ...between these (metres; first guesses)
 const SIZE_MAX := 0.8
+const ROW_EDGE := 4              # the Locked row's border while locked (the covers' is thinner: Cover.EDGE)
 
 var ed                           # the editor (editor.gd)
 var dirty := true
@@ -200,7 +201,7 @@ static func make_row(toggle: Callable) -> Array:
 	cb.name = "Locked"
 	cb.text = "Lock in place  (K)"
 	cb.focus_mode = Control.FOCUS_NONE
-	cb.tooltip_text = "Locked pieces can't be moved, turned, resized or deleted until unlocked (K, or click here). A faint padlock floats over every locked piece and locked group in Creative."
+	cb.tooltip_text = "Locked pieces can't be moved, turned, resized or deleted until unlocked (K, or click here). A faint padlock floats over every locked piece and locked group in Creative. A locked prop hung in the air also stays up there when a round starts (an unlocked one falls)."
 	cb.add_theme_font_size_override("font_size", 19)
 	for st in ["checked", "checked_disabled"]:
 		cb.add_theme_icon_override(st, icon(30, true))
@@ -228,10 +229,12 @@ static func show_row(panel: PanelContainer, cb: CheckBox, n: int, total: int) ->
 	sb.content_margin_right = 8
 	sb.content_margin_top = 3
 	sb.content_margin_bottom = 3
+	sb.expand_margin_left = Cover.SIDE
+	sb.expand_margin_right = Cover.SIDE
 	if n > 0:
 		sb.bg_color = Color(0.32, 0.22, 0.04, 0.9)
 		sb.border_color = Color(1.0, 0.8, 0.3)
-		sb.set_border_width_all(2)
+		sb.set_border_width_all(ROW_EDGE)
 		for fc in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
 			cb.add_theme_color_override(fc, Color(1.0, 0.9, 0.55))
 	else:
@@ -303,6 +306,9 @@ static func _shape(p: Vector2, open: bool, aa: float) -> Color:
 # `show(on)`; it takes the clicks while shown, so nothing under it changes by accident.
 
 class Cover extends Control:
+	const HAZE := Color(1.0, 0.8, 0.3, 0.2)
+	const EDGE := 2          # (the Locked row's own edge is ROW_EDGE)
+	const SIDE := 6.0        # (drawn this much past its rows each side, into the panel's margin; the Locked row too)
 	var on := false
 
 	func _init() -> void:
@@ -318,11 +324,13 @@ class Cover extends Control:
 		queue_redraw()
 
 	func _draw() -> void:
-		var r := Rect2(Vector2.ZERO, size).grow(-1.0)
+		var r := Rect2(Vector2.ZERO, size).grow_individual(SIDE, 1.0, SIDE, 1.0)   # (its edge clear of the labels)
 		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0.1, 0.08, 0.03, 0.3)
-		sb.border_color = Color(1.0, 0.8, 0.3, 0.55)
-		sb.set_border_width_all(1)
+		# (a hazy fill in the lock's own yellow, "so we can easily see what all is highlighted", and an edge thicker
+		# than it was but well under the Locked row's own: Ted, Dec 20)
+		sb.bg_color = HAZE
+		sb.border_color = Color(1.0, 0.8, 0.3, 0.8)
+		sb.set_border_width_all(EDGE)
 		sb.set_corner_radius_all(5)
 		draw_style_box(sb, r)
 		var px := clampf(minf(r.size.y * 0.55, r.size.x * 0.3), 18.0, 44.0)
