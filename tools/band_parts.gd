@@ -1,5 +1,5 @@
-# What the bagpipes, the lute and the harpsichord have to play (band_music.gd's RECORDED), written out for
-# tools/band_stems.py, which performs it from real recordings. Its header says how the two are run.
+# What every instrument of the band has to play (band_music.gd), written out for tools/band_stems.py, which
+# performs it from real recordings. Its header says how the two are run.
 #   godot --headless --path . -s res://tools/band_parts.gd -- C:/some/folder      (writes band_parts.json there)
 extends SceneTree
 
@@ -12,7 +12,7 @@ func _init() -> void:
 		var song: Dictionary = BandMusic.SONGS[s]
 		var parts := {}
 		var marks := {}
-		for inst: String in BandMusic.RECORDED:
+		for inst: String in BandMusic.INSTRUMENTS:
 			parts[inst] = BandMusic.events(s, inst)
 			marks[inst] = mark(inst, s)
 		songs.append({"id": song["id"], "bpm": song["bpm"], "beats": song["beats"], "chords": chords(s), "home": home(s), "parts": parts, "marks": marks})

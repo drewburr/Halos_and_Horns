@@ -1,34 +1,52 @@
-"""The band's bagpipes, lute and harpsichord, PERFORMED note by note from real recordings (Ted chose these, Dec 21: "All A").
+"""The band's stems, PERFORMED note by note from real recordings (Ted chose every one by ear, Dec 21); the synth is made in code.
 
 The game ships the finished stems (assets/band/<song>_<instrument>.ogg, one per song: 32 s, looping). Run this after
-changing one of their parts, a song's chords or its tempo (test_band.gd fails until it is done):
+changing a part, a song's chords or its tempo (test_band.gd fails until it is done):
 
   1. godot --headless --path . -s res://tools/band_parts.gd -- C:/work            -> C:/work/band_parts.json
   2. python tools/band_stems.py C:/work/band_parts.json C:/recordings C:/work      -> the stems as .wav, to measure and hear
   3. the same with  --ship  at the end                                             -> also assets/band/*.ogg and tests/band_stems.json
   4. godot --headless --path . --import, then tests/test_band.gd
 
-Needs numpy and scipy. --ship also needs libsndfile (1.0.18 or later with Vorbis; found by itself, or --sndfile=<path>).
-The same parts and recordings give the same .wav files to the last bit.
+--only=violin,lute does just those (all fifteen take a few minutes). Needs numpy and scipy, and libsndfile (1.0.18 or later
+with Vorbis and FLAC; found by itself, or --sndfile=<path>).
+The same parts and recordings give the same .wav files to the last bit. tools/band_stems.sha256 has those Ted heard: after a
+change that is not meant to be heard, "sha256sum -c <repo>/tools/band_stems.sha256" run in C:/work must still pass.
 
-C:/recordings holds the originals, untouched (too big for the repository; all CC0, links in assets/band/README.txt):
-  guitar/<unpacked>/samples/*.wav     FreePats "Spanish classical guitar" 2019-06-18, SFZ + WAV
+C:/recordings holds the originals, untouched (1 GB, too big for the repository; all CC0, links in assets/band/README.txt).
+It may be several folders, with ; between them. In it, a folder for each:
+  guitar/<unpacked>/samples/*.wav     FreePats "Spanish classical guitar" 2019-06-18, SFZ + WAV (the guitar and the lute)
   bagpipe/<unpacked>/samples/*.wav    FreePats "Bagpipe" 2026-08-06, SFZ + WAV
   harpsichord/*.wav                   VCSL "Harpsichord, French": the folders Normal and Releases together, # written as s
-On Ted's PC they are in E:/PersonalProjects/v015_previews/band_dec21/src.
+  violin, trumpet, tuba, bass_b       VSCO 2 CE: solo violin (Arco Vib, spic), trumpet (susvib, stac, harmonM-sus), tuba (sus, stac), double bass (Pizz)
+  organ, xylophone, bassdrum, tambourine    VCSL: pipe organ (Man3Quiet, Man3Open), Xylo_Hard, BDrumNew + HiHat + cymbal_crash2, its tambourines
+  accordion                           FreePats button accordion HN
+  snare_b/14p_basic/top, btm, oh      Karoryfer "Frankensnare"
+On Ted's PC they are in  "E:/PersonalProjects/v015_previews/band_dec21/src;E:/PersonalProjects/v015_previews/band_rest_dec21/src"
+(in that order: the second one's guitar is another one, not used).
 """
 import ctypes, ctypes.util, glob, json, os, re, sys, wave
+os.environ['OPENBLAS_NUM_THREADS'] = '1'    # (before numpy: a sum split between threads does not repeat to the last bit)
 import numpy as np
 from scipy import signal as S
+from scipy.fft import next_fast_len
 from scipy.ndimage import maximum_filter1d
 
 SR = 44100
 LEN = 32 * SR
-INSTS = ['bagpipes', 'lute', 'harpsichord']
 SCALE = {'waltz': (2, [0, 2, 3, 5, 7, 8, 11]), 'march': (7, [0, 2, 3, 5, 7, 8, 11]), 'swing': (9, [0, 2, 3, 5, 7, 8, 11]),
          'polka': (0, [0, 2, 4, 5, 7, 9, 11])}                      # each song's key and scale, for the ornaments
-LOUD = {'bagpipes': -20.5, 'lute': -20.5, 'harpsichord': -21.}      # as band_music.gd's LOUD
-TOP = .62                                                           # no pluck's peak goes over this
+LOUD = {'bass': -21., 'guitar': -21.5, 'violin': -20.5, 'trumpet': -20.5, 'tuba': -21., 'accordion': -21.5, 'organ': -22., 'xylophone': -21.,
+        'snare': -24.5, 'bassdrum': -24.5, 'tambourine': -25., 'synth': -21.5, 'bagpipes': -20.5, 'lute': -20.5, 'harpsichord': -21.}  # as band_music.gd's
+DEEP = ('bass', 'tuba', 'bassdrum')                                 # these keep what lies between 28 and 45 Hz
+DRUMS = ('snare', 'bassdrum', 'tambourine')
+TOP = .62                                                           # no pluck's peak goes over this...
+TOP_DRUMS = .9                                                      # ...but a drum is all peak
+# Which of two versions Ted picked (only that one is here). It still seeds the dice, so that each comes out as he heard it.
+PICKED = {'violin': 'B', 'trumpet': 'B', 'guitar': 'B', 'bass': 'B', 'tuba': 'A', 'accordion': 'B', 'organ': 'A', 'xylophone': 'A',
+          'snare': 'A', 'bassdrum': 'B', 'tambourine': 'A', 'synth': 'A'}
+SOURCES = []                                                        # the folders of recordings
+SNDFILE = ''                                                        # --sndfile=
 QUALITY = .9                                                        # Vorbis: its noise stays under what the music hides
 
 
@@ -44,6 +62,71 @@ def rd(p):
     else:
         x = np.frombuffer(d.tobytes(), '<i2') / 32768.
     return x.reshape(-1, n).astype(float), r
+
+
+_lib = None
+
+
+def sndfile():
+    global _lib
+    if _lib:
+        return _lib
+    path = SNDFILE or ctypes.util.find_library('sndfile') or 'C:/Program Files/LMMS/libsndfile-1.dll'     # (LMMS brings one)
+    if os.name == 'nt' and os.path.isabs(path):
+        os.add_dll_directory(os.path.dirname(os.path.abspath(path)))
+    L = ctypes.CDLL(path)
+    L.sf_open.restype = ctypes.c_void_p
+    L.sf_open.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_void_p]
+    L.sf_close.argtypes = [ctypes.c_void_p]
+    L.sf_command.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_int]
+    for f in (L.sf_writef_float, L.sf_readf_float):
+        f.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int64]
+        f.restype = ctypes.c_int64
+    _lib = L
+    return L
+
+
+class Info(ctypes.Structure):
+    _fields_ = [('frames', ctypes.c_int64), ('rate', ctypes.c_int), ('channels', ctypes.c_int), ('format', ctypes.c_int), ('sections', ctypes.c_int), ('seekable', ctypes.c_int)]
+
+
+def sound(p):               # any recording: plain WAV by hand, the rest (FLAC, float WAV) through libsndfile
+    if p.lower().endswith('.wav'):
+        try:
+            return rd(p)
+        except wave.Error:
+            pass
+    L = sndfile()
+    i = Info()
+    h = L.sf_open(p.encode(), 0x10, ctypes.byref(i))
+    if not h:
+        raise IOError(p)
+    x = np.zeros((i.frames, i.channels), '<f4')
+    n = 0
+    while n < i.frames:
+        b = np.zeros((min(65536, i.frames - n), i.channels), '<f4')
+        g = L.sf_readf_float(h, b.ctypes.data, len(b))
+        if g <= 0:
+            break
+        x[n:n + g] = b[:g]
+        n += g
+    L.sf_close(h)
+    return x[:n].astype(float), i.rate
+
+
+def found(pat):             # the files of a pattern, from the first folder of recordings that has any
+    for s in SOURCES:
+        f = glob.glob(s + pat, recursive=True)
+        if f:
+            return f
+    sys.exit('no recordings: ' + pat)
+
+
+def files(folder, pat):     # those in `folder` whose name fits, and how it fits
+    for f in sorted(found(folder + '/**/*.*')):
+        z = re.search(pat, os.path.basename(f))
+        if z:
+            yield f.replace('\\', '/'), z
 
 
 def kw(x, r):               # the ear's own curve (K-weighting, BS.1770) at any rate
@@ -197,9 +280,9 @@ def cut(y, r, pre=.004, thr=.12):
     return y
 
 
-def guitar(src):
+def guitars():
     b = Bank()
-    for f in glob.glob(src + 'guitar/*/samples/*.wav'):
+    for f in sorted(found('guitar/*/samples/*.wav')):
         n = os.path.basename(f)[:-4]
         m = midi(n)
         x, r = rd(f)
@@ -212,10 +295,10 @@ def guitar(src):
     return b
 
 
-def harpsichords(src):      # its notes, and the sound of each key let go
+def harpsichords():         # its notes, and the sound of each key let go
     b = Bank()
     rel = Bank()
-    for f in sorted(glob.glob(src + 'harpsichord/*Normal*')):
+    for f in sorted(found('harpsichord/*Normal*')):
         m = midi(re.search('Normal_(.*?)_', f)[1].replace('s', '#'), 2)
         if not 34 <= m <= 84:
             continue
@@ -224,7 +307,7 @@ def harpsichords(src):      # its notes, and the sound of each key let go
         y[:24] *= np.linspace(0, 1, 24)
         b.add(m, y[:int(7 * r)], r, f0(y[int(.05 * r):], r, hz(m)))
     L = {m: klev(v[0]['y'], v[0]['r'], .5) for m, v in b.t.items()}
-    for f in sorted(glob.glob(src + 'harpsichord/*Rel*')):
+    for f in sorted(found('harpsichord/*Rel*')):
         m = midi(re.search('Rel_(.*?)_', f)[1].replace('s', '#'), 2)
         if m not in b.t:
             continue
@@ -240,10 +323,10 @@ def harpsichords(src):      # its notes, and the sound of each key let go
     return b, rel
 
 
-def pipes(src):             # the chanter's notes, and the drones
+def pipes():                # the chanter's notes, and the drones
     b = Bank()
     d = Bank()
-    for f in sorted(glob.glob(src + 'bagpipe/*/samples/*.wav')):
+    for f in sorted(found('bagpipe/*/samples/*.wav')):
         n = os.path.basename(f)[:-4]
         dr = 'drone' in n
         m = midi(n.split('_')[1 if dr else 0])
@@ -594,13 +677,817 @@ def forever(tk, n, step, bend):     # long stretches of the recording, each melt
     return out
 
 
-def finish(x, loud):        # to its loudness, the hardest plucks held under TOP a few ms ahead of them
-    x = S.sosfiltfilt(S.butter(2, 45, 'hp', fs=SR, output='sos'), np.r_[x[-SR:], x, x[:SR]])[SR:-SR]
+# ---------------------------------------------------------------- the other twelve: recordings with several takes
+
+def quad(x):                # up4 for long notes (a length the transform likes: much quicker)
+    n = next_fast_len(len(x) + 128)
+    y = np.zeros(n)
+    y[64:64 + len(x)] = x
+    return np.fft.irfft(np.r_[np.fft.rfft(y) * 4, np.zeros(2 * n - n // 2)], 4 * n)[:4 * n]
+
+
+def rms(x):
+    return np.sqrt((x * x).mean() + 1e-12)
+
+
+def ramp(n):
+    return np.sin(np.linspace(0, np.pi / 2, n)) ** 2
+
+
+def fall(n):
+    return np.cos(np.linspace(0, np.pi / 2, n)) ** 2
+
+
+def tune(y, r, m, when):    # cents off its pitch around second `when`
+    i = int(when * r)
+    sg = y[i:i + int(.45 * r)]
+    if len(sg) < .08 * r:
+        return 0.
+    N = 2 ** 18
+    s = abs(np.fft.rfft(sg * np.hanning(len(sg)), N))
+    num = den = 0
+    for q in (1, 2, 3, 4, 5):
+        f = hz(m) * q
+        if f > r * .4:
+            break
+        lo, hi = int(f * 2 ** (-90 / 1200) * N / r), int(f * 2 ** (90 / 1200) * N / r) + 2
+        k = lo + int(s[lo:hi].argmax())
+        if lo < k < hi - 1:
+            num += s[k] * 1200 * np.log2(k * r / N / f)
+            den += s[k]
+    return num / den if den else 0.
+
+
+def colours(y, r, a, b):    # level in octaves between seconds a and b, dB
+    z = y[int(a * r):int(b * r)]
+    s = abs(np.fft.rfft(z * np.hanning(len(z)), 2 ** 17)) ** 2
+    f = np.fft.rfftfreq(2 ** 17, 1 / r)
+    return np.array([10 * np.log10(s[(f > q / 1.414) & (f < q * 1.414)].sum() + 1e-9) for q in BANDS])
+
+
+class Takes:                # midi -> its takes, every one tuned, and evened out (colour and level) against its neighbours
+    def __init__(b):
+        b.t = {}
+
+    def add(b, m, y, r, held=False, when=.04):
+        y = S.sosfiltfilt(S.butter(2, hz(m) * .72, 'hp', fs=r, output='sos'), y)    # (nothing of the room's rumble under the note)
+        if held:            # a long note: cut before its dying end, its slow swells flattened, and where its pitch goes
+            e = np.sqrt(S.sosfiltfilt(S.butter(2, 1.5, 'lp', fs=r, output='sos'), kw(y, r) ** 2).clip(1e-9))
+            md = np.median(e)
+            z = np.nonzero(e > .5 * md)[0][-1] - int(.25 * r)
+            y = y[:z]
+            e = np.maximum(e[:z], .15 * md)
+            y = y * (np.median(e) / e).clip(.4, 2.5) ** .8
+            ts = np.arange(0, max(.1, len(y) / r - .5), .4)
+            c = np.array([tune(y, r, m, a) for a in ts])
+        else:
+            ts = np.array([0.])
+            c = np.array([tune(y, r, m, when)])
+        b.t.setdefault(m, []).append(dict(y=y, r=r, ts=ts, c=c))
+
+    def bar(b, m, y, r):    # a bar of wood: its own tone alone says how it is tuned
+        i = int(.02 * r)
+        sg = y[i:i + int(.4 * r)]
+        s = abs(np.fft.rfft(sg * np.hanning(len(sg)), 2 ** 18))
+        lo, hi = int(hz(m - 1) * 2 ** 18 / r), int(hz(m + 1) * 2 ** 18 / r)
+        c = 1200 * np.log2((lo + s[lo:hi].argmax()) * r / 2 ** 18 / hz(m))
+        b.t.setdefault(m, []).append(dict(y=y, r=r, ts=np.array([0.]), c=np.array([c])))
+
+    def even(b, a, z, colour=.7, wide=4.):      # judged between seconds a and z
+        every = [(m, k) for m in sorted(b.t) for k in b.t[m]]
+        lv = lambda k: 20 * np.log10(np.sqrt((kw(k['y'], k['r'])[int(a * k['r']):int(z * k['r'])] ** 2).mean()) + 1e-9)
+        L = [lv(k) for m, k in every]
+        P = np.array([colours(k['y'], k['r'], a, z) - l for (m, k), l in zip(every, L)])
+        ms = np.array([m for m, _ in every])
+        fit = np.polyfit(ms, L, 1) if len(set(ms)) > 2 else [0, np.mean(L)]
+        for i, (m, k) in enumerate(every):
+            w = np.exp(-((ms - m) / wide) ** 2 / 2)
+            g = np.clip(colour * ((P * w[:, None]).sum(0) / w.sum() - P[i]), -9, 9)
+            g[BANDS * 1.414 < hz(m) * .9] = 0
+            k['y'] = S.fftconvolve(k['y'], minphase(g, k['r']))[:len(k['y'])]
+            k['y'] *= 10 ** ((-20. + (1 - .9) * (L[i] - np.polyval(fit, m)) - lv(k)) / 20)
+        return b
+
+    def eq(b, db):
+        for v in b.t.values():
+            for k in v:
+                k['y'] = curve(k['y'], db, k['r'])
+        return b
+
+    def ready(b):
+        for v in b.t.values():
+            for k in v:
+                k['x4'] = quad(k['y'])
+                k['len'] = len(k['y']) / k['r']
+                del k['y']
+        return b
+
+    def pick(b, m, rng, used, reach=2.3):       # a near take, not one of the last few heard
+        q = [(abs(k - m), k, i) for k in b.t for i in range(len(b.t[k]))]
+        q.sort()
+        c = [x for x in q if x[0] <= reach] or q[:2]
+        w = np.array([np.exp(-x[0] * .55) * (.02 if (x[1], x[2]) in used[-2:] else 1) for x in c])
+        _, k, i = c[rng.choice(len(c), p=w / w.sum())]
+        used.append((k, i))
+        return k, b.t[k][i]
+
+
+def takes(folder, pat, off, want, held=False, thr=.08, pre=.004, wood=False, when=.04):  # the files `pat` finds; its group is the note's name
+    b = Takes()
+    for f, z in files(folder, pat):
+        n = z[1][0].upper() + z[1][1:]
+        m = midi(n[0] + n[2:], off) - 1 if len(n) > 2 and n[1] == 'b' else midi(n, off)
+        if not want[0] <= m <= want[1]:
+            continue
+        x, r = sound(f)
+        y = cut(x[:, 0], r, pre, thr)
+        if wood:
+            b.bar(m, y, r)
+        else:
+            b.add(m, y, r, held, when)
+    return b
+
+
+def grab(k, t, m, n, start=0., cents=0., bend=None):    # n samples of take t (of note k) as note m
+    step = 2 ** ((m - k + (cents - np.interp(start, t['ts'], t['c'])) / 100) / 12) * t['r'] / SR
+    pos = start * t['r'] + (np.arange(n) * step if bend is None else np.r_[0, np.cumsum(step * 2 ** (bend[:n - 1] / 1200))])
+    return read(t['x4'], pos)
+
+
+def level(x):               # one held note drawn to the common loudness
+    return x * np.clip((.1 / (rms(kw(x, SR)) + 1e-9)) ** .8, .5, 2.)
+
+
+def tops(x):                # its loudest 20 ms
+    n = int(.02 * SR)
+    k = kw(x, SR) ** 2
+    c = np.cumsum(np.r_[0, k])
+    return np.sqrt((c[n::n // 4] - c[:-n:n // 4][:len(c[n::n // 4])]).max() / n + 1e-12) if len(x) > n else rms(x)
+
+
+def tame(x, over=1.45, p=.65):      # the odd note that jumps out is held back
+    k = np.r_[x[-SR:], x, x[:SR]]
+    e = np.sqrt(S.sosfiltfilt(S.butter(1, 14, 'lp', fs=SR, output='sos'), kw(k, SR) ** 2).clip(1e-12))[SR:-SR]
+    t = over * np.sqrt((e[e > .2 * e.max()] ** 2).mean())
+    return x * np.minimum(1, t / np.maximum(e, 1e-9)) ** p
+
+
+def onbeat(q, t):
+    x = (t / q.beat) % 1
+    return x < .05 or x > .97
+
+
+def accent(v):
+    return {1.: 2., .75: 0., .5: -3.}.get(v, 20 * np.log10(v / .75))
+
+
+# ---------------------------------------------------------------- one line at a time: violin, trumpet, tuba
+# A note is a real attack melted into a real held note, or a slur from the last one, or struck again on the same bow or breath.
+
+def line(q, att, sus, rng, P):
+    out = np.zeros(LEN)
+    E = q.e
+    N = len(E)
+    dr = smooth(rng, .005, .1, .9)
+    reach = P.get('reach', 2.3)
+    notes = []
+    for i, (t, dur, ps, v) in enumerate(E):
+        nx = E[(i + 1) % N][0] + (32 if i == N - 1 else 0)
+        pv = E[i - 1]
+        join = i > 0 and abs(pv[0] + pv[1] - t) < 2e-3
+        beat = onbeat(q, t)
+        b1 = (t / q.bar) % 1 < .01
+        phrase = (t / q.bar) % 4 < .01 or not join
+        db = 20 * np.log10(v / .75) * P['dyn'] + q.shape(t) + (.9 if b1 else 0) + rng.normal(0, .5)
+        kind = 'new'
+        if join and not phrase:
+            if ps[0] == pv[2][0]:
+                kind = 'again' if rng.random() < P['again'] else 'new'
+            elif not beat and rng.random() < P['slur']:
+                kind = 'slur'
+            elif beat and not b1 and rng.random() < P['slur_beat']:
+                kind = 'slur'
+        notes.append(dict(t=t + q.lilt(t) + at(dr, t) + (.006 if b1 else 0) + rng.normal(0, .0025) - P['lead'], m=ps[0], dur=dur, db=db,
+                          kind=kind, phrase=phrase, rest=nx - t - dur > .02, last=(nx / q.bar) % 4 < .01 or (nx / q.bar) % 4 > 3.999))
+    G = []                  # ('again': the same bow or breath goes on, with a dip)
+    for x in notes:
+        if x['kind'] == 'again' and G:
+            G[-1]['dips'].append((x['t'], x['db']))
+            G[-1]['end'] = x
+        else:
+            G.append(dict(x, dips=[], end=x))
+    heard_a, heard_s = [], []
+    bow = 0
+    for i, g in enumerate(G):
+        # how long it lasts, and how it ends
+        nxt = G[(i + 1) % len(G)]
+        nt = nxt['t'] + (32 if i == len(G) - 1 else 0)
+        z = g['end']
+        slurout = nxt['kind'] == 'slur' and i < len(G) - 1
+        if slurout:
+            end = nt
+            rel = P['sl']
+        elif z['rest']:
+            end = min(nt - P['gap'], z['t'] + z['dur'] + .02 + (.055 if z['dur'] < .3 else 0))
+            rel = P['rel'] * 1.6
+        else:
+            end = nt - (P['gap_s'] if z['dur'] < .3 else P['gap'])
+            rel = P['rel']
+        if z['last'] and not slurout and z['dur'] >= .3:
+            end -= P['breath']
+            rel *= 1.4
+        n = int((end - g['t']) * SR)
+        nr = int(rel * SR)
+        T = n + nr
+        u = np.arange(T) / SR
+        bend = np.zeros(T)
+        if g['kind'] == 'slur':
+            d = np.clip(G[i - 1]['m'] - g['m'], -3, 3) * 100 * P['glide']
+            bend += d * np.clip(1 - u / P['glide_s'], 0, 1) ** 2
+        elif q.id == 'swing' and (g['phrase'] or (g['dur'] > .4 and rng.random() < .35)):
+            bend -= P['scoop'] * np.clip(1 - u / .085, 0, 1) ** 1.5
+        # the held note, and the attack before it
+        k, tk = sus.pick(g['m'], rng, heard_s, reach)
+        spare = tk['len'] - T / SR * 2 ** ((g['m'] - k) / 12) - .6
+        start = rng.uniform(P['from'], max(P['from'] + .05, spare))
+        cents = rng.normal(0, P['tune'])
+        if g['kind'] == 'slur':
+            x = level(grab(k, tk, g['m'], T, start, cents, bend))
+            f = int(P['sl'] * SR)
+            x[:f] *= np.sin(np.linspace(0, np.pi / 2, f))
+        else:
+            ka, ta = att.pick(g['m'], rng, heard_a, reach)
+            xa = int(P['xa'] * SR)
+            xl = int(P['xl'] * SR)
+            per = int(SR / hz(g['m'])) + 2
+            if xa + xl > T:
+                xa = max(0, T - xl)
+            a = grab(ka, ta, g['m'], min(T, xa + xl), 0., cents, bend)
+            s = level(grab(k, tk, g['m'], T - xa + per, start, cents, np.r_[bend[xa:], np.zeros(per) + bend[-1]]))
+            o = a[xa:xa + xl]
+            j = int(np.argmax([float(o @ s[j:j + len(o)]) for j in range(per)]))    # (where the two waves agree)
+            s = s[j:j + T - xa]
+            a = a * min(np.clip(rms(s[:xl]) / rms(o), .45, 2.2) * P['bite'] ** (1 if g['db'] >= -1.5 else .5), 1.45 * rms(kw(s, SR)) / tops(a))
+            h = np.linspace(0, 1, len(o))
+            x = np.zeros(T)
+            a[xa:xa + xl] *= 1 - h
+            s[:len(o)] *= h
+            x[:len(a)] += a
+            x[xa:] += s
+            f = int(.003 * SR)
+            x[:f] *= ramp(f)
+        # the stroke: how its strength goes, and each re-stroke's dip...
+        L = max(.05, end - g['t'])
+        amp = np.interp(u / L, [0, .12, .45, 1.], P['arc_s'] if L < .34 else P['arc'])
+        lev = np.zeros(T) + g['db']
+        for td, db in g['dips']:
+            c = td - g['t']
+            lev = np.where(u > c, db + P['accent'] * np.exp(-np.maximum(u - c, 0) / .06), lev)
+            deep, dn, up = P['dip']
+            lev = lev - deep * np.where(u < c, np.clip(1 - (c - u) / dn, 0, 1) ** 1.5, np.clip(1 - (u - c) / up, 0, 1) ** 1.5)
+        if g['dips']:
+            lev = S.sosfiltfilt(S.butter(1, 60, 'lp', fs=SR, output='sos'), lev)
+        x = x * amp * 10 ** (lev / 20)
+        for td, db in g['dips']:    # ...and the bite of bow or tongue in it
+            if P.get('rebite'):
+                ka, ta = att.pick(g['m'], rng, heard_a, reach)
+                i0 = int((td - g['t'] - .008) * SR)
+                la = int((P['xa'] + P['xl']) * SR)
+                per = int(SR / hz(g['m'])) + 2
+                if i0 < 0 or i0 + la + per >= T:
+                    continue
+                a = grab(ka, ta, g['m'], la, 0., cents)
+                j = int(np.argmax([float(a @ x[i0 + j:i0 + j + la]) for j in range(per)]))
+                w = np.ones(la)
+                f = int(P['xl'] * SR)
+                w[-f:] = ramp(f)[::-1]
+                w[:60] *= np.linspace(0, 1, 60)
+                x[i0 + j:i0 + j + la] += a * w * P['rebite'] * 10 ** (db / 20) * np.clip(rms(x[i0 + j + la:i0 + j + 2 * la]) / rms(a[la // 2:]), .4, 2.)
+        if g['db'] < -.5:
+            x = softer(x, max(-6., g['db'] * 1.)) * 10 ** (-max(-6., g['db']) / 20)
+        r = np.cos(np.linspace(0, np.pi / 2, nr))
+        x[n:] *= r if slurout else r ** 2
+        if g['kind'] == 'new' and not g['phrase']:
+            bow ^= 1
+        if P['updown'] and bow and g['kind'] == 'new':
+            x *= 10 ** (-P['updown'] / 20)
+        add(out, x, g['t'])
+    return tame(out)
+
+
+# What a player does: dyn (accents), again (a repeated note on one bow or breath), slur, slur_beat (over a beat), lead (s it starts ahead),
+# gap, gap_s (s between notes, short ones), rel, sl, glide, glide_s (release; a slur's melt and slide), breath (s taken at a phrase's end),
+# xa, xl (attack, and its melt into the held note), bite, rebite (how strong), arc, arc_s (a note's loudness, a short one's),
+# dip (dB, s before, s after a re-stroke), accent (dB on one), updown (dB an up-bow is softer), tune, scoop (cents), from (s into the recording).
+
+def violin():
+    sus = takes('violin', r'ArcoVib_(.*?)_f\.', 1, (62, 90), True).even(.8, 6.)
+    att = takes('violin', r'spic_(.*?)_v[12]', 2, (62, 88), thr=.15).even(0., .18)
+    for b in (sus, att):
+        b.eq({200: 1.5, 700: .5, 2000: -1, 4000: -2, 9000: -5}).ready()
+    P = {'dyn': 1.2, 'again': .8, 'slur': .85, 'slur_beat': .35, 'lead': .024, 'gap': .0, 'gap_s': .004, 'rel': .085, 'sl': .032, 'glide': .7,
+         'glide_s': .045, 'breath': .03, 'xa': .045, 'xl': .05, 'bite': .72, 'arc': [.8, .95, 1.06, .9], 'arc_s': [.92, 1., 1., .88],
+         'dip': (11, .04, .02), 'rebite': .55, 'accent': 1.6, 'updown': .4, 'tune': 2.5, 'scoop': 90, 'from': 1.}
+    return lambda q, rng: room(line(q, att, sus, rng, P), rng, 1.5, -10, 5500)
+
+
+def trumpet():              # (through a harmon mute in "Slink")
+    sus = takes('trumpet', r'susvib_(.*?)_v2', 2, (55, 86), True).even(.4, 3.)
+    att = takes('trumpet', r'stac_(.*?)_v2', 2, (55, 86), thr=.25).even(0., .2)
+    muted = takes('trumpet', r'harmonM-sus_(.*?)_v3', 2, (55, 86), True).even(.4, 3.)
+    muted_att = takes('trumpet', r'harmonM-sus_(.*?)_v3', 2, (55, 86)).even(0.03, .25)
+    for b in (sus, att):
+        b.eq({200: 1.5, 900: 1, 2500: -1, 5000: -3, 10000: -5}).ready()
+    for b in (muted, muted_att):
+        b.eq({200: 4, 900: 3, 1800: 0, 2900: -6, 5000: -7, 10000: -12}).ready()
+    P = {'dyn': 1.2, 'again': .75, 'slur': .7, 'slur_beat': .2, 'lead': .016, 'gap': .004, 'gap_s': .010, 'rel': .06, 'sl': .016, 'glide': .3,
+         'glide_s': .022, 'breath': .06, 'xa': .07, 'xl': .045, 'bite': .85, 'arc': [.9, 1., 1.03, .92], 'arc_s': [.98, 1.02, 1., .9],
+         'dip': (13, .028, .014), 'rebite': .7, 'accent': 1.5, 'updown': 0, 'tune': 2.5, 'scoop': 110, 'from': .35}
+
+    def go(q, rng):
+        a, s = (muted_att, muted) if q.id == 'swing' else (att, sus)
+        return room(line(q, a, s, rng, P), rng, 1.4, -10.5, 6000)
+    return go
+
+
+def tuba():
+    sus = takes('tuba', r'sus_(.*?)_v3', 2, (28, 52), True).even(.4, 2.)
+    att = takes('tuba', r'stac_(.*?)_v2', 2, (28, 52), thr=.2).even(0., .25)
+    for b in (sus, att):
+        b.eq({60: 0, 120: 1, 250: 2, 500: 3, 1000: 2, 3000: 0}).ready()
+    P = {'dyn': 1., 'again': 0, 'slur': 0, 'slur_beat': 0, 'lead': .028, 'gap': .03, 'gap_s': .05, 'rel': .06, 'sl': .02, 'glide': .2,
+         'glide_s': .02, 'breath': .03, 'xa': .10, 'xl': .05, 'bite': 1.2, 'arc': [1.12, 1.02, .9, .8], 'arc_s': [1.12, 1., .88, .72],
+         'dip': (12, .03, .02), 'accent': 1, 'updown': 0, 'tune': 3, 'scoop': 50, 'reach': 3.6, 'from': .35}
+    return lambda q, rng: room(line(q, att, sus, rng, P), rng, .9, -15, 5000)
+
+
+# ---------------------------------------------------------------- plucked, squeezed, struck
+
+def guitar():               # the Spanish guitar the lute is made from, as itself: soft, ringing on
+    b = Takes()
+    for f in sorted(found('guitar/*/samples/*.wav')):
+        n = os.path.basename(f)[:-4]
+        m = midi(n)
+        x, r = rd(f)
+        if m < 36 or n == 'A1':
+            continue
+        b.add(m, cut(x[:, 0], r), r)
+    b.even(0., .5).eq({80: -3, 250: 0, 700: 3, 1500: 5, 3000: 7, 8000: 5}).ready()
+
+    def go(q, rng):
+        out = np.zeros(LEN)
+        dr = smooth(rng, .0045, .1, .9)
+        E = q.e
+        N = len(E)
+        used = {}
+
+        def string(m, t, held, db, rel):
+            k, tk = b.pick(m, rng, used.setdefault(m, []), 2.6)
+            x = softer(grab(k, tk, m, int((held + rel) * SR) + 8, 0., rng.normal(0, 1.5)), db)
+            add(out, release(x, held, rel), t)
+
+        chord = [len(e[2]) > 1 for e in E]
+        for i, (t, dur, ps, v) in enumerate(E):
+            ps = sorted(ps)
+            b1 = (t / q.bar) % 1 < .01
+            down = onbeat(q, t)
+            beatno = int(round(t / q.beat, 3)) % int(round(q.bar / q.beat))
+            t0 = t + q.lilt(t) * .6 + at(dr, t) + (.004 if b1 else 0)
+            ch = q.change(t)
+            db = q.shape(t) * .8 + {1.: 2., .75: 0., .5: -2.2}.get(v, 0) + rng.normal(0, .5)
+            nb = next((E[j % N][0] + (32 if j >= N else 0) for j in range(i + 1, i + 30) if chord[j % N] == chord[i]), 32.)
+            if not chord[i]:            # the thumb on a low string, ringing under the chords
+                end = min(nb - .01, ch + .02)
+                string(ps[0], t0 - .004, max(.1, end - t0), db + 1.8 + (.6 if b1 else 0), .12)
+                continue
+            full = ps + [p + 12 for p in ps if p + 12 <= 69]    # (the whole hand, not three notes)
+            order = full[:4] if down else full[1:4][::-1]
+            gap = (.011 if q.id in ('waltz', 'swing') else .007) if down else .006
+            back = down and (beatno % 2 == 1 if q.id != 'waltz' else beatno > 0)
+            db += (.8 if back else 0) if down else -1.7
+            held = max(.075, (min(nb, ch + .03) - t0) * (1. if q.id in ('waltz', 'swing') else .9))
+            sp = gap * rng.uniform(.8, 1.3)
+            for j, m in enumerate(order):
+                d = db - 1.2 * (j if down else j * .8) * .5 + rng.normal(0, .6) - (1.5 if m >= ps[0] + 12 and not down else 0)
+                string(m, t0 + sp * j + rng.normal(0, .0009) - sp, held - sp * j * .5, d, .10)
+        return room(out, rng, 1.2, -11.5, 5500)
+    return go
+
+
+def bass():
+    b = takes('bass_b', r'Pizz_(.*?)_v', 2, (26, 56), thr=.12, when=.1).even(0., .5, colour=.6, wide=5)
+    b.eq({50: 1, 110: 2, 300: 2, 800: 1, 2000: -1, 6000: -6}).ready()
+
+    def go(q, rng):
+        out = np.zeros(LEN)
+        dr = smooth(rng, .005, .1, .9)
+        E = q.e
+        N = len(E)
+        used = {}
+        for i, (t, dur, ps, v) in enumerate(E):
+            m = ps[0]
+            b1 = (t / q.bar) % 1 < .01
+            nt = E[(i + 1) % N][0] + (32 if i == N - 1 else 0)
+            db = q.shape(t) * .8 + accent(v) * .8 + (1. if b1 else 0 if onbeat(q, t) else -1.3) + rng.normal(0, .5)
+            t0 = t + q.lilt(t) * .7 + at(dr, t) + rng.normal(0, .003) - .004
+            held = min(nt - t - .02, dur * (1.3 if q.id == 'swing' else .95) + .03)     # one string at a time
+            k, tk = b.pick(m, rng, used.setdefault(0 if db < -2 else 1 if db < .9 else 2, []), 2.6)
+            n = int((held + .075) * SR) + 8
+            slinky = q.id == 'swing' and dur > .4
+            bend = -60 * np.clip(1 - np.arange(n) / SR / .09, 0, 1) if slinky and rng.random() < .2 else None    # (a slide up into the note)
+            x = softer(grab(k, tk, m, n, 0., rng.normal(-4, 2), bend), db * .5) * 10 ** (db * .5 / 20)
+            add(out, release(x, held, .075), t0)
+            if slinky and rng.random() < .22:       # a dead note on the way to the next beat
+                k, tk = b.pick(m, rng, used.setdefault('dead', []), 3)
+                n = int(.09 * SR)
+                add(out, grab(k, tk, m, n) * np.exp(-np.arange(n) / SR / .022) * .4, t0 + q.beat * 2 / 3 + .004)
+        return room(tame(out, 1.6, .6), rng, 1.1, -12, 4000)
+    return go
+
+
+def accordion():            # three reeds a note, a few cents apart, and one an octave up
+    b = takes('accordion', r'HN (.[#]?\d)\.', 1, (55, 95), True, thr=.2).even(.2, 1.)
+    b.eq({150: 2, 500: 1, 1500: -1, 3500: -5, 8000: -7}).ready()
+    keys = []               # (the button let go)
+    for f, z in files('accordion', '_rel'):
+        x, r = sound(f)
+        y = x[:int(.2 * r), 0] * np.linspace(1, 0, len(x[:int(.2 * r)])) ** 1.5
+        y = S.sosfilt(S.butter(2, [300, 5000], 'bp', fs=r, output='sos'), y)
+        keys.append(y / abs(y).max())
+
+    def go(q, rng):
+        out = np.zeros(LEN)
+        clicks = np.zeros(LEN)
+        dr = smooth(rng, .005, .1, .9)
+        E = q.e
+        N = len(E)
+        used = {}
+        for i, (t, dur, ps, v) in enumerate(E):
+            b1 = (t / q.bar) % 1 < .01
+            nt = E[(i + 1) % N][0] + (32 if i == N - 1 else 0)
+            db = q.shape(t) + (1.2 if b1 else .3 if onbeat(q, t) else -1.2) + rng.normal(0, .4)
+            t0 = t + q.lilt(t) + at(dr, t) + rng.normal(0, .003) - .012
+            held = (dur - .055 if nt - t - dur < .02 else dur * .98) + .012
+            T = int((held + .09) * SR)
+            u = np.arange(T) / SR
+            env = np.clip(u / .016, 0, 1) ** .7 * np.interp(u / held, [0, .25, 1], [.94, 1.05, .9] if dur <= .35 else [.8, .95, 1.1])
+            nr = T - int(held * SR)
+            env[-nr:] *= fall(nr)
+            z = np.zeros(T)
+            for j, m in enumerate(sorted(ps)):
+                for c, g, o in ((0, .8, 0), (8.5, .62, 0), (-7.5, .55, 0), (2, .22, 12)):
+                    k, tk = b.pick(m + o, rng, used.setdefault((m, o, c), []), 2.4)
+                    x = grab(k, tk, m + o, T, rng.uniform(.0, .05), c + rng.normal(0, .8))
+                    d = int(rng.uniform(0, .006) * SR)
+                    z[d:] += x[:T - d] * g * (1. if j else .9)
+            add(out, z * env * 10 ** (db / 20), t0)
+            y = keys[rng.integers(len(keys))]
+            add(clicks, y * 10 ** ((-34 + rng.normal(0, 2) - 3) / 20) * 3, t0 + held)
+        return room(out + clicks, rng, 1.1, -12, 5000)
+    return go
+
+
+def organ():                # a pipe organ's quiet and open stops, mixed for each song
+    quiet = takes('organ', r'Man3Quiet_(.*?)_', 2, (44, 84), True)
+    full = takes('organ', r'Man3Open_(.*?)[_.]', 2, (44, 84), True)
+    for b in (quiet, full):
+        b.even(.3, 3., colour=.6).eq({120: 0, 400: 0, 1500: 1, 4000: 0, 9000: -3}).ready()
+    mix = {'waltz': (1., .35), 'march': (.6, .9), 'swing': (1., .15), 'polka': (.7, .7)}
+
+    def go(q, rng):
+        out = np.zeros(LEN)
+        dr = smooth(rng, .004, .1, .9)
+        E = q.e
+        N = len(E)
+        used = {}
+        for i, (t, dur, ps, v) in enumerate(E):
+            b1 = (t / q.bar) % 1 < .01
+            nt = E[(i + 1) % N][0] + (32 if i == N - 1 else 0)
+            nx = E[(i + 1) % N][2]
+            t0 = t + q.lilt(t) * .6 + at(dr, t) + rng.normal(0, .002) - .02 + (.006 if b1 else 0)
+            for j, m in enumerate(sorted(ps)):
+                # fingers: a note that comes again is lifted for, others lean over into the next
+                again = m in nx
+                held = max(.07, dur - (.05 if again else -.02))
+                if len(ps) > 1 and not again and nt - t - dur < .02:    # a chord's upper notes wait while the tune moves on
+                    till = min(q.change(t), t + q.beat * (1.5 if q.id != 'polka' else 1.))
+                    back = next((E[y % N][0] + (32 if y >= N else 0) for y in range(i + 1, i + 12) if m in E[y % N][2]), 99)
+                    held = max(held, min(till, back - .05) - t)
+                T = int((held + .08) * SR)
+                env = np.clip(np.arange(T) / SR / .008, 0, 1)
+                nr = T - int(held * SR)
+                env[-nr:] *= fall(nr)
+                z = np.zeros(T)
+                for stop, (b, g) in enumerate(zip((quiet, full), mix[q.id])):
+                    k, tk = b.pick(m, rng, used.setdefault((stop, m), []), 1.6)
+                    z += grab(k, tk, m, T, .0, rng.normal(0, .6)) * g
+                lead = len(ps) == 1
+                add(out, z * env * 10 ** ((q.shape(t) * .35 + (1.5 if lead else -1.5 + .5 * j) + (.6 if b1 else 0)) / 20), t0 + j * .003 * rng.random())
+        return room(tame(out, 1.35, .7), rng, 2.4, -8, 5000)
+    return go
+
+
+def xylophone():
+    soft, hard = [takes('xylophone', r'Xylo_Hard_(.*?)_' + l, 2, (66, 97), thr=.1, pre=.002, wood=True).even(0., .25, colour=.35, wide=6)
+                  .eq({400: 2, 1000: 1.5, 2500: -2.5, 5000: -4.5, 10000: -6}).ready() for l in ('pp', 'ff')]
+
+    def go(q, rng):
+        out = np.zeros(LEN)
+        dr = smooth(rng, .004, .1, .9)
+        used = []
+
+        def hit(m, t, db, hand):
+            f = np.clip((db + 3.5) / 5, 0, 1)
+            dice = np.random.default_rng(rng.integers(1 << 30))
+            c = rng.normal(0, 1.5)
+            k, tk = (hard if f > rng.uniform(.25, .6) else soft).pick(m, dice, used[-1:], 5.1)
+            used.append((k, 0))
+            x = softer(grab(k, tk, m, int(.9 * SR), 0., c), -.6 - 1.2 * hand - abs(rng.normal(0, .8)))
+            x = x * 10 ** ((db + rng.normal(0, .5)) / 20)
+            x[-2000:] *= np.linspace(1, 0, 2000)
+            add(out, x, t)
+
+        E = q.e
+        N = len(E)
+        for i, (t, dur, ps, v) in enumerate(E):
+            b1 = (t / q.bar) % 1 < .01
+            nt = E[(i + 1) % N][0] + (32 if i == N - 1 else 0)
+            t0 = t + q.lilt(t) * .7 + at(dr, t) + rng.normal(0, .0035) - .002
+            db = q.shape(t) + (1.8 if b1 else .4 if onbeat(q, t) else -1.6)
+            hand = i % 2
+            hit(ps[0], t0, db, hand)
+            if q.id in ('march', 'polka') and b1 and int(round(t / q.bar)) % 4 == 0:        # a grace note
+                hit(q.scale_up(ps[0]), t0 - .055, db - 7, 1 - hand)
+            if nt - t > dur + .02 and nt - t > .4 and dur < .3 and rng.random() < .5 and q.id == 'swing':
+                hit(ps[0], t0 + q.beat / 3, db - 5, 1 - hand)
+        return room(out, rng, .8, -15, 8000)
+    return go
+
+
+# ---------------------------------------------------------------- drums: strokes by strength, never the same one twice running
+
+class Kit:
+    def __init__(k):
+        k.b = {}            # name -> strength -> [(sound, rate, s)]
+
+    def put(k, name, lay, x, r, secs=.12, thr=.12, pre=.002, tail=.5, fade=.03):    # (secs: how much of it says how loud it is)
+        y = cut(x, r, pre, thr)
+        n = min(len(y), int(tail * r))
+        y = y[:n].copy()
+        f = min(n, int(fade * r))
+        y[-f:] *= fall(f)
+        y = y * 10 ** ((-20 - klev(y, r, secs)) / 20)
+        k.b.setdefault(name, {}).setdefault(lay, []).append((quad(y), r, len(y) / r))
+
+    def hit(k, out, name, lay, db, t, rng, used, cents=25, dark=0.):
+        L = k.b[name]
+        ls = sorted(L, key=lambda a: abs(a - lay))
+        c = [(l, i) for l in ls[:2] for i in range(len(L[l]))]
+        w = np.array([(1. if l == ls[0] else .45) * (.01 if (l, i) in used[-3:] else 1) for l, i in c])
+        l, i = c[rng.choice(len(c), p=w / w.sum())]
+        used.append((l, i))
+        x4, r, sec = L[l][i]
+        st = 2 ** (rng.normal(0, cents) / 1200) * r / SR
+        x = read(x4, np.arange(int(sec * r / st) - 2) * st)
+        if dark:
+            x = softer(x, -dark) * 10 ** (dark / 20)
+        add(out, x * 10 ** ((db + rng.normal(0, .5)) / 20), t)
+
+
+def snare():                # three microphones on one drum, mixed
+    kit = Kit()
+    for f, z in files('snare_b/14p_basic/top', r'^sn_vl(\d+)_rr'):
+        mics = [sound(f.replace('/top/', '/%s/' % m)) for m in ('top', 'btm', 'oh')]
+        n = min(len(x) for x, _ in mics)
+        kit.put('s', int(z[1]), sum(x[:n].mean(1) * g for (x, _), g in zip(mics, (.8, .55, .6))), mics[0][1], tail=1.)
+    stroke = {'g': (2.8, -10.8), 's': (8, 0.), 'a': (10.7, 2.6)}    # ghost, plain, accented: which strength, dB
+
+    def go(q, rng):
+        out = np.zeros(LEN)
+        dr = smooth(rng, .004, .1, .9)
+        used = []
+        for i, (t, dur, ps, v) in enumerate(q.e):
+            t0 = t + q.lilt(t) * .5 + at(dr, t) + rng.normal(0, .0025)
+            sh = q.shape(t) * .6
+            on = onbeat(q, t)
+            if ps[0] == 'r':        # a roll, growing
+                end = t + dur - .02
+                n = max(3, int(round((end - t) / .041)))
+                step = (end - t) / n
+                for j in range(n):
+                    f = j / max(1, n - 1)
+                    db = -9.5 + 6.5 * f ** 1.2 + (-1.2 if j % 2 else 0) + sh + (3 if j == 0 else 0)
+                    kit.hit(out, 's', 3 + 3 * f, db, t0 + j * step + rng.normal(0, .0022), rng, used, 40)
+                continue
+            lay, db = stroke['a' if v > .9 else ps[0]]
+            if ps[0] == 'g':
+                db += (1.2 if on else -1.) + rng.normal(0, .9)
+            elif not on:
+                db -= .8
+            if ps[0] == 's' and v > .9 and q.id != 'polka' and rng.random() < .6:       # a flam
+                kit.hit(out, 's', lay * .35, db - 14, t0 - .029, rng, used)
+            elif ps[0] == 's' and v < .9 and q.id == 'waltz' and rng.random() < .25:    # a drag
+                for a in (.062, .031):
+                    kit.hit(out, 's', lay * .3, db - 13, t0 - a, rng, used)
+            kit.hit(out, 's', lay + rng.normal(0, .3), db + sh, t0, rng, used, dark=1.2 if i % 2 else 0)
+        return room(wrapeq(out, {120: 1, 250: 1.5, 1000: 0, 4000: -1, 9000: -1}), rng, .7, -15, 8000)
+    return go
+
+
+def bassdrum():             # with a hi-hat for the choked cymbal and a clash for the crash
+    kit = Kit()
+    for f, z in files('bassdrum', r'^BDrumNew_hit_v(\d)'):
+        x, r = sound(f)
+        kit.put('open', int(z[1]), x.mean(1), r, secs=.2, thr=.06, tail=.7, fade=.3)
+        kit.put('shut', int(z[1]), x.mean(1), r, secs=.2, thr=.06, tail=.4, fade=.2)
+    for f, z in files('bassdrum', r'^HiHat_(HitC_v[234]|HitLoose)'):
+        x, r = sound(f)
+        l = 5 if 'L' in z[1] else int(z[1][-1])
+        kit.put('h', l, x.mean(1), r, secs=.08, thr=.1, tail=.35 if l < 5 else .22, fade=.15)
+    for f, z in files('bassdrum', r'cymbal_crash2_(f|mp)\d'):
+        x, r = sound(f)
+        kit.put('c', 4, x.mean(1), r, secs=.3, thr=.1, tail=2.6, fade=1.8)
+
+    def go(q, rng):
+        out = np.zeros(LEN)
+        dr = smooth(rng, .004, .1, .9)
+        used = {'k': [], 'h': [], 'c': []}
+        for t, dur, ps, v in q.e:
+            b1 = (t / q.bar) % 1 < .01
+            t0 = t + q.lilt(t) * .5 + at(dr, t) + rng.normal(0, .003)
+            for p in ps:
+                db = {'k': 0, 'h': -5.5, 'c': -5.}[p] + accent(v) * (1. if p == 'k' else .7) + (1. if b1 and p == 'k' else 0) + q.shape(t) * .4
+                if p == 'k':
+                    kit.hit(out, 'open' if b1 and q.id in ('waltz', 'swing') else 'shut', 6 if v > .6 else 3, db, t0 - .004, rng, used['k'], 20)
+                elif p == 'h':
+                    kit.hit(out, 'h', 4.4 if v > .6 else 2.8, db - (0 if onbeat(q, t) else 1.), t0, rng, used['h'], 45, dark=0 if v > .6 else 1.5)
+                else:
+                    kit.hit(out, 'c', 4, db, t0, rng, used['c'], 30)
+        return room(wrapeq(out, {45: 0, 90: 0, 400: 0, 3000: 0, 9000: -1.5}), rng, .6, -18, 7000)
+    return go
+
+
+def tambourine():
+    kit = Kit()
+    for f, z in files('tambourine', r'^(tamb3_rr|tamb2_rr|Tamb\d_Hit_v2)'):
+        x, r = sound(f)
+        kit.put('t', 3 if z[1] == 'tamb3_rr' else 2, x.mean(1), r, secs=.08, fade=.2)
+    for f, z in files('tambourine', r'^(Tamb\d_Shake|tambourine_up|Tamb\d_Hit_v1)'):
+        x, r = sound(f)
+        kit.put('j', 1 if 'Shake' in z[1] else 2, x.mean(1), r, secs=.1, thr=.35, pre=.012, tail=.32, fade=.15)
+
+    def go(q, rng):
+        out = np.zeros(LEN)
+        dr = smooth(rng, .004, .1, .9)
+        used = {'t': [], 'j': []}
+        for t, dur, ps, v in q.e:
+            on = onbeat(q, t)
+            t0 = t + q.lilt(t) * .6 + at(dr, t) + rng.normal(0, .003)
+            if ps[0] == 't':
+                kit.hit(out, 't', 3, q.shape(t) * .5 + (.5 if on else 0), t0 - .004, rng, used['t'], 35)
+            else:
+                db = (-5 if on else -8) + rng.normal(0, .7) + q.shape(t) * .5
+                kit.hit(out, 'j', 1.4 if on else 1, db, t0 + (.004 if not on else 0) - .014, rng, used['j'], 50, dark=.8 if not on else 0)
+        return room(wrapeq(out, {200: 0, 1000: 1, 4000: 0, 9000: -1}), rng, .7, -16, 9000)
+    return go
+
+
+# ---------------------------------------------------------------- the synth: made in code, no recording (Ted: "Polish it as a synth")
+# An arpeggio on three oscillators that drift, through a ladder filter that snaps shut, into a tape echo; under it the song's chords
+# as a slow pad whose filter opens and closes four times a loop; both through a chorus.
+
+def ladder(f, fc, res):     # a four-pole low-pass's gain at f (res: 0..3.9)
+    s = 1j * f / fc
+    return abs((1 + res * .55) / ((1 + s) ** 4 + res))
+
+
+def voice(f0_, n, osc, fc, res, rng):   # harmonics summed through the moving filter: no aliasing, no harshness
+    t = np.arange(n) / SR
+    H = int(15000. / f0_)
+    ts = np.arange(0, n + 64, 64)
+    fk = fc(ts / SR)
+    out = np.zeros(n)
+    X = np.arange(n) / 64
+    i = X.astype(int)
+    fr = X - i
+    G = np.array([ladder(h * f0_, fk, res) for h in range(1, H + 1)])
+    for det, g, kind, oc in osc:        # [cents, strength, shape, octave as a factor]
+        w = 2 * np.pi * f0_ * oc * 2 ** (det / 1200) * t
+        p0 = rng.uniform(0, 2 * np.pi)
+        for h in range(1, int(H / oc) + 1):
+            a = {'saw': 1 / h, 'square': 1 / h if h % 2 else 0}[kind] * g
+            if abs(a) < 1e-4:
+                continue
+            q = G[min(H - 1, max(0, int(round(h * oc)) - 1))] if oc >= 1 else ladder(h * oc * f0_, fk, res)
+            if q.max() * abs(a) < 4e-4:
+                continue
+            out += np.sin(h * (w + p0)) * a * (q[i] * (1 - fr) + q[i + 1] * fr)
+    return out
+
+
+def saw(f, n, ph):          # a clean saw whose pitch may move (polyBLEP)
+    dt = f / SR
+    p = (np.cumsum(dt) + ph) % 1
+    y = 2 * p - 1
+    a = p < dt
+    z = p / dt
+    y[a] -= (2 * z - z * z - 1)[a]
+    b = p > 1 - dt
+    z = (p - 1) / dt
+    y[b] -= (z * z + 2 * z + 1)[b]
+    return y
+
+
+def tap(x, ms, depth, per, ph):         # a moving delay that comes round with the loop
+    i = np.arange(LEN)
+    d = (ms + depth * np.sin(2 * np.pi * (i / LEN * round(32 / per)) + ph)) * SR / 1000
+    p = (i - d) % LEN
+    k = p.astype(int)
+    f = p - k
+    return x[k] * (1 - f) + x[(k + 1) % LEN] * f
+
+
+def chorus(x, wet):
+    return x * (1 - wet * .35) + wet * .5 * (tap(x, 7.5, 1.9, 1.9, 0) + tap(x, 11., 2.3, 2.7, 2.1))
+
+
+def echo(x, sec, fb, n, dark):
+    y = x.copy()
+    e = x
+    for k in range(n):
+        e = np.roll(e, int(sec * SR))
+        e = S.sosfilt(S.butter(1, [180, dark], 'bp', fs=SR, output='sos'), np.r_[e[-8192:], e])[8192:] * fb
+        y += e
+    return y
+
+
+def synth(q, rng):
+    arp = np.zeros(LEN)
+    bright = smooth(rng, 1., .06, .3)
+    bright /= abs(bright).max()
+    for t, dur, ps, v in q.e:
+        for m in ps:
+            b = at(bright, t)
+            loud = v > .9
+            f = hz(m) * 2 ** (rng.normal(0, 2.2) / 1200)
+            held = max(dur * .82, .09)
+            n = int((held + .16) * SR)
+            base = 520 + f * .9 + 260 * b
+            amt = (2600 if loud else 1500) * 2 ** (.7 * b)
+            dk = .13 if loud else .085
+            x = voice(f, n, [(-5, 1., 'saw', 1), (5.5, .9, 'saw', 1), (0, .55, 'square', .5)],
+                      lambda u: base + amt * np.exp(-u / dk) * np.clip(u / .004, .3, 1), 1.7, rng)
+            u = np.arange(n) / SR
+            e = np.clip(u / .003, 0, 1) * (.62 + .38 * np.exp(-u / .16))
+            k = n - int(held * SR)
+            e[-k:] *= np.exp(-np.arange(k) / SR / .045) * np.linspace(1, 0, k)
+            add(arp, x * e * 10 ** (((2.2 if loud else 0) + rng.normal(0, .5) - (m - 66) * .05) / 20), t)
+    arp /= np.sqrt((arp ** 2).mean()) * 8
+    # the pad: the song's own chords, held while they last
+    segs = []
+    for (c, p), nx in zip(q.chords, [x[0] for x in q.chords[1:]] + [32.]):
+        if segs and sorted(segs[-1][2]) == sorted(p):
+            segs[-1][1] = nx
+        else:
+            segs.append([c, nx, p])
+    lo = {'waltz': 50, 'march': 50, 'swing': 52, 'polka': 52}[q.id]
+    pad = np.zeros(LEN)
+    smooth(rng, 1., .15, .6)            # (unused, but it draws from the dice: without it what Ted chose would come out different)
+    for a, z, p in segs:
+        n = int((z - a + .55) * SR)
+        u = np.arange(n) / SR
+        e = np.clip(u / .28, 0, 1) ** 1.3
+        k = int(.55 * SR)
+        e[-k:] *= fall(k)
+        for m in [lo + (x - lo) % 12 for x in p] + [lo - 12 + (p[0] - lo) % 12]:
+            for det in (-9, 1, 8):
+                lfo = det + rng.normal(0, 1) + 3.5 * np.sin(2 * np.pi * rng.uniform(.18, .55) * u + rng.uniform(0, 6.28))
+                add(pad, saw(hz(m) * 2 ** (lfo / 1200), n, rng.random()) * e * (.8 if m < lo else 1.), a)
+    pad /= np.sqrt((pad ** 2).mean()) * 8
+    c = np.log(520) + np.log(3.6) * (.5 - .5 * np.cos(2 * np.pi * 4 * (np.arange(LEN) / LEN)))
+    g = np.exp(np.linspace(np.log(380), np.log(2600), 9))
+    lg = np.log(g)
+    o = np.zeros(LEN)
+    F = np.fft.rfftfreq(LEN, 1 / SR)
+    X = np.fft.rfft(pad)
+    for j in range(9):
+        w = np.clip(1 - abs(c - lg[j]) / (lg[1] - lg[0]), 0, 1)
+        if w.max() > 0:
+            o += w * np.fft.irfft(X * ladder(F, g[j], 1.3), LEN)
+    pad = o / np.sqrt((o ** 2).mean()) / 8
+    x = echo(arp, q.beat * (2 / 3 if q.id == 'swing' else .75), .36, 3, 3800) + chorus(pad, .9) * .62
+    x = x / np.sqrt((x ** 2).mean()) * .16
+    x = chorus(np.tanh(x * 1.7) / 1.7, .35)
+    return room(wrapeq(x - x.mean(), {80: 0, 250: 1, 800: 0, 3000: 2.5, 8000: 2.5}), rng, 1.5, -15, 7000)
+
+
+def finish(x, loud, floor, top):    # to its loudness, nothing under `floor` Hz, the hardest strokes held under `top` a few ms ahead of them
+    x = S.sosfiltfilt(S.butter(2, floor, 'hp', fs=SR, output='sos'), np.r_[x[-SR:], x, x[:SR]])[SR:-SR]
     for _ in range(3):
         x = x * 10 ** ((loud - lufs(np.r_[x[-SR:], x], SR)) / 20)
         w = int(.004 * SR)
         e = np.r_[abs(x), abs(x[:SR])]
-        g = np.minimum(1, TOP / np.maximum(maximum_filter1d(e, 2 * w + 1), 1e-9))
+        g = np.minimum(1, top / np.maximum(maximum_filter1d(e, 2 * w + 1), 1e-9))
         a = np.exp(-1 / (.05 * SR))
         r = np.maximum(1 - g, 0)
         k = np.maximum(S.lfilter([1 - a], [1, -a], r), r)
@@ -623,24 +1510,6 @@ def save(p, x):
     w.close()
 
 
-def sndfile(path=''):
-    path = path or ctypes.util.find_library('sndfile') or 'C:/Program Files/LMMS/libsndfile-1.dll'     # (LMMS brings one)
-    if os.name == 'nt' and os.path.isabs(path):
-        os.add_dll_directory(os.path.dirname(os.path.abspath(path)))
-    L = ctypes.CDLL(path)
-    L.sf_open.restype = ctypes.c_void_p
-    L.sf_open.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_void_p]
-    L.sf_close.argtypes = [ctypes.c_void_p]
-    L.sf_command.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_int]
-    L.sf_writef_float.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int64]
-    L.sf_writef_float.restype = ctypes.c_int64
-    return L
-
-
-class Info(ctypes.Structure):
-    _fields_ = [('frames', ctypes.c_int64), ('rate', ctypes.c_int), ('channels', ctypes.c_int), ('format', ctypes.c_int), ('sections', ctypes.c_int), ('seekable', ctypes.c_int)]
-
-
 def ogg(L, wav, dst):
     x = np.ascontiguousarray(rd(wav)[0][:, 0], '<f4')
     info = Info(0, SR, 1, 0x200000 | 0x60, 0, 0)            # (Ogg, Vorbis)
@@ -656,30 +1525,41 @@ def ogg(L, wav, dst):
     L.sf_close(h)
 
 
+def on(play, banks):
+    return lambda q, rng: play(q, banks, rng)
+
+
+PLAYERS = {'bass': bass, 'guitar': guitar, 'violin': violin, 'trumpet': trumpet, 'tuba': tuba, 'accordion': accordion, 'organ': organ,
+           'xylophone': xylophone, 'snare': snare, 'bassdrum': bassdrum, 'tambourine': tambourine, 'synth': lambda: synth,
+           'bagpipes': lambda: on(bagpipes, pipes()), 'lute': lambda: on(lute, guitars()), 'harpsichord': lambda: on(harpsichord, harpsichords())}
+
+
 if __name__ == '__main__':
     names = [a for a in sys.argv[1:] if not a.startswith('--')]
-    if len(names) != 3:
+    opts = dict((a[2:] + '=').split('=')[:2] for a in sys.argv[1:] if a.startswith('--'))
+    insts = opts['only'].split(',') if opts.get('only') else list(PLAYERS)
+    if len(names) != 3 or set(insts) - set(PLAYERS) or set(opts) - {'only', 'ship', 'sndfile'}:
         sys.exit(__doc__)
     songs = json.load(open(names[0]))
-    src = names[1].replace('\\', '/').rstrip('/') + '/'
+    SOURCES = [s.replace('\\', '/').rstrip('/') + '/' for s in names[1].split(';')]
     work = names[2]
-    ship = '--ship' in sys.argv
-    lib = sndfile(next((a[10:] for a in sys.argv if a.startswith('--sndfile=')), '')) if ship else None
+    SNDFILE = opts.get('sndfile', '')
+    ship = 'ship' in opts
     repo = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
-    marks = {}
-    for inst in INSTS:
-        play, banks = {'bagpipes': (bagpipes, pipes), 'lute': (lute, guitar), 'harpsichord': (harpsichord, harpsichords)}[inst]
-        banks = banks(src)
+    noted = os.path.join(repo, 'tests', 'band_stems.json')
+    marks = json.load(open(noted)) if ship and len(insts) < len(PLAYERS) else {}
+    for inst in insts:
+        play = PLAYERS[inst]()
         for s, song in enumerate(songs):
-            rng = np.random.default_rng([ord('A'), s, len(inst)])
-            x = finish(play(Song(song, inst), banks, rng), LOUD[inst])
+            rng = np.random.default_rng([ord(PICKED[inst]), s, sum(map(ord, inst))] if inst in PICKED else [ord('A'), s, len(inst)])
+            x = finish(play(Song(song, inst), rng), LOUD[inst], 28 if inst in DEEP else 45, TOP_DRUMS if inst in DRUMS else TOP)
             name = song['id'] + '_' + inst
             wav = os.path.join(work, name + '.wav')
             save(wav, x)
-            print('%-20s %.1f LUFS, peak %.2f' % (name, lufs(np.r_[x[-SR:], x], SR), abs(x).max()))
+            print('%-20s %.1f LUFS, peak %.2f' % (name, lufs(np.r_[x[-SR:], x], SR), abs(x).max()), flush=True)
             marks[name] = song['marks'][inst]
             if ship:
-                ogg(lib, wav, os.path.join(repo, 'assets', 'band', name + '.ogg'))
+                ogg(sndfile(), wav, os.path.join(repo, 'assets', 'band', name + '.ogg'))
     if ship:
-        with open(os.path.join(repo, 'tests', 'band_stems.json'), 'w', newline='\n') as f:
+        with open(noted, 'w', newline='\n') as f:
             f.write(json.dumps(marks, indent='\t', sort_keys=True) + '\n')

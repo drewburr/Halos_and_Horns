@@ -5,7 +5,7 @@
 # and where in it come from the wall clock (BandMusic.song_at / pos_at), so it starts in step with every other
 # instrument, on every screen, with nothing sent over the network. It keeps checking it has not wandered (from
 # the clock, and from the other instruments on this machine: see _physics_process) and eases back if it has;
-# when the band moves on to its next song, so does this. A stem still being made simply comes in when it is
+# when the band moves on to its next song, so does this. A stem still being loaded simply comes in when it is
 # ready.
 #
 # Looks: the parts the model marks (band.gd ANIMS) move to the notes of its own part: sticks and mallets tap,
@@ -19,8 +19,8 @@ const Sfx = preload("res://scripts/sfx.gd")
 const Models = preload("res://scripts/models.gd")
 
 # How it carries (first guesses, nobody has heard them: clearly heard at 25 m, about 21 dB down; gone by 70 m;
-# and a handful at once, close by, well under full scale. All fifteen in one spot add up to 0.71 of it on the loudest
-# beat, measured on the stems, Dec 21).
+# and a handful at once, close by, well under full scale. All fifteen in one spot add up to 0.82 of it on the loudest
+# beat: test_band.gd measures it).
 const VOLUME_DB := -9.0
 const UNIT_SIZE := 10.0
 const MAX_DISTANCE := 70.0
