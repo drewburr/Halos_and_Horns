@@ -25,6 +25,7 @@ const K = preload("res://scripts/tall/tall_kit.gd")
 const M = preload("res://scripts/tall/tall_figure_m.gd")
 const MH = preload("res://scripts/tall/mummy_demon_head.gd")
 const DemonWings = preload("res://scripts/demon_wings.gd")
+const WingFold = preload("res://scripts/wing_fold.gd")
 const MouthRig = preload("res://scripts/mouth_rig.gd")
 const DT = preload("res://scripts/tall/demon_tail.gd")
 
@@ -321,6 +322,7 @@ class Tatters extends Skeleton3D:
 	var _strips := []          # per strip: [joint name, pivot a, pivot b, rest dir a, rest dir b]
 	var _wb: Skeleton3D = null
 	var _ji := []
+	var _shut := []            # per strip: where the shut wing (wing_fold.gd) has its root
 	var _dir := []
 	var _om := []
 	var _last := {}
@@ -419,6 +421,7 @@ class Tatters extends Skeleton3D:
 			if _wb != null:
 				for e: Array in _strips:
 					_ji.append(_wb.find_bone(e[0]))
+					_shut.append(MD.WingFold.carried(_wb, side, e[1]))
 		if _dir.is_empty():
 			for i in _strips.size() * 2:
 				_dir.append(Vector3.ZERO)
@@ -437,6 +440,9 @@ class Tatters extends Skeleton3D:
 				var j: int = _ji[si]
 				follow = _wb.transform * _wb.get_bone_global_pose(j) * _wb.get_bone_global_rest(j).affine_inverse()
 			var base := follow
+			var k := float(_wb.get_meta("shut", 0.0)) if _wb != null else 0.0
+			if k > 0.0 and si < _shut.size():
+				base.origin += ((_shut[si] as Vector3) - follow * (e[1] as Vector3)) * k
 			var pose_a := Transform3D.IDENTITY
 			for h in 2:
 				var i := si * 2 + h
