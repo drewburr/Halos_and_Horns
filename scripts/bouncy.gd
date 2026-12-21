@@ -81,6 +81,17 @@ var _squish := 0.0
 
 
 func _ready() -> void:
+	build()
+
+
+# Everything in it (`skin` and `super_bouncy` set first). May be called before it is in the tree, on a worker
+# (main._piece_node).
+var _made := false
+
+func build() -> void:
+	if _made:
+		return
+	_made = true
 	# The base you can stand on
 	var base := StaticBody3D.new()
 	var shape := CollisionShape3D.new()

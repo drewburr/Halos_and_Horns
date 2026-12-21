@@ -18,6 +18,16 @@
 #    (user://music_cache, user://band_cache). A file counts as used when it was last read or written (Windows keeps a
 #    last-read time, to the hour); one unused for AGE days goes, and over a cap the least recently used go first.
 #    Whatever is removed and still wanted is simply made again.
+# 3. Two faults in how Godot 4.7.2 saves that pipeline cache (Dec 20; found in its source, both seen here):
+#    - It asks the driver how big the cache is, then for the data. With pipelines still being made in between, the data
+#      comes out shorter, yet the whole buffer is written, its header giving the true size: the next start finds the two
+#      differ, throws the cache away ("Invalid Vulkan pipelines cache header", only with --verbose) and makes every
+#      pipeline again (10-17 s of frozen frames). mend() cuts such a file to the size its header gives.
+#    - Closing while a save is under way hangs for good: the engine waits for the save holding the lock the save needs.
+#      closing() starts no more saves (the last one is made as the engine shuts down); main.close_game lets one end.
+#    And one in its thread pool: at exit it waits for every pool thread to say it is idle, but a thread that looked while
+#    low-priority work was queued (pipelines being made in the background, just after a start or a new map) never looks
+#    again: the game's window was gone and its process stayed for ever. drained() is what close_game waits for.
 extends RefCounted
 
 const BgTasks = preload("res://scripts/bg_tasks.gd")
@@ -31,6 +41,7 @@ const TRIMS := [
 	["user://shader_cache", 30, 512, 384],
 	["user://outfit_thumbs", 21, 64, 48],
 	["user://body_cache", 30, 512, 384],   # (built pieces of characters: piece_cache.gd)
+	["user://map_cache", 30, 256, 192],    # (the slow parts of map pieces: map_cache.gd)
 ]
 
 static var pipeline_cap := PIPELINE_CAP   # (a test may lower it)
@@ -40,7 +51,28 @@ static func on_start() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	pipeline()
+	_fresh()
 	trim_later()
+
+
+# Did this run start with the last one's pipelines? Not if Godot found no file, or one it wouldn't take, or the game is
+# another version than last time (its new shaders aren't in it): first_draw.gd goes carefully then.
+static func _fresh() -> void:
+	var game := "%s %d" % [ProjectSettings.get_setting("application/config/version", ""), FileAccess.get_modified_time(OS.get_executable_path())]
+	var cfg := ConfigFile.new()
+	cfg.load(STAMP)
+	var new := str(cfg.get_value("game", "version", "")) != game
+	if new:
+		cfg.set_value("game", "version", game)
+		cfg.save(STAMP)
+	var good := false
+	var dir := "user://" + RenderingServer.get_current_rendering_driver_name()
+	if DirAccess.dir_exists_absolute(dir):
+		for n in DirAccess.get_files_at(dir):
+			if _is_pipeline_cache(n):
+				var f := FileAccess.open(dir.path_join(n), FileAccess.READ)
+				good = good or f != null and f.get_length() > 8 * MB and f.get_32() == MAGIC and f.get_32() + HEADER == f.get_length()
+	preload("res://scripts/first_draw.gd").fresh = new or not good
 
 
 # Returns what it did, for the log and the tests: "" (nothing), "rotated <name> <MB>", "fresh <name>".
@@ -74,6 +106,91 @@ static func pipeline() -> String:
 		DirAccess.remove_absolute("user://body_cache/drawn.txt")   # (body_builder.gd: which looks' pipelines are in it)
 		print("[cache] pipeline cache %d MB (over %d): cleared; rebuilt from empty next launch (%s)" % [size / MB, pipeline_cap / MB, n])
 	return did
+
+
+const SAVE_SETTING := "rendering/rendering_device/pipeline_cache/save_chunk_size_mb"   # (read at every save)
+const HEADER := 48                # bytes before the driver's own data; the data's size is the second number in it
+const MAGIC := 869
+static var _look_at := 0          # msec
+static var _seen := {}            # path -> modified time already looked at
+static var _asked := 0            # pipelines asked for so far...
+static var _asked_ms := -100000   # ...and when that last went up
+
+
+# Every frame (main._process): once a second, is there a newly saved pipeline cache to mend?
+static func tick() -> void:
+	var now := Time.get_ticks_msec()
+	if now < _look_at or DisplayServer.get_name() == "headless":
+		return
+	_look_at = now + 1000
+	_count(now)
+	var dir := "user://" + RenderingServer.get_current_rendering_driver_name()
+	for n in DirAccess.get_files_at(dir):
+		if _is_pipeline_cache(n):
+			var p := dir.path_join(n)
+			var at := FileAccess.get_modified_time(p)
+			if at != _seen.get(p, 0) and Time.get_unix_time_from_system() - at > 2.0:   # (not one still being written)
+				_seen[p] = at
+				if mend(p):
+					_seen[p] = FileAccess.get_modified_time(p)
+
+
+static func _count(now: int) -> void:
+	var n := 0
+	for m in [Performance.PIPELINE_COMPILATIONS_CANVAS, Performance.PIPELINE_COMPILATIONS_MESH, Performance.PIPELINE_COMPILATIONS_SURFACE,
+			Performance.PIPELINE_COMPILATIONS_DRAW, Performance.PIPELINE_COMPILATIONS_SPECIALIZATION]:
+		n += int(Performance.get_monitor(m))
+	if n != _asked:
+		_asked = n
+		_asked_ms = now
+
+
+# A saved cache longer than its header says is cut to that size. True if it was.
+static func mend(p: String) -> bool:
+	var f := FileAccess.open(p, FileAccess.READ_WRITE)
+	if f == null or f.get_length() <= HEADER or f.get_32() != MAGIC:
+		return false
+	var want := HEADER + f.get_32()
+	if want <= HEADER or want >= f.get_length():
+		return false
+	var was := f.get_length()
+	if f.resize(want) != OK:
+		return false
+	print("[cache] pipeline cache mended (%d bytes too long)" % (was - want))
+	return true
+
+
+# The game is closing: no new save of the pipeline cache starts from here on. Returns how long (msec) to wait for one
+# that may be under way: none if no pipeline was made lately.
+static func closing() -> int:
+	if DisplayServer.get_name() == "headless" or RenderingServer.get_rendering_device() == null:
+		return 0
+	var now := Time.get_ticks_msec()
+	_count(now)
+	ProjectSettings.set_setting(SAVE_SETTING, 1000000.0)
+	RenderingServer.render_loop_enabled = false   # (nothing more is drawn, so no more pipelines are asked for: drained)
+	return 1500 if now - _asked_ms < 20000 else 0
+
+
+# Is nothing left waiting in the engine's thread pool? A last low-priority task goes in at the back of the queue: once it
+# has run, everything before it has at least started; and no new pipeline was asked for meanwhile, or it starts over.
+static var _last := -1
+static var _asked_then := 0
+static var _quiet := 0
+
+
+static func drained() -> bool:
+	_count(Time.get_ticks_msec())
+	if _last == -1:
+		_asked_then = _asked
+		_last = WorkerThreadPool.add_task(func(): pass, false, "last one out")
+		return false
+	if not WorkerThreadPool.is_task_completed(_last):
+		return false
+	WorkerThreadPool.wait_for_task_completion(_last)
+	_last = -1
+	_quiet = _quiet + 1 if _asked == _asked_then else 0
+	return _quiet >= 3
 
 
 static func _is_pipeline_cache(n: String) -> bool:
