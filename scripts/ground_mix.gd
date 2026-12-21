@@ -188,7 +188,7 @@ static func _rebuild() -> void:
 		var size: Vector3 = info["size"]
 		var base: float = node.get_meta("drape_base", 0.0)
 		var soft: bool = kid in SOFT and bool(info.get("blend", true))
-		_add(blocks, xf, base, _rects(size, str(info.get("cells", "")), float(info.get("cell", 1.0))), size.y, kid + 1,
+		_add(blocks, xf, base, _rects(size, str(info.get("cells", "")), float(info.get("cell", 1.0))), size.y, kid + 1 + float(info.get("grow", 0.0)) * 0.4,   # (moss to meadow: a fraction either way, the shader's mix_grow)
 				info.get("color", Color.WHITE), soft, node, int(info.get("straight", 0)), size)
 	Terrain.set_holes(holes)
 	if blocks.is_empty():
@@ -331,7 +331,7 @@ static func _joins(blocks: Array, img: Image, lo: Vector2, ts: float, w: int, hg
 
 # One piece's ground: [its top over the land, kind + 1 (255: a model), colour, soft, where, rectangles]; the map's
 # bounds grow to take it in.
-static func _add(blocks: Array, xf: Transform3D, base: float, rects: Array, top: float, code: int, color: Color, soft: bool, node: Node3D = null,
+static func _add(blocks: Array, xf: Transform3D, base: float, rects: Array, top: float, code: float, color: Color, soft: bool, node: Node3D = null,
 		straight := 0, size := Vector3.ZERO) -> void:
 	blocks.append([xf.origin.y + top - base, code, color, soft, xf, rects, node, straight, size])
 	for r in rects:

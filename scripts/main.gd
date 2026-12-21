@@ -1460,6 +1460,8 @@ static func _make_piece(p: Dictionary, terrain: Dictionary) -> Node3D:
 				HollowBuildings.Playground.set_flowing(hb, false)   # (Ted, Dec 10: a fountain turned off)
 			if p["kind"] == "darkhouse":
 				HollowBuildings.Darkhouse.set_beam(hb, p.get("beam", "dark"))   # (Ted, Dec 15: darkness or flames)
+			if p["kind"] == "dance_floor":
+				hb.set_tempo(int(p.get("tempo", HollowBuildings.DanceFloor.TEMPO)))   # (Dec 21: stopped, slow, fast)
 			return hb
 		"model":
 			var sc: Vector3 = MapData.vec(p["size"]) if p.has("size") else Vector3.ONE

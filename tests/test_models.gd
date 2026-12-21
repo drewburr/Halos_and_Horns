@@ -1495,9 +1495,9 @@ func _run() -> void:
 			and PvGround.KINDS.keys().find("red_earth") + 1 == PvGround.KINDS.keys().find("grass_messy") and PvGround.KINDS.keys().find("grass_meadow") + 1 == PvGround.KINDS.keys().find("hedge_tall")
 			and PvGround.KINDS.keys().find("border_cliff") + 1 == PvGround.KINDS.keys().find("hedge_tall_blossom")
 			and PvGround.KINDS.keys().find("border_bones") + 1 == PvGround.KINDS.keys().find("edge_quartz")
-			and PvGround.KINDS.keys().slice(PvGround.KINDS.keys().find("edge_hellfire") + 1) == PvGround.SOFT + ["border_cottages", "edge_books"]
+			and PvGround.KINDS.keys().slice(PvGround.KINDS.keys().find("edge_hellfire") + 1) == PvGround.SOFT + ["border_cottages", "edge_books", "marble", "granite"]
 			and PvGround.KINDS.keys().all(func(k: String) -> bool: return k.begins_with("edge_") or k in PvGround.SOFT or k in PvGround.BORDERS or PvGround._KIND_ID.has(k)),
-			"new ground kinds are added at the end of the list (the fresh grave, hell's, the natural floors, the world border's, its heavenly and hellish ones, the quartz and hellfire edgings, foam and clouds, then the cottage backs and the row of books)")
+			"new ground kinds are added at the end of the list (the fresh grave, hell's, the natural floors, the world border's, its heavenly and hellish ones, the quartz and hellfire edgings, foam and clouds, then the cottage backs, the row of books, marble and granite)")
 	var n42_grave: Node3D = PvGround.make("grave_mound", Vector3(1.0, 0.3, 2.1))
 	var n42_gm: ArrayMesh = (n42_grave.find_child("Block", true, false) as MeshInstance3D).mesh
 	var n42_ga: Array = n42_gm.surface_get_arrays(0)
@@ -1762,6 +1762,12 @@ func _run() -> void:
 		var es: Vector3 = GroundBlock.DEFAULT_SIZES[kind]
 		var run := 12.0 if kind in GroundBlock.BORDERS else 40.0
 		pieces.append(["%d m of %s" % [int(run), kind], GroundBlock.make(kind, Vector3(run, es.y, es.z))])
+	for g in [0, 3, 9, 11, 13, 16, 18, 20]:   # (grass along its slider, moss to wildflowers: Dec 21, grass_growth.gd)
+		pieces.append(["12 m of grass at %d of 20" % g, GroundBlock.from_piece({"look": 0, "size": [12, 0.3, 12], "grow": g})])
+	pieces.append(["60 m of meadow full of wildflowers", GroundBlock.from_piece({"look": 0, "size": [60, 0.3, 60], "grow": 18})])
+	for fk in ["marble", "granite"]:   # (every stone of a tile floor, Dec 21)
+		for st in GroundBlock.styles(fk).size():
+			pieces.append(["40 m of %s, %s" % [fk, GroundBlock.styles(fk)[st]], GroundBlock.from_piece({"look": GroundBlock.KINDS.keys().find(fk), "size": [40, 0.1, 40], "style": st})])
 	for kind in GroundBlock.ROUGHS:   # (a row in a rough neighborhood: Dec 21)
 		pieces.append(["12 m of %s, rough" % kind, GroundBlock.make(kind, Vector3(12, GroundBlock.DEFAULT_SIZES[kind].y, GroundBlock.DEFAULT_SIZES[kind].z), Color.WHITE, 0, true)])
 	# (bent over hills, Dec 2: cut along the land's lines, so it costs more again)

@@ -62,6 +62,13 @@ func _own_map() -> Dictionary:
 	for k in main.GroundBlock.ROUGHS:   # (Dec 21: border_cottages.gd, border_rough.gd)
 		for ro in [false, true]:
 			put.call({"type": "ground", "look": main.GroundBlock.KINDS.keys().find(k), "size": [12, 7.5, 6], "rough": ro})
+	for g in [0, 14, 20]:   # (Dec 21: grass on its slider, tile floors and their stones, the dance floor's speed and white light)
+		put.call({"type": "ground", "look": 0, "size": [6, 0.3, 6], "grow": g})
+	put.call({"type": "ground", "look": main.GroundBlock.KINDS.keys().find("grass_meadow"), "size": [6, 0.3, 6]})
+	put.call({"type": "ground", "look": main.GroundBlock.KINDS.keys().find("marble"), "size": [6, 0.1, 6], "style": 5})
+	put.call({"type": "ground", "look": main.GroundBlock.KINDS.keys().find("granite"), "size": [6, 0.1, 6], "style": 2, "color": "#e0e0ff"})
+	put.call({"type": "building", "kind": "dance_floor", "look": 4, "tempo": 0})
+	put.call({"type": "building", "kind": "dance_floor", "look": 1, "tempo": 9})
 	for k in main.PropLib.scatter_names():   # (every kind of prop a round may have)
 		put.call({"type": "prop", "prop": k})
 	return m

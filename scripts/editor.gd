@@ -123,7 +123,7 @@ var _group_btn: Button
 var _ungroup_btn: Button
 var _member_start := {}       # index -> [position, basis] when a move/turn began
 var _member_before := {}      # index -> piece copy (to undo a cancelled drag online)
-const SHARE_KEYS := ["look", "wear", "rough", "color", "color2", "color3", "lights", "always", "flicker", "energy", "range", "spot", "angle", "fixed", "no_possess", "no_copy", "style", "fringe", "hours", "letters", "streets", "broken", "lit", "inside", "night_only", "still", "dry", "flow"]
+const SHARE_KEYS := ["look", "wear", "rough", "color", "color2", "color3", "lights", "always", "flicker", "energy", "range", "spot", "angle", "fixed", "no_possess", "no_copy", "style", "fringe", "hours", "letters", "streets", "broken", "lit", "inside", "night_only", "still", "dry", "flow", "grow", "tempo"]
 var _size_reset: Button
 var _prop_size: SpinBox
 var _prop_hp: SpinBox
@@ -273,6 +273,8 @@ var _street_flicker_words: Label
 const STREET_LIGHTS := ["city/streetlight", "city/streetlight_flicker"]
 var _water_flow: HSlider
 var _water_flow_words: Label
+var _grow_slider: HSlider    # grass: moss to wildflowers (key "grow")
+var _tempo_slider: HSlider   # a light-up dance floor's Speed (key "tempo")
 var _lock_covers := []         # EditorLocks.Cover: padlock boxes over the settings a lock stops (RL 27 note 8)
 var _snap_check: CheckBox
 var _local_check: CheckBox
@@ -529,6 +531,8 @@ func _make_node(p: Dictionary, i: int) -> Node3D:
 				HollowBuildings.Playground.set_flowing(hbn, false)   # (the "Flowing" box off)
 			if p["kind"] == "darkhouse":
 				HollowBuildings.Darkhouse.set_beam(hbn, p.get("beam", "dark"))   # (the "Flames" box: Dec 15)
+			if p["kind"] == "dance_floor":
+				hbn.set_tempo(int(p.get("tempo", HollowBuildings.DanceFloor.TEMPO)))   # (its Speed slider: Dec 21)
 			n.add_child(hbn)
 			if p["kind"] == "lava_moat":   # (pulled longer: sections end to end, as main.gd builds them: Dec 15)
 				for k in range(1, int(p.get("repeat", 1))):
@@ -3951,7 +3955,7 @@ func cycle_look(dir: int) -> void:
 	var look := posmod(int(piece(selected).get("look", 0)) + dir, _look_pick.item_count)
 	if t == "ground":   # (past foam and clouds: they would cut a big block down to their own size, and a map holds few clouds)
 		var kinds: Array = GroundBlock.KINDS.keys()
-		while kinds[look] in GroundBlock.SOFT or kinds[look] == GroundBlock.BOOKS:   # (nor into a row of books)
+		while kinds[look] in GroundBlock.SOFT or kinds[look] == GroundBlock.BOOKS or kinds[look] in GroundBlock.OLD_GRASS:   # (nor into a row of books, nor the old grasses)
 			look = posmod(look + dir, kinds.size())
 		_pick_ground_kind(kinds[look])
 	else:
@@ -4597,6 +4601,8 @@ func _build_ui() -> void:
 	built_in.append(["Water (still to a river)", "water", ["Ground"]])
 	# (the old "Sidewalk" piece is the "Sidewalk" ground block now: Nov 28)
 	for gk in GroundBlock.KINDS:
+		if gk in GroundBlock.OLD_GRASS:   # (the one Grass has a slider now: Dec 21)
+			continue
 		var gcats := ["Ground"]
 		if gk == "grave_mound":
 			gcats = ["Ground", "Graveyard"]
@@ -5144,6 +5150,13 @@ func _build_ui() -> void:
 	_water_flow_words = _label(flow_row, "")
 	_inspector.add_child(flow_row)
 	_rows["water_flow"] = flow_row
+	# Grass, from moss to a field of wildflowers (Dec 21: grass_growth.gd), and how fast a light-up dance floor changes
+	_grow_slider = _worded_slider("grass_grow", "Growth", GroundBlock.GrassGrowth.MOST, "grow", GroundBlock.GrassGrowth.words,
+			"Left end: moss only, no blades of grass. Right end: tall grass full of wildflowers. In between: a lawn, then unkempt grass, then a meadow")
+	_tempo_slider = _worded_slider("dance_tempo", "Speed", HollowBuildings.DanceFloor.TEMPOS.size() - 1, "tempo", HollowBuildings.DanceFloor.tempo_words,
+			"Left end: stopped, the lights hold still. The mark in the middle is the usual speed. Everyone sees the same squares at the same moment")
+	_tempo_slider.tick_count = 3   # (a mark at each end and at the usual speed)
+	_tempo_slider.ticks_on_borders = true
 	# (no "Prop" type dropdown any more: Sara, Dec 13 "Remove the prop drop down from the right creative menu")
 	# How an animated prop starts the round (lit, open, messy...; Ted, Nov 26)
 	var st_row := HBoxContainer.new()
@@ -5523,6 +5536,38 @@ func _filter_palette(text: String) -> void:
 		sec[1].visible = shown.has(sec[1])
 
 
+# A row with a slider that sets one of the selected piece's keys (0 to `most`) and says where it stands in words.
+func _worded_slider(row: String, title: String, most: int, key: String, words: Callable, tip: String) -> HSlider:
+	var box := HBoxContainer.new()
+	_label(box, title)
+	var sl := HSlider.new()
+	sl.min_value = 0
+	sl.max_value = most
+	sl.step = 1
+	sl.custom_minimum_size.x = 120
+	sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sl.focus_mode = Control.FOCUS_NONE
+	sl.tooltip_text = tip
+	box.add_child(sl)
+	var said := _label(box, "")
+	sl.set_meta("said", said)
+	sl.set_meta("words", words)
+	sl.value_changed.connect(func(v: float):
+		said.text = " " + str(words.call(int(v)))
+		if not _spin_sync:
+			set_value(selected, key, int(v), row))
+	_inspector.add_child(box)
+	_rows[row] = box
+	return sl
+
+
+func _show_slider(sl: HSlider, v: int) -> void:
+	_spin_sync = true
+	sl.value = v
+	_spin_sync = false
+	(sl.get_meta("said") as Label).text = " " + str((sl.get_meta("words") as Callable).call(v))
+
+
 # Water's flow in words (the slider's 0-10).
 static func flow_words(f: int) -> String:
 	if f <= 0:
@@ -5559,7 +5604,8 @@ func _ground_kind_pick():
 	var gp = GroupedPick.new()
 	var names := {}
 	for gk in GroundBlock.KINDS:
-		names[gk] = GroundBlock.KINDS[gk]
+		if not gk in GroundBlock.OLD_GRASS:
+			names[gk] = GroundBlock.KINDS[gk]
 	gp.set_groups(CreativeMenus.picker_groups(CreativeMenus.GROUND_GROUPS, names))
 	gp.tooltip_text = "Ctrl + mouse wheel cycles through them"
 	gp.picked.connect(_pick_ground_kind)
@@ -5570,6 +5616,9 @@ func _pick_ground_kind(id: String) -> void:
 	if selected < 0:
 		return
 	var was: String = GroundBlock.kind_of(piece(selected))
+	if id == "grass" and ([selected] + members).all(func(m: int) -> bool: return GroundBlock.kind_of(piece(m)) in GroundBlock.GRASSES):
+		_sync_inspector()   # (grass already, however long it is: an older meadow isn't mown by picking what it is)
+		return
 	# (every ground block selected with it changes too: set_value)
 	var fresh := ([selected] + members).filter(func(m: int) -> bool: return piece(m).get("type") == "ground" and not GroundBlock.is_cloud(piece(m)))
 	if id in GroundBlock.CloudBank.KINDS and not _cloud_room(fresh.map(func(_m: int) -> Dictionary: return {"type": "ground", "look": GroundBlock.KINDS.keys().find(id)})):
@@ -5900,7 +5949,7 @@ func _arm(kind: String) -> void:
 	if kind.begins_with("building:"):
 		label = HollowBuildings.KINDS.get(kind.substr(9), label)
 	if kind.begins_with("ground:"):
-		label = GroundBlock.KINDS.get(kind.substr(7), label) + " block"
+		label = GroundBlock.label(kind.substr(7))
 	_clip.clear()
 	place_lift = 0.0
 	_say("Placing: %s  (PageUp / PageDown: place it higher, even in the air)" % label, 999.0)
@@ -6038,11 +6087,11 @@ func _sync_inspector() -> void:
 	var color_words := HollowBuildings.color_label(str(p.get("kind", ""))) if t == "building" else "Color"
 	_color_label.text = color_words
 	_rows["color"].visible = t in ["block", "cylinder", "light", "model", "ground", "portal", "effect"] or (t == "building" and color_words != "") or (t == "prop" and PropLib.colourable(str(p.get("prop", ""))))
-	var styles: Array = Models.styles(p["model"]) if t == "model" else []
+	var styles: Array = Models.styles(p["model"]) if t == "model" else GroundBlock.styles(GroundBlock.kind_of(p))   # (a tile floor's stone)
 	_style_row.visible = not styles.is_empty()
 	# (Ted, Dec 6: a vehicle's list is only paints, so it says Color)
 	var sid := str(p.get("model", ""))
-	(_style_row.get_child(0) as Label).text = "Color" if t == "model" and sid.begins_with("city/") and not Models.is_rug(sid) 			and not Models.TownFronts.is_town(sid) and not sid.contains("lantern") else "Style"
+	(_style_row.get_child(0) as Label).text = "Color" if t == "model" and sid.begins_with("city/") and not Models.is_rug(sid) 			and not Models.TownFronts.is_town(sid) and not sid.contains("lantern") else ("Stone" if t == "ground" else "Style")
 	var style_parts := _style_parts(sid, styles.size()) if not styles.is_empty() else []
 	_style_pick.visible = style_parts.is_empty()
 	_style_btn.visible = not style_parts.is_empty()
@@ -6058,7 +6107,8 @@ func _sync_inspector() -> void:
 				_style_pick.add_item(sn)
 		_style_pick.select(clampi(int(p.get("style", 0)), 0, styles.size() - 1))
 	_sync_style_box(style_parts)
-	if not styles.is_empty():
+	_fringe_check.visible = false
+	if not styles.is_empty() and t == "model":
 		_fringe_check.visible = Models.is_rug(p["model"])
 		_fringe_check.set_pressed_no_signal(p.get("fringe", true) != false)
 		_rows["color"].visible = p.has("color") or Models.TownFronts.is_town(p["model"])   # (styles do this job better for rugs and cars; an older map's tint can still be changed)
@@ -6121,7 +6171,7 @@ func _sync_inspector() -> void:
 	_kind_pick.visible = t == "ground"
 	if t in ["model", "window", "bouncy", "bouncy_once", "bouncy_super", "ground", "building"] and _look_pick.item_count > 0:
 		_look_pick.select(clampi(int(p.get("look", 0)), 0, _look_pick.item_count - 1))
-		_kind_pick.select_id(str(GroundBlock.KINDS.keys()[clampi(int(p.get("look", 0)), 0, GroundBlock.KINDS.size() - 1)]))
+		_kind_pick.select_id("grass" if GroundBlock.grow_of(p) >= 0 else str(GroundBlock.KINDS.keys()[clampi(int(p.get("look", 0)), 0, GroundBlock.KINDS.size() - 1)]))
 		_car_lights.visible = t == "model" and Models.is_car(p["model"])   # (windows and pads have no car lights)
 		_car_lights.set_pressed_no_signal(p.get("lights", false))
 	_sync_shape_row(p)
@@ -6156,6 +6206,13 @@ func _sync_inspector() -> void:
 		_water_flow.value = int(p.get("flow", 0))
 		_spin_sync = false
 		_water_flow_words.text = flow_words(int(p.get("flow", 0)))
+	var grow := GroundBlock.grow_of(p)   # (an older messy or meadow piece shows about where it stands, and changes only once this is moved)
+	_rows["grass_grow"].visible = grow >= 0
+	if grow >= 0:
+		_show_slider(_grow_slider, grow)
+	_rows["dance_tempo"].visible = t == "building" and str(p.get("kind", "")) == "dance_floor"
+	if _rows["dance_tempo"].visible:
+		_show_slider(_tempo_slider, int(p.get("tempo", HollowBuildings.DanceFloor.TEMPO)))
 	var street := t == "model" and str(p.get("model", "")) in STREET_LIGHTS
 	_rows["street_flicker"].visible = street
 	if street:

@@ -49,9 +49,10 @@ func _run() -> void:
 	check(lone.all(func(r): return not r.get("family", false)), "...and a variant alone in a category is a plain row")
 	var gnames := {}
 	for k in GroundBlock.KINDS:
-		gnames[k] = GroundBlock.KINDS[k]
+		if not k in GroundBlock.OLD_GRASS:   # (Dec 21: one Grass with a slider)
+			gnames[k] = GroundBlock.KINDS[k]
 	var gg: Array = CreativeMenus.picker_groups(CreativeMenus.GROUND_GROUPS, gnames)
-	check(not gg.any(func(g): return g[0] == "More") and gg.reduce(func(a, g): return a + g[1].size(), 0) == GroundBlock.KINDS.size(),
+	check(not gg.any(func(g): return g[0] == "More") and gg.reduce(func(a, g): return a + g[1].size(), 0) == GroundBlock.KINDS.size() - GroundBlock.OLD_GRASS.size(),
 			"every ground block kind is in one group of the Kind list (none left under More)")
 	var fnames := {}
 	for k in MapFx.KINDS:
@@ -229,6 +230,59 @@ func _run() -> void:
 	ed.set_value(wi, "flow", 7)
 	var wc: Dictionary = MapData.clean({"pieces": [ed.map["pieces"][wi], {"type": "water", "pos": [0, 0, 0], "flow": 99}, {"type": "water", "pos": [0, 0, 0]}]})
 	check(int(wc["pieces"][0]["flow"]) == 7 and int(wc["pieces"][1]["flow"]) == 10 and not wc["pieces"][2].has("flow"), "...kept in the map, 10 at most, and still water stays as it was")
+	# one Grass with a slider from moss to wildflowers (Dec 21: grass_growth.gd); the two older kinds load as they were
+	var GG = GroundBlock.GrassGrowth
+	var gri: int = ed.place("ground:grass", Vector3(-60, 0, -60))
+	ed.select(gri)
+	check(ed._rows["grass_grow"].visible and int(ed._grow_slider.value) == GG.LAWN and ed._grow_slider.max_value == GG.MOST,
+			"grass has a Growth slider, at the lawn (%d of %d)" % [int(ed._grow_slider.value), GG.MOST])
+	check(GG.words(0).begins_with("Moss") and GG.words(GG.MOST).contains("wildflowers"), "...its ends say moss and wildflowers (%s / %s)" % [GG.words(0), GG.words(GG.MOST)])
+	ed._grow_slider.value = 0
+	check(int(ed.map["pieces"][gri].get("grow", -1)) == 0 and ed.nodes[gri].find_children("*", "MultiMeshInstance3D", true, false).size() >= 1, "...moved to moss, the map keeps it and the block has its cushions")
+	ed._grow_slider.value = GG.MOST
+	check(int(ed.map["pieces"][gri].get("grow", -1)) == GG.MOST, "...and to the top")
+	ed.undo()
+	check(not ed.map["pieces"][gri].has("grow") and int(ed._grow_slider.value) == GG.LAWN, "...one Ctrl+Z takes the whole drag back, to the lawn")
+	ed._grow_slider.value = 3
+	ed._grow_slider.value = GG.LAWN
+	check(not ed.map["pieces"][gri].has("grow"), "...and back at the lawn the key is gone again (an old map's lawn)")
+	for ok in GroundBlock.OLD_GRASS:
+		var oi: int = ed.place("ground:" + ok, Vector3(-60, 0, -50))
+		ed.select(oi)
+		var want: int = GG.MESSY if ok == "grass_messy" else GG.MEADOW
+		check(ed._rows["grass_grow"].visible and int(ed._grow_slider.value) == want and ed._kind_pick.current == "grass" and ed._kind_pick.group_of(ok) == "",
+				"an older %s shows as Grass, on the slider at %d, and isn't in the Kind list itself" % [ok, want])
+		check(int(ed.map["pieces"][oi]["look"]) == GroundBlock.KINDS.keys().find(ok) and not ed.map["pieces"][oi].has("grow"), "...until the slider moves")
+		ed._kind_pick.pick("grass")
+		check(int(ed.map["pieces"][oi]["look"]) == GroundBlock.KINDS.keys().find(ok), "...picking Grass for it changes nothing")
+		ed._grow_slider.value = want + 1
+		check(int(ed.map["pieces"][oi]["look"]) == 0 and int(ed.map["pieces"][oi]["grow"]) == want + 1, "...moved, it is the one grass at that place")
+	# marble and granite tile floors, each with its stones (Dec 21)
+	for tk in ["marble", "granite"]:
+		var ti: int = ed.place("ground:" + tk, Vector3(-70, 0, -60))
+		ed.select(ti)
+		var stones: Array = GroundBlock.styles(tk)
+		check(ed._style_row.visible and (ed._style_row.get_child(0) as Label).text == "Stone" and ed._style_pick.item_count == stones.size(), "a %s floor has a Stone list (%d)" % [tk, stones.size()])
+		ed._style_pick.select(2)
+		ed._style_pick.item_selected.emit(2)
+		check(int(ed.map["pieces"][ti].get("style", 0)) == 2 and int(MapData.clean({"pieces": [ed.map["pieces"][ti]]})["pieces"][0].get("style", 0)) == 2, "...picking %s keeps it in the map" % stones[2])
+		check(not ed._rows["grass_grow"].visible, "...and no grass slider")
+	# the light-up dance floor: Speed, Stopped to fast, and a white light (Dec 21)
+	var HBs = load("res://scripts/hollow_buildings.gd")
+	var DF = HBs.DanceFloor
+	var di: int = ed.place("building:dance_floor", Vector3(-80, 0, -60))
+	ed.select(di)
+	check(ed._rows["dance_tempo"].visible and int(ed._tempo_slider.value) == DF.TEMPO and DF.tempo_words(DF.TEMPO) == "Usual speed" and DF.tempo_words(0) == "Stopped",
+			"a dance floor has a Speed slider at the usual speed, its left end Stopped")
+	ed._tempo_slider.value = 0
+	check(int(ed.map["pieces"][di].get("tempo", -1)) == 0 and ed.nodes[di].find_child("DanceFloor", true, false) != null, "...set to Stopped, the map keeps it")
+	check(DF.LOOKS[DF.WHITE] == "White light" and HBs.look_names("dance_floor").has("White light"), "...and White light is one of its looks")
+	ed.set_value(di, "look", DF.WHITE)
+	var dc: Dictionary = MapData.clean({"pieces": [ed.map["pieces"][di], {"type": "building", "kind": "dance_floor", "pos": [0, 0, 0], "tempo": 99, "look": 9}]})
+	check(int(dc["pieces"][0]["look"]) == DF.WHITE and int(dc["pieces"][0]["tempo"]) == 0 and int(dc["pieces"][1]["tempo"]) == DF.TEMPOS.size() - 1 and int(dc["pieces"][1]["look"]) == DF.LOOKS.size() - 1,
+			"...kept in the map, held to the slider's ends")
+	ed._tempo_slider.value = DF.TEMPO
+	check(not ed.map["pieces"][di].has("tempo"), "...and back at the usual speed the key is gone")
 	# mid-air props and gravity
 	ed._arm("prop:crate")
 	ed.lift_placing(1)

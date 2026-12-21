@@ -336,6 +336,8 @@ func _run() -> void:
 	# Ctrl + wheel goes through the kinds of ground without cutting a big block down to a cloud's size
 	ed.place("ground:grass", Vector3(40, 0, 40))
 	ed.set_value(ed.selected, "size", Vector3(40, 0.3, 40))
+	# (from the cottage backs: the tile floors after them, Dec 21, have an Appearance, which the wheel goes through instead)
+	ed._kind_pick.pick("border_cottages")
 	var whole: Array = (ed.piece(ed.selected)["size"] as Array).duplicate()
 	var soft_seen := 0
 	for i in 12:
@@ -343,7 +345,7 @@ func _run() -> void:
 		soft_seen += 1 if GroundBlock.kind_of(ed.piece(ed.selected)) in GroundBlock.SOFT else 0
 	for i in 12:
 		ed.cycle_look(1)
-	check(soft_seen == 0 and ed.piece(ed.selected)["size"] == whole and GroundBlock.kind_of(ed.piece(ed.selected)) == "grass", "the wheel goes past foam and clouds, and a big lawn stays as big (%s)" % [ed.piece(ed.selected)["size"]])
+	check(soft_seen == 0 and ed.piece(ed.selected)["size"] == whole and GroundBlock.kind_of(ed.piece(ed.selected)) == "border_cottages", "the wheel goes past foam and clouds, and a big block stays as big (%s)" % [ed.piece(ed.selected)["size"]])
 	ed.delete_selected()
 	# a foam corner pulled further than foam may be: held to it, and still joined on
 	ed.place("ground:foam_suds", Vector3(60, 0, 60))
