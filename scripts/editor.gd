@@ -273,7 +273,7 @@ var _top_bar: HFlowContainer
 var _drawers := []             # the drop-down drawers (PanelContainer), one per top-bar button
 var _drawer_buttons := []      # ...and their buttons
 var _land_button: Button
-var effect_names := false      # names over every effect (off: only the selected one's; Ted, RL 27 note 2)
+var effect_names := true       # names over every effect (off: only their little star markers; Ted, RL 27 note 2, Dec 20)
 var _fx_names_check: CheckBox
 
 
@@ -539,7 +539,7 @@ func _make_node(p: Dictionary, i: int) -> Node3D:
 			_add_pick_box(n, Vector3(0.5, 0.5, 0.5), -0.25)
 			var fx_tag := n.find_child("Tag", true, false) as Label3D
 			if fx_tag != null:
-				fx_tag.visible = effect_names or i == selected or i in members   # (RL 27 note 2: names on or off)
+				fx_tag.visible = effect_names   # (RL 27 note 2: names on or off)
 		"portal":
 			var pr := float(p.get("radius", 1.2))
 			n.add_child(Portal.make(p))
@@ -3987,7 +3987,7 @@ func _mouse_over_ui() -> bool:
 # ---------------- the panels ----------------
 
 func _build_ui() -> void:
-	effect_names = bool(_pref("effect_names", false))
+	effect_names = bool(_pref("effect_names", true))
 	ui = CanvasLayer.new()
 	ui.layer = 5
 	add_child(ui)
@@ -4145,7 +4145,8 @@ func _build_ui() -> void:
 	# them, but they're pretty distracting most of the time")
 	var view_box := _drawer(bar, "View", "What Creative shows over the map")
 	_fx_names_check = CheckBox.new()
-	_fx_names_check.text = "Names over effects (the selected one's always shows)"
+	_fx_names_check.text = "Names over effects"
+	_fx_names_check.tooltip_text = "Off: only the little pink stars mark where effects are. Click or drag a star to pick its effect"
 	_fx_names_check.focus_mode = Control.FOCUS_NONE
 	_fx_names_check.button_pressed = effect_names
 	_fx_names_check.toggled.connect(func(on): set_effect_names(on))
@@ -4395,9 +4396,18 @@ func _build_ui() -> void:
 	var rscroll := ScrollContainer.new()   # (scrolls when big text makes it too tall)
 	rscroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	right.add_child(rscroll)
+	# (room at the sides: the labels and the padlock boxes ran into the panel's edge and looked cut off: Ted, Dec 20)
+	var rpad := MarginContainer.new()
+	rpad.name = "RightPad"
+	rpad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rpad.add_theme_constant_override("margin_left", 14)
+	rpad.add_theme_constant_override("margin_right", 12)
+	rpad.add_theme_constant_override("margin_top", 6)
+	rpad.add_theme_constant_override("margin_bottom", 6)
+	rscroll.add_child(rpad)
 	var rcol := VBoxContainer.new()
 	rcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rscroll.add_child(rcol)
+	rpad.add_child(rcol)
 	rcol.add_child(_inspector)
 	_builders_box = VBoxContainer.new()
 	rcol.add_child(_builders_box)
@@ -4889,7 +4899,7 @@ func _build_ui() -> void:
 	var fx_row := HBoxContainer.new()
 	_fixed_check = CheckBox.new()
 	_fixed_check.text = "Fixed in place"
-	_fixed_check.tooltip_text = "Nothing shoves, knocks over, blasts or sucks it away (and a demon copying it can't be shoved either)"
+	_fixed_check.tooltip_text = "Nothing shoves, knocks over, blasts or sucks it away, and it never falls (and a demon copying it can't be shoved either). To only keep a hung prop up when a round starts, lock it (K)"
 	_fixed_check.toggled.connect(func(on): set_value(selected, "fixed", on))
 	fx_row.add_child(_fixed_check)
 	_no_possess_check = CheckBox.new()
@@ -5381,7 +5391,8 @@ func _outline(b: Button) -> void:
 	b.add_theme_color_override("font_hover_color", Color(1.0, 0.95, 0.75))
 
 
-# Names over effects on or off (saved as an editor pref). The selected effects' names always show.
+# Names over effects on or off, all of them at once (saved as an editor pref). Off, only the star markers show
+# (MapFx's Marker; they pick and drag the same either way).
 func set_effect_names(on: bool) -> void:
 	effect_names = on
 	_set_pref("effect_names", on)
@@ -5397,7 +5408,7 @@ func _sync_fx_tags() -> void:
 			continue
 		var tag := (n as Node).find_child("Tag", true, false) as Label3D
 		if tag != null:
-			tag.visible = effect_names or i == selected or i in members
+			tag.visible = effect_names
 
 
 func _label(parent: Control, text: String) -> Label:
@@ -5462,7 +5473,8 @@ func _rest_point(i: int, skip: Array):
 	if cs == null or cs.shape == null:
 		return null
 	var q := PhysicsShapeQueryParameters3D.new()
-	q.shape = cs.shape
+	# (a hair slimmer than it is, or a crate flush against its neighbour or a wall counts as stuck and hangs there)
+	q.shape = _slimmer(cs.shape)
 	q.collision_mask = 1
 	q.collide_with_areas = false
 	q.exclude = [body.get_rid()] + skip
@@ -5488,7 +5500,32 @@ func _rest_point(i: int, skip: Array):
 	var f2 := space.cast_motion(q)
 	if not f2.is_empty() and f2[0] < 1.0:
 		drop += 0.5 * f2[0]
-	return start + Vector3.DOWN * drop
+	return start + Vector3.DOWN * (drop - _slim_gap(cs.shape, q.transform.basis))
+
+
+const SLIM := 0.01   # (taken off a prop's every side while Drop looks where it lands)
+
+
+static func _slimmer(shape: Shape3D) -> Shape3D:
+	var s: Shape3D = shape.duplicate()
+	if s is BoxShape3D:
+		s.size = (s.size - Vector3.ONE * SLIM * 2.0).max(Vector3.ONE * SLIM)
+	elif s is CylinderShape3D:
+		s.radius = maxf(s.radius - SLIM, SLIM * 0.5)
+		s.height = maxf(s.height - SLIM * 2.0, SLIM)
+	return s
+
+
+# How much lower the real shape reaches than the slimmer one, turned like `b`.
+static func _slim_gap(shape: Shape3D, b: Basis) -> float:
+	var up := b.orthonormalized().transposed() * Vector3.UP   # (straight up, as the prop sees it)
+	if shape is BoxShape3D:
+		var cut: Vector3 = (shape.size - (_slimmer(shape) as BoxShape3D).size) * 0.5
+		return cut.dot(up.abs())
+	if shape is CylinderShape3D:
+		var s := _slimmer(shape) as CylinderShape3D
+		return (shape.height - s.height) * 0.5 * absf(up.y) + (shape.radius - s.radius) * Vector2(up.x, up.z).length()
+	return 0.0
 
 
 func settle_selected() -> void:
@@ -5498,7 +5535,7 @@ func settle_selected() -> void:
 	if ids.is_empty():
 		_say("Select one or more props to drop (locked ones stay put)", 3.0)
 		return
-	ids.sort_custom(func(a, b): return MapData.vec(piece(a)["pos"]).y < MapData.vec(piece(b)["pos"]).y)
+	ids.sort_custom(func(a, b): return _world_box(a).position.y < _world_box(b).position.y)   # (lowest underside first, lying ones too)
 	var waiting := []
 	for i in ids:
 		var b := _prop_body(i)
@@ -7059,7 +7096,7 @@ func _cells_resized(cells: String, ai: int, side: int, n: int) -> String:
 var _terrain_pick: OptionButton
 # Scenery and weather that suit each kind of land (set when that land is first picked; change them after if you like).
 const _TERRAIN_SCENERY := {"meadow": ["hills", ""], "highlands": ["mountains", ""], "snowfield": ["mountains", "snow"],
-		"dunes": ["none", "clear"], "hell": ["none", "fog"], "heaven": ["island", "sunny_cloudy"], "lake": ["hills", ""], "river": ["hills", ""]}
+		"dunes": ["none", "clear"], "hell": ["hellscape", "fog"], "heaven": ["island", "sunny_cloudy"], "lake": ["hills", ""], "river": ["hills", ""]}
 
 
 func set_terrain(biome: String, reroll := false) -> void:
@@ -7073,7 +7110,9 @@ func set_terrain(biome: String, reroll := false) -> void:
 	_move_onto_terrain(t)
 	if biome != "" and biome != had:
 		var sc: Array = _TERRAIN_SCENERY.get(biome, ["", ""])
-		if sc[0] != "":
+		# (hell's Hellscape never replaces a backdrop somebody chose: Ted, Dec 20. One the last land brought isn't chosen.)
+		var brought: String = _TERRAIN_SCENERY.get(had, ["none", ""])[0]
+		if sc[0] != "" and (biome != "hell" or map["backdrop"] in ["none", brought]):
 			map["backdrop"] = sc[0]
 		if sc[1] != "":
 			map["weather"] = sc[1]
