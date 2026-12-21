@@ -76,6 +76,7 @@ func _run() -> void:
 	_built()
 	await _solid()
 	await _editor()
+	_grouping()
 	print("%s: %d failure(s)" % ["ALL PASS" if failures == 0 else "FAILED", failures])
 	quit(1 if failures > 0 else 0)
 
@@ -467,3 +468,153 @@ func _editor() -> void:
 	check(not ed.run.on, "foam and clouds are pulled as before")
 	ed._end_drag(false)
 	ed.set_corners(EditorRun.STRAIGHT)
+
+
+# ---- one pull, one group (Ted, Dec 21) ----
+
+func gids() -> Array:
+	return run_pieces().map(func(q): return q.get("group", ""))
+
+
+func one_group(n: int) -> bool:
+	var g := gids()
+	return g.size() == n and g[0] != "" and g.all(func(x): return x == g[0])
+
+
+# Everything from `mark` on is selected, and the piece in hand has its end tabs.
+func all_in_hand() -> bool:
+	var got: Array = [ed.selected] + ed.members
+	got.sort()
+	return got == range(mark, ed.map["pieces"].size()) and ed._tabs().size() >= 2
+
+
+func _grouping() -> void:
+	ed.set_corners(EditorRun.STRAIGHT)
+	var i := start("edge_hedge", Vector3(0, 0, 40))
+	ed.pull_tab(2, 1)
+	aim(4, 40)
+	ed._end_drag(true)
+	check(run_pieces().size() == 1 and gids() == [""] and ed.members.is_empty(), "a plain longer straight has no group")
+	var plain := run_pieces().duplicate(true)
+	ed.pull_tab(2, 1)
+	aim(6, 45)
+	press(KEY_SPACE)
+	aim(12, 45)
+	check(gids().all(func(g): return g == ""), "(nothing is grouped while it is still being pulled)")
+	ed._end_drag(true)
+	var n := run_pieces().size()
+	check(n >= 3 and one_group(n), "let go after a corner or more: all %d pieces are one group" % n)
+	check(all_in_hand() and ed.selected == ed.map["pieces"].size() - 1, "...selected as one, the new end in hand with its tabs")
+	var g0: String = gids()[0]
+	# saved, opened
+	var file := "user://test_corners_group.json"
+	check(MapData.save_file(ed.map, file) and MapData.load_file(file)["pieces"].slice(mark).map(func(q): return q.get("group", "")) == gids(), "the group is there after saving and opening the map")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
+	# undo
+	ed.undo()
+	check(run_pieces() == plain, "ONE undo takes back the pieces and the group")
+	ed.redo()
+	check(one_group(n) and gids()[0] == g0, "...and redo brings back both")
+	# they move as one
+	ed.select(mark)
+	check(all_in_hand(), "a click on any of them selects them all")
+	var from := run_pieces().map(func(q): return MapData.vec(q["pos"]))
+	ed.nudge(KEY_PAGEUP, false)
+	var by := run_pieces().map(func(q): return MapData.vec(q["pos"]))
+	check(range(n).all(func(k): return (by[k] - from[k]).is_equal_approx(by[0] - from[0])) and by[0] != from[0], "...and they move as one")
+	ed.undo()
+	# carrying on, with the whole group selected
+	ed.select(ed.map["pieces"].size() - 1)
+	var stay := run_pieces().duplicate(true)
+	ed.set_corners(EditorRun.CURVE)
+	var tab: Array = ed._tabs().filter(func(t): return ed._slab_end(ed.piece(ed.selected), t[0]))[0]
+	var out: Vector3 = ed._tab_out(ed.piece(ed.selected), tab[0], tab[1])
+	var side := out.cross(Vector3.UP)
+	var to: Vector3 = tab[2] + out * 3.0 + side * 3.0
+	ed.pull_tab(tab[0], tab[1])
+	check(ed.run.on, "its tab can be pulled on with the group selected")
+	aim(to.x, to.z)
+	check(run_pieces().size() > n, "...round a curve")
+	ed._end_drag(false)
+	check(run_pieces() == stay and all_in_hand(), "Esc: the group is as it was, and still selected")
+	ed.pull_tab(tab[0], tab[1])
+	aim(to.x, to.z)
+	ed._end_drag(true)
+	check(run_pieces().size() > n and one_group(run_pieces().size()) and gids()[0] == g0 and all_in_hand(), "carried on from its end: the new pieces join the same group (%d, were %d)" % [run_pieces().size(), n])
+	check(run_pieces().slice(0, n - 1) == stay.slice(0, n - 1), "...and the others in it are left alone")
+	ed.undo()
+	check(run_pieces() == stay, "...one undo takes only those back")
+	# ungroup
+	ed.select(mark)
+	ed.ungroup_selected()
+	ed.select(mark)
+	check(gids().all(func(g): return g == "") and ed.members.is_empty(), "Ungroup splits it")
+	# into a group there was before, with a locked piece in it
+	ed.set_corners(EditorRun.STRAIGHT)
+	i = start("edge_fence", Vector3(-30, 0, 40))
+	var other: int = ed.place("block", Vector3(-30, 0, 50))
+	ed.select(i)
+	ed.toggle_member(other)
+	ed.group_selected()
+	g0 = gids()[0]
+	ed.pull_tab(2, 1)
+	aim(-26, 44)
+	ed._end_drag(true)
+	check(run_pieces().size() == 3 and one_group(3) and gids()[0] == g0 and all_in_hand(), "a piece that has a group: the new ones join it")
+	ed.undo()
+	ed.map["pieces"][other]["locked"] = true
+	ed.select(i)
+	ed.pull_tab(2, 1)
+	check(ed.drag == "", "with a locked piece in the group selected, nothing is pulled")
+	ed.members.clear()     # (Alt + click: just the one)
+	ed.pull_tab(2, 1)
+	aim(-26, 44)
+	ed._end_drag(true)
+	check(one_group(3) and ed.members.is_empty() and ed.selected == mark + 2, "Alt + clicked, it can be; then only the new end is selected")
+	ed.pull_tab(3, 1)
+	check(ed.run.on, "...so that one can be pulled on")
+	ed._end_drag(false)
+	# Build together
+	i = start("border_wall", Vector3(40, 0, 40))
+	var net = load("res://scripts/net_game.gd").new()     # (a host with nobody there yet)
+	net.main = main
+	net.is_host = true
+	main.net = net
+	ed.online = true
+	ed.can_edit = true
+	ed._synced = ed._shared_view(ed.map)
+	var before: Dictionary = ed.map.duplicate(true)
+	ed.pull_tab(2, 1)
+	aim(50, 50)
+	ed._end_drag(false)
+	check(ed.map["pieces"] == before["pieces"] and ed._diff_ops().is_empty(), "building together, Esc: nothing left and nothing to send")
+	ed.pull_tab(2, 1)
+	aim(50, 50)
+	ed._end_drag(true)
+	check(one_group(2) and ed._diff_ops().is_empty(), "building together: grouped as well, and sent")
+	var mine: Array = run_pieces().duplicate(true)
+	ed._synced = ed._shared_view(before)
+	var ops: Array = JSON.parse_string(JSON.stringify(ed._diff_ops()))
+	check(ops.size() == 2, "...as two edits, one a piece (%d)" % ops.size())
+	ed.map = before.duplicate(true)      # (the host's map, before they come)
+	ed._rebuild_all()
+	net.build_claims = {7: str(mine[1]["id"])}     # (as if from another builder, with the new end in hand)
+	var took: Array = ops.map(func(o): return net._build_check(7, o))
+	check(took.all(func(o): return not o.is_empty()), "a host accepts them")
+	ed.apply_remote(took)
+	check(run_pieces() == mine and one_group(2), "...and has the same pieces in the same group")
+	net.build_claims.clear()
+	# someone else has a piece of the group in hand
+	ed.claims[7] = ed.piece_id(mark)
+	ed.select(mark + 1)
+	ed.pull_tab(3, 1)
+	aim(40, 60)
+	ed._end_drag(true)
+	check(run_pieces().size() == 3 and one_group(3) and run_pieces()[0] == mine[0] and not ed.members.has(mark), "carried on while someone else has another piece of it: joined, and theirs is left alone")
+	ed.undo()
+	check(run_pieces() == mine, "...and undone")
+	ed.claims.erase(7)
+	ed.online = false
+	main.net = null
+	net.free()
+	ed.select(-1)
