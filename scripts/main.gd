@@ -6373,6 +6373,10 @@ func _handle_command_line() -> void:
 		autobot.main = self
 		autobot.options = args
 		add_child(autobot)
+	if args.has("autobot") and not args.has("wear-set"):
+		# (bots started together share one settings file: one could load the set another had just been told to wear)
+		for r in ["angel", "demon"]:
+			outfits[r] = Characters.default_outfit(r)
 	if args.has("wear-set"):   # tests: wear a character's whole matching set on its team (e.g. --wear-set=InfernalDragon)
 		for r in ["angel", "demon"]:
 			for e in Characters.matching_sets(r):

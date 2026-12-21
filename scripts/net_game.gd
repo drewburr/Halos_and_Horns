@@ -1211,7 +1211,24 @@ static func _ticks_for(rate: float) -> int:
 	return maxi(1, roundi(Engine.physics_ticks_per_second / rate))
 
 
+# The host's own game stood still (it built something big): everything the others did meanwhile arrives in one go, as if
+# done in an instant. For that moment, and STALL_GRACE after, speed and stamina say nothing about them (Dec 20: honest
+# players were snapped back; before, they had been dropped). Where the map ends still counts, and nobody but the host
+# can make the host stall.
+const STALL := 1.0
+const STALL_GRACE := 2.0
+var _ticked_at := -1.0
+var _stall_until := 0.0
+
+
+func _host_stalled() -> bool:
+	return now() < _stall_until or (_ticked_at >= 0.0 and now() - _ticked_at > STALL)
+
+
 func _host_tick(delta: float) -> void:
+	if _host_stalled() and now() >= _stall_until:
+		_stall_until = now() + STALL_GRACE
+	_ticked_at = now()
 	_score_accum += delta
 	if _score_accum >= SCOREBOARD_RATE:
 		_score_accum = 0.0
@@ -1460,7 +1477,7 @@ func c_state(pos: Vector3, yaw: float, form: String, flying: bool, sneaking := f
 		max_speed += Rides.carry_speed(get_tree(), pos)
 		if flat > max_speed * dt + 1.5 and main.portal_jump_ok(rec["valid_pos"], pos):
 			rec["bounce_until"] = t + 4.0   # (through a portal: it may have dropped them out high up)
-		elif flat > max_speed * dt + 1.5:
+		elif flat > max_speed * dt + 1.5 and not _host_stalled():
 			problem = "moving too fast (%.1f m in %.2f s, from %s to %s)" % [flat, dt, _short(rec["valid_pos"]), _short(pos)]
 	if problem != "":
 		if t < rec["grace_until"]:
@@ -1732,7 +1749,7 @@ func c_throw(origin: Vector3, velocity: Vector3, kind: String, gravity: float, s
 	# Mirror the blessing stamina so a hacked client can't throw endlessly.
 	# (A little slack for network timing.)
 	var t := now()
-	if not throw_stamina_ok(rec, t):
+	if not throw_stamina_ok(rec, t) and not (_host_stalled() and t >= rec.get("exhausted_until", 0.0)):
 		_note_cheat(id, "throwing while exhausted" if t < rec.get("exhausted_until", 0.0) else "throwing faster than stamina allows")
 		return
 	rec["throws"] += 1

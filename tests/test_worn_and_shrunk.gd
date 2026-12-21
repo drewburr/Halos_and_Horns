@@ -173,5 +173,18 @@ func _run() -> void:
 	check(fly.call(run, 30.0, 1.5, 6.4), "...and running flat out for 1.5 s whenever it has come back is fine")
 	check(not fly.call(run, 10.0, 1.0, 0.0), "...but not running and flying for 10 s on end")
 
+	# ---- the host's own standstill isn't held against the others ----
+	await frames(130)
+	check(not net._host_stalled(), "the host running along: its checks count")
+	OS.delay_msec(1300)
+	check(net._host_stalled(), "it stood still for 1.3 s: what arrives in that moment isn't judged by speed")
+	await process_frame
+	await process_frame
+	check(net._host_stalled(), "...nor just after")
+	var until := Time.get_ticks_msec() + 2400
+	while Time.get_ticks_msec() < until:
+		await process_frame
+	check(not net._host_stalled(), "...but soon it is again")
+
 	print("ALL PASSED" if failures == 0 else "%d FAILURE(S)" % failures)
 	quit(1 if failures > 0 else 0)
