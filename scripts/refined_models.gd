@@ -8,6 +8,7 @@
 extends RefCounted
 
 const CP = preload("res://scripts/classic_props.gd")
+const Potting = preload("res://scripts/potting.gd")
 const Flora = preload("res://scripts/flora.gd")
 const P = preload("res://scripts/kitchen_parts.gd")
 
@@ -155,7 +156,7 @@ static func _script_for(id: String) -> GDScript:
 		if fg.live and fg.BUILDERS.has(id):
 			return fg
 	if id.begins_with("halloween/"):   # (the graveyard's last KayKit pieces, rebuilt: Dec 9 night, each file a switch)
-		for f in ["graveyard_stone", "graveyard_props", "graveyard_small"]:
+		for f in ["graveyard_stone", "graveyard_props", "graveyard_bones", "graveyard_small"]:
 			var g := _late(f)
 			if g.live and g.BUILDERS.has(id):
 				return g
@@ -720,6 +721,11 @@ static func _potted_bush(root: Node3D, _id: String) -> void:
 		return [CP._clumps([[BUSH_MID + Vector3(0, -0.18, 0), 0.28], [BUSH_MID + Vector3(0, 0.14, 0), 0.27],
 				[BUSH_MID + Vector3(0.1, -0.02, 0.08), 0.24], [BUSH_MID + Vector3(-0.1, 0.0, -0.08), 0.24]], Color(0.07, 0.17, 0.05), 5, 10, 6)])
 	_put(root, cl[0], CP.clump_mat(0.3, true), false)
+	var earth := _cached("potted_bush2_soil", func() -> Array:   # (Dec 20: it was a smooth brown disc)
+		var st := CP._begin()
+		Potting.soil(st, Vector3(0, 0.562, 0), 0.351, 0.016, Potting.SOIL.darkened(0.1), 31, 36, [[Vector2.ZERO, 0.03]])
+		return [CP._end(st, true)])
+	_put(root, earth[0], Potting.material("soil"))
 	var plant := Flora.add(root, "potted_bush2", func(fb) -> void: _bush_growth(fb), "Bush")
 	plant.set_meta("no_collide", true)
 
@@ -728,21 +734,7 @@ static func _bush_growth(b) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1203
 	var bark := Color(0.33, 0.24, 0.16)
-	# soil: a gently heaped disc inside the collar, bark chips and a few pebbles on it
-	var rows := []
-	for i in 7:
-		var rr := 0.35 * i / 6.0
-		var row := []
-		for j in 25:
-			var a := TAU * j / 24.0
-			var y := 0.565 + 0.012 * (1.0 - pow(rr / 0.35, 2.0)) + (0.004 * sin(a * 5.0 + i) if i > 0 and i < 6 else 0.0)
-			var k := 0.85 + 0.2 * CP._h(float(i * 31 + j % 24))
-			row.append(b.put(Vector3(cos(a) * rr, y, sin(a) * rr), Vector3.UP, Color(0.2 * k, 0.13 * k, 0.08 * k), Vector2(12.0 + float(j) / 24.0, float(i) / 6.0)))
-		rows.append(row)
-	for i in 6:
-		for j in 24:
-			b.tri(rows[i][j], rows[i][j + 1], rows[i + 1][j + 1])
-			b.tri(rows[i][j], rows[i + 1][j + 1], rows[i + 1][j])
+	# bark chips and a few pebbles on the soil (the soil itself is potting.gd's: `_potted_bush`)
 	for i in 70:   # bark chips lying every which way
 		var a := rng.randf() * TAU
 		var rr := sqrt(rng.randf()) * 0.31

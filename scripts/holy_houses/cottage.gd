@@ -36,6 +36,7 @@ extends RefCounted
 
 const BK = preload("res://scripts/holy_houses/bird_kit.gd")
 const LK = preload("res://scripts/holy_houses/lantern_kit.gd")
+const CW = preload("res://scripts/cobweb.gd")
 const HH = preload("res://scripts/holy_houses.gd")
 const RM = preload("res://scripts/refined_models.gd")
 
@@ -377,7 +378,7 @@ static func _cane(k, pts: Array, o: Vector3, r: float, hv: bool, rng: RandomNumb
 static func _box_flowers(k, rng: RandomNumberGenerator) -> void:
 	var p: SurfaceTool = k.st("paint")
 	var top := 0.88
-	k.blob(p, Vector3(1.6, top + 0.004, 3.2), Vector3(0.72, 0.02, 0.11), Color(0.17, 0.12, 0.08), 4, 12)
+	k.blob(k.st("soil"), Vector3(1.6, top + 0.004, 3.2), Vector3(0.72, 0.02, 0.11), Color(0.21, 0.15, 0.105), 4, 12)
 	for i in 5:
 		k.blob(p, Vector3(0.98 + i * 0.31, top + 0.035, 3.25), Vector3(0.15, 0.05, 0.06), _jit(LEAF, rng, 0.15), 4, 9, 0.25)
 	for i in 6:
@@ -604,10 +605,10 @@ static func _hell(k, look: int, rng: RandomNumberGenerator) -> void:
 	_raven(k, Vector3(-1.3, ROLL - 0.004, 0.0), Vector3(0.2, 0, 1.0))
 	_rubble(k, look, rng)
 	# cobwebs where the walls meet the corner posts under the eaves, and in the doorway's top corner
-	_web(k, Vector3(-3.325, 3.06, HD + 0.03), Vector3.RIGHT, Vector3.DOWN, 0.26, 0.22)
-	_web(k, Vector3(3.325, 3.06, HD + 0.03), Vector3.LEFT, Vector3.DOWN, 0.2, 0.25)
-	_web(k, Vector3(-3.325, 3.06, -HD - 0.03), Vector3.RIGHT, Vector3.DOWN, 0.22, 0.2)
-	_web(k, Vector3(DX + 0.755, 2.553, HD - 0.04), Vector3.LEFT, Vector3.DOWN, 0.24, 0.2)
+	CW.web(k, Vector3(-3.325, 3.13, HD + 0.03), Vector3.RIGHT, Vector3.DOWN, 0.34, 0.32)
+	CW.web(k, Vector3(3.325, 3.13, HD + 0.03), Vector3.LEFT, Vector3.DOWN, 0.34, 0.32)
+	CW.web(k, Vector3(-3.325, 3.127, -HD - 0.03), Vector3.RIGHT, Vector3.DOWN, 0.3, 0.33)
+	CW.web(k, Vector3(DX + 0.755, 2.553, HD - 0.04), Vector3.LEFT, Vector3.DOWN, 0.24, 0.2)
 	# a horned skull nailed over the door
 	HH._door_skull(k, Vector3(DX, 2.93, HD), Vector3.BACK, 0.22)
 
@@ -883,27 +884,6 @@ static func _rubble(k, look: int, rng: RandomNumberGenerator) -> void:
 			k.blob(p, at + Vector3.UP * 0.02, Vector3(rng.randf_range(0.05, 0.1), 0.035, rng.randf_range(0.04, 0.08)), _jit(daub, rng, 0.2), 4, 8, 0.35)
 		else:
 			k.blob(p, at + Vector3.UP * 0.035, Vector3(rng.randf_range(0.06, 0.1), 0.05, rng.randf_range(0.05, 0.08)), _jit(stone, rng, 0.2), 4, 8, 0.3)
-
-
-# A cobweb in a corner: c the corner, e1 / e2 the two edges it is strung along.
-static func _web(k, c: Vector3, e1: Vector3, e2: Vector3, a1: float, a2: float) -> void:
-	var p: SurfaceTool = k.st("paint")
-	var col := Color(0.72, 0.71, 0.68)
-	var ends := []
-	for i in 5:
-		var t := float(i) / 4.0
-		var a := t * PI * 0.5
-		ends.append(c + e1 * cos(a) * a1 * (0.85 + 0.15 * sin(t * 5.0)) + e2 * sin(a) * a2)
-	for e: Vector3 in ends:
-		k.tube(p, [c, e], 0.0012, col, 3, false)
-	for f: float in [0.3, 0.5, 0.7, 0.9]:
-		var pts := []
-		for e: Vector3 in ends:
-			pts.append(c.lerp(e, f))
-		for i in pts.size() - 1:
-			var m: Vector3 = ((pts[i] as Vector3) + (pts[i + 1] as Vector3)) * 0.5
-			m = c.lerp(m, 0.93)
-			k.tube(p, [pts[i], m, pts[i + 1]], 0.001, col, 3, false)
 
 
 # ---------------------------------------------------------------- materials

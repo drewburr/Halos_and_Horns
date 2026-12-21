@@ -1,9 +1,9 @@
 # The graveyard's small things, hand-built (Ted, Dec 9 night: "finish up the remaining props and structures"):
-# the ribcage, the skull and the skull candle, the four pumpkins and the two jack-o'lanterns (the three loose bones
-# stay KayKit: see "bones" below). They replace the KayKit models of the same ids, at the same catalog size and
-# footprint, and keep their read (players know these props): a heap of a ribcage, a skull as big as a pumpkin, squat ribbed pumpkins.
+# the skull and the skull candle, the four pumpkins and the two jack-o'lanterns (the ribcage and the loose bones are
+# graveyard_bones.gd's, Dec 20). They replace the KayKit models of the same ids, at the same catalog size and
+# footprint, and keep their read (players know these props): a skull as big as a pumpkin, squat ribbed pumpkins.
 #
-#   Ribcage, skulls: the Demon Den's own anatomy (den_skull.gd, den_skeleton.gd: called, never edited), built at life size in
+#   Skulls: the Demon Den's own anatomy (den_skull.gd, den_skeleton.gd: called, never edited), built at life size in
 #     the mesh and drawn bigger by the MeshInstance's scale, so the shader's grain, growth lines and stains stay
 #     life-sized on a bone of any size. The bone shader here adds what a graveyard does to bone: earth on what
 #     touched the ground, moss and lichen on what faces up. The skull candle's crown is broken away (a jagged edge,
@@ -36,7 +36,6 @@ const BUILDERS := {
 	"halloween/pumpkin_yellow_small": "_pumpkin",
 	"halloween/pumpkin_orange_jackolantern": "_jack",
 	"halloween/pumpkin_yellow_jackolantern": "_jack",
-	"halloween/ribcage": "_bone",
 	"halloween/skull": "_bone",
 	"halloween/skull_candle": "_skull_candle",
 }
@@ -848,17 +847,15 @@ static func _jack_made(key: String) -> Dictionary:
 
 # ================================================================ bones
 
-# The ribcage and skulls: built life-sized from the Den's anatomy (den_skull.gd, den_skeleton.gd), made rounder
+# The skulls: built life-sized from the Den's anatomy (den_skull.gd, den_skeleton.gd), made rounder
 # (_pn) and drawn at the KayKit box's size by their MeshInstance's scale, so the shader's detail stays life-sized.
-# (The three loose bones, bone_A to C, were tried the same way and stay KayKit: a real femur or humerus squashed
-# into KayKit's chunky boxes read thin and lumpy next to its clean cartoon bones.)
+# (The ribcage and the loose bones: graveyard_bones.gd, Dec 20.)
 const BOX := {
-	"ribcage": Vector3(0.634, 0.644, 0.56),
 	"skull": Vector3(0.688, 0.674, 0.68),
 	"skull_candle": Vector3(0.688, 0.89, 0.702),
 }
 const SKULL_VARIANT := 2    # (den_skull.gd: no jaw, as the KayKit skull: it sits on its upper teeth)
-const PN_SEG := {"ribcage": 2, "skull": 3, "skull_candle": 3}
+const PN_SEG := {"skull": 3, "skull_candle": 3}
 
 
 # Everything the Den's kit draws into k's buckets, as one mesh (life size).
@@ -1091,26 +1088,11 @@ static func _bone_made(key: String) -> Array:   # [mesh, scale]
 	var m: Mk
 	var bas := Basis()
 	match key:
-		"ribcage":
-			m = _den(func(k: Dictionary, K) -> void:
-				var st: SurfaceTool = K._st(k, "bone")
-				var rf := Transform3D()
-				DenSkeleton._thorax(st, rf)
-				var TH: float = DenSkeleton.TH
-				for j in 10:
-					var y := TH * (1.0 - (j + 0.5) / 10.0)
-					var up := Vector3(0, 1, -0.018 * PI / TH * cos(PI * y / TH)).normalized()
-					DenSkeleton._vert(st, Vector3(0, y, DenSkeleton._zs(y)), up, up.cross(Vector3.RIGHT), lerpf(0.0125, 0.018, j / 9.0), TH / 10.0 * 0.8, 0.03, 0.02, 0.0, false)
-				# two lumbar vertebrae under it, what it stands on behind
-				DenSkeleton._run(st, Vector3(0, -0.075, DenSkeleton._zs(0.0) + 0.012), Vector3(0, 1, 0.1).normalized(), Vector3(0, -0.006, DenSkeleton._zs(0.0)), Vector3.UP, Vector3.RIGHT, 2, 0.021, 0.0195, 0.026, 0.006, 0.016))
-			m = _without_blades(m)
 		"skull", "skull_candle":
 			m = _den(func(k: Dictionary, K) -> void:
 				DenSkull.skull(k, Transform3D(), 1.0, SKULL_VARIANT))
 	m = _pn(m, PN_SEG[key])
 	var want: Vector3 = BOX[key]
-	if key == "ribcage":
-		bas = Basis(Vector3.RIGHT, _best_tilt(m, want))
 	var box := _rest(m, bas)
 	if key == "skull_candle":
 		want = BOX["skull"]
@@ -1373,67 +1355,3 @@ static func _candle(m: Mk, at: Vector3, r: float, h: float, rng: RandomNumberGen
 static func _flame(st: SurfaceTool, at: Vector3, h: float, phase: float) -> void:
 	FlameFX.add(st, at - Vector3(0, 0.003, 0), h, h * 0.13, {"seed": phase})
 
-
-# The lean back (about x, within 30 degrees) that needs the least uneven stretching to fill the box.
-static func _best_tilt(m: Mk, want: Vector3) -> float:
-	var best := 0.0
-	var err := 1e9
-	for k in 25:
-		var a := deg_to_rad(-30.0 + 2.5 * k)
-		var bas := Basis(Vector3.RIGHT, a)
-		var lo := Vector3(1e9, 1e9, 1e9)
-		var hi := -lo
-		for p in m.v:
-			var q := bas * p
-			lo = Vector3(minf(lo.x, q.x), minf(lo.y, q.y), minf(lo.z, q.z))
-			hi = Vector3(maxf(hi.x, q.x), maxf(hi.y, q.y), maxf(hi.z, q.z))
-		var s := want / (hi - lo)
-		var e := maxf(s.x, maxf(s.y, s.z)) / minf(s.x, minf(s.y, s.z))
-		if e < err:
-			err = e
-			best = a
-	return best
-
-
-# The ribcage without the Den's shoulder girdle: with no arms on it, the shoulder blades (two-sided flat plates)
-# stood out from its back like torn paper and the collarbones waved about over its top. Pieces are told apart as
-# islands (triangles joined by shared corners): a blade has big triangles behind the ribs; a collarbone or a
-# blade's ridge lies wholly above the ribs and reaches out past them.
-static func _without_blades(m: Mk) -> Mk:
-	var key := func(p: Vector3) -> Vector3i: return Vector3i((p * 100000.0).round())
-	var up := {}
-	var find := func(x: Vector3i) -> Vector3i:
-		var r := x
-		while up.has(r) and up[r] != r:
-			r = up[r]
-		return r
-	for t in range(0, m.ix.size(), 3):
-		var r0: Vector3i = find.call(key.call(m.v[m.ix[t]]))
-		for i in range(1, 3):
-			var ri: Vector3i = find.call(key.call(m.v[m.ix[t + i]]))
-			if ri != r0:
-				up[ri] = r0
-		up[r0] = r0
-	var info := {}   # root -> [min y, max |x|, big triangle behind]
-	for t in range(0, m.ix.size(), 3):
-		var a := m.v[m.ix[t]]
-		var b := m.v[m.ix[t + 1]]
-		var c := m.v[m.ix[t + 2]]
-		var r: Vector3i = find.call(key.call(a))
-		var q: Array = info.get(r, [1e9, 0.0, false])
-		var mid := (a + b + c) / 3.0
-		q[0] = minf(q[0], minf(a.y, minf(b.y, c.y)))
-		q[1] = maxf(q[1], maxf(absf(a.x), maxf(absf(b.x), absf(c.x))))
-		if (b - a).cross(c - a).length() * 0.5 > 0.0006 and mid.z < -0.05 and absf(mid.x) > 0.03:
-			q[2] = true
-		info[r] = q
-	var out := Mk.new()
-	for t in range(0, m.ix.size(), 3):
-		var q: Array = info[find.call(key.call(m.v[m.ix[t]]))]
-		if q[2] or (q[0] > 0.2 and q[1] > 0.12):
-			continue
-		for i in 3:
-			var k: int = m.ix[t + i]
-			out.put(m.v[k], m.n[k], m.c[k], m.uv[k])
-		out.ix.append_array([out.v.size() - 3, out.v.size() - 2, out.v.size() - 1])
-	return out

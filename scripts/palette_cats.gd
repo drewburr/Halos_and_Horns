@@ -43,6 +43,8 @@ const WORDS := [
 	[["pteranodon_"], ["Creatures"]],
 	[["sarge_penguin"], ["Creatures", "Decorations"]],   # (Dec 10: Sarge the penguin, penguin_prop.gd)
 	[["printer_hp"], ["Furniture", "Decorations"]],   # (Dec 11: "HP" the printer, printer_prop.gd)
+	[["bookshelf_", "bookcase_"], ["Furniture"]],   # (Dec 20: bookshelves.gd)
+	[["bookshelf_low_medieval", "bookcase_tall_medieval"], ["Castle"]],
 	[["fire_extinguisher"], ["Decorations", "Kitchen"]],   # (Dec 16: fire_extinguisher.gd)
 	[["honey_pot"], ["Food", "Decorations"]],
 	[["pokey_cactus"], ["Plants/landscaping", "Decorations"]],

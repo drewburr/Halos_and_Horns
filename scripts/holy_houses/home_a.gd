@@ -20,6 +20,7 @@ extends RefCounted
 
 const BK = preload("res://scripts/holy_houses/bird_kit.gd")
 const LK = preload("res://scripts/holy_houses/lantern_kit.gd")
+const CW = preload("res://scripts/cobweb.gd")
 const HH = preload("res://scripts/holy_houses.gd")
 
 const GOLD := Color(0.96, 0.8, 0.42)
@@ -95,7 +96,6 @@ static func _colors(hv: bool, look: int) -> Dictionary:
 		"dead2": Color(0.3, 0.2, 0.12),
 		"bone": Color(0.72, 0.65, 0.5),
 		"bird": Color(0.06, 0.06, 0.075),
-		"web": Color(0.8, 0.79, 0.76),
 		"slate": [Color(0.25, 0.21, 0.2), Color(0.42, 0.12, 0.09)][look],
 		"stone": [Color(0.33, 0.28, 0.27, 0.2), Color(0.52, 0.2, 0.15, 0.2)][look],
 		"char": Color(0.07, 0.055, 0.05),
@@ -244,7 +244,7 @@ static func _window_box(k, sx: float, zw: float, C: Dictionary, hv: bool, ang :=
 	if hv:
 		# a rail of white moulding round its top, the soil inside
 		_lb(k, k.st("paint"), T, Vector3(0, 1.087, 0.211), Vector3(0.82, 0.014, 0.012), C["white"])
-		_fill(k, k.st("paint"), T, Vector3(-0.38, 1.035, 0.03), Vector3(0.38, 1.045, 0.19), C["soil"])
+		_fill(k, k.st("soil"), T, Vector3(-0.38, 1.035, 0.03), Vector3(0.38, 1.045, 0.19), C["soil"])
 	return T
 
 
@@ -592,7 +592,7 @@ static func _rose(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 
 # A bed of white lilies at the foot of a wall: a low mound of soil, lilies facing `face`.
 static func _lily_bed(k, C: Dictionary, rng: RandomNumberGenerator, c: Vector3, half: Vector3, face: Vector3, n: int) -> void:
-	k.blob(k.st("paint"), F(c + Vector3.DOWN * 0.015), Vector3(half.x + 0.04, 0.05, half.z + 0.04), C["soil"], 5, 16, 0.1)
+	k.blob(k.st("soil"), F(c + Vector3.DOWN * 0.015), Vector3(half.x + 0.04, 0.05, half.z + 0.04), C["soil"], 5, 16, 0.1)
 	for i in n:
 		var t := (float(i) + 0.5) / n
 		var p := c + Vector3((t - 0.5) * 2.0 * half.x, 0.02, rng.randf_range(-half.z, half.z) * 0.6)
@@ -674,7 +674,7 @@ static func _hell(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	# the door: a ram's skull nailed over it, cobwebs in its corners, the sickly lantern; a bone pile by the step
 	_ram_skull(k, C)
 	for sg: float in [-1.0, 1.0]:
-		_cobweb(k, Vector3(sg * DOOR_X, DOOR_Y1, 2.13), sg, C, rng)
+		CW.web(k, F(Vector3(sg * DOOR_X, DOOR_Y1, 2.13)), Vector3(-sg, 0, 0), Vector3.DOWN, 0.25, 0.27, Vector3.BACK)
 	_lantern_set(k, C, false)
 	_bones(k, Vector3(1.05, 0.0, 2.42), C, rng)
 	# the dead bramble on the broken trellis
@@ -896,27 +896,6 @@ static func _ram_skull(k, C: Dictionary) -> void:
 		HH._tube(k.st("horn"), pts, radii, cols, 9)
 	# the nail through its brow
 	_nail(k, k.st("iron"), top + Vector3(0, 0.01, 0.046), Vector3.BACK, C["metal"])
-
-
-# A cobweb across a top corner of the door's recess: radial threads from the corner, sagging threads across them.
-static func _cobweb(k, corner: Vector3, sg: float, C: Dictionary, rng: RandomNumberGenerator) -> void:
-	var st: SurfaceTool = k.st("paint")
-	var col: Color = C["web"]
-	var dirs := []
-	for i in 5:
-		var a := lerpf(0.0, PI * 0.5, float(i) / 4.0)
-		dirs.append(Vector3(-sg * cos(a), -sin(a), 0))
-	var L := 0.2
-	for d: Vector3 in dirs:
-		_bar(k, st, corner, corner + d * L * (1.0 if absf(d.x) > 0.01 and absf(d.y) > 0.01 else 0.8), 0.0018, col, 3)
-	for ring in 3:
-		var rr := L * (0.3 + 0.25 * ring)
-		var pts := []
-		for i in 9:
-			var a := lerpf(0.12, PI * 0.5 - 0.12, float(i) / 8.0)
-			var sag := 1.0 - 0.12 * sin(float(i) / 8.0 * PI)
-			pts.append(corner + Vector3(-sg * cos(a), -sin(a), 0) * rr * sag)
-		_tube(k, st, pts, 0.0015, col, 3)
 
 
 # Gnawed bones in a heap: long bones with knobbed ends, a few curved ribs.

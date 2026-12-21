@@ -99,6 +99,7 @@ func press(n: int) -> void:
 		"carol": _carol()   # (Dec 13: the snow angel)
 		"pelt": _pelt()   # (Dec 13: the snow demon)
 		"foam": _foam()   # (Dec 16: the fire extinguisher)
+		"flutter", "chomp", "secret", "topple", "rattle": _shelf_act()   # (Dec 20: the bookshelves)
 
 
 func _process(delta: float) -> void:
@@ -159,6 +160,7 @@ func _build() -> void:
 		"disco": _build_disco()
 		"carol", "pelt": _build_snowman()
 		"foam": _build_foam()
+		"flutter", "chomp", "secret", "topple", "rattle": _build_shelf_act()
 		"rainbow", "eyes": _build_potion()
 		"slide":
 			var loaves := []
@@ -337,6 +339,8 @@ func _named_parts() -> bool:
 
 
 func _hand_built() -> Array:
+	if id.begins_with("bookshelf_") or id.begins_with("bookcase_"):
+		return [id]   # (bookshelves.gd: the moving books are nodes of their own)
 	if id == "sarge_penguin" or id == "printer_hp":
 		return [id]   # (penguin_prop.gd: named parts, nothing to cut into islands)
 	if id.begins_with("rocket_") or id.begins_with("band_") or id.begins_with("potion_"):
@@ -2349,6 +2353,40 @@ func _print_at(t: float) -> void:
 	for nd: Node3D in _p.get("pr_leds", []):
 		if is_instance_valid(nd):
 			nd.visible = lit
+
+
+# ---------- the bookshelves (bookshelves.gd, Ted, Dec 20) ----------
+# A book flies, bites, opens a secret, falls over with its neighbours or tugs at its chain, by the style of the shelf.
+# bookshelves.gd's pose() places every moving book from the time since the press, so every screen shows the same; at the
+# end each is back exactly on its shelf.
+const Bookshelves = preload("res://scripts/bookshelves.gd")
+
+
+func _build_shelf_act() -> void:
+	var acts := {}
+	for c in holder.find_children("Act_*", "Node3D", true, false):
+		if not is_ancestor_of(c):
+			c.set_meta("rest", (c as Node3D).transform)
+			acts[String(c.name).trim_prefix("Act_")] = c
+	_p["acts"] = acts
+
+
+func _shelf_act() -> void:
+	if (_p.get("acts", {}) as Dictionary).is_empty():
+		return
+	_p["act_last"] = -1.0
+	var T: float = Bookshelves.ACT_TIME[e["kind"]]
+	var tw := _tween("shelf")
+	tw.tween_method(_shelf_act_at, 0.0, T, T)
+
+
+func _shelf_act_at(t: float) -> void:
+	var last: float = _p.get("act_last", -1.0)
+	_p["act_last"] = t
+	for s: Array in Bookshelves.sounds(e["kind"]):
+		if last < float(s[0]) and t >= float(s[0]):
+			_sound(s[1], s[2], Vector3(0, 0.9, 0.2))
+	Bookshelves.pose(e["kind"], _p["acts"], t)
 
 
 # ---------- the disco ball prop (disco.gd; Sara, Dec 13: "It should sparkle and reflect light and maybe spin") ----------

@@ -21,6 +21,7 @@ extends RefCounted
 
 const LK = preload("res://scripts/holy_houses/lantern_kit.gd")
 const HH = preload("res://scripts/holy_houses.gd")
+const Potting = preload("res://scripts/potting.gd")
 
 const LW = preload("res://scripts/holy_houses/lava_well.gd")
 
@@ -438,7 +439,7 @@ static func _sleeves(k) -> void:
 static func _bed(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	var st: SurfaceTool = k.st("paint")
 	# (Dec 20: traced from the outside in, so it faces up: traced the other way it faced the ground)
-	k.lathe(st, [[RO + 0.3, -0.01, C["soil"]], [RO + 0.25, 0.012], [RO + 0.12, 0.035], [RO - 0.01, 0.045]], 40, F(Vector3.ZERO))
+	k.lathe(k.st("soil"), [[RO + 0.3, -0.01, C["soil"]], [RO + 0.25, 0.012], [RO + 0.12, 0.035], [RO - 0.01, 0.045]], 40, F(Vector3.ZERO))
 	var n := 0
 	var a := 0.0
 	while a < TAU:
@@ -528,7 +529,7 @@ static func _rose(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 static func _coping_pot(k, foot: Vector3, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	var st: SurfaceTool = k.st("paint")
 	var cl: Color = C["clay"]
-	k.lathe(st, [[0.0, 0.0, cl.darkened(0.12)], [0.06, 0.0], [0.072, 0.11, cl], [0.083, 0.115, null, true], [0.083, 0.14], [0.073, 0.14, null, true], [0.07, 0.125, C["soil"]], [0.0, 0.125]], 14, F(foot))
+	Potting.kit_pot(k, "clay", [[0.0, 0.0, cl.darkened(0.12)], [0.06, 0.0], [0.072, 0.11, cl], [0.083, 0.115, null, true], [0.083, 0.14], [0.073, 0.14, null, true], [0.07, 0.125, C["soil"]], [0.0, 0.129]], 18, F(foot))
 	var top := foot + Vector3(0, 0.125, 0)
 	for i in 6:
 		var a := TAU * i / 6.0 + rng.randf_range(-0.2, 0.2)

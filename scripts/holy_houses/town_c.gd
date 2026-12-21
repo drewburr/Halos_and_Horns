@@ -20,6 +20,7 @@
 # spalled brick and a settlement crack down the side.
 extends RefCounted
 
+const CW = preload("res://scripts/cobweb.gd")
 const HH = preload("res://scripts/holy_houses.gd")
 # hell: the town walls are long quads cut round the windows; cut them where they sag too (holy_houses.gd _sliced)
 const SLUMP_SLICED := true
@@ -41,7 +42,7 @@ const WHITE := Color(0.97, 0.96, 0.93)
 const RUST := Color(0.3, 0.14, 0.07)
 const BONE := Color(0.84, 0.79, 0.68)
 const CHAR := Color(0.06, 0.05, 0.045)
-const SOIL := Color(0.16, 0.11, 0.08)
+const SOIL := Color(0.21, 0.15, 0.105)
 
 
 static func build(k, hv: bool, look: int) -> void:
@@ -255,8 +256,8 @@ static func _hell(k, look: int, rng: RandomNumberGenerator) -> void:
 	for e: Array in [[-2.0, 0.6], [-0.6, 2.2], [1.9, -0.4]]:
 		TA.bird(k, Vector3(e[0], TOP, ZF - 0.02), Vector3(cos(e[1]), 0, sin(e[1])), false)
 	# webs in the top windows' reveals
-	TA.web(k, TA.P(F, -1.8 - 0.375, 8.54 - 0.006, -0.04), Vector3.RIGHT, Vector3.DOWN, 0.22, 0.18)
-	TA.web(k, TA.P(F, 1.8 + 0.375, 5.39 - 0.006, -0.04), Vector3.LEFT, Vector3.DOWN, 0.18, 0.15)
+	CW.web(k, TA.P(F, -1.8 - 0.375, 8.54 - 0.006, -0.04), Vector3.RIGHT, Vector3.DOWN, 0.22, 0.18)
+	CW.web(k, TA.P(F, 1.8 + 0.375, 5.39 - 0.006, -0.04), Vector3.LEFT, Vector3.DOWN, 0.18, 0.15)
 	# dead brambles up the left side; the back: a scorched mattress, the fallen downpipe, a dead heap
 	TA.climber(k, TA.left(XW), 1.4, 0.7, 5.4, false, rng)
 	var Bk := TA.back(ZB)
@@ -264,7 +265,7 @@ static func _hell(k, look: int, rng: RandomNumberGenerator) -> void:
 	k.tube(k.st("iron"), [TA.P(Bk, 2.0, 0.045, 0.6), TA.P(Bk, 0.9, 0.045, 1.2)], 0.045, Color(0.1, 0.09, 0.09), 10)
 	k.cbox(k.st("iron"), TA.P(Bk, 2.12, 0.1, 0.55), Vector3(0.26, 0.2, 0.18), 0.01, Color(0.1, 0.09, 0.09), TA.B(Bk) * Basis(Vector3.UP, 0.5) * Basis(Vector3.BACK, 0.4))
 	TA.boards(k, Bk, -2.25, -0.95, [0.6, 1.05, 1.5, 1.92], 0.03, rng, -1)
-	TA.web(k, TA.P(Bk, -1.1 - 0.005, 2.2 - 0.006, -0.06), Vector3.RIGHT, Vector3.DOWN, 0.2, 0.16)
+	CW.web(k, TA.P(Bk, -1.1 - 0.005, 2.2 - 0.006, -0.06), Vector3.RIGHT, Vector3.DOWN, 0.2, 0.16)
 	var spots := []
 	for i in 12:
 		spots.append(TA.P(F, rng.randf_range(-0.9, 2.6), 0.0, rng.randf_range(0.12, 0.45)))
@@ -313,7 +314,7 @@ static func _smashed_box(k, F: Dictionary, u: float, rng: RandomNumberGenerator)
 	k.board(wd, TA.P(F, u - 0.2, 0.06, 0.5), Vector3(0.7, 0.112, 0.02), c, TA.B(F) * Basis(Vector3.UP, 0.25) * Basis(Vector3.RIGHT, -0.3), 0.004)
 	k.board(wd, TA.P(F, u + 0.35, 0.012, 0.62), Vector3(0.45, 0.02, 0.2), c, TA.B(F) * Basis(Vector3.UP, -0.5), 0.004)
 	k.board(wd, TA.P(F, u - 0.55, 0.06, 0.4), Vector3(0.02, 0.112, 0.2), c, TA.B(F) * Basis(Vector3.UP, 0.9) * Basis(Vector3.BACK, 0.2), 0.004)
-	k.blob(k.st("paint"), TA.P(F, u, 0.02, 0.42), Vector3(0.38, 0.04, 0.2), SOIL, 4, 10, 0.4)
+	k.blob(k.st("soil"), TA.P(F, u, 0.02, 0.42), Vector3(0.38, 0.04, 0.2), SOIL, 4, 10, 0.4)
 	for i in 7:
 		var b := TA.P(F, u + rng.randf_range(-0.4, 0.4), 0.03, rng.randf_range(0.3, 0.55))
 		var tip := b + Vector3(rng.randf_range(-0.25, 0.25), 0.06, rng.randf_range(0.0, 0.25))

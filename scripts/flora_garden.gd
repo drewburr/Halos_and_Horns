@@ -13,6 +13,8 @@
 extends RefCounted
 
 const Flora = preload("res://scripts/flora.gd")
+const KP = preload("res://scripts/kitchen_parts.gd")
+const Potting = preload("res://scripts/potting.gd")
 
 # kind -> label, radius, height (the collision cylinder, plants.gd); "box": a box instead (centred, standing on y = 0);
 # "hit": [radius, height] when what you bump into is smaller than the plant; "boxes": [[middle, size], ...] to bump into
@@ -59,6 +61,10 @@ static func make(kind: String, root: Node3D) -> bool:
 	mi.mesh = mesh(kind)
 	mi.material_override = Flora.sun_material(sun_necks) if kind == "flowers_sunflowers" else Flora.material()
 	root.add_child(mi)
+	if kind == "flower_pot_geraniums":   # (its pot and the bucket, with their soil: potting.gd, Dec 20)
+		Potting.put(root, kind, "clay", _geranium_pot)
+	elif kind == "flower_bucket_tulips":
+		Potting.put(root, kind, "zinc", _tulip_bucket)
 	return true
 
 
@@ -748,14 +754,34 @@ static func _garden_bush(root: Node3D, flowering: bool) -> void:
 
 # ---------------------------------------------------------------- props
 
+static func _geranium_pot(pot: SurfaceTool, soil: SurfaceTool) -> void:
+	var tc := Color(0.75, 0.41, 0.26, 0.7)
+	KP.lathe(pot, [[0.0, 0.0, Color(0.55, 0.3, 0.2, 0.0)], [0.113, 0.0], [0.119, 0.004, tc], [0.121, 0.012], [0.119, 0.02], [0.124, 0.04], [0.145, 0.15], [0.156, 0.198], [0.158, 0.204],
+			[0.17, 0.207, Color(0.79, 0.45, 0.3, 1.0)], [0.176, 0.213], [0.178, 0.225], [0.178, 0.245], [0.175, 0.253], [0.169, 0.257], [0.162, 0.255],
+			[0.158, 0.247, Color(0.58, 0.32, 0.21, 0.4)], [0.153, 0.21], [0.0, 0.21]], Vector3.ZERO, 34)
+	Potting.soil(soil, Vector3(0, 0.224, 0), 0.1545, 0.01, Potting.SOIL, 21, 30)
+
+
+static func _tulip_bucket(pot: SurfaceTool, soil: SurfaceTool) -> void:
+	var st := Color(0.62, 0.64, 0.65)
+	KP.lathe(pot, [[0.0, 0.012, st.darkened(0.3)], [0.122, 0.012], [0.124, 0.0, st.darkened(0.12)], [0.128, 0.0], [0.1305, 0.004], [0.13, 0.02, st], [0.1345, 0.054], [0.138, 0.06], [0.1385, 0.066], [0.1355, 0.072],
+			[0.1385, 0.092], [0.142, 0.098], [0.1425, 0.104], [0.1395, 0.11], [0.159, 0.236], [0.1615, 0.244], [0.165, 0.252, st.lightened(0.05)], [0.1662, 0.262], [0.163, 0.269], [0.158, 0.268],
+			[0.1555, 0.262], [0.154, 0.245, st.darkened(0.28)], [0.1515, 0.225], [0.0, 0.225]], Vector3.ZERO, 36)
+	for e: float in [-1.0, 1.0]:   # the ears, riveted on, and the wire handle hooked through them, folded down
+		KP.hbox(pot, Vector3(e * 0.1625, 0.226, 0), Vector3(0.005, 0.034, 0.034), st.darkened(0.08))
+		for z: float in [-0.01, 0.01]:
+			KP.blob(pot, Vector3(e * 0.1645, 0.212, z), Vector3(0.0032, 0.0032, 0.0032), st.darkened(0.2), 0.0, 0.0, Color(-1, 0, 0), 4)
+	var hp := []
+	for k in 25:
+		var a := PI * k / 24.0
+		hp.append(Vector3(cos(a) * 0.168, 0.232 - sin(a) * 0.06, sin(a) * 0.172))
+	KP.tube(pot, hp, 0.003, st.darkened(0.22), 6)
+	Potting.soil(soil, Vector3(0, 0.242, 0), 0.153, 0.006, Potting.SOIL.darkened(0.12), 22, 32)
+
+
 # Geraniums in a terracotta pot: round scalloped leaves with a dark ring in them, red heads of little flowers held up
 # above them on bare stalks.
 static func _flower_pot_geraniums(b: Flora.Bag, rng: RandomNumberGenerator) -> void:
-	var clay := Color(0.72, 0.38, 0.24)
-	b.sway = 0.0
-	lathe(b, Vector3.ZERO, [Vector2(0.0, 0.0), Vector2(0.115, 0.0), Vector2(0.12, 0.01), Vector2(0.145, 0.15), Vector2(0.158, 0.2), Vector2(0.172, 0.205), Vector2(0.178, 0.215),
-			Vector2(0.178, 0.25), Vector2(0.17, 0.257), Vector2(0.158, 0.25), Vector2(0.152, 0.23)], clay, 30, 22)
-	disc(b, Vector3(0, 0.225, 0), 0.153, 0.012, Color(0.3, 0.2, 0.13), 32, 22)
 	var leaf := Color(0.26, 0.45, 0.18)
 	for i in 30:
 		var a := i * 2.4
@@ -813,18 +839,6 @@ static func _flower_vase_roses(b: Flora.Bag, rng: RandomNumberGenerator) -> void
 
 # A florist's galvanised bucket packed with tulips.
 static func _flower_bucket_tulips(b: Flora.Bag, rng: RandomNumberGenerator) -> void:
-	b.sway = 0.0
-	var steel := Color(0.66, 0.68, 0.68)
-	lathe(b, Vector3.ZERO, [Vector2(0.0, 0.0), Vector2(0.125, 0.0), Vector2(0.13, 0.01), Vector2(0.128, 0.02), Vector2(0.135, 0.06), Vector2(0.133, 0.07), Vector2(0.16, 0.24),
-			Vector2(0.162, 0.25), Vector2(0.166, 0.262), Vector2(0.16, 0.27), Vector2(0.154, 0.262), Vector2(0.152, 0.25)], steel, 29, 24)
-	disc(b, Vector3(0, 0.245, 0), 0.152, 0.0, Color(0.2, 0.15, 0.1), 32, 20)   # (packed earth round the stems)
-	for e: float in [-1.0, 1.0]:   # the ears and the wire handle, folded down
-		box(b, Vector3(e * 0.163, 0.215, 0), Vector3(e * 0.163, 0.245, 0), 0.008, 0.03, steel.darkened(0.1), 29, Vector3.RIGHT)
-	var hp := []
-	for k in 13:
-		var a := PI * k / 12.0
-		hp.append(Vector3(cos(a) * 0.168, 0.23 - sin(a) * 0.06, sin(a) * 0.17))
-	b.tube(hp, [0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003, 0.003], steel.darkened(0.2), 4, 29, Color(-1, 0, 0), false, false)
 	var green := Color(0.23, 0.44, 0.24)
 	var cols := [Color(0.88, 0.08, 0.12), Color(0.98, 0.72, 0.08), Color(0.92, 0.36, 0.55), Color(0.98, 0.95, 0.9)]
 	var col: Color = cols[rng.randi() % cols.size()]

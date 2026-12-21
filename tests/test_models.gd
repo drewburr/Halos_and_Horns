@@ -1413,9 +1413,9 @@ func _run() -> void:
 		n29_across.append_array(N29Vehicles.across_wheels(n29_id).map(func(s: String) -> String: return n29_id + ": " + s))
 	check(n29_across.is_empty(), "nothing is drawn across any vehicle's wheel openings (Ted, Dec 14: the grey bars down through the buses' front wheel wells) %s" % str(n29_across))
 	check(S28Refined.has("halloween/bench") and S28Refined.has("halloween/crypt") and S28Refined.has("halloween/pumpkin_orange")
-			and not S28Refined.has("halloween/bone_B") and not S28Refined.has("halloween/path_A")
+			and S28Refined.has("halloween/bone_A") and S28Refined.has("halloween/bone_B") and S28Refined.has("halloween/bone_C") and not S28Refined.has("halloween/path_A")
 			and S28Refined.has("halloween/post_lantern") and S28Refined.has("halloween/lantern_standing"),
-			"the graveyard is hand-built again (Dec 9 night: graveyard_stone/props/small.gd; the loose bones and Paths A-D stay KayKit)")
+			"the graveyard is hand-built again (Dec 9 night: graveyard_stone/props/small.gd; the loose bones Dec 20, graveyard_bones.gd; Paths A-D stay KayKit)")
 	check(HollowBuildings.size("curb").is_equal_approx(Vector3(2.0, 0.45, 0.45)), "a curb is the road pieces' own kerb: 0.45 m wide and tall (%s)" % HollowBuildings.size("curb"))
 	check(MapData.MAX_GRID >= 1600 and MapData.MAX_REPEAT >= 200, "floors pull out further (%d in a row, %d in a floor)" % [MapData.MAX_REPEAT, MapData.MAX_GRID])
 	# Esc in Creative asks before leaving (Ted, Nov 28)
@@ -1796,12 +1796,14 @@ func _run() -> void:
 				total += (part as MeshInstance3D).mesh.get_faces().size() / 3
 		return total
 	# (the examples are KayKit models nobody has rebuilt: the kitchen's bowl and crate were, on Nov 28; Dec 9 night only
-	# a few KayKit models are left: the loose bones, Paths A-D, some city pieces)
+	# a few were left, and since Dec 20 only Paths A-D, which are flat: so KayKit's own bone, the rebuilt one switched off)
+	S28Refined.disabled = true
 	var bowl_raw := Models._raw("halloween/bone_B")
 	var bowl := Models.instance("halloween/bone_B")
 	check(count.call(bowl) >= count.call(bowl_raw) * 2, "a bone is rounded out (%d triangles, from %d)" % [count.call(bowl), count.call(bowl_raw)])
 	bowl_raw.free()
 	bowl.free()
+	S28Refined.disabled = false
 	var crate_raw := Models._raw("city/box_A")
 	var crate_new := Models.instance("city/box_A")
 	check(count.call(crate_new) == count.call(crate_raw), "...a flat-sided box is left exactly as it was (%d triangles)" % count.call(crate_new))
@@ -1813,6 +1815,7 @@ func _run() -> void:
 			and count.call(tile_new) == count.call(tile_raw), "...floors and walls, laid by the thousand, aren't rounded (a floor tile: %d triangles)" % count.call(tile_new))
 	tile_raw.free()
 	tile_new.free()
+	S28Refined.disabled = true
 	var barrel_raw := Models._raw("halloween/bone_B")
 	check(Models.faces("halloween/bone_B").size() / 3 == count.call(barrel_raw), "...and what's solid is still the model's own shape (a bone: %d triangles)" % count.call(barrel_raw))
 	barrel_raw.free()
@@ -1821,6 +1824,7 @@ func _run() -> void:
 	check(count.call(bowl_low) == 220, "...Low graphics keeps the models as they come")
 	bowl_low.free()
 	Models.smooth_on = true
+	S28Refined.disabled = false
 	# no model is torn open, puffed up or sunk into the floor by it
 	var torn := []
 	var rounded := 0

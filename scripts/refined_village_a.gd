@@ -2499,7 +2499,7 @@ static func _winged_orb(k: Dictionary, c: Vector3) -> void:
 	var gd := _s(k, "gold")
 	var gc := Color(0.8, 0.63, 0.3)
 	P.lathe(gd, [[0.0, -0.12, gc], [0.046, -0.112], [0.084, -0.086], [0.108, -0.046], [0.116, 0.0], [0.108, 0.046], [0.084, 0.086], [0.046, 0.112], [0.0, 0.12]], c, 16)
-	P.lathe(gd, [[0.112, -0.02, gc.darkened(0.12)], [0.123, -0.013], [0.123, 0.013], [0.112, 0.02]], c, 18)
+	P.lathe(gd, [[0.1, -0.021, gc.darkened(0.12)], [0.123, -0.013], [0.123, 0.013], [0.1, 0.021]], c, 18)   # (its edges well inside the orb: they stood 2 mm clear of its flats, Dec 20)
 	P.lathe(gd, [[0.0, 0.11, gc], [0.024, 0.122], [0.028, 0.15], [0.012, 0.172], [0.0, 0.176]], c, 10)
 	var bez := func(t: float) -> Vector2:
 		var a := Vector2(0.09, 0.02)
@@ -3260,10 +3260,25 @@ static func _blacksmith(root: Node3D, id: String) -> void:
 		P.hbox(ir, AC + Vector3(0.02, ay + 0.39, 0), Vector3(0.62, 0.14, 0.22), ic.lightened(0.15))
 		P.into(ir, Transform3D(Basis(Vector3.BACK, -PI * 0.5), AC + Vector3(0.33, ay + 0.4, 0)), func(t: SurfaceTool) -> void:
 			P.lathe(t, [[0.0, 0.0, ic], [0.1, 0.0], [0.08, 0.12], [0.04, 0.26], [0.0, 0.34]], Vector3.ZERO, 10))   # (its root shut: it is wider than the face it comes out of, Dec 14)
-		_rod(pl, AC + Vector3(-0.32, ay + 0.48, 0.02), AC + Vector3(0.12, ay + 0.48, 0.2), 0.018, Color(0.55, 0.42, 0.3, 0.8), 6)
-		P.hbox(ir, AC + Vector3(-0.34, ay + 0.5, 0.0), Vector3(0.07, 0.07, 0.17), ic, Basis(Vector3.UP, -0.4))
+		# the smith's sledge, laid down on the face (Dec 20, Ted: "move the sledge hammer so it actually would stay on the
+		# anvil": its head hung in the air off the heel). The whole head is on the face, near the heel; the handle runs
+		# along it and its end rests there too: so the hammer tips by what the head's half height is over the handle's.
+		var hw := 0.035
+		var hr := 0.014
+		var hl := 0.44
+		var tip := atan((hw - hr) / (hl - hw))
+		var hb := Basis(Vector3.UP, -0.14) * Basis(Vector3.BACK, -tip)
+		var ho := AC + Vector3(-0.2, ay + 0.46 + hw * (cos(tip) + sin(tip)), 0.012)
+		_rod(pl, ho + hb * Vector3(-0.047, 0, 0), ho + hb * Vector3(hl, 0, 0), hr, Color(0.55, 0.42, 0.3, 0.8), 10)
+		P.hbox(ir, ho, Vector3(0.07, 0.07, 0.09), ic.lightened(0.04), hb)
+		for s: float in [-1.0, 1.0]:   # (the two striking faces, a little proud, worn bright)
+			P.hbox(ir, ho + hb * Vector3(0, 0, s * 0.0615), Vector3(0.06, 0.06, 0.033), ic.lightened(0.1), hb)
+		# the tongs, leaning on the face's edge, their two bars crossing at the rivet
 		for s: float in [-1.0, 1.0]:
-			_rod(ir, AC + Vector3(0.4, 0.0, 0.3 + s * 0.02), AC + Vector3(0.25, ay + 0.35, 0.12 + s * 0.03), 0.012, ic, 5)
+			_rod(ir, AC + Vector3(0.4 + s * 0.04, 0.0, 0.316 + s * 0.004), AC + Vector3(0.25 - s * 0.018, ay + 0.47, 0.122 + s * 0.004), 0.012, ic, 6)   # (their feet where the old pair stood: the whole smithy is fitted to its box, and this is its front)
+		var tq := AC + Vector3(0.4, 0.0, 0.316).lerp(Vector3(0.25, ay + 0.47, 0.122), 0.69)
+		var tn := Vector3(0, 0.194, ay + 0.47).normalized()
+		_rod(ir, tq - tn * 0.017, tq + tn * 0.017, 0.014, ic.lightened(0.1), 8)
 		# (Dec 13, Ted's notes: the old tub, bar-iron "boards", loose coal, flat bellows and the rack in front of the door
 		# are gone.) Great bellows on the forge's right, their pipe into the hearth beside the mouth; a coal bunker in
 		# front of them; a stone quench trough between the forge and the anvil; the weapon rack off to the yard's side.
