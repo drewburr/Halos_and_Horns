@@ -219,6 +219,7 @@ const KINDS := {
 	"holy_town_a": "Heavenly Town building A", "hell_town_a": "Hellish Town building A",
 	"holy_town_c": "Heavenly Town building C", "hell_town_c": "Hellish Town building C",
 	"holy_town_e": "Heavenly Town building E", "hell_town_e": "Hellish Town building E",
+	"hell_gate": "Gate to Hell (hellish)",   # (Ted, Dec 20: hell_gate.gd, the Pearly Gates' counterpart; four looks, not walk-in)
 }
 const GATES := ["gate", "gate_open", "arch_gate", "arch_gate_open"]
 const TREES := ["oak", "birch", "maple", "park_round", "park_oval", "arborvitae", "palm", "evil_tree_small", "evil_tree_med", "evil_tree_large", "swing_oak", "swing_oak_rope"]
@@ -292,6 +293,7 @@ const Laundromat = preload("res://scripts/laundromat.gd")
 const CrookedCrypt = preload("res://scripts/crooked_crypt.gd")
 const Cloister = preload("res://scripts/cloister.gd")
 const PearlyCheckpoint = preload("res://scripts/pearly_checkpoint.gd")
+const HellGate = preload("res://scripts/hell_gate.gd")   # (Dec 20)
 const Lighthouse = preload("res://scripts/lighthouse.gd")
 const Darkhouse = preload("res://scripts/darkhouse.gd")   # (Dec 15)
 const HaloCafe = preload("res://scripts/halo_cafe.gd")
@@ -1172,6 +1174,8 @@ static func size(kind: String) -> Vector3:
 		return HolyHouses.size(kind)
 	if kind in PearlyCheckpoint.KINDS:
 		return PearlyCheckpoint.size(kind)
+	if kind in HellGate.KINDS:
+		return HellGate.size(kind)
 	if kind in GallowsStocks.KINDS:
 		return GallowsStocks.size(kind)
 	if kind in BoneBridge.KINDS:
@@ -1221,6 +1225,8 @@ static func make(kind: String, look: int = 0, sign = null) -> Node3D:
 		return HolyHouses.make(kind, look)
 	if kind in PearlyCheckpoint.KINDS:
 		return PearlyCheckpoint.make(kind, look)
+	if kind in HellGate.KINDS:
+		return HellGate.make(kind, look)
 	if kind in GallowsStocks.KINDS:
 		return GallowsStocks.make(kind, look)
 	if kind in BoneBridge.KINDS:
@@ -1365,7 +1371,7 @@ static func open_windows(kind: String, look := 0) -> Array:
 
 static func coplanar_faces(kind: String, look := 0) -> Array:
 	if kind in TREES or kind in SIGNS or kind in CURBS or kind in WATERFALLS or kind in PLAYGROUND or kind in RIDES \
-			or kind in PARTY or kind in LOGS or kind in SANDPILES or kind in WaysideShrine.KINDS or kind in CLOUD_HOUSES or kind in PearlyCheckpoint.KINDS \
+			or kind in PARTY or kind in LOGS or kind in SANDPILES or kind in WaysideShrine.KINDS or kind in CLOUD_HOUSES or kind in PearlyCheckpoint.KINDS or kind in HellGate.KINDS \
 			or kind in GallowsStocks.KINDS or kind in BoneBridge.KINDS or kind in TreeOfLife.KINDS or kind in HolyHouses.KINDS:
 		return []   # (no boxes in a tree; a sign's layers are millimetres apart on purpose, not coplanar)
 	var b := Bld.new()

@@ -4307,6 +4307,8 @@ func _build_ui() -> void:
 			bcats = HollowBuildings.HolyHouses.cats(bk)
 		elif bk in HollowBuildings.CLOUD_HOUSES or bk in HollowBuildings.PearlyCheckpoint.KINDS:
 			bcats = ["Buildings", "Heavenly garden"]
+		elif bk in HollowBuildings.HellGate.KINDS:   # (Dec 20: beside the Pearly Gates in Buildings)
+			bcats = ["Buildings", "Hell garden"]
 		elif bk in HollowBuildings.WaysideShrine.KINDS:
 			bcats = ["Buildings", "Heavenly garden", "Hell garden"]
 		elif bk in HollowBuildings.GallowsStocks.KINDS:

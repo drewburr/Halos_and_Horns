@@ -143,6 +143,7 @@ static func _materials() -> Array:
 		mats.append(load("res://scripts/potting.gd").material(n))
 	mats.append_array(load("res://scripts/brimstone_forge.gd").materials())   # (the brimstone forge, Dec 13)
 	mats.append_array(load("res://scripts/pearly_checkpoint.gd").materials())   # (the Pearly Gates checkpoint, Dec 13)
+	mats.append_array(load("res://scripts/hell_gate.gd").materials())   # (the Gate to Hell, Dec 20)
 	mats.append(load("res://scripts/tall/eq_halo.gd").material())   # (DJ Sqrltail_'s equalizer halo, Dec 13)
 	mats.append_array(load("res://scripts/crooked_crypt.gd").materials())   # (the crooked crypt, Dec 13)
 	for n in ["lawn", "soil", "leaf", "snow"]:   # (the monastery cloister, Dec 13)
@@ -205,6 +206,7 @@ const WARM_SCRIPTS := [
 	"res://scripts/gallows_stocks.gd",
 	"res://scripts/graveyard_small.gd",
 	"res://scripts/halo_cafe.gd",
+	"res://scripts/hell_gate.gd",
 	"res://scripts/holy_lights.gd",
 	"res://scripts/house_townhouse.gd",
 	"res://scripts/laundromat.gd",
