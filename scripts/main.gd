@@ -3823,6 +3823,7 @@ func _process(delta: float) -> void:
 	_tick_map_later()
 	# (looks never drawn on this PC get their first draw, unseen, only while nobody is playing: body_builder.gd)
 	Bodies.BodyBuilder.predraw_ok = state == State.LOBBY and not (editor != null and (editor.active() or editor.testing))
+	Bodies.BodyBuilder.set_round(mode in ["practice", "online"] and state != State.LOBBY)
 	_tick_views()
 	if _blind_after_linger and player.linger_left <= 0.0:
 		_blind_after_linger = false
@@ -3991,6 +3992,16 @@ func online_phase(phase: String, seconds: float) -> void:
 		_blind_after_linger = false
 		blind_rect.visible = false
 		_toast("The hunt is on!" if role == "demon" else "Go find them!", 2.5)
+
+
+# Host: Start was pressed, but some games are still building the map (net_game._hold_for_loaders).
+func online_loaders(n: int) -> void:
+	lobby_start.text = "Waiting for %d player%s to load the map...  (click: start now)" % [n, "" if n == 1 else "s"]
+
+
+# Joined: nothing has come from the host for a while.
+func online_quiet(seconds: int) -> void:
+	_toast("Nothing from the host for %d seconds. Hanging on..." % seconds, 1.5)
 
 
 func online_count(n: int) -> void:

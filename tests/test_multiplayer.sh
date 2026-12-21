@@ -7,24 +7,27 @@
 # Usage: GODOT=/path/to/godot tests/test_multiplayer.sh
 #        RELAY=1 GODOT=... tests/test_multiplayer.sh    the same match through a relay
 #                                                       server running on this computer
+# PORT=7831 / RELAY_PORT=24731: other ports, so several matches can run on one PC at once.
 set -u
 GODOT="${GODOT:-godot}"
 OUT="$(mktemp -d)"
 cd "$(dirname "$0")/.."
 
 HOST_ARG="--host"
-NET=""
+PORT="${PORT:-7777}"
+RELAY_PORT="${RELAY_PORT:-24699}"
+NET="--port=$PORT"
 JOIN="127.0.0.1"
 RELAY_PID=""
 if [ "${RELAY:-0}" = 1 ]; then
-	"$GODOT" --headless -s res://tests/run_relay.gd -- --port=24699 --quit-after=300 > "$OUT/relay.log" 2>&1 &
+	"$GODOT" --headless -s res://tests/run_relay.gd -- --port=$RELAY_PORT --quit-after=420 > "$OUT/relay.log" 2>&1 &
 	RELAY_PID=$!
 	sleep 2
 	HOST_ARG="--host-relay"
-	NET="--relay=127.0.0.1:24699"
+	NET="$NET --relay=127.0.0.1:$RELAY_PORT"
 fi
 
-"$GODOT" --headless -- $HOST_ARG $NET --name=Abe --autobot --give-sense --sure-drops ${BEN_SKILLS:+--sure-pools} --autostart=5 --hide=14 --hunt=150 --quit-after-round --skills=possess,fear 	--roles=Abe:demon,Ava:angel,Ben:demon,Cal:angel,Dee:demon > "$OUT/host.log" 2>&1 &
+timeout 330 "$GODOT" --headless -- $HOST_ARG $NET --name=Abe --autobot --give-sense --sure-drops ${BEN_SKILLS:+--sure-pools} --autostart=5 --hide=14 --hunt=150 --quit-after-round --skills=possess,fear 	--roles=Abe:demon,Ava:angel,Ben:demon,Cal:angel,Dee:demon > "$OUT/host.log" 2>&1 &
 PIDS=($!)
 sleep 3
 if [ -n "$RELAY_PID" ]; then
@@ -171,6 +174,7 @@ if grep -q 'picked up sense\|picked up quick' "$OUT/host.log"; then
 	check "a power-up aura shows on other players' screens" "grep -q '\[aura\] angel (own body) shows' '$OUT'/*.log"
 fi
 check "never an aura on a disguised demon" "! grep '\[aura\]' '$OUT'/*.log | grep -v 'own body'"
+check "nobody's connection was lost" "! grep -qE 'connection was lost|relay server closed the room|left \\(connection lost' '$OUT'/*.log"
 check "no player script errors" "! grep -q 'SCRIPT ERROR' '$OUT'/*.log"
 
 if [ $fail -eq 0 ]; then echo "ALL PASSED"; else echo "FAILED (logs in $OUT)"; fi

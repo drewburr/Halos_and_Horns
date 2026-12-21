@@ -13,24 +13,25 @@
 #   GAME [GAME, transfer mode, Godot's packet...]
 #   PING [PING, msec u32]   PONG [PONG, msec u32]   (our own ping: the relay can't see the other players)
 #   BYE  [BYE]              host -> client: you've been kicked, please leave
+#   LEFT [LEFT]             "I'm leaving on purpose" (the last thing said), so the others can tell it from a drop
 extends MultiplayerPeerExtension
 
 const RP = preload("res://relay/relay_protocol.gd")
-const RelayClient = preload("res://relay/relay_client.gd")
+const RelayLine = preload("res://scripts/relay_line.gd")   # (the connection itself, kept going while the game stands still)
 
 const GAME_ID := "halos-and-horns"   # rooms are per game: a Saucer Showdown code won't work here
 const PING_EVERY_MS := 1000
 const CHANNELS := 3                  # 0 reliable, 1 unreliable in order, 2 unreliable any order
 const MAX_PACKET := 250 * 1024       # the relay drops anything over 256 KB
 
-enum { GAME = 1, PING = 2, PONG = 3, BYE = 4 }
+enum { GAME = 1, PING = 2, PONG = 3, BYE = 4, LEFT = 5 }
 
 signal room_opened(code: String)
 
 var room_code := ""
 var refusal := ""                    # why the relay turned us away, for the menu
 
-var _relay := RelayClient.new()
+var _line := RelayLine.new()
 var _status := CONNECTION_DISCONNECTED
 var _server := false
 var _clients := {}                   # host: client id -> true
@@ -46,20 +47,20 @@ var _last_ping := 0
 
 func host(address: String, port: int, clients: int) -> Error:
 	_server = true
-	var err := _relay.host(address, port, GAME_ID, clients, CHANNELS)
-	if err == OK:
-		_status = CONNECTION_CONNECTING
-		_opened_at = Time.get_ticks_msec()
-		_last_heard = _opened_at
-	return err
+	return _started(_line.client.host(address, port, GAME_ID, clients, CHANNELS))
 
 
 func join(address: String, port: int, code: String) -> Error:
-	var err := _relay.join(address, port, GAME_ID, code, CHANNELS)
+	return _started(_line.client.join(address, port, GAME_ID, code, CHANNELS))
+
+
+var cover_standstills := true   # (false: a test of what happens without relay_line.gd's thread)
+
+func _started(err: Error) -> Error:
 	if err == OK:
 		_status = CONNECTION_CONNECTING
 		_opened_at = Time.get_ticks_msec()
-		_last_heard = _opened_at
+		_line.start(cover_standstills)
 	return err
 
 
@@ -72,35 +73,64 @@ func ping_to(id: int) -> int:
 
 # Ted's #28 (Dec 12): a first join of a big map froze the game long enough for the relay to drop it. During long
 # loads main.keep_net_alive() calls this: the relay is serviced (acks, pings) but nothing is acted on; what came in
-# waits in _held for the next real poll.
-var _held: Array = []
-
+# waits for the next real poll. (Since Dec 20 relay_line.gd's thread does that by itself for anything long.)
 func keep_alive() -> void:
 	if _status == CONNECTION_DISCONNECTED:
 		return
-	_held.append_array(_relay.poll())
+	_line.keep_alive()
 
 
 # Why the relay connection ended goes in the log (Ted, Dec 16: a drop left nothing to go on). A warning,
-# so a release build writes it out at once; "heard" is how long the relay had been quiet before it.
-var _last_heard := 0
+# so a release build writes it out at once; "quiet" is how long nothing had come in before it. (In the Dec 19 logs
+# that number, "heard", counted the ending itself: always about 0, so it said nothing.)
+const QUIET_IS_LOST_MS := 4000   # (the relay, or the host through it, says something every second)
 var _opened_at := 0
+var _goodbye := false            # joined: the host said it was leaving
+var _left := {}                  # host: client id -> how it went, for the log (left_how)
+var _heard := {}                 # host: client id -> when it last said anything (msec)
+var ended := ""                  # why it ended, in words for the player ("" = nothing to add)
 
 func _log_end(ev: Array) -> void:
 	var now := Time.get_ticks_msec()
-	push_warning("[relay] %s %s: %s, room %s, %d player(s), connected %d s, heard %d ms before" % [
+	var quiet := _line.quiet_ms()
+	ended = _why_ended(ev[0], quiet)
+	push_warning("[relay] %s %s: %s, room %s, %d player(s), connected %d s, quiet for %d ms before, %d failed send(s), longest standstill %.1f s (%d s ago): %s" % [
 			ev[0], str(ev.slice(1)), "hosting" if _server else "joined", room_code, _clients.size(),
-			(now - _opened_at) / 1000, now - _last_heard])
+			(now - _opened_at) / 1000, quiet, int(_line.client.get("send_errors")), _line.stood_ms / 1000.0,
+			(now - _line.stood_at) / 1000, ended if ended != "" else "-"])
+
+
+# The relay hangs up on a joined player for one reason only: the host's own connection to it has ended (or the relay
+# itself is shut down). A line that died is noticed by our own end, after a long quiet.
+func _why_ended(what: String, quiet: int) -> String:
+	if what != "closed":
+		return ""
+	if _goodbye:
+		return "The host left the game."
+	if quiet >= QUIET_IS_LOST_MS:
+		return "The connection was lost: nothing came through for %d seconds. (The internet at one end, or the relay server.) You can join again with the same code." % roundi(quiet / 1000.0)
+	if _server:
+		return "The relay server closed the room."
+	return "The host's connection was lost, so the game ended."
+
+
+# Host: how a player who is gone went ("left", or "connection lost, ..."). For the log.
+func left_how(id: int) -> String:
+	return str(_left.get(id, "?"))
+
+
+# How long nothing at all has come in (msec): the screen can say so before the line is given up on.
+func quiet_ms() -> int:
+	return _line.quiet_ms() if _status == CONNECTION_CONNECTED else 0
 
 
 func _poll() -> void:
 	if _status == CONNECTION_DISCONNECTED:
 		return
-	var evs: Array = _held
-	_held = []
-	evs.append_array(_relay.poll())
-	if not evs.is_empty():
-		_last_heard = Time.get_ticks_msec()
+	var stood := _line.stood_ms
+	var evs := _line.read()
+	if _line.stood_ms > maxi(stood, 3000):
+		push_warning("[relay] this game stood still for %.1f s (the line to the relay was kept going)" % (_line.stood_ms / 1000.0))
 	for ev: Array in evs:
 		if ev[0] in ["refused", "failed", "closed"]:
 			_log_end(ev)
@@ -120,10 +150,14 @@ func _poll() -> void:
 					_kicked[ev[1]] = true
 				else:
 					_clients[ev[1]] = true
+					_heard[ev[1]] = Time.get_ticks_msec()
 					peer_connected.emit(ev[1])
 			"peer_out":
 				_kicked.erase(ev[1])
 				_rtt.erase(ev[1])
+				if not _left.has(ev[1]):
+					_left[ev[1]] = "connection lost, last heard %.1f s before" % ((Time.get_ticks_msec() - int(_heard.get(ev[1], 0))) / 1000.0)
+				_heard.erase(ev[1])
 				if _clients.erase(ev[1]):
 					peer_disconnected.emit(ev[1])
 			"data":
@@ -139,14 +173,16 @@ func _poll() -> void:
 		p.encode_u32(1, _last_ping)
 		for id in (_clients.keys() if _server else [1]):
 			_send_raw(id, p, 1, 0)
-	_relay.flush()
+	_line.flush()
 
 
 func _receive(from: int, bytes: PackedByteArray, channel: int) -> void:
 	if bytes.is_empty() or _kicked.has(from):
 		return
-	if _server and not _clients.has(from):
-		return
+	if _server:
+		if not _clients.has(from):
+			return
+		_heard[from] = Time.get_ticks_msec()
 	match bytes[0]:
 		GAME:
 			if bytes.size() >= 2 and _status == CONNECTION_CONNECTED:
@@ -162,6 +198,11 @@ func _receive(from: int, bytes: PackedByteArray, channel: int) -> void:
 			if not _server:
 				refusal = "The host removed you from the game."
 				_shut_down()
+		LEFT:
+			if _server:
+				_left[from] = "left"
+			else:
+				_goodbye = true
 
 
 func _get_available_packet_count() -> int:
@@ -198,7 +239,9 @@ func _put_packet_script(buffer: PackedByteArray) -> Error:
 	var flags := ENetPacketPeer.FLAG_RELIABLE
 	if _mode == TRANSFER_MODE_UNRELIABLE_ORDERED:
 		ch = 1
-		flags = 0
+		# (over about 1.3 KB, positions for nine players or more, ENet cuts a packet up, and sends the pieces RELIABLY
+		# unless told otherwise: one lost piece held up every position after it)
+		flags = ENetPacketPeer.FLAG_UNRELIABLE_FRAGMENT
 	elif _mode == TRANSFER_MODE_UNRELIABLE:
 		ch = 2
 		flags = ENetPacketPeer.FLAG_UNSEQUENCED
@@ -220,7 +263,7 @@ func _put_packet_script(buffer: PackedByteArray) -> Error:
 # The host always names one player. (The relay's own "to everyone" would also
 # reach kicked players and anyone the relay let in before we heard about them.)
 func _send_raw(to: int, p: PackedByteArray, channel: int, flags: int = ENetPacketPeer.FLAG_RELIABLE) -> void:
-	_relay.send(to, p, channel, flags)
+	_line.send(to, p, channel, flags)
 
 
 func _get_max_packet_size() -> int:
@@ -252,7 +295,7 @@ func _is_server() -> bool:
 
 
 func _get_unique_id() -> int:
-	return 1 if _server else maxi(_relay.my_id, 0)
+	return 1 if _server else maxi(_line.client.my_id, 0)
 
 
 func _get_connection_status() -> ConnectionStatus:
@@ -279,19 +322,31 @@ func _disconnect_peer(peer: int, _force: bool) -> void:
 	_send_raw(peer, PackedByteArray([BYE]), 0)
 	_clients.erase(peer)
 	_kicked[peer] = true
+	_left[peer] = "removed"
 	_rtt.erase(peer)
 	peer_disconnected.emit(peer)
 
 
+# Leaving on purpose: say so first (the relay passes it on before it tells anyone we've gone).
 func _close() -> void:
-	_relay.close()
+	var hearers: Array = _clients.keys() if _server else [1]
+	var tell := _status == CONNECTION_CONNECTED and not hearers.is_empty()
+	if tell:
+		for id in hearers:
+			_send_raw(id, PackedByteArray([LEFT]), 0)
+	_line.close(tell)
 	_shut_down()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and _line != null:
+		_line.stop()   # (never left running behind a peer that's gone)
 
 
 func _shut_down() -> void:
 	if _status == CONNECTION_DISCONNECTED:
 		return
-	_relay.close()
+	_line.close()
 	_status = CONNECTION_DISCONNECTED
 	_inbox.clear()
 	for id in _clients:

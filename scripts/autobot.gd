@@ -31,6 +31,8 @@ var _role_time := 0.0
 var _rounds_started := 0
 var _quitting := false
 var _logged_end := false
+var _was_online := false
+var _worn_time := 0.0         # in this round (--swap-look)
 var _misses := 0               # throws since our last confirmed hit
 var _connected := false
 var _loadout_sent := false
@@ -93,6 +95,14 @@ func _physics_process(delta: float) -> void:
 		if _watch:
 			_watch.report()
 		get_tree().create_timer(2.0).timeout.connect(main.close_game)
+	# (The connection ended with no round over seen: nothing is coming any more. A bot used to sit in the menu then till
+	# the test's time ran out: every "hung" multiplayer run up to Dec 20 was this, after a drop or a too-late join.)
+	if main.mode == "online":
+		_was_online = true
+	elif _was_online and main.mode == "menu" and options.has("quit-after-round") and not _quitting:
+		_quitting = true
+		log_line("back at the menu before a round was over: " + main.menu_status.text.replace("\n", " "))
+		get_tree().create_timer(1.0).timeout.connect(main.close_game)
 	# Log every side switch, even one that happens as the round ends.
 	if main.mode == "online" and main.state != main.State.LOBBY and main.role != _last_role:
 		_last_role = main.role

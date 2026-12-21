@@ -970,7 +970,10 @@ static func _build(role: String, outfit: Dictionary, height: float) -> Node3D:
 		var sc: Script = load("res://scripts/skin_cycle.gd")   # (moving skins, Dec 15: a STILL head in its own colour, the rest set moving)
 		# (Dec 16: a full set's aura, set_auras.gd, and the Infernal Dragon's fire breath, dragon_breath.gd: from the
 		# outfit alone, nothing sent)
-		var built: Node3D = load("res://scripts/set_auras.gd").dress(sc.dress(_build_tall(rig, base, sk, role, sc.fit(outfit)), str(outfit["skin"])), outfit, role)
+		var bare := _build_tall(rig, base, sk, role, sc.fit(outfit))
+		if bare == null:
+			return null   # (stopped part way: yield_build)
+		var built: Node3D = load("res://scripts/set_auras.gd").dress(sc.dress(bare, str(outfit["skin"])), outfit, role)
 		return load("res://scripts/dragon_breath.gd").dress(built, outfit, role)
 	var head: String = outfit["head"]
 	var upper: String = outfit["upper"]
@@ -1110,6 +1113,11 @@ static func _crown_owner(kind: String, role: String):
 
 # A tall character (scripts/tall/): the KayKit skeleton made tall (TallRig), each slot's piece from its own character
 # (clean_outfit has made them fit one figure), the head's crown, the upper body's wings, the legs' crouch.
+# (`yield_build`: set by body_builder.gd only while it builds a look nobody is waiting for. Asked before each piece:
+# true = stop here, there is something better to do. The pieces already built are kept on disk, so nothing is wasted.)
+static var yield_build := Callable()
+
+
 static func _build_tall(rig: Node3D, base: Node3D, sk: Skeleton3D, role: String, outfit: Dictionary) -> Node3D:
 	TallRig.apply(base, TallRig.WOMAN_IN if body_kind(str(outfit["head"])) == "woman" else 0.0)
 	base.scale *= TALL_SIZE
@@ -1123,6 +1131,9 @@ static func _build_tall(rig: Node3D, base: Node3D, sk: Skeleton3D, role: String,
 	# (pieces of different characters in their own skin tones would part at the neck and wrists: the head's for all)
 	var natural := skin_col if skin_col != "" else _natural_skin(s)
 	for slot in BODY_SLOTS:
+		if yield_build.is_valid() and yield_build.call():
+			rig.free()
+			return null
 		PieceCache.add(ps[slot], sk, slot, role, skin_col if ps[slot] == s else natural)
 	_move_legs(sk, role, str(outfit["upper"]), str(outfit["lower"]), skin_col if ps["lower"] == s else natural)
 	_ensure_sway(sk, [ps["upper"], ps["lower"]])

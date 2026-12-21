@@ -1,0 +1,207 @@
+# The game's line to the relay server, kept going while the game itself stands still (Dec 20; Ted: "We still have a lot
+# of dropped players").
+#
+# Why players were dropped: the connection was only looked after between two frames. A game that stood still for some
+# seconds (building a big map the first time, the graphics card compiling its shaders for the first picture of it) said
+# nothing meanwhile, and the relay gives up on a silent player after 5-8 s. The player's own game noticed a few seconds
+# after it came back. Shown by tests/test_relay_drop.gd: a 12 s standstill always ended the connection.
+#
+# So a small thread looks after the line whenever the main thread hasn't for COVER_AFTER_MS: it answers the relay and
+# puts what comes in on a list, in order. Nothing is acted on there: the main thread reads the list at its next poll,
+# exactly as if it had all just arrived, so nothing in the game depends on when the thread ran.
+# A game that stands still for GIVE_UP_MS has hung: the thread stops covering and the relay lets it go.
+extends RefCounted
+
+const RP = preload("res://relay/relay_protocol.gd")
+const RelayClient = preload("res://relay/relay_client.gd")
+
+const COVER_AFTER_MS := 60
+const THREAD_NAP_MS := 15
+const GIVE_UP_MS := 150000
+# How long our own end waits for an answer before it calls the line dead (ENet's own: 5 s at least, usually 6-8).
+# (The relay has its own patience; that one is set on the relay.)
+const DROP_AFTER_MS := 20000
+const DROP_AFTER_MAX_MS := 30000
+# Positions sent while the game stood still are old news: past this many waiting, only the newest are kept.
+# (Never the reliable messages, channel 0: those are all kept, in order. And never at the host: it checks every step a
+# player took, so with some of them missing an honest player's next one looked like a cheat's leap.)
+const MAX_LOOSE := 400
+const KEEP_LOOSE := 120
+
+
+# Drew's client as it is, with two differences (his files in relay/ are never edited here): it waits longer for an
+# answer, and a packet Windows refuses to send is a lost packet, not a lost connection (his PR 1 does the same; every
+# drop logged Dec 18-20 while building alone was one of those: "Sending failed!", then closed at once).
+class Client extends RelayClient:
+	var send_errors := 0
+
+	func _connect(address: String, port: int, channel_count: int) -> Error:
+		var err := super(address, port, channel_count)
+		if err == OK:
+			_server.set_timeout(32, DROP_AFTER_MS, DROP_AFTER_MAX_MS)
+		return err
+
+	func poll() -> Array:
+		if _conn == null or _closed:
+			return []
+		var ev: Array = _service()
+		while ev[0] != ENetConnection.EVENT_NONE and not _closed:
+			match ev[0]:
+				ENetConnection.EVENT_CONNECT:
+					_server.send(0, _hello, ENetPacketPeer.FLAG_RELIABLE)
+				ENetConnection.EVENT_RECEIVE:
+					_receive(_server.get_packet(), ev[3])
+				ENetConnection.EVENT_DISCONNECT:
+					_end("closed" if _linked else "failed")
+				ENetConnection.EVENT_ERROR:
+					send_errors += 1
+					if _server.is_active() and _server.get_state() != ENetPacketPeer.STATE_DISCONNECTED:
+						break   # (try again at the next poll; if it goes on, the timeout above ends it)
+					_end("closed" if _linked else "failed")
+			if not _closed:
+				ev = _service()
+		if not _closed and not _linked and Time.get_ticks_msec() - _started_ms > CONNECT_TIMEOUT_MS:
+			_end("failed")
+		var out := _events
+		_events = []
+		return out
+
+	# Hang up once everything said has been heard at the other end. (Hanging up at once could wipe the last words: the
+	# relay forgets what it hasn't read yet from somebody who has gone, and "I'm leaving" was lost half the time.)
+	func close_after(ms: int) -> void:
+		if is_linked() and _server.is_active():
+			_server.peer_disconnect_later()
+			var end := Time.get_ticks_msec() + ms
+			while Time.get_ticks_msec() < end:
+				var ev: Array = _service()
+				if ev[0] == ENetConnection.EVENT_DISCONNECT:
+					break
+				if ev[0] == ENetConnection.EVENT_RECEIVE:
+					_server.get_packet()   # (too late to matter)
+				else:
+					OS.delay_msec(2)
+		close()
+
+	func _service() -> Array:   # (on its own so a test can make it fail)
+		return _conn.service(0)
+
+
+var client: RelayClient = Client.new()
+var heard_ms := 0            # when anything last came in (from the relay or through it)
+var stood_ms := 0            # the main thread's longest standstill so far...
+var stood_at := 0            # ...and when it ended
+
+var _mx := Mutex.new()       # guards everything here: held for one poll or one send, never longer
+var _held: Array = []        # events not read yet
+var _loose := 0              # ...how many of them are unreliable ones
+var _main_ms := 0            # when the main thread last came by
+var _thread: Thread
+var _stop := false
+
+
+# Call after the client has started connecting. (`thread` false: a test of what happens without it.)
+func start(thread := true) -> void:
+	_main_ms = Time.get_ticks_msec()
+	heard_ms = _main_ms
+	if thread:
+		_thread = Thread.new()
+		_thread.start(_cover.bind(self))
+
+
+# Always called before the line is let go of (relay_peer.gd): a thread must not outlive the game.
+func stop() -> void:
+	if _thread == null:
+		return
+	_mx.lock()
+	_stop = true
+	_mx.unlock()
+	if _thread.is_started():
+		_thread.wait_to_finish()   # (THREAD_NAP_MS at most)
+	_thread = null
+
+
+static func _cover(line) -> void:
+	while true:
+		OS.delay_msec(THREAD_NAP_MS)
+		line._mx.lock()
+		var over: bool = line._stop
+		var gap: int = Time.get_ticks_msec() - line._main_ms
+		if not over and gap > COVER_AFTER_MS and gap < GIVE_UP_MS:
+			line._take()
+		line._mx.unlock()
+		if over:
+			return
+
+
+# The main thread: everything that has come in since the last call, in order.
+func read() -> Array:
+	_mx.lock()
+	_seen()
+	_take()
+	var out := _held
+	_held = []
+	_loose = 0
+	_mx.unlock()
+	return out
+
+
+# The main thread, in the middle of something long: the line is looked after, nothing is handed over yet.
+func keep_alive() -> void:
+	_mx.lock()
+	_seen()
+	_take()
+	_mx.unlock()
+
+
+func send(to: int, p: PackedByteArray, channel: int, flags: int) -> void:
+	_mx.lock()
+	client.send(to, p, channel, flags)
+	_mx.unlock()
+
+
+func flush() -> void:
+	_mx.lock()
+	client.flush()
+	_mx.unlock()
+
+
+# (`words`: something was just said that has to get through first)
+const LAST_WORDS_MS := 1200
+
+func close(words := false) -> void:
+	stop()
+	if words and client is Client:
+		client.close_after(LAST_WORDS_MS)
+	else:
+		client.close()
+
+
+# How long nothing has come in (msec).
+func quiet_ms() -> int:
+	return Time.get_ticks_msec() - heard_ms
+
+
+func _seen() -> void:
+	var now := Time.get_ticks_msec()
+	if now - _main_ms >= stood_ms:
+		stood_ms = now - _main_ms
+		stood_at = now
+	_main_ms = now
+
+
+func _take() -> void:
+	for ev: Array in client.poll():
+		if not ev[0] in ["failed", "closed"]:   # (its ending isn't hearing from it)
+			heard_ms = Time.get_ticks_msec()
+		_held.append(ev)
+		if ev[0] == "data" and ev[3] != 0:
+			_loose += 1
+	client.flush()
+	if _loose > MAX_LOOSE and not client.is_host:
+		var kept := []
+		for ev: Array in _held:
+			if ev[0] == "data" and ev[3] != 0 and _loose > KEEP_LOOSE:
+				_loose -= 1
+			else:
+				kept.append(ev)
+		_held = kept

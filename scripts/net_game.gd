@@ -91,6 +91,7 @@ func host(port: int, player_name: String) -> Error:
 		return err
 	multiplayer.multiplayer_peer = peer
 	is_host = true
+	multiplayer.peer_connected.connect(_patient)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	peers[1] = _new_record(_clean_name(player_name))
 	peers[1]["outfits"] = _clean_outfits(main.outfits)
@@ -105,6 +106,7 @@ func join(address: String, port: int, player_name: String) -> Error:
 		return err
 	multiplayer.multiplayer_peer = peer
 	_client_signals(player_name, "Couldn't connect. Check the address, and that the host's port is open.")
+	multiplayer.connected_to_server.connect(_patient.bind(1))
 	return OK
 
 
@@ -150,7 +152,28 @@ func _client_signals(player_name: String, cant_connect: String) -> void:
 static func _relay_trouble(peer, fallback: String) -> String:
 	if peer is RelayPeer and peer.refusal != "":
 		return peer.refusal
+	if peer is RelayPeer and peer.ended != "":   # (what really ended it, not a guess: Dec 20)
+		return peer.ended
 	return fallback
+
+
+# Playing without the relay (by address): each end waits this long for the other before calling the line dead. (ENet's
+# own is 5-8 s, less than a big map takes to build the first time; the relay's line has its own way: relay_line.gd.)
+const DIRECT_DROP_MS := 30000
+
+
+func _patient(id: int) -> void:
+	var enet := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	var p: ENetPacketPeer = enet.get_peer(id) if enet != null else null
+	if p != null:
+		p.set_timeout(32, DIRECT_DROP_MS, DIRECT_DROP_MS * 2)
+
+
+# The game is closing (or this went without leave()): say goodbye, so the others are told we left and nobody waits for us.
+func _exit_tree() -> void:
+	var peer = multiplayer.multiplayer_peer if is_inside_tree() else null
+	if peer is RelayPeer and peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+		peer.close()
 
 
 func using_relay() -> bool:
@@ -260,12 +283,20 @@ func c_hello(player_name: String, version: int, angel_skills: Array, demon_skill
 func _on_peer_disconnected(id: int) -> void:
 	if not peers.has(id):
 		return
+	if multiplayer.multiplayer_peer == null or multiplayer.multiplayer_peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
+		peers.erase(id)
+		return   # (it's our own line that has ended: everyone goes at once, and there's nobody to tell)
 	var rec: Dictionary = peers[id]
 	peers.erase(id)
 	build_claims.erase(id)
 	build_cams.erase(id)
 	build_can.erase(id)
-	print("[host] %s left" % rec["name"])
+	var how := ""
+	if multiplayer.multiplayer_peer is RelayPeer:
+		how = multiplayer.multiplayer_peer.left_how(id)
+	print("[host] %s left%s" % [rec["name"], "" if how in ["", "left", "?"] else " (%s)" % how])
+	if how.begins_with("connection lost"):
+		push_warning("[net] a player's connection was lost (%s) in the %s phase" % [how, phase])   # (a warning: the log is written out at once)
 	_solo_waiting.erase(id)
 	if rec["in_round"]:
 		_minion_gone(id, true)   # (it used to wander on, ownerless, until its time ran out)
@@ -336,7 +367,7 @@ func _check_idle() -> void:
 	var t := now()
 	for id in _client_ids():
 		var rec: Dictionary = peers[id]
-		if rec["role"] == "demon":
+		if rec["role"] == "demon" or rec.get("loading", false):   # (still building the map: they can't move yet)
 			rec["active_at"] = t   # demons can sit still as long as they like (see below)
 			continue
 		if rec["in_round"] and t - rec.get("active_at", t) > idle_limit:
@@ -423,8 +454,63 @@ func can_start() -> bool:
 	return is_host and phase == "lobby" and peers.size() >= 1   # (on your own too: Ted, Nov 26)
 
 
+# A round used to start while a player's game was still building the map (a minute or more the first time on a slow PC):
+# their body stood there as an easy catch, and in the Dec 19 playtest most drops came right then. Now it waits for them,
+# LOADERS_WAIT at most; Start pressed again goes ahead without waiting (they join in when they're done, as before).
+const LOADERS_WAIT := 60.0
+var _start_by := 0.0             # a round is waiting for players still loading: it starts by then (0 = none waiting)
+
+
+func _loaders() -> int:
+	var n := 0
+	for id in _client_ids():
+		if peers[id].get("loading", false):
+			n += 1
+	return n
+
+
+func _hold_for_loaders() -> bool:
+	if _start_by > 0.0:
+		_start_by = 0.0
+		return false   # (pressed again, or it has waited long enough)
+	for id in _client_ids():
+		send_map(id)
+	var n := _loaders()
+	if n == 0:
+		return false
+	_start_by = now() + LOADERS_WAIT
+	print("[host] waiting for %d player(s) still loading the map" % n)
+	main.online_loaders(n)
+	return true
+
+
+func _tick_loaders() -> void:
+	if _start_by <= 0.0:
+		return
+	if phase != "lobby":
+		_start_by = 0.0
+		return
+	var n := _loaders()
+	if n == 0 or now() >= _start_by:
+		_start_by = maxf(_start_by, 0.001)
+		start_round()
+	else:
+		main.online_loaders(n)
+
+
+# A joined game has the map built and has drawn it.
+@rpc("any_peer", "call_remote", "reliable")
+func c_map_ready() -> void:
+	var id := multiplayer.get_remote_sender_id()
+	if is_host and peers.has(id) and peers[id].get("loading", false):
+		peers[id]["loading"] = false
+		print("[host] %s has the map (%.1f s)" % [peers[id]["name"], now() - float(peers[id].get("loading_since", now()))])
+
+
 func start_round() -> void:
 	if not can_start():
+		return
+	if not test_round and _hold_for_loaders():
 		return
 	round_seed = randi()
 	GameRules.current = main.active_rules()
@@ -705,6 +791,8 @@ func send_map(id: int) -> void:
 	if peers[id].get("has_map", "") == print_now:
 		return
 	peers[id]["has_map"] = print_now
+	peers[id]["loading"] = true
+	peers[id]["loading_since"] = now()
 	s_map.rpc_id(id, pack_map(MapData.to_text(main.map_data)))
 
 
@@ -721,9 +809,20 @@ func s_map(packed: Array) -> void:
 	if m.is_empty():
 		push_warning("The host's map couldn't be read.")
 		return
+	var t := Time.get_ticks_msec()
 	if main.map_pending() or MapData.fingerprint(m) != MapData.fingerprint(main.map_data):   # (pending: only part built)
 		main.load_map(m)
-	print("[net] map: %s" % m["name"])
+	print("[net] map: %s (%.1f s)" % [m["name"], (Time.get_ticks_msec() - t) / 1000.0])
+	_say_map_ready()
+
+
+# (after its first pictures: the graphics card compiles what the map needs then, which can stand the game still too)
+func _say_map_ready() -> void:
+	for i in 3:
+		await get_tree().process_frame
+	if is_inside_tree() and multiplayer.multiplayer_peer != null \
+			and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+		c_map_ready.rpc_id(1)
 
 
 # A map's text squeezed for sending (Dec 9: a big map went as plain text, close to the relay's 256 KB a packet):
@@ -1044,6 +1143,21 @@ func _process(delta: float) -> void:
 		return
 	if is_host:
 		_host_tick(delta)
+	else:
+		_tick_quiet()
+
+
+# Nothing at all has come from the host for a while (their game or somebody's internet stands still): said on screen,
+# so it doesn't look like our own game has broken. The line is kept until relay_line.gd's DROP_AFTER_MS.
+const QUIET_SAY_MS := 4000
+var _quiet_said := 0
+
+func _tick_quiet() -> void:
+	var peer = multiplayer.multiplayer_peer
+	if not peer is RelayPeer or peer.quiet_ms() < QUIET_SAY_MS or Time.get_ticks_msec() - _quiet_said < 1000:
+		return
+	_quiet_said = Time.get_ticks_msec()
+	main.online_quiet(peer.quiet_ms() / 1000)
 
 
 # Positions go out on the physics steps, every so many (Ted, Dec 17, the skipping fall): sent from _process they
@@ -1086,6 +1200,7 @@ func _host_tick(delta: float) -> void:
 					start_building()
 	if phase == "building":
 		_build_tick(delta)
+	_tick_loaders()
 	_check_idle()
 	# Host's own player into the shared state.
 	var me: Dictionary = peers[1]

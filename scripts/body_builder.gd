@@ -33,6 +33,12 @@ static var _drawn_read := false
 # once per set of skins' sources (PieceCache.is_warm), so after the first start (and after an update, the skins it
 # changed) this costs nothing.
 static var _warm := []
+# ...and never while a round is being played (Dec 20: a playtest laptop spent whole rounds on them, 5 to 84 s a look, with
+# the bodies of the players in that round waiting behind). main.gd says so (set_round); one part way is dropped at its
+# next piece, there and when a look somebody waits for comes in, and picked up again later from the pieces it had done.
+static var _in_round := false
+static var _gave_way := false     # (the worker's own: the last one was dropped part way)
+static var _warm_said := {}       # looks named in the log so far (one line each: every skin of your own look is a look)
 # First draws (Dec 10, T23, measured on Ted's RTX 4090): after the pieces come off disk a body builds in 0.1-0.4 s, but
 # the first frame that draws a look this PC has never drawn froze for 1.0-1.8 s (6-16 pipelines compiled at draw time,
 # ~100 ms each; Godot didn't compile them ahead in the background, out of view or not). Godot keeps every pipeline it
@@ -315,7 +321,7 @@ static func _run() -> void:
 		if job == null and not _jobs.is_empty():
 			job = _jobs.pop_front()
 		var warm_one = null
-		if job == null and not _warm.is_empty() and _predraw.size() < PREDRAW_MAX:
+		if job == null and not _in_round and not _warm.is_empty() and _predraw.size() < PREDRAW_MAX:
 			warm_one = _warm.pop_front()
 		_building = job[0] if job != null else ("(warm)" if warm_one != null else "")
 		_mx.unlock()
@@ -375,6 +381,29 @@ static func warm(list: Array, height: float) -> void:
 		_sem.post()
 
 
+# A round is being played (main.gd, every frame): the looks built for later wait till it's over.
+static func set_round(on: bool) -> void:
+	if on == _in_round:
+		return
+	_mx.lock()
+	_in_round = on
+	var n := 0 if on else _warm.size()
+	_mx.unlock()
+	if _sem != null:
+		for i in n:
+			_sem.post()   # (the worker used up theirs finding nothing it might do)
+
+
+# The worker, between two pieces of a look nobody waits for: is there something better to do?
+static func _better_to_do() -> bool:
+	_mx.lock()
+	var out := _in_round or _stop or _jobs.any(func(j): return j[4])
+	_mx.unlock()
+	if out:
+		_gave_way = true
+	return out
+
+
 static func _warm_up(w: Array) -> void:
 	var PieceCache = Characters.PieceCache
 	_mx.lock()
@@ -383,7 +412,16 @@ static func _warm_up(w: Array) -> void:
 	if done:
 		return
 	var t := Time.get_ticks_usec()
+	_gave_way = false
+	Characters.yield_build = _better_to_do
 	var rig := Characters.build_unready(w[0], w[1], w[2])
+	Characters.yield_build = Callable()
+	if rig == null and _gave_way:
+		_mx.lock()
+		_warm.push_front(w)
+		_mx.unlock()
+		_sem.post()
+		return
 	if rig != null:
 		rig.set_meta("bb_draws", draws(rig))
 		_mx.lock()
@@ -395,7 +433,12 @@ static func _warm_up(w: Array) -> void:
 		_mx.unlock()
 	var ms := (Time.get_ticks_usec() - t) / 1000.0
 	if ms > 150.0:
-		print("[bodies] kept the pieces of %s %s (%.0f ms, in the background)" % [w[0], w[1].get("head", "?"), ms])
+		# (one line a character: the last 40 looks on the list are your own two in every skin, and the same name 14 and
+		# 26 times running looked like a worker that never finished: the Dec 19 logs)
+		var who := "%s %s" % [w[0], w[1].get("head", "?")]
+		if not _warm_said.has(who):
+			_warm_said[who] = true
+			print("[bodies] kept the pieces of %s (%.0f ms, in the background)" % [who, ms])
 
 
 # Every frame on the main thread: finished bodies handed to the rigs waiting for them (a new look once settled).
