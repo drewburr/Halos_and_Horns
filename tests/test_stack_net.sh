@@ -6,6 +6,8 @@
 # props ended up (--report-props), and they are compared.
 #
 # Usage: GODOT=/path/to/godot tests/test_stack_net.sh        (PORT=7777; RELAY=1: through a relay server on this computer)
+# (bodies built in the background, as in the real game: without it a headless game stands still for seconds on each new look)
+export HH_ASYNC_BODIES=1
 set -u
 GODOT="${GODOT:-godot}"
 OUT="$(mktemp -d)"

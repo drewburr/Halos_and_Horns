@@ -1,5 +1,7 @@
 #!/bin/bash
 # Demons can sit still forever, but every 30 s (Custom rules: still_taunt) without moving during the hunt they taunt anyway.
+# (bodies built in the background, as in the real game: without it a headless game stands still for seconds on each new look)
+export HH_ASYNC_BODIES=1
 GODOT=${GODOT:-godot}
 cd "$(dirname "$0")/.."
 OUT=$(mktemp -d)

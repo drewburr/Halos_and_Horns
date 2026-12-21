@@ -11,6 +11,8 @@
 # Before the fix (Dec 17) every fall was 26-59 cm off at its worst (rms 9-16); after, 1-2 cm, with the odd 5-7 cm
 # frame on a busy PC (up to 14 cm seen while other suites ran; usually the first fall, while the clocks are still
 # being matched): hence the limits. The rms is the sure sign: 9-16 cm before, under 2 after.
+# (bodies built in the background, as in the real game: without it a headless game stands still for seconds on each new look)
+export HH_ASYNC_BODIES=1
 set -u
 GODOT="${GODOT:-godot}"
 OUT="$(mktemp -d)"

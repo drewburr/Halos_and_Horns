@@ -1,6 +1,8 @@
 #!/bin/bash
 # Building together: a host and two joiners in Creative on one map, one of them cheating
 # (see tests/build_bot.gd). Everyone must end up with the same map, the junk refused.
+# (bodies built in the background, as in the real game: without it a headless game stands still for seconds on each new look)
+export HH_ASYNC_BODIES=1
 GODOT=${GODOT:-godot}
 cd "$(dirname "$0")/.."
 OUT=$(mktemp -d)
