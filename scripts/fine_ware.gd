@@ -445,9 +445,9 @@ static func bar(k: Dictionary, sts: Array, side := Vector3.RIGHT, polish := 1.0,
 			FK.tri(st, tip, rows[e][j], rows[e][j + 1], o)
 
 
-# The handle all of them share, from the origin up y to y1: waisted, a rounded end with a raised thread and a little halo struck in it.
-static func _handle(k: Dictionary, y1: float, w := 0.042) -> void:
-	bar(k, [[Vector3(0, 0.0, 0.006), w * 0.3, 0.004], [Vector3(0, 0.014, 0.004), w * 0.78, 0.0085], [Vector3(0, 0.055, 0.0), w, 0.011], [Vector3(0, 0.15, -0.002), w * 0.9, 0.0115], [Vector3(0, y1 * 0.55, 0.0), w * 0.5, 0.0095], [Vector3(0, y1 * 0.8, 0.002), w * 0.37, 0.0085], [Vector3(0, y1, 0.0), w * 0.36, 0.008]])
+# The handle all of them share, from the origin up y to y1, and on through `neck` (more stations of bar()) without a seam: waisted, a rounded end with a raised thread and a little halo struck in it.
+static func _handle(k: Dictionary, y1: float, w := 0.042, neck := [], n := 14) -> void:
+	bar(k, [[Vector3(0, 0.0, 0.006), w * 0.3, 0.004], [Vector3(0, 0.014, 0.004), w * 0.78, 0.0085], [Vector3(0, 0.055, 0.0), w, 0.011], [Vector3(0, 0.15, -0.002), w * 0.9, 0.0115], [Vector3(0, y1 * 0.55, 0.0), w * 0.5, 0.0095], [Vector3(0, y1 * 0.8, 0.002), w * 0.37, 0.0085], [Vector3(0, y1, 0.0), w * 0.36, 0.008]] + neck, Vector3.RIGHT, 1.0, 4, n)
 	var thread := []
 	for i in 25:
 		var a := TAU * i / 24.0
@@ -461,11 +461,10 @@ static func _handle(k: Dictionary, y1: float, w := 0.042) -> void:
 
 
 static func fork(k: Dictionary, L := 1.0) -> void:
-	_handle(k, L * 0.56)
-	bar(k, [[Vector3(0, L * 0.55, 0.0), 0.0152, 0.008], [Vector3(0, L * 0.61, 0.012), 0.0165, 0.0085], [Vector3(0, L * 0.655, 0.03), 0.034, 0.008], [Vector3(0, L * 0.7, 0.037), 0.062, 0.007], [Vector3(0, L * 0.745, 0.034), 0.0675, 0.0062], [Vector3(0, L * 0.77, 0.03), 0.0665, 0.005]], Vector3.RIGHT, 1.0, 4, 18)
+	_handle(k, L * 0.55, 0.042, [[Vector3(0, L * 0.61, 0.012), 0.0165, 0.0085], [Vector3(0, L * 0.655, 0.03), 0.034, 0.008], [Vector3(0, L * 0.7, 0.037), 0.062, 0.007], [Vector3(0, L * 0.745, 0.034), 0.0675, 0.0062], [Vector3(0, L * 0.77, 0.03), 0.0665, 0.005]], 18)
 	for j in 4:
 		var x := (j - 1.5) * 0.0368
-		bar(k, [[Vector3(x, L * 0.752, 0.032), 0.0122, 0.0056], [Vector3(x, L * 0.8, 0.0245), 0.0118, 0.0058], [Vector3(x, L * 0.88, 0.0175), 0.0105, 0.0055], [Vector3(x, L * 0.95, 0.021), 0.008, 0.0045], [Vector3(x, L * 0.988, 0.0285), 0.0045, 0.003], [Vector3(x, L, 0.032), 0.0012, 0.0012]], Vector3.RIGHT, 1.0, 3, 10)
+		bar(k, [[Vector3(x, L * 0.738, 0.0335), 0.0105, 0.0035], [Vector3(x, L * 0.77, 0.0295), 0.0122, 0.0054], [Vector3(x, L * 0.8, 0.0245), 0.0118, 0.0058], [Vector3(x, L * 0.88, 0.0175), 0.0105, 0.0055], [Vector3(x, L * 0.95, 0.021), 0.008, 0.0045], [Vector3(x, L * 0.988, 0.0285), 0.0045, 0.003], [Vector3(x, L, 0.032), 0.0012, 0.0012]], Vector3.RIGHT, 1.0, 3, 10)
 
 
 # A bowl of silver: an oval shell hx by hy (half sizes), deep in the middle, its mouth toward +z at the origin.
@@ -484,8 +483,7 @@ static func _shell(k: Dictionary, at: Vector3, hx: float, hy: float, deep: float
 
 
 static func spoon(k: Dictionary, L := 1.0) -> void:
-	_handle(k, L * 0.6)
-	bar(k, [[Vector3(0, L * 0.59, 0.0), 0.0152, 0.008], [Vector3(0, L * 0.65, 0.014), 0.0155, 0.0078], [Vector3(0, L * 0.7, 0.034), 0.02, 0.0065], [Vector3(0, L * 0.735, 0.043), 0.034, 0.004], [Vector3(0, L * 0.765, 0.0405), 0.03, 0.0015]], Vector3.RIGHT, 1.0, 4, 16)
+	_handle(k, L * 0.59, 0.042, [[Vector3(0, L * 0.65, 0.014), 0.0155, 0.0078], [Vector3(0, L * 0.7, 0.031), 0.02, 0.0065], [Vector3(0, L * 0.735, 0.0375), 0.032, 0.0035], [Vector3(0, L * 0.762, 0.034), 0.024, 0.0015]], 16)
 	_shell(k, Vector3(0, L * 0.862, 0.0455), 0.098, 0.13, 0.044)
 
 
@@ -511,8 +509,7 @@ static func table_knife(k: Dictionary, L := 1.08) -> void:
 
 
 static func spatula(k: Dictionary, L := 1.0) -> void:
-	_handle(k, L * 0.5)
-	bar(k, [[Vector3(0, L * 0.49, 0.0), 0.0152, 0.008], [Vector3(0, L * 0.54, 0.016), 0.0155, 0.008], [Vector3(0, L * 0.585, 0.042), 0.019, 0.0068], [Vector3(0, L * 0.62, 0.051), 0.03, 0.005], [Vector3(0, L * 0.66, 0.0505), 0.034, 0.0025]], Vector3.RIGHT, 1.0, 4, 14)
+	_handle(k, L * 0.49, 0.042, [[Vector3(0, L * 0.54, 0.016), 0.0155, 0.008], [Vector3(0, L * 0.585, 0.042), 0.019, 0.0068], [Vector3(0, L * 0.62, 0.051), 0.03, 0.005], [Vector3(0, L * 0.66, 0.0505), 0.034, 0.0025]])
 	# the blade: a broad leaf, one edge toothed for cutting, three hearts pierced down its middle
 	var out := []
 	for i in 13:   # up the plain side
@@ -597,14 +594,12 @@ static func snowball(k: Dictionary, r: float, drift := true, seed := 0.2) -> voi
 			var rr := r * lerpf(1.03 * out, 0.62, f)
 			var y := r * 0.13 * (1.0 - pow(1.0 - f, 2.4)) * (1.0 + 0.25 * sin(a * 7.0 + f * 5.0)) + r * 0.1 * f * f
 			return [Vector3(cos(a) * rr, y, sin(a) * rr), Color(1, 1, 1), Vector2(float(j) / 60.0, f)], true, seed + 0.3)
-	for i in 4:   # what it picked up as it rolled
+	for i in 5:   # what it picked up as it rolled
 		var d := Vector3(cos(i * 2.1 + seed * 9.0), 0.25 + 0.28 * sin(i * 3.3), sin(i * 2.1 + seed * 9.0)).normalized()
-		var at := d * r * (1.0 + float(lump.call(d)) - 0.004) + Vector3.UP * r * 0.82
+		var at := d * r * (1.0 + float(lump.call(d)) - 0.012) + Vector3.UP * r * 0.82
 		var tang := d.cross(Vector3(sin(i * 4.0), 1.0, cos(i * 7.0))).normalized()
 		if i % 2 == 0:
 			FF.leaf(k, at - tang * r * 0.05, (tang + d * 0.25).normalized(), d, r * 0.17, r * 0.05, Color(0.42, 0.48, 0.2, 0.05), 0.7, 0.3, 0.0, 4, 2, 0.1 * i)
-		else:
-			FK.sweep(FK.s(k, "x_moist"), [at - tang * r * 0.08 - d * r * 0.01, at + d * r * 0.012, at + tang * r * 0.09 + d * r * 0.03], [r * 0.008, r * 0.009, r * 0.004], Color(0.3, 0.2, 0.12, 0.05), 5)
 
 
 # A macaron lying on its back round y: two satin shells, their frilled feet, the filling between.
@@ -668,7 +663,7 @@ static func boulder(k: Dictionary, r := 0.64) -> void:
 		g += 0.006 * sin(d.x * 31.0 + d.z * 17.0) * cos(d.y * 27.0)
 		var p := d * g * r
 		p.y = maxf(p.y, -r * 0.975)
-		return [p + Vector3.UP * r, Color(0.56, 0.54, 0.5), Vector2(float(j) / lon, float(i) / lat)], true, 0.3)
+		return [p + Vector3.UP * r, Color(0.5, 0.48, 0.45), Vector2(float(j) / lon, float(i) / lat)], true, 0.3)
 
 
 # The loose end of a roll lying along x (its middle at y = at.x, z = at.y, r thick): off its front, hanging `drop`, w wide.

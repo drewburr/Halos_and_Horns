@@ -750,6 +750,7 @@ static func _frame(root: Node3D, id: String) -> void:
 const PAINTING := """
 shader_type spatial;
 uniform int scene = 0;
+uniform sampler2D art : filter_linear_mipmap_anisotropic, repeat_disable;   // (the angel: painted by tools/make_angel_painting.gd)
 float h(vec2 p) {
 	vec3 q = fract(vec3(p.xyx) * 0.1031);
 	q += dot(q, q.yzx + 33.33);
@@ -838,8 +839,18 @@ void fragment() {
 		if (length(pp * vec2(1.0, 2.2)) < 0.022) {
 			c = vec3(0.6, 0.4, 0.85);
 		}
+	} else if (scene == 3) {
+		c = texture(art, vec2(uv.x, 1.0 - uv.y)).rgb;
+		// (morning light moving over the canvas; her halo shimmers)
+		float ray = n2(vec2(atan(uv.x - 0.5, uv.y - 0.8) * 5.0 + t * 0.12, t * 0.07));
+		c *= 0.95 + 0.1 * ray;
+		vec2 hv = vec2(uv.x - 0.5, (uv.y - 0.863) * 3.6);
+		float hd = abs(length(hv) - 0.135);
+		float shim = 0.5 + 0.5 * sin(t * 1.7 + atan(hv.y, hv.x) * 3.0);
+		c += vec3(1.0, 0.86, 0.45) * 0.14 * smoothstep(0.16, 0.0, hd) * shim;
+		glow = 0.45 * smoothstep(0.25, 0.5, c.r - c.b) * smoothstep(0.05, 0.02, hd) * (0.6 + 0.4 * shim);
 	} else {
-		bool angel = scene == 3;
+		bool angel = false;
 		c = angel ? mix(vec3(0.45, 0.55, 0.7), vec3(0.72, 0.8, 0.95), fbm(vec2(uv.x * 3.0 + t * 0.04, uv.y * 3.0))) : vec3(0.35, 0.12, 0.1);
 		if (!angel) {
 			float f = fbm(vec2(uv.x * 6.0, uv.y * 3.0 - t * 0.6));
@@ -906,6 +917,7 @@ static func painting_material(scene: String) -> ShaderMaterial:
 		var sm := ShaderMaterial.new()
 		sm.shader = _painting_shader
 		sm.set_shader_parameter("scene", PAINTING_SCENES.get(scene, 0))
+		sm.set_shader_parameter("art", load("res://assets/textures/furniture/angel_portrait.png"))
 		_painting_mats[scene] = sm
 	return _painting_mats[scene]
 

@@ -1082,6 +1082,39 @@ static func _box_of(pts: PackedVector3Array) -> AABB:
 	return AABB(lo, hi - lo)
 
 
+# The eye sockets' rims, eight straight edges in the Den's skull, eased onto a soft rounded square (Ted, Dec 20: "smooth
+# sockets on the skull"): what is inside moves with the rim, the bone round it a little less the further out.
+const SOCKET := [[19.5, 19.5], [45.0, 18.0], [51.5, 11.5], [51.5, -11.0], [45.0, -18.5], [23.0, -17.5], [15.5, -11.5], [14.5, 12.0]]   # (mm: den_skull.gd _face, o1..o8)
+static func _round_sockets(m: Mk) -> void:
+	var c := Vector2(33.0, 0.5)
+	var rim := []
+	for q: Array in SOCKET:
+		rim.append(Vector2(q[0], q[1]) - c)
+	for i in m.v.size():
+		var p := m.v[i] * 1000.0
+		if p.z < 48.0:
+			continue
+		var s := signf(p.x)
+		var q := Vector2(absf(p.x), p.y) - c
+		var d := q.length()
+		if d < 0.5 or d > 34.0:
+			continue
+		var dir := q / d
+		var edge := 0.0
+		for j in 8:
+			var hit = Geometry2D.segment_intersects_segment(Vector2.ZERO, dir * 60.0, rim[j], rim[(j + 1) % 8])
+			if hit != null:
+				edge = (hit as Vector2).length()
+		if edge <= 0.0:
+			continue
+		# (the target: a rounded square, its outer lower corner drooping a touch)
+		var a := Vector2(dir.x * 0.985 + dir.y * 0.17, dir.y * 0.985 - dir.x * 0.17)
+		var want := 1.0 / pow(pow(absf(a.x) / 19.3, 2.5) + pow(absf(a.y) / 18.4, 2.5), 0.4)
+		var k := lerpf(1.0, want / edge, 1.0 - smoothstep(1.0, 1.5, d / edge))
+		var np := c + q * k
+		m.v[i] = Vector3(np.x * s, np.y, p.z) * 0.001
+
+
 static func _bone_made(key: String) -> Array:   # [mesh, scale]
 	if _meshes.has(key):
 		return _meshes[key]
@@ -1092,6 +1125,7 @@ static func _bone_made(key: String) -> Array:   # [mesh, scale]
 			m = _den(func(k: Dictionary, K) -> void:
 				DenSkull.skull(k, Transform3D(), 1.0, SKULL_VARIANT))
 	m = _pn(m, PN_SEG[key])
+	_round_sockets(m)
 	var want: Vector3 = BOX[key]
 	var box := _rest(m, bas)
 	if key == "skull_candle":

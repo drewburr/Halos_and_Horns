@@ -32,6 +32,7 @@
 # P.begin / P.into.
 extends RefCounted
 
+const FW = preload("res://scripts/fine_ware.gd")
 const CP = preload("res://scripts/classic_props.gd")
 const RM = preload("res://scripts/refined_models.gd")
 const P = preload("res://scripts/kitchen_parts.gd")
@@ -661,6 +662,8 @@ static func _holy() -> StandardMaterial3D:
 
 
 static func _mat(m: String) -> Material:
+	if FW.FK.owns(m):
+		return FW.FK.material(m)
 	match m.get_slice(":", 0):
 		"wood": return CP._vmat("wood", 0.78)
 		"haft": return _shader_mat("haft", WOOD_SHADER)
@@ -2254,102 +2257,25 @@ static func g_target(k: Dictionary, xf: Transform3D) -> void:
 
 # A catapult's shot: a boulder knocked roughly round, its flats where the mason's hammer took pieces off.
 static func g_boulder(k: Dictionary, xf: Transform3D, r := 0.64) -> void:
-	_in(k, "stone", xf, func(t: SurfaceTool):
-		var cuts := []
-		for i in 16:
-			cuts.append([CP._h(i * 1.7 + 0.2) * 2.0 - 1.0, CP._h(i * 5.3 + 1.1) * TAU, r * (0.86 + 0.1 * CP._h(i * 9.1))])
-		var lat := 16
-		var lon := 28
-		var pt := func(i: int, j: int) -> Vector3:
-			var th := PI * i / lat
-			var a := TAU * (j % lon) / lon
-			var d := Basis(Vector3.RIGHT, 2.0) * Vector3(sin(th) * cos(a), cos(th), sin(th) * sin(a))   # (its poles turned out of sight)
-			var p := d * r * (1.0 + 0.05 * sin(a * 3.0 + th * 4.0) + 0.035 * sin(a * 7.0 - th * 5.0 + 1.3))
-			for c: Array in cuts:
-				var s := sqrt(1.0 - float(c[0]) * float(c[0]))
-				var nn := Vector3(s * cos(float(c[1])), c[0], s * sin(float(c[1])))
-				var over := p.dot(nn) - float(c[2])
-				if over > 0.0:
-					p -= nn * over
-			return p + Vector3(0, r, 0)
-		for i in lat:
-			for j in lon:
-				var v00: Vector3 = pt.call(i, j)
-				var v01: Vector3 = pt.call(i, j + 1)
-				var v10: Vector3 = pt.call(i + 1, j)
-				var v11: Vector3 = pt.call(i + 1, j + 1)
-				var tone := Color(0.56, 0.54, 0.5).lerp(Color(0.4, 0.39, 0.37), CP._h(i * 13.0 + j * 7.0) * 0.8)
-				var out := (v00 + v11) * 0.5 - Vector3(0, r, 0)
-				if i == 0:
-					CP._tri(t, v00, v10, v11, tone, out)
-				elif i == lat - 1:
-					CP._tri(t, v00, v10, v01, tone, out)
-				else:
-					CP._quad(t, v00, v10, v11, v01, tone, out))
+	FW.FK.place(k, xf, func(kk: Dictionary) -> void: FW.boulder(kk, r))
 
 
 # ---------------------------------------------------------------- giant cutlery
+# (Dec 20: polished and brushed silver, fine_ware.gd)
 
-# A table-knife sort of handle from y0 up to its neck at y1: flat, waisted, a rounded end.
-static func _handle(t: SurfaceTool, y1: float, col := SILVER, w := 0.042) -> void:
-	_bar(t, [[Vector3(0, 0.0, 0), 0.0, 0.0], [Vector3(0, 0.012, 0), w * 0.62, 0.008], [Vector3(0, 0.05, 0), w, 0.011], [Vector3(0, 0.16, 0), w * 0.92, 0.011],
-			[Vector3(0, y1 * 0.7, 0), w * 0.48, 0.009], [Vector3(0, y1, 0), w * 0.36, 0.008]], col)
-	# a pressed line round the fat end
-	_bar(t, [[Vector3(0, 0.035, 0.0105), w * 0.7, 0.0015], [Vector3(0, 0.15, 0.0105), w * 0.62, 0.0015]], col.darkened(0.12))
+static func g_fork(k: Dictionary, xf: Transform3D, L := 1.0) -> void: FW.FK.place(k, xf, func(kk: Dictionary) -> void: FW.fork(kk, L))
 
 
-static func g_fork(k: Dictionary, xf: Transform3D, L := 1.0) -> void:
-	_in(k, "silver", xf, func(t: SurfaceTool):
-		_handle(t, L * 0.56)
-		_bar(t, [[Vector3(0, L * 0.56, 0), 0.015, 0.008], [Vector3(0, L * 0.64, 0.03), 0.02, 0.008], [Vector3(0, L * 0.7, 0.036), 0.062, 0.007], [Vector3(0, L * 0.76, 0.03), 0.066, 0.006]], SILVER)
-		for j in 4:
-			var x := (j - 1.5) * 0.037
-			_bar(t, [[Vector3(x, L * 0.75, 0.031), 0.0125, 0.006], [Vector3(x, L * 0.9, 0.018), 0.011, 0.005], [Vector3(x, L * 0.985, 0.03), 0.006, 0.0035], [Vector3(x, L, 0.034), 0.0, 0.0]], SILVER))
+static func g_spoon(k: Dictionary, xf: Transform3D, L := 1.0) -> void: FW.FK.place(k, xf, func(kk: Dictionary) -> void: FW.spoon(kk, L))
 
 
-static func g_spoon(k: Dictionary, xf: Transform3D, L := 1.0) -> void:
-	_in(k, "silver", xf, func(t: SurfaceTool):
-		_handle(t, L * 0.6)
-		_bar(t, [[Vector3(0, L * 0.6, 0), 0.015, 0.008], [Vector3(0, L * 0.68, 0.028), 0.017, 0.007], [Vector3(0, L * 0.73, 0.04), 0.024, 0.006]], SILVER)
-		# the bowl: a shell, hollow side up (+z)
-		_into(t, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, L * 0.86, 0.045)), func(tt: SurfaceTool):
-			P.lathe(tt, [[0.0, -0.05, SILVER.darkened(0.06)], [0.05, -0.043], [0.086, -0.02], [0.098, 0.0], [0.094, 0.002, SILVER], [0.08, -0.016], [0.045, -0.036], [0.0, -0.042]],
-					Vector3.ZERO, 22, Vector2(1.0, 1.42))))
+static func g_table_knife(k: Dictionary, xf: Transform3D, L := 1.08) -> void: FW.FK.place(k, xf, func(kk: Dictionary) -> void: FW.table_knife(kk, L))
 
 
-static func g_table_knife(k: Dictionary, xf: Transform3D, L := 1.08) -> void:
-	_in(k, "silver", xf, func(t: SurfaceTool):
-		_handle(t, L * 0.44, SILVER, 0.036)
-		P.lathe(t, [[0.016, L * 0.43, SILVER.darkened(0.08)], [0.022, L * 0.445], [0.016, L * 0.46]], Vector3.ZERO, 10, Vector2(1.0, 0.6))
-		_blade(t, [[Vector2(0.004, L * 0.455), 0.03, 0.006], [Vector2(0.008, L * 0.7), 0.04, 0.005], [Vector2(0.006, L * 0.9), 0.04, 0.004], [Vector2(-0.004, L * 0.975), 0.026, 0.003],
-				[Vector2(-0.016, L), 0.0, 0.0]], SILVER, 0.55))
+static func g_spatula(k: Dictionary, xf: Transform3D, L := 1.0) -> void: FW.FK.place(k, xf, func(kk: Dictionary) -> void: FW.spatula(kk, L))
 
 
-static func g_spatula(k: Dictionary, xf: Transform3D, L := 1.0) -> void:
-	_in(k, "silver", xf, func(t: SurfaceTool):
-		_handle(t, L * 0.5)
-		_bar(t, [[Vector3(0, L * 0.5, 0), 0.015, 0.008], [Vector3(0, L * 0.58, 0.04), 0.017, 0.007], [Vector3(0, L * 0.63, 0.05), 0.03, 0.006]], SILVER)
-		# a pointed blade, one edge scalloped
-		var pts := [Vector2(-0.03, L * 0.62), Vector2(0.03, L * 0.62), Vector2(0.12, L * 0.7)]
-		var th := [0.005, 0.005, 0.003]
-		for j in 7:
-			pts.append(Vector2(0.13 - j * 0.02 + (0.008 if j % 2 == 0 else 0.0), L * 0.74 + j * L * 0.036))
-			th.append(0.0015)
-		pts.append(Vector2(0.0, L))
-		th.append(0.0)
-		pts.append(Vector2(-0.12, L * 0.72))
-		th.append(0.003)
-		_into(t, Transform3D(Basis(), Vector3(0, 0, 0.05)), func(tt: SurfaceTool):
-			_wedge(tt, pts, th, SILVER, 0.005)))
-
-
-# A ladle as it lies: its bowl on the table, mouth up, the handle rising away along -x to a hooked end.
-static func g_ladle(k: Dictionary, xf: Transform3D) -> void:
-	_in(k, "silver", xf, func(t: SurfaceTool):
-		P.lathe(t, [[0.0, 0.0, SILVER.darkened(0.06)], [0.09, 0.012], [0.15, 0.07], [0.17, 0.15], [0.175, 0.17], [0.165, 0.172, SILVER], [0.16, 0.15], [0.14, 0.075], [0.085, 0.022], [0.0, 0.012]], Vector3.ZERO, 30)
-		var side := Vector3(0, 0, 1)
-		_bar(t, [[Vector3(-0.16, 0.16, 0), 0.02, 0.007], [Vector3(-0.24, 0.24, 0), 0.016, 0.007], [Vector3(-0.5, 0.36, 0), 0.02, 0.008], [Vector3(-0.74, 0.44, 0), 0.03, 0.009],
-				[Vector3(-0.8, 0.455, 0), 0.03, 0.008], [Vector3(-0.83, 0.43, 0), 0.022, 0.007], [Vector3(-0.82, 0.395, 0), 0.0, 0.0]], SILVER, side))
+static func g_ladle(k: Dictionary, xf: Transform3D) -> void: FW.FK.place(k, xf, func(kk: Dictionary) -> void: FW.ladle(kk))
 
 
 # ---------------------------------------------------------------- firework rockets

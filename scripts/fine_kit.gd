@@ -467,6 +467,25 @@ static func dress(mi: MeshInstance3D, bucket: String) -> void:
 		mi.set_meta("clean", true)   # (models.gd _add_grime: the "clean" look)
 
 
+# A whole little prop, put under root: make(k) fills the buckets, once.
+static var _built := {}
+static func build(root: Node3D, key: String, make: Callable) -> void:
+	if not _built.has(key):
+		var k := {}
+		make.call(k)
+		var out := []
+		for b: String in k:
+			out.append([b, CP._end(k[b], true)])
+		_built[key] = out
+	for e: Array in _built[key]:
+		var mi := MeshInstance3D.new()
+		mi.name = "m_" + str(e[0])
+		mi.mesh = e[1]
+		mi.material_override = material(e[0])
+		dress(mi, e[0])
+		root.add_child(mi)
+
+
 # For fx_warmup.gd: one of each shader.
 static func materials() -> Array:
 	return [material("x_tomato"), material("x_leaf"), material("x_glass"), material("x_brew"), material("x_print")]
