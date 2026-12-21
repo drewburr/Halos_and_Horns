@@ -500,8 +500,13 @@ func _update_fire() -> void:
 	if _flash.visible:
 		_flash.scale = Vector3.ONE * r * lerpf(0.4, 1.5, sqrt(ft))
 		_flash.set_instance_shader_parameter("power", 2.5 * (1.0 - ft) * (1.0 - ft))
-	_scorch.emission_energy = (2.0 + 2.0 * maxf(0.0, 1.0 - _age)) * (1.0 - dying * 0.8)
-	_scorch.modulate = Color(1, 1, 1, clampf(_life / 0.4, 0.0, 1.0))
+	# (Ted, Dec 19: "There is a lingering circle when hellfire dissipates... get rid of it": the glowing rim and the soot
+	# held on at the full burn radius while the flames shrank away inside it. They go out with the flames now, gone by
+	# halfway through the last second.)
+	var out := 1.0 - smoothstep(0.0, 0.5, dying)
+	_scorch.emission_energy = (2.0 + 2.0 * maxf(0.0, 1.0 - _age)) * out
+	_scorch.modulate = Color(1, 1, 1, out)
+	_scorch.visible = out > 0.0
 	# Flicker from a few out-of-step waves (no randomness: the same on every screen).
 	var t := Time.get_ticks_msec() * 0.001 + _seed
 	var flicker := sin(t * 9.0) * 0.18 + sin(t * 23.0 + 1.3) * 0.1 + sin(t * 41.0 + 4.1) * 0.06
