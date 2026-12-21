@@ -835,6 +835,20 @@ func _run() -> void:
 	still_net.test_round = true
 	still_net.peers = {1: {"name": "Abe", "role": "demon", "in_round": true, "pos": Vector3(1, 0, 1), "last_taunt": -1000.0}}
 	still_net._check_still_demons()
+	# A place sent before the host moved you (you were caught) and arriving late is not believed: believing it made your
+	# next, true one look like a leap (Dec 20: an honest player "moving too fast").
+	var moved := {"pos": Vector3(-3.4, 0.0, -16.2)}
+	still_net._place(moved, Vector3(0.0, 0.0, -24.0))
+	var soon: float = still_net.now() + 1.4
+	check(N.from_before_move(moved, Vector3(-3.3, 0.0, -16.4), soon) and N.from_before_move(moved, Vector3(-3.5, 0.0, -15.0), soon + 3.0),
+			"moved by the host: a late update from the old place is left out, a slow PC's too")
+	check(not N.from_before_move(moved, Vector3(-1.5, 0.0, -24.0), soon) and not N.from_before_move(moved, Vector3(-3.4, 0.0, -16.2), soon + 2.0),
+			"...one from the new place counts, and from then on so does walking back")
+	moved["pos"] = Vector3(-3.4, 0.0, -16.2)
+	still_net._place(moved, Vector3(-2.4, 0.0, -16.2))
+	check(not N.from_before_move(moved, Vector3(-3.4, 0.0, -16.2), soon), "...and a short shove is never waited for")
+	still_net._place(moved, Vector3(20.0, 0.0, 0.0))
+	check(not N.from_before_move(moved, Vector3(-2.4, 0.0, -16.2), still_net.now() + N.MOVED_WAIT + 0.1), "...nor anything for longer than MOVED_WAIT")
 	still_net.peers[1]["still_pos"] = Vector3(1, 0, 1)
 	still_net.peers[1]["still_since"] = still_net.now() - 999.0
 	still_net.peers[1]["still_warned"] = false

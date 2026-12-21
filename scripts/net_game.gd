@@ -588,10 +588,28 @@ func _place(rec: Dictionary, pos: Vector3) -> void:
 	# so remember that spot and quietly ignore them.
 	rec["moved_from"] = rec["pos"]
 	rec["moved_until"] = now() + 3.0
+	rec["moved_to"] = pos
+	rec["moved_wait"] = now() + (MOVED_WAIT if rec["pos"].distance_to(pos) > MOVED_FAR else 0.0)
 	rec["pos"] = pos
 	rec["valid_pos"] = pos
 	rec["last_time"] = now()
 	rec["grace_until"] = now() + 1.0
+
+
+# An update from before the host moved them (a catch, a teleport): it says they are still at the old place. They come in
+# order, so once one has come from near the new place no older one can follow. (Dec 20: one that came a second late, from
+# a busy PC, was believed when the old place wasn't far off; the next one, from where they really were, then looked like
+# a leap, and an honest player was noted as moving too fast and put back where they had been caught.)
+const MOVED_FAR := 4.0     # m: moves shorter than this (shoves) aren't waited for
+const MOVED_WAIT := 10.0   # s at most
+
+static func from_before_move(rec: Dictionary, pos: Vector3, t: float) -> bool:
+	if t >= float(rec.get("moved_wait", 0.0)):
+		return false
+	if pos.distance_to(rec["moved_from"]) < pos.distance_to(rec["moved_to"]):
+		return true
+	rec["moved_wait"] = 0.0
+	return false
 
 
 # What one player is allowed to know about everyone else: entity id, role,
@@ -1460,8 +1478,10 @@ func c_state(pos: Vector3, yaw: float, form: String, flying: bool, sneaking := f
 		return   # (junk numbers: nothing to check, nothing to pass on)
 	if not is_finite(at) or at < 0.0:
 		at = -1.0   # (only a look: a junk time just means it is timed as it arrives)
-	rec["sneak"] = sneaking
 	var t := now()
+	if from_before_move(rec, pos, t):
+		return
+	rec["sneak"] = sneaking
 	# (Two updates can arrive in the same instant; count at least one update's worth of time.)
 	var dt := clampf(t - rec["last_time"], 1.0 / SEND_RATE, 1.0)
 	var flat := Vector2(pos.x - rec["valid_pos"].x, pos.z - rec["valid_pos"].z).length()
