@@ -4,8 +4,9 @@
 #   (add  -- --save=C:/some/folder  to also write every stem, and each song mixed, as .wav files to listen to)
 # Every instrument is a prop that fits its box, stays in the triangle budget, is listed under Music and has an
 # E action; the clock sums; every song has a part for every instrument on one tempo grid and one set of
-# chords; every stem renders the right length without clipping; and instruments switched on at different
-# moments are playing the same song at the same place, and stop when switched off.
+# chords; every stem (finished performances, shipped in assets/band) is exactly as long as the song, as loud as it
+# should be, loops, starts anywhere, and was made from its part as it is written now; and instruments switched on at
+# different moments are playing the same song at the same place, and stop when switched off.
 extends SceneTree
 
 const PropLib = preload("res://scripts/prop_library.gd")
@@ -14,8 +15,11 @@ const Band = preload("res://scripts/band.gd")
 const BandMusic = preload("res://scripts/band_music.gd")
 const Models = preload("res://scripts/models.gd")
 const PaletteCats = preload("res://scripts/palette_cats.gd")
+const BandParts = preload("res://tools/band_parts.gd")
+const CacheGuard = preload("res://scripts/cache_guard.gd")
 
 const PROP_TRIANGLES := 14000
+const RATE := 44100   # of every stem
 
 var main: Node
 var failures := 0
@@ -48,6 +52,134 @@ func wait_for(ready: Callable, most := 12.0) -> bool:
 			return true
 		await physics_frame
 	return ready.call()
+
+
+# What a stem sounds like from `from` (s) on, as the mixer plays it: one frame for each of its own (the hair
+# over keeps a rounding from making it a shade less than one).
+func played(st: AudioStream, rate: int, from: float, frames_wanted: int) -> PackedVector2Array:
+	var pb := st.instantiate_playback()
+	pb.start(from)
+	var out := pb.mix_audio(AudioServer.get_mix_rate() / rate * 1.000001, frames_wanted)
+	pb.stop()
+	return out
+
+
+# How loud a stem sounds, in dB (ITU-R BS.1770: the ear's own curve, then the power of every 0.4 s, leaving out the
+# rests: an instrument that plays half the time is as loud as it is while it plays).
+func loudness(x: PackedFloat32Array, rate := RATE) -> float:
+	var w := tan(PI * 1681.9745 / rate)
+	var a0 := 1.0 + w / 0.7071752 + w * w
+	var b0 := (1.5848647 + 1.2587209 * w / 0.7071752 + w * w) / a0
+	var b1 := 2.0 * (w * w - 1.5848647) / a0
+	var b2 := (1.5848647 - 1.2587209 * w / 0.7071752 + w * w) / a0
+	var a1 := 2.0 * (w * w - 1.0) / a0
+	var a2 := (1.0 - w / 0.7071752 + w * w) / a0
+	var v := tan(PI * 38.135471 / rate)
+	var c0 := 1.0 + v / 0.5003270 + v * v
+	var c1 := 2.0 * (v * v - 1.0) / c0
+	var c2 := (1.0 - v / 0.5003270 + v * v) / c0
+	var step := rate / 10
+	var tenths := PackedFloat64Array()
+	var sum := 0.0
+	var s1 := 0.0
+	var s2 := 0.0
+	var t1 := 0.0
+	var t2 := 0.0
+	for i in x.size():
+		var y := b0 * x[i] + s1
+		s1 = b1 * x[i] - a1 * y + s2
+		s2 = b2 * x[i] - a2 * y
+		var z := y + t1
+		t1 = -2.0 * y - c1 * z + t2
+		t2 = y - c2 * z
+		sum += z * z
+		if i % step == step - 1:
+			tenths.append(sum / step)
+			sum = 0.0
+	var powers := []
+	for i in tenths.size():
+		var p := 0.0
+		for j in 4:
+			p += tenths[(i + j) % tenths.size()] * 0.25
+		powers.append(p)
+	var gate := 1.2e-7                  # -70 dB
+	var mean := 0.0
+	for turn in 2:
+		var heard := powers.filter(func(p): return p > gate)
+		if heard.is_empty():
+			return -99.0
+		mean = heard.reduce(func(p, q): return p + q, 0.0) / heard.size()
+		gate = maxf(gate, mean * 0.1)
+	return -0.691 + 10.0 * log(mean) / log(10.0)
+
+
+func save_wav(x: PackedFloat32Array, gain: float, path: String) -> void:
+	var bytes := PackedByteArray()
+	bytes.resize(x.size() * 2)
+	for i in x.size():
+		bytes.encode_s16(i * 2, int(clampf(x[i] * gain, -1.0, 1.0) * 32767.0))
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = RATE
+	wav.data = bytes
+	wav.save_to_wav(path)
+
+
+# Every stem of one song, judged as the mixer plays it (any thread).
+func judge(s: int, save_dir: String) -> Dictionary:
+	var out := {"bad": [], "stale": [], "apart": 0.0, "loudest": 0.0}
+	var frames_long := int(BandMusic.SONG_LENGTH) * RATE
+	var made: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/band_stems.json"))
+	var loudest := 0.0
+	var mix := PackedFloat32Array()
+	mix.resize(frames_long)
+	for inst: String in BandMusic.INSTRUMENTS:
+		var nm := "%s_%s" % [BandMusic.SONGS[s]["id"], inst]
+		if made.get(nm, "") != BandParts.mark(inst, s):
+			out["stale"].append(nm)
+		var st := BandMusic.recording(inst, s)
+		if st == null:
+			out["bad"].append("%s missing" % nm)
+			continue
+		var rate := st.packet_sequence.sampling_rate
+		var turn := played(st, RATE, 0.0, frames_long + 40000)   # (once round, and on into the next)
+		var heard := PackedFloat32Array()
+		heard.resize(frames_long)
+		var peak := 0.0
+		var wide := 0.0
+		var steepest := 0.0   # (a tambourine struck on the first beat is as steep as a click: judged against its own strokes)
+		for i in frames_long:
+			var f := turn[i]
+			heard[i] = f.x
+			mix[i] += f.x
+			peak = maxf(peak, absf(f.x))
+			wide = maxf(wide, absf(f.x - f.y))
+			if i > 1000 and i < frames_long - 1000:
+				steepest = maxf(steepest, absf(f.x - heard[i - 1]))
+		var loud := loudness(heard)
+		var seam := 0.0
+		for i in range(frames_long - 40, frames_long + 40):
+			seam = maxf(seam, absf(turn[i + 1].x - turn[i].x))
+		# (round again, and dropped in on at 20 s: the same sound, give or take the first moments of a start)
+		var again := 0.0
+		for i in range(2000, 40000):
+			again = maxf(again, absf(turn[frames_long + i].x - turn[i].x))
+		out["apart"] = maxf(out["apart"], again)
+		var mid := played(st, RATE, 20.0, 20000)
+		var dropped := 0.0
+		for i in range(2000, 20000):
+			dropped = maxf(dropped, absf(mid[i].x - turn[20 * RATE + i].x))
+		if rate != RATE or absf(st.get_length() - BandMusic.SONG_LENGTH) > 0.5 / RATE or not st.loop or st.loop_offset != 0.0 or wide > 0.0001 \
+				or peak >= 0.98 or absf(loud - float(BandMusic.LOUD[inst])) > 0.3 or seam > maxf(0.15, steepest) or again > 0.01 or dropped > 0.01:
+			out["bad"].append("%s rate %d length %.5f loop %s wide %.4f peak %.2f loud %.1f seam %.3f (its own steepest %.3f) again %.4f dropped %.4f" % [nm, rate, st.get_length(), st.loop, wide, peak, loud, seam, steepest, again, dropped])
+		if save_dir != "":
+			save_wav(heard, 1.0, save_dir.path_join(nm + ".wav"))
+	for i in frames_long:
+		loudest = maxf(loudest, absf(mix[i]))
+	if save_dir != "":   # (the whole band together, for listening: a third of each so the sum cannot clip)
+		save_wav(mix, 0.3, save_dir.path_join("%s_ALL.wav" % BandMusic.SONGS[s]["id"]))
+	out["loudest"] = loudest
+	return out
 
 
 # Whether these are all sounding, on one song, within `near` seconds of each other.
@@ -156,7 +288,7 @@ func _run() -> void:
 	# ---- the clock ----
 	var songs: int = BandMusic.SONGS.size()
 	var t0 := 1795000000.25
-	check(songs >= 3 and is_equal_approx(BandMusic.SONG_SLOT, BandMusic.SONG_LENGTH * BandMusic.SLOT_LOOPS) and BandMusic.FRAMES == int(BandMusic.SONG_LENGTH * BandMusic.RATE),
+	check(songs >= 3 and is_equal_approx(BandMusic.SONG_SLOT, BandMusic.SONG_LENGTH * BandMusic.SLOT_LOOPS),
 			"%d songs, each %.0f s, the band changing song every %.0f s (a whole number of loops)" % [songs, BandMusic.SONG_LENGTH, BandMusic.SONG_SLOT])
 	var clock_ok := true
 	for k in 40:
@@ -220,64 +352,42 @@ func _run() -> void:
 		check(off_grid.is_empty(), "...every note on the song's own grid (%.4f s a step) %s" % [step, off_grid.slice(0, 4)])
 		check(out_of_range.is_empty(), "...every note one its instrument can play %s" % [out_of_range.slice(0, 4)])
 		check(wrong_notes.is_empty() and (song["chords"] as Array).size() == int(song["bars"]), "...and the accompaniment all spelled from the same chords, bar by bar %s" % [wrong_notes.slice(0, 4)])
-	check(ids.size() == songs, "the songs' cache names are their own")
+	check(ids.size() == songs, "the songs' stems have names of their own")
 
-	# ---- the stems ----
-	var now_song := BandMusic.song_at(BandMusic.now())
-	var next_song := (now_song + 1) % songs
-	var slowest := 0
+	# ---- the stems: judged as the mixer plays them ----
+	var made: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/band_stems.json"))
+	var stale := []
 	var bad_stems := []
-	var mixes := {}
-	for s in songs:
-		for inst: String in BandMusic.INSTRUMENTS:
-			var ms0 := Time.get_ticks_msec()
-			var wav := BandMusic.render(inst, s)
-			slowest = maxi(slowest, Time.get_ticks_msec() - ms0)
-			var data := wav.data
-			var peak := 0
-			var sum := 0.0
-			for i in BandMusic.FRAMES:
-				var v := absi(data.decode_s16(i * 2))
-				peak = maxi(peak, v)
-				sum += v
-			var avg := sum / BandMusic.FRAMES
-			var seam := absi(data.decode_s16((BandMusic.FRAMES - 1) * 2) - data.decode_s16(0))
-			var want_peak := int(float(BandMusic.PEAK[inst]) * 32767.0)
-			if data.size() != BandMusic.FRAMES * 2 or wav.stereo or wav.mix_rate != BandMusic.RATE or wav.loop_mode != AudioStreamWAV.LOOP_FORWARD or wav.loop_end != BandMusic.FRAMES \
-					or peak >= 32000 or peak < want_peak - 1500 or avg < 150.0 or seam > 5000:
-				bad_stems.append("%s/%s size %d peak %d avg %d seam %d" % [BandMusic.SONGS[s]["id"], inst, data.size(), peak, int(avg), seam])
-			if s == now_song or s == next_song:
-				BandMusic.put(inst, s, wav)
-			if save_dir != "":
-				wav.save_to_wav(save_dir.path_join("%s_%s.wav" % [BandMusic.SONGS[s]["id"], inst]))
-				if not mixes.has(s):
-					var blank := PackedFloat32Array()
-					blank.resize(BandMusic.FRAMES)
-					mixes[s] = blank
-				var mix: PackedFloat32Array = mixes[s]
-				for i in BandMusic.FRAMES:
-					mix[i] += data.decode_s16(i * 2) / 32768.0
-				mixes[s] = mix
-	check(bad_stems.is_empty(), "all %d stems render: %.0f s each, mono, looping, never clipping, never silent, no click at the loop %s" % [songs * BandMusic.INSTRUMENTS.size(), BandMusic.SONG_LENGTH, bad_stems.slice(0, 4)])
-	check(slowest < 6000, "...each in a moment (the slowest: %d ms; they are made in the background)" % slowest)
-	for s: int in mixes:   # (the whole band together, for listening: a third of each so the sum cannot clip)
-		var mix: PackedFloat32Array = mixes[s]
-		var bytes := PackedByteArray()
-		bytes.resize(BandMusic.FRAMES * 2)
-		for i in BandMusic.FRAMES:
-			bytes.encode_s16(i * 2, int(clampf(mix[i] * 0.3, -1.0, 1.0) * 32767.0))
-		var all := AudioStreamWAV.new()
-		all.format = AudioStreamWAV.FORMAT_16_BITS
-		all.mix_rate = BandMusic.RATE
-		all.data = bytes
-		all.save_to_wav(save_dir.path_join("%s_ALL.wav" % BandMusic.SONGS[s]["id"]))
-	var kept: AudioStreamWAV = BandMusic.stem("tuba", now_song)
-	BandMusic._save_cache("tuba", now_song, kept)
-	var back := BandMusic._load_cache("tuba", now_song)
-	check(back != null and back.data == kept.data and back.loop_mode == AudioStreamWAV.LOOP_FORWARD and "_v%d" % BandMusic.VERSION in BandMusic.cache_path("tuba", now_song),
-			"a stem is kept on disk and read back the same (%s)" % BandMusic.cache_path("tuba", now_song))
-	check(not BandMusic.auto and BandMusic._queue.is_empty() and not BandMusic._working, "nothing is rendered behind a headless game's back")
-	check(BandMusic.stem("tuba", (now_song + 2) % songs) == null if songs > 2 else true, "a stem that is not made yet is simply not there")
+	var loudest := 0.0          # all fifteen in one spot, right beside you
+	var apart := 0.0            # the most a second time round differs from the first
+	var at_ear := db_to_linear(preload("res://scripts/band_player.gd").VOLUME_DB)
+	var reports := []
+	reports.resize(songs)
+	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(func(s: int): reports[s] = judge(s, save_dir), songs, songs))
+	for r: Dictionary in reports:   # (the songs side by side: 60 stems one after another take minutes)
+		bad_stems.append_array(r["bad"])
+		stale.append_array(r["stale"])
+		loudest = maxf(loudest, r["loudest"] * at_ear)
+		apart = maxf(apart, r["apart"])
+	check(bad_stems.is_empty(), "all %d stems are right: %.0f s each to the sample, mono, as loud as they should sound, never clipping, going round without a click and starting anywhere (a second time round is within %.4f of the first) %s" % [songs * BandMusic.INSTRUMENTS.size(), BandMusic.SONG_LENGTH, apart, bad_stems.slice(0, 4)])
+	check(stale.is_empty() and made.size() == songs * BandMusic.INSTRUMENTS.size(), "...and were played from the parts as they are written now (if not: tools/band_stems.py) %s" % [stale])
+	check(loudest < 0.95, "the whole band in one spot does not clip (its loudest beat: %.2f of full scale)" % loudest)
+	# (in the game they are fetched off the main thread when an instrument is about; here only what is asked for)
+	var now_song := BandMusic.song_at(BandMusic.now())
+	var later := (now_song + 2) % songs
+	BandMusic._queue = [["lute", later]]
+	BandMusic._working = true
+	WorkerThreadPool.wait_for_task_completion(WorkerThreadPool.add_task(BandMusic._work))
+	check(BandMusic.stem("lute", later) is AudioStreamOggVorbis and BandMusic.stem("tuba", later) == null, "a stem is fetched in the background, and one that has not been is simply not there")
+	check(not BandMusic.auto and BandMusic._queue.is_empty() and not BandMusic._working, "nothing is loaded behind a headless game's back")
+	for inst: String in BandMusic.INSTRUMENTS:
+		for s: int in [now_song, (now_song + 1) % songs]:
+			BandMusic.put(inst, s, BandMusic.recording(inst, s))
+	# (until Dec 21 the game made them itself and kept them in user://band_cache: those are cleared away)
+	DirAccess.make_dir_recursive_absolute("user://band_cache")
+	FileAccess.open("user://band_cache/waltz_tuba_v4.wav", FileAccess.WRITE).store_string("old")
+	CacheGuard._trim_versions("user://band_cache", 0)
+	check(DirAccess.get_files_at("user://band_cache").is_empty(), "the stems older versions made and kept are cleared away")
 
 	# ---- playing: on the beat with each other, and off again ----
 	var snare: Node3D = PropLib.make_visual("band_snare")
@@ -328,12 +438,12 @@ func _run() -> void:
 		var fiddle: Node3D = PropLib.make_visual("band_violin")
 		root.add_child(fiddle)
 		fiddle.position = Vector3(46, 0, 40)
-		var held: AudioStreamWAV = BandMusic.stem("violin", bs.song)
+		var held: AudioStream = BandMusic.stem("violin", bs.song)
 		BandMusic._stems.erase("violin:%d" % bs.song)
 		PropAnims.press(fiddle, "band_violin", 1)
 		await frames(20)
 		var bf = _band_of(fiddle)
-		check(bf.on and not bf._asp.playing and bf.song == -1, "an instrument whose music is still being made is on, and silent")
+		check(bf.on and not bf._asp.playing and bf.song == -1, "an instrument whose music is still being loaded is on, and silent")
 		BandMusic.put("violin", bs.song, held)
 		await wait_for(func(): return together([bs, bf], BandMusic.TOLERANCE))
 		check(bf._asp.playing and absf(BandMusic.drift(bf._asp.get_playback_position(), bs._asp.get_playback_position())) < BandMusic.TOLERANCE, "...and comes in on the beat when it is ready")
@@ -364,6 +474,22 @@ func _run() -> void:
 			await frames(5)
 		check(back_in, "...and it comes back in where the band is, not where it left off (the tuba leads now)")
 		fiddle.free()
+		# The older ones keep step with the rest.
+		var old_ones := []
+		for nm: String in ["band_lute", "band_harpsichord", "band_bagpipes"]:
+			var v: Node3D = PropLib.make_visual(nm)
+			root.add_child(v)
+			v.position = Vector3(46, 0, 42 + old_ones.size() * 2)
+			PropAnims.press(v, nm, 1)
+			old_ones.append(v)
+			await frames(13)
+		var whole := [bt] + old_ones.map(func(v): return _band_of(v))
+		await wait_for(func(): return together(whole, BandMusic.TOLERANCE))
+		await frames(60)
+		await wait_for(func(): return together(whole, BandMusic.TOLERANCE))
+		check(together(whole, BandMusic.TOLERANCE) and whole[1]._asp.stream == BandMusic.stem("lute", whole[1].song), "the lute, the harpsichord and the bagpipes play in step with the tuba (%s ms off it)" % [whole.slice(1).map(func(b): return snappedf(b.wander() * 1000.0, 0.1))])
+		for v: Node3D in old_ones:
+			v.free()
 	# One placed on a map already playing.
 	var placed_type := PropLib.with_state("band_tuba", 1)
 	var placed: Node3D = PropLib.make_visual(placed_type)
@@ -375,7 +501,7 @@ func _run() -> void:
 	for v: Node3D in [snare, tuba, squeeze, placed]:
 		v.free()
 
-	# ---- the older instruments (Dec 20: band_early.gd, band_voices.gd) ----
+	# ---- the older instruments (Dec 20: band_early.gd) ----
 	var early := {}
 	for nm: String in ["band_bagpipes", "band_lute", "band_harpsichord"]:
 		var v: Node3D = PropLib.make_visual(nm)
@@ -408,25 +534,11 @@ func _run() -> void:
 		check(not b.on and home, "...and it goes back to rest")
 	for nm: String in early:
 		early[nm].free()
-	# The bagpipes' drones: always a note of the bar's chord, the whole loop covered, never a gap.
+	# The bagpipes' drones never change (Ted chose it so): what they hold has to be the note the song calls home.
 	for s in songs:
-		var segs := BandMusic._drone_segs(s, BandMusic.NOTE[BandMusic.SONGS[s]["parts"]["bagpipes"]["home"]])
-		var at := 0.0
-		var sour := []
-		for sg: Array in segs:
-			if absf(float(sg[0]) - at) > 0.001:
-				sour.append("gap at %.2f" % at)
-			at = float(sg[0]) + float(sg[1])
-			var song: Dictionary = BandMusic.SONGS[s]
-			var bar_sec := float(song["beats"]) * 60.0 / float(song["bpm"])
-			var t := float(sg[0]) + 0.01
-			while t < at:
-				var halves: PackedStringArray = (song["chords"][int(t / bar_sec)] as String).split("/")
-				var ch: Array = BandMusic._chord(halves[mini(int(fposmod(t, bar_sec) / bar_sec * halves.size()), halves.size() - 1)])
-				if not posmod(int(sg[2]) - int(ch[0]), 12) in ch[1]:
-					sour.append("%d at %.2f" % [sg[2], t])
-				t += 0.25
-		check(sour.is_empty() and absf(at - BandMusic.SONG_LENGTH) < 0.001, "\"%s\": the drones hold a note of every bar's chord, right round the loop %s" % [BandMusic.SONGS[s]["name"], sour.slice(0, 3)])
+		var song: Dictionary = BandMusic.SONGS[s]
+		var root_note: int = BandMusic._chord((song["chords"][0] as String).split("/")[0])[0]
+		check(BandParts.home(s) == root_note, "\"%s\": the drones hold its home note" % song["name"])
 
 	# ---- a demon as an instrument, in a practice round ----
 	main.role = "demon"
