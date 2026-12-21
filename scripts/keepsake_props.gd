@@ -12,6 +12,7 @@
 extends RefCounted
 
 const P = preload("res://scripts/kitchen_parts.gd")
+const Potting = preload("res://scripts/potting.gd")
 const CP = preload("res://scripts/classic_props.gd")
 const BP = preload("res://scripts/bakery_props.gd")
 const Ptera = preload("res://scripts/pteranodons.gd")
@@ -106,6 +107,7 @@ static func material(n: String) -> Material:
 		"cactus": m = CP._vmat("glossy", 0.5)
 		"spine": m = CP._vmat("glossy", 0.35)
 		"clay": m = CP._vmat("plaster", 0.9)
+		"pot", "soil": m = Potting.material("clay" if n == "pot" else "soil")
 		"skin", "crest", "eye", "beak", "membrane", "mane":
 			m = Ptera.material(n)
 		_: m = BP.material(n)   # (food, china, steel, wood, cloth...)
@@ -456,18 +458,16 @@ const POKE_PIVOT := Vector3(0.12, 0.74, 0.0)   # where the jabbing arm leaves th
 static func _cactus(k: Dictionary) -> void:
 	var rng := RandomNumberGenerator.new()   # (its own: the global one shifts seeded test layouts)
 	rng.seed = 5150
-	# the pot: thrown terracotta with a rolled rim, soil inside, a few pebbles
-	var clay := _s(k, "Body:clay")
-	var tc := Color(0.74, 0.4, 0.25)
-	var soil := Color(0.25, 0.17, 0.11)
-	P.lathe(clay, [[0.0, 0.0, tc.darkened(0.3)], [0.19, 0.0], [0.2, 0.015, tc], [0.225, 0.12], [0.245, 0.24], [0.258, 0.33],
-			[0.262, 0.34, tc.lightened(0.06)], [0.29, 0.35], [0.297, 0.385], [0.288, 0.42], [0.258, 0.42, tc.darkened(0.12)], [0.25, 0.39],
-			[0.247, 0.384, soil], [0.0, 0.384]], Vector3.ZERO, 36)
-	for i in 7:
-		var a := rng.randf() * TAU
-		var r := rng.randf_range(0.17, 0.23)
-		var g := rng.randf_range(0.45, 0.7)
-		P.blob(clay, Vector3(cos(a) * r, 0.378, sin(a) * r), Vector3(0.018, 0.011, 0.015) * rng.randf_range(0.8, 1.3), Color(g, g * 0.95, g * 0.88), 0.2, a, Color(-1, 0, 0), 4)
+	# the pot: thrown terracotta with a foot and a rolled rim, crumbly soil inside, a few pebbles (potting.gd, Dec 20)
+	var pot := _s(k, "Body:pot")
+	var tc := Color(0.76, 0.42, 0.27, 0.7)
+	var rim := Color(0.79, 0.45, 0.3, 1.0)
+	P.lathe(pot, [[0.0, 0.0, Color(0.55, 0.3, 0.2, 0.0)], [0.19, 0.0], [0.202, 0.008, tc], [0.206, 0.02], [0.203, 0.03], [0.208, 0.05], [0.225, 0.12], [0.245, 0.24],
+			[0.257, 0.325], [0.259, 0.338], [0.268, 0.344, rim], [0.287, 0.35], [0.294, 0.36], [0.297, 0.385], [0.295, 0.405], [0.288, 0.416], [0.278, 0.42], [0.266, 0.417],
+			[0.258, 0.405, Color(0.58, 0.32, 0.21, 0.5)], [0.255, 0.35], [0.0, 0.35]], Vector3.ZERO, 40)
+	Potting.soil(_s(k, "Body:soil"), Vector3(0, 0.378, 0), 0.257, 0.012, Potting.SOIL, 9, 40, [[Vector2.ZERO, 0.142]])
+	for i in 28:   # (the draws the old pebbles took: without them every spine would stand elsewhere)
+		rng.randf()
 	# the stem, a little fatter at the shoulder, domed on top
 	var body := _s(k, "Body:cactus")
 	var spines := _s(k, "Body:spine")

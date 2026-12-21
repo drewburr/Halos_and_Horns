@@ -22,6 +22,7 @@
 # (birds, lanterns, shutters, planters, rags...) are the mills' kit in lumbermill.gd.
 extends RefCounted
 
+const CW = preload("res://scripts/cobweb.gd")
 const HH = preload("res://scripts/holy_houses.gd")
 const LM = preload("res://scripts/holy_houses/lumbermill.gd")
 const CC = preload("res://scripts/crooked_crypt.gd")
@@ -248,8 +249,8 @@ static func k_shutter(k, i: int, sd: float, ang: float, C: Dictionary, hv: bool)
 
 # A stone pot of white lilies.
 static func _lily_pot(k, c: Vector3, C: Dictionary, rng: RandomNumberGenerator) -> void:
-	k.lathe(k.st("own_stone_holy"), [[0.0, 0.0, Color(0.93, 0.91, 0.87, 0.2)], [0.13, 0.0], [0.15, 0.03, null, true], [0.17, 0.3], [0.2, 0.33, null, true], [0.2, 0.36], [0.16, 0.36, null, true], [0.0, 0.33]], 20, c)
-	k.lathe(k.st("paint"), [[0.0, 0.0, C["soil"]], [0.161, 0.0], [0.0, 0.035]], 16, c + Vector3.UP * 0.33)   # (Dec 20: closed underneath)
+	k.lathe(k.st("own_stone_holy"), [[0.0, 0.0, Color(0.93, 0.91, 0.87, 0.2)], [0.13, 0.0], [0.15, 0.03, null, true], [0.17, 0.3], [0.2, 0.33, null, true], [0.2, 0.36], [0.16, 0.36, null, true], [0.155, 0.325], [0.0, 0.325]], 20, c)
+	k.lathe(k.st("soil"), [[0.0, 0.0, C["soil"]], [0.161, 0.0], [0.0, 0.035]], 16, c + Vector3.UP * 0.33)   # (Dec 20: closed underneath)
 	for i in 3:
 		var a := TAU * i / 3.0 + rng.randf() * 0.5
 		LM.lily(k, c + Vector3(cos(a) * 0.07, 0.335, sin(a) * 0.07), rng.randf_range(0.35, 0.5), Vector3(cos(a), 0, sin(a)), C, rng)
@@ -418,8 +419,8 @@ static func _hell(k, C: Dictionary, rng: RandomNumberGenerator, look: int) -> vo
 		var a := deg_to_rad(45.0 * (i + 1))
 		var out := Vector3(cos(a), 0, sin(a))
 		var side := Vector3.UP.cross(out)
-		var corner := Vector3(0, 1.93, MZ) + out * (1.8 * cos(PI / 8.0) + 0.02) + side * 0.13
-		LM.cobweb(k, F(corner), out, Vector3.DOWN + out * 0.08, 0.32, C, rng)
+		var corner := Vector3(0, 1.938, MZ) + out * (1.8 * cos(PI / 8.0) + 0.008) + side * 0.13
+		LM.web(k, F(corner), out, Vector3.DOWN + out * 0.055, 0.36, rng)
 	# ravens: on the left sail's stock, the rail at the back, the crate
 	LM.bird(k, F(_sp(2, 2.7, 0.0, 0.0) + Vector3.UP * 0.079), Vector3(-1.0, 0, 0.0), 1.3, true, C)
 	var a6 := deg_to_rad(45.0 * 7)

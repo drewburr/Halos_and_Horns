@@ -25,7 +25,9 @@ extends RefCounted
 
 const BK = preload("res://scripts/holy_houses/bird_kit.gd")
 const LK = preload("res://scripts/holy_houses/lantern_kit.gd")
+const CW = preload("res://scripts/cobweb.gd")
 const HH = preload("res://scripts/holy_houses.gd")
+const Potting = preload("res://scripts/potting.gd")
 
 const GOLD := Color(0.96, 0.8, 0.42)
 
@@ -120,7 +122,6 @@ static func _colors(hv: bool, look: int) -> Dictionary:
 		"pod": Color(0.24, 0.18, 0.12),
 		"bone": Color(0.72, 0.65, 0.5),
 		"bird": Color(0.06, 0.06, 0.075),
-		"web": Color(0.8, 0.79, 0.76),
 		"slate": [Color(0.25, 0.21, 0.2), Color(0.42, 0.12, 0.09)][look],
 		"stone": [Color(0.33, 0.28, 0.27, 0.2), Color(0.52, 0.2, 0.15, 0.2)][look],
 		"char": Color(0.07, 0.055, 0.05),
@@ -382,6 +383,7 @@ static func _basket(k, key: String, C: Dictionary, hv: bool, ang := 0.0, piv := 
 		# (Dec 20: the soil lies on the lining's rim, in two halves meeting the end fans' middles: a closed trough. It
 		# lay 2 cm down, a loose quad, and the lining's open rim let rays in onto its back)
 		var hx2 := L * 0.5 - 0.01
+		lst = k.st("soil")
 		k.grp(lst)
 		for h: Array in [[zc - r2, zc], [zc, zc + r2]]:
 			k.quad(lst, F(T * Vector3(-hx2, ay, h[0])), F(T * Vector3(hx2, ay, h[0])), F(T * Vector3(hx2, ay, h[1])), F(T * Vector3(-hx2, ay, h[1])), C["soil"], T.basis.y)
@@ -605,7 +607,7 @@ static func _rail_y(z: float) -> float:
 static func _geranium(k, foot: Vector3, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	var st: SurfaceTool = k.st("paint")
 	var cl: Color = C["clay"]
-	k.lathe(st, [[0.0, 0.0, cl.darkened(0.15)], [0.075, 0.0], [0.09, 0.14, cl], [0.105, 0.145, null, true], [0.105, 0.175], [0.092, 0.175, null, true], [0.088, 0.16, C["soil"]], [0.0, 0.16]], 14, F(foot + Vector3(0, 0.003, 0)))
+	Potting.kit_pot(k, "clay", [[0.0, 0.0, cl.darkened(0.15)], [0.075, 0.0], [0.09, 0.14, cl], [0.105, 0.145, null, true], [0.105, 0.175], [0.092, 0.175, null, true], [0.088, 0.16, C["soil"]], [0.0, 0.164]], 18, F(foot + Vector3(0, 0.003, 0)))
 	var top := foot + Vector3(0, 0.16, 0)
 	for i in 6:
 		var a := TAU * i / 6.0 + rng.randf_range(-0.2, 0.2)
@@ -893,7 +895,7 @@ static func _hell(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 		var W: Array = WINS[key]
 		for sg: float in [-1.0, 1.0]:
 			var Tw := _wf(key)
-			_cobweb(k, Tw, Vector3(sg * float(W[3]) * 0.5, (W[0] as Vector3).y + float(W[4]), 0.01), sg, C)
+			CW.web(k, F(Tw * Vector3(sg * float(W[3]) * 0.5, (W[0] as Vector3).y + float(W[4]), -0.035)), Tw.basis.x * -sg, Vector3.DOWN, 0.2, 0.22, Tw.basis.z)
 	# the door boarded across, a notice nailed on it
 	_door_boards(k, C, rng)
 	# the jetty has dropped: two props under the bressumer; bats and cobwebs under it
@@ -904,8 +906,7 @@ static func _hell(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	for b: Array in [[-1.26, 1.0], [0.42, -1.0], [1.68, 1.0]]:
 		var jx: float = b[0]
 		var sg: float = b[1]
-		var Tz := Transform3D(Basis(), Vector3(0, 0, 1.6))
-		_cobweb(k, Tz, Vector3(jx - sg * 0.058, 3.296, 0.0), sg, C, 0.22)
+		CW.web(k, F(Vector3(jx - sg * 0.058, 3.296, 1.6)), Vector3(-sg, 0, 0), Vector3.DOWN, 0.3, 0.135)
 	_wisteria(k, C, rng, false)
 	_lavender(k, Vector3(-0.4, 0.0, 1.7), C, rng, false)
 	# the cellar: something in it
@@ -1036,24 +1037,6 @@ static func _dead_stalks(k, T: Transform3D, W: Array, C: Dictionary, rng: Random
 		var pts := [base, base + up * h * 0.5 + out * 0.02, base + up * h * (1.0 - bend * 0.4) + out * h * bend * 0.5, base + up * h * (0.8 - bend * 0.9) + out * h * bend * 0.8]
 		_tube(k, st, pts, 0.004, C["dead"] if i % 2 == 0 else C["dead2"], 4)
 		_leaf(k, st, pts[1], (out - up * 0.8).normalized(), T.basis.x.normalized(), 0.05, 0.026, C["dead2"])
-
-
-# A cobweb across a corner in frame T's plane (local z): radial threads from the corner, sagging threads across them.
-static func _cobweb(k, T: Transform3D, corner: Vector3, sg: float, C: Dictionary, L := 0.18) -> void:
-	var st: SurfaceTool = k.st("paint")
-	var col: Color = C["web"]
-	for i in 5:
-		var a := lerpf(0.0, PI * 0.5, i / 4.0)
-		var d := Vector3(-sg * cos(a), -sin(a), 0)
-		_bar(k, st, T * corner, T * (corner + d * L * (1.0 if i > 0 and i < 4 else 0.8)), 0.0016, col, 3)
-	for ring in 3:
-		var rr := L * (0.3 + 0.25 * ring)
-		var pts := []
-		for i in 9:
-			var a := lerpf(0.12, PI * 0.5 - 0.12, i / 8.0)
-			var sag := 1.0 - 0.12 * sin(i / 8.0 * PI)
-			pts.append(T * (corner + Vector3(-sg * cos(a), -sin(a), 0) * rr * sag))
-		_tube(k, st, pts, 0.0014, col, 3)
 
 
 # The door: two planks across its posts and a third crossing them, a notice nailed on.
@@ -1189,12 +1172,15 @@ static func _rail_hell(k, C: Dictionary) -> void:
 	k.lathe(ir, [[0.0, 0.0, col], [0.045, 0.0], [0.045, 0.006], [0.025, 0.016], [0.0, 0.016]], 12, F(Vector3(RAIL_X, 2.05, 1.514)), Callable(), _axis(Vector3.BACK))
 
 
+const SPILT := Color(0.19, 0.135, 0.1)   # (the hell pots' dry soil)
+
+
 static func _pots_hell(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	var st: SurfaceTool = k.st("paint")
 	var cl: Color = C["clay"]
 	# the bottom one whole, dead stalks in it
 	var f := Vector3(0.32, 0.303, 3.07)
-	k.lathe(st, [[0.0, 0.0, cl.darkened(0.15)], [0.075, 0.0], [0.09, 0.14, cl], [0.105, 0.145, null, true], [0.105, 0.175], [0.092, 0.175, null, true], [0.088, 0.16, Color(0.15, 0.11, 0.08)], [0.0, 0.16]], 12, F(f))
+	Potting.kit_pot(k, "clay", [[0.0, 0.0, cl.darkened(0.15)], [0.075, 0.0], [0.09, 0.14, cl], [0.105, 0.145, null, true], [0.105, 0.175], [0.092, 0.175, null, true], [0.088, 0.16, SPILT], [0.0, 0.164]], 16, F(f))
 	for i in 5:
 		var a := TAU * i / 5.0
 		var d := Vector3(cos(a) * 0.6, 1.0, sin(a) * 0.6).normalized()
@@ -1202,17 +1188,17 @@ static func _pots_hell(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 		_tube(k, st, [r, r + d * 0.12, r + d * 0.16 + Vector3(cos(a), -0.6, sin(a)) * 0.08], 0.003, C["dead"], 3)
 	# the middle one smashed: its foot, shards and soil
 	var g := Vector3(0.3, 0.603, 2.62)
-	k.lathe(st, [[0.0, 0.0, cl.darkened(0.15)], [0.075, 0.0], [0.082, 0.06, cl], [0.0, 0.03, Color(0.15, 0.11, 0.08)]], 12, F(g))
+	k.lathe(k.st("clay"), [[0.0, 0.0, cl.darkened(0.15)], [0.075, 0.0], [0.082, 0.06, cl], [0.0, 0.03]], 16, F(g))
 	for i in 6:
 		var a := rng.randf() * TAU
 		var p := g + Vector3(cos(a) * rng.randf_range(0.1, 0.2), 0.006 + 0.003 * i, sin(a) * rng.randf_range(0.06, 0.15))
-		_box(k, st, p, Vector3(rng.randf_range(0.04, 0.07), 0.008, rng.randf_range(0.03, 0.05)), cl.darkened(rng.randf_range(0.0, 0.2)), Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.2, 0.2)), 0.002)
-	k.blob(st, F(g + Vector3(0.12, 0.0, 0.04)), Vector3(0.09, 0.022, 0.06), Color(0.15, 0.11, 0.08), 4, 8, 0.3)
+		_box(k, k.st("clay"), p, Vector3(rng.randf_range(0.04, 0.07), 0.008, rng.randf_range(0.03, 0.05)), cl.darkened(rng.randf_range(0.0, 0.2)), Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.2, 0.2)), 0.002)
+	k.blob(k.st("soil"), F(g + Vector3(0.12, 0.0, 0.04)), Vector3(0.09, 0.022, 0.06), SPILT, 4, 8, 0.3)
 	# the top one knocked over on its side
 	var h := Vector3(0.36, 0.9 + 0.105, 2.2)
 	var b := _axis(Vector3(-0.3, -0.1, 1.0))
-	k.lathe(st, [[0.0, -0.09, cl.darkened(0.15)], [0.075, -0.09], [0.09, 0.05, cl], [0.105, 0.055, null, true], [0.105, 0.085], [0.092, 0.085, null, true], [0.088, 0.07, Color(0.15, 0.11, 0.08)], [0.0, 0.07]], 12, F(h), Callable(), b)
-	k.blob(st, F(h + b * Vector3(0, 0.12, 0) + Vector3(0, -0.07, 0)), Vector3(0.08, 0.02, 0.06), Color(0.15, 0.11, 0.08), 4, 8, 0.3)
+	Potting.kit_pot(k, "clay", [[0.0, -0.09, cl.darkened(0.15)], [0.075, -0.09], [0.09, 0.05, cl], [0.105, 0.055, null, true], [0.105, 0.085], [0.092, 0.085, null, true], [0.088, 0.07, SPILT], [0.0, 0.07]], 16, F(h), b)
+	k.blob(k.st("soil"), F(h + b * Vector3(0, 0.12, 0) + Vector3(0, -0.07, 0)), Vector3(0.08, 0.02, 0.06), SPILT, 4, 8, 0.3)
 
 
 # Gnawed bones: long bones with knobbed ends (n of them).

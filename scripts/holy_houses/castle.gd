@@ -23,6 +23,7 @@ extends RefCounted
 const BK = preload("res://scripts/holy_houses/bird_kit.gd")
 const LK = preload("res://scripts/holy_houses/lantern_kit.gd")
 const HH = preload("res://scripts/holy_houses.gd")
+const Potting = preload("res://scripts/potting.gd")
 const RM = preload("res://scripts/refined_models.gd")
 
 const SC := Vector3(0.990847, 1.000629, 0.97559)   # the fit's scale and z offset (x and y offsets are 0)
@@ -1200,7 +1201,7 @@ static func kit_lily(k, f: Callable, base: Vector3, h: float, face: Vector3, rng
 
 # A row of lilies in a mound of soil at the foot of a wall (c on the ground, u along, n out).
 static func kit_lily_bed(k, f: Callable, c: Vector3, u: Vector3, n: Vector3, hw: float, cnt: int, rng: RandomNumberGenerator) -> void:
-	k.blob(k.st("paint"), f.call(c - Vector3.UP * 0.02), Vector3(hw + 0.06, 0.06, 0.18) if absf(u.x) > 0.7 else Vector3(0.18, 0.06, hw + 0.06), SOIL, 4, 12, 0.1)
+	k.blob(k.st("soil"), f.call(c - Vector3.UP * 0.02), Vector3(hw + 0.06, 0.06, 0.18) if absf(u.x) > 0.7 else Vector3(0.18, 0.06, hw + 0.06), SOIL, 4, 12, 0.1)
 	for i in cnt:
 		var t := (float(i) + 0.5) / cnt - 0.5
 		kit_lily(k, f, c + u * t * 2.0 * hw + n * rng.randf_range(-0.06, 0.06) + Vector3.UP * 0.02, rng.randf_range(0.45, 0.65), (n + u * rng.randf_range(-0.4, 0.4)).normalized(), rng)
@@ -1221,7 +1222,7 @@ static func kit_shrub(k, f: Callable, c: Vector3, r: float, rng: RandomNumberGen
 # A small flowering tree in a gilt-banded tub (a terrace's): a trunk, a round crown, white blossom.
 static func kit_tree(k, f: Callable, base: Vector3, h: float, rng: RandomNumberGenerator) -> void:
 	var p: SurfaceTool = k.st("paint")
-	k.lathe(p, [[0.0, 0.0, Color(0.95, 0.94, 0.9)], [0.13, 0.0], [0.155, 0.26], [0.165, 0.28], [0.135, 0.28, SOIL], [0.0, 0.28]], 12, f.call(base))
+	Potting.kit_pot(k, "clay", [[0.0, 0.0, Color(0.95, 0.94, 0.9, 0.0)], [0.13, 0.0], [0.155, 0.26], [0.165, 0.28], [0.135, 0.28, SOIL], [0.0, 0.29]], 16, f.call(base))
 	k.torus(k.st("gilt"), f.call(base + Vector3.UP * 0.22), Vector3.UP, 0.153, 0.01, GOLD, 12, 3)
 	k.tube(p, [f.call(base + Vector3.UP * 0.25), f.call(base + Vector3.UP * h * 0.6 + Vector3(0.02, 0, 0.01)), f.call(base + Vector3.UP * h)], 0.025, Color(0.4, 0.3, 0.22), 6)
 	var cr := base + Vector3.UP * (h + 0.16)
@@ -1277,8 +1278,9 @@ static func kit_window_box(k, f: Callable, sill: Vector3, n: Vector3, w: float, 
 		[P.call(-ix, yi, -0.07), P.call(ix, yi, -0.07), P.call(ix, yi, 0.07), P.call(-ix, yi, 0.07), SOIL if hv else rim, Y],
 	]
 	for e: Array in faces:
-		k.grp(p)
-		k.quad(p, e[0], e[1], e[2], e[3], e[4], e[5])
+		var to: SurfaceTool = k.st("soil") if e[4] == SOIL else p
+		k.grp(to)
+		k.quad(to, e[0], e[1], e[2], e[3], e[4], e[5])
 	var ms: SurfaceTool = k.st("gilt" if hv else "iron")
 	for sd: float in [-1.0, 1.0]:
 		if not hv and sd > 0.0:
@@ -1416,23 +1418,6 @@ static func kit_round_shield(k, f: Callable, c: Vector3, n: Vector3, r: float, h
 # A bird perched (feet on the surface), facing `face`: a white dove or a raven.
 static func kit_bird(k, f: Callable, feet: Vector3, face: Vector3, sc: float, raven: bool) -> void:
 	BK.bird(k, f.call(feet), face, sc, raven)
-
-
-# A cobweb across a corner: c the corner, e1 / e2 the two edges it is strung along.
-static func kit_web(k, f: Callable, c: Vector3, e1: Vector3, e2: Vector3, a1: float, a2: float) -> void:
-	var p: SurfaceTool = k.st("paint")
-	var col := Color(0.74, 0.73, 0.7)
-	var ends := []
-	for i in 5:
-		var a := float(i) / 4.0 * PI * 0.5
-		ends.append(c + e1 * cos(a) * a1 + e2 * sin(a) * a2)
-	for e: Vector3 in ends:
-		k.tube(p, [f.call(c), f.call(e)], 0.0015, col, 3, false)
-	for fr: float in [0.35, 0.6, 0.85]:
-		for i in 4:
-			var a := c.lerp(ends[i], fr)
-			var b := c.lerp(ends[i + 1], fr)
-			k.tube(p, [f.call(a), f.call(c.lerp((a + b) * 0.5, 0.94)), f.call(b)], 0.0012, col, 3, false)
 
 
 # Planks nailed across a window (c: the opening's middle on the face, u along, n out; w x h the opening): two or

@@ -23,6 +23,7 @@ extends RefCounted
 
 const BK = preload("res://scripts/holy_houses/bird_kit.gd")
 const LK = preload("res://scripts/holy_houses/lantern_kit.gd")
+const CW = preload("res://scripts/cobweb.gd")
 const HH = preload("res://scripts/holy_houses.gd")
 
 # _fit's scale and shift for this model (measured on the built model)
@@ -57,7 +58,6 @@ const LEAF := Color(0.26, 0.48, 0.21)
 const LEAF2 := Color(0.34, 0.57, 0.27)
 const SOIL := Color(0.29, 0.2, 0.13)
 const DEAD := Color(0.25, 0.2, 0.15)
-const WEB := Color(0.8, 0.79, 0.76)
 const BIRD := Color(0.06, 0.06, 0.075)
 
 # the hell spire's crack and lean (raw space): above LEAN_Y it turns by LEAN_MAX toward LEAN_DIR
@@ -369,7 +369,7 @@ static func _urn(k, at: Vector3, look: int, rng: RandomNumberGenerator) -> void:
 	k.lathe(st, [[0.0, 0.1, sc], [0.07, 0.1], [0.06, 0.16], [0.12, 0.24], [0.17, 0.36], [0.17, 0.42], [0.19, 0.44], [0.19, 0.47], [0.15, 0.47], [0.0, 0.44]], 16, F(at))
 	k.lathe(k.st("gilt"), [[0.172, 0.385, GOLD], [0.176, 0.39], [0.176, 0.405], [0.172, 0.41]], 16, F(at))
 	var s: SurfaceTool = k.st("paint")
-	k.lathe(s, [[0.15, 0.452, SOIL], [0.0, 0.452]], 12, F(at))
+	k.lathe(k.st("soil"), [[0.15, 0.452, SOIL], [0.0, 0.46]], 12, F(at))
 	var stem := Color(0.42, 0.36, 0.26)
 	var tops := []
 	for i in 3:
@@ -446,8 +446,8 @@ static func _lily_bed(k, look: int, rng: RandomNumberGenerator, c: Vector3, half
 	var s: SurfaceTool = k.st("paint")
 	# (Dec 20: an underside on the same corners, its own smoothing group: a closed card, no open rim under the kerb)
 	for o: Vector3 in [Vector3.UP, Vector3.DOWN]:
-		k.grp(s)
-		k.quad(s, F(c + Vector3(-half.x, 0.012, -half.y)), F(c + Vector3(half.x, 0.012, -half.y)), F(c + Vector3(half.x, 0.012, half.y)), F(c + Vector3(-half.x, 0.012, half.y)), SOIL, o)
+		k.grp(k.st("soil"))
+		k.quad(k.st("soil"), F(c + Vector3(-half.x, 0.012, -half.y)), F(c + Vector3(half.x, 0.012, -half.y)), F(c + Vector3(half.x, 0.012, half.y)), F(c + Vector3(-half.x, 0.012, half.y)), SOIL, o)
 	for sz: float in [-1.0, 1.0]:
 		_box(k, st, c + Vector3(0, 0.035, sz * (half.y + 0.025)), Vector3(half.x * 2.0 + 0.1, 0.07, 0.05), sc, Basis(), 0.008)
 	for sx: float in [-1.0, 1.0]:
@@ -559,8 +559,8 @@ static func _hell(k, look: int, rng: RandomNumberGenerator) -> void:
 		rng.randf()
 	_fallen_bell(k)
 	_snapped_chain(k)
-	_cobweb(k, Vector3(TH, 2.15, 2.4), 1.0)
-	_cobweb(k, Vector3(-TH, 1.7, 2.4), -1.0)
+	CW.web(k, F(Vector3(TH, 2.35, 2.4)), Vector3(1.0, -0.8, 0.0), Vector3(0.0, -1.0, 1.0), 0.36, 0.34)
+	CW.web(k, F(Vector3(-TH, 1.9, 2.4)), Vector3(-1.0, -1.0, 0.0), Vector3(0.0, -0.8, 1.0), 0.34, 0.36)
 	_raven_spots(k)
 	# the spire: cracked and leaning (adjust), its slates burst at the crack, holes; the rod bent; the orb fallen
 	_spire_damage(k, look, rng)
@@ -646,27 +646,6 @@ static func _snapped_chain(k) -> void:
 	var pl := Vector3(-0.6, 0.03, 3.44)
 	_box(k, ir, pl, Vector3(0.1, 0.06, 0.12), RUST.darkened(0.2), Basis(Vector3.UP, 0.4), 0.01)
 	_tube(k, ir, [pl + Vector3(-0.03, 0.03, 0.02), pl + Vector3(-0.03, 0.08, 0.03), pl + Vector3(0.02, 0.1, 0.05), pl + Vector3(0.05, 0.07, 0.07)], 0.009, IRON, 6)
-
-
-# A cobweb in the re-entrant corner between the tower's side (x = ±TH) and the west front (z = 2.4).
-static func _cobweb(k, corner: Vector3, sx: float) -> void:
-	var st: SurfaceTool = k.st("paint")
-	var ea := Vector3(sx, 0, 0)    # along the west front
-	var eb := Vector3(0, 0, 1)     # along the tower's side
-	var c := corner + ea * 0.006 + eb * 0.006
-	var dirs := []
-	for i in 6:
-		var a := lerpf(0.0, PI * 0.5, i / 5.0)
-		dirs.append((ea * cos(a) + eb * sin(a)) * 0.24 + Vector3.DOWN * 0.13 * sin(PI * i / 5.0) + Vector3.DOWN * 0.04)
-	dirs.append(Vector3.DOWN * 0.26)
-	for d: Vector3 in dirs:
-		_bar(k, st, c, c + d, 0.0016, WEB, 3)
-	for ring in 3:
-		var rr := 0.3 + 0.25 * ring
-		var pts := []
-		for i in 6:
-			pts.append(c + (dirs[i] as Vector3) * rr + Vector3.DOWN * 0.012 * ring)
-		_tube(k, st, pts, 0.0014, WEB, 3)
 
 
 static func _raven_spots(k) -> void:
@@ -913,7 +892,7 @@ static func _headstone(k, look: int, foot: Vector3, yaw: float, tilt: float, kin
 			var T := Transform3D(Y * Basis(Vector3.RIGHT, tilt), foot - Vector3.UP * 0.06)
 			_plate(k, st, T, outline.call(0.0, h), th, col)
 			# a little earth heaved up at its foot
-			k.blob(k.st("paint"), F(foot + Y * Vector3(0, 0.0, -signf(tilt) * 0.06)), Vector3(0.26, 0.05, 0.12), SOIL.darkened(0.2), 3, 8, 0.3)
+			k.blob(k.st("soil"), F(foot + Y * Vector3(0, 0.0, -signf(tilt) * 0.06)), Vector3(0.26, 0.05, 0.12), SOIL.darkened(0.2), 3, 8, 0.3)
 		1:
 			# on its back, in two pieces a little apart
 			var T := Transform3D(Y * Basis(Vector3.RIGHT, -PI * 0.5), foot + Vector3.UP * (th * 0.5 + 0.004))

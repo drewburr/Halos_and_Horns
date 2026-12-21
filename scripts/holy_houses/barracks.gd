@@ -19,6 +19,7 @@
 # Everything is placed in the builder's own (raw) measures and mapped onto the fitted model by _f.
 extends RefCounted
 
+const CW = preload("res://scripts/cobweb.gd")
 const HH = preload("res://scripts/holy_houses.gd")
 const CK = preload("res://scripts/holy_houses/castle.gd")
 
@@ -233,7 +234,7 @@ static func _hell_gate(k, look: int, rng: RandomNumberGenerator) -> void:
 		k.torus(ir, f.call(e + Vector3(0.1 + sd * 0.09, -1.03, 0.14)), Vector3.RIGHT * 0.3 + Vector3.BACK, 0.06, 0.014, RUST, 10, 3)
 	CK.kit_lantern(k, f, Vector3(-1.32, 2.45, TZF), Vector3.BACK, false, rng)
 	for sd: float in [-1.0, 1.0]:
-		CK.kit_web(k, f, Vector3(sd * (PW + 0.004), 2.75, TZF + 0.004), Vector3.RIGHT * sd, Vector3.BACK, 0.32, 0.28)
+		CW.web(k, f.call(Vector3(sd * (PW + 0.004), 2.9, TZF + 0.004)), Vector3(sd, -0.8, 0.0), Vector3(0.0, -1.0, 1.0), 0.36, 0.38)
 
 
 # The warband's cookfire: a ring of stones, charred logs and embers, a rusted cauldron on an iron tripod, a bone in it.

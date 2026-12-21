@@ -1287,6 +1287,8 @@ static func make(kind: String, look: int = 0, sign = null) -> Node3D:
 		RuinHouse.dress(root, clampi(look, 0, 3))
 	if kind == "cottage" and Graphics.quality > 0:   # (what grows in its window box)
 		load("res://scripts/flora.gd").window_box(root, Vector3(1.6, 0.86, 3.0 + 0.19), 1.36, look)
+	if kind == "cottage":   # (and the soil it grows in: it grew out of the box's painted lid, Dec 20)
+		load("res://scripts/potting.gd").box(root, Vector3(1.6, 0.88, 3.0 + 0.19), 1.43, 0.19)
 	if kind == "music":
 		MusicStore.dress(root, look)
 	if kind == "bakery":
@@ -1303,6 +1305,8 @@ static func make(kind: String, look: int = 0, sign = null) -> Node3D:
 		HouseCottage.dress(root, look)
 	if kind == "townhouse":
 		HouseTownhouse.dress(root, look)
+		for u: float in [-2.4, 2.4]:   # (its window boxes were solid blocks, Dec 20)
+			load("res://scripts/potting.gd").box(root, Vector3(u, HouseTownhouse.F2 + 0.71, HouseTownhouse.D * 0.5 + 0.22), 1.33, 0.17)
 	if kind == "barn":
 		HouseBarn.dress(root, look)
 	if kind == "tavern":
