@@ -2499,7 +2499,7 @@ static func _winged_orb(k: Dictionary, c: Vector3) -> void:
 	var gd := _s(k, "gold")
 	var gc := Color(0.8, 0.63, 0.3)
 	P.lathe(gd, [[0.0, -0.12, gc], [0.046, -0.112], [0.084, -0.086], [0.108, -0.046], [0.116, 0.0], [0.108, 0.046], [0.084, 0.086], [0.046, 0.112], [0.0, 0.12]], c, 16)
-	P.lathe(gd, [[0.112, -0.02, gc.darkened(0.12)], [0.123, -0.013], [0.123, 0.013], [0.112, 0.02]], c, 18)
+	P.lathe(gd, [[0.1, -0.021, gc.darkened(0.12)], [0.123, -0.013], [0.123, 0.013], [0.1, 0.021]], c, 18)   # (its edges well inside the orb: they stood 2 mm clear of its flats, Dec 20)
 	P.lathe(gd, [[0.0, 0.11, gc], [0.024, 0.122], [0.028, 0.15], [0.012, 0.172], [0.0, 0.176]], c, 10)
 	var bez := func(t: float) -> Vector2:
 		var a := Vector2(0.09, 0.02)
