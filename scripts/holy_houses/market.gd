@@ -244,11 +244,14 @@ static func _leaf(k, st: SurfaceTool, root: Vector3, dir: Vector3, nrm: Vector3,
 	var a := F(root + dir * len * 0.4 + w * wid * 0.5)
 	var b := F(root + dir * len * 0.4 - w * wid * 0.5)
 	var R := F(root)
-	var o := nrm * 0.0012
+	# (Dec 20: the back sheet on the front's own corners, each in its own smoothing group: a closed card,
+	# no open rim to see past; an offset back let rays slip past its edge onto the front's back)
+	k.grp(st)
 	k.tri(st, R, a, tip, col, nrm)
 	k.tri(st, R, tip, b, col, nrm)
-	k.tri(st, R - o, a - o, tip - o, col.darkened(0.15), -nrm)
-	k.tri(st, R - o, tip - o, b - o, col.darkened(0.15), -nrm)
+	k.grp(st)
+	k.tri(st, R, a, tip, col.darkened(0.15), -nrm)
+	k.tri(st, R, tip, b, col.darkened(0.15), -nrm)
 
 
 # A flat slab from a 2D outline (may be concave) at o in the plane u, v, th thick (Kit, into st).
@@ -585,6 +588,10 @@ static func _comb_bin(k, fm: Vector3, b: Basis, inner: Vector2, hgt: float, rng:
 	var p := func(u: float, v: float) -> Vector3: return fm + b * Vector3(u * inner.x * 0.5, y, v * inner.y * 0.5)
 	_t3(st, p.call(-1, -1), p.call(1, -1), p.call(1, 1), c, c, c, Vector3.UP)
 	_t3(st, p.call(-1, -1), p.call(1, 1), p.call(-1, 1), c, c, c, Vector3.UP)
+	# (Dec 20: its underside on the same corners, as the raised bin's slats show it from below)
+	k.grp(st)
+	_t3(st, p.call(-1, -1), p.call(1, -1), p.call(1, 1), c, c, c, Vector3.DOWN)
+	_t3(st, p.call(-1, -1), p.call(1, 1), p.call(-1, 1), c, c, c, Vector3.DOWN)
 	for i in 4:
 		var x := (i - 1.5) * 0.19
 		var lean := rng.randf_range(-0.18, 0.18)
@@ -761,7 +768,9 @@ static func _lily(k, base: Vector3, dir: Vector3, len: float, rng: RandomNumberG
 	_tube(k, st, [base, base + dir * len * 0.5, tip, bend], 0.004, Color(0.3, 0.52, 0.2), 4)
 	var fd := (bend - tip).normalized()
 	var fb := _axis(fd)
-	_lathe(k, st, [[0.004, 0.0, Color(0.9, 0.95, 0.8)], [0.012, 0.03, Color(0.98, 0.98, 0.95)], [0.035, 0.075, Color(1, 1, 0.98)], [0.05, 0.085], [0.046, 0.087]], 6, bend, fb)
+	# (Dec 20: closed: the trumpet starts from a point and its lip folds back in to a point inside the throat; it was
+	# open at both ends, and its open mouth showed the petals' backs)
+	_lathe(k, st, [[0.0, 0.0, Color(0.9, 0.95, 0.8)], [0.012, 0.03, Color(0.98, 0.98, 0.95)], [0.035, 0.075, Color(1, 1, 0.98)], [0.05, 0.085], [0.046, 0.087], [0.0, 0.045]], 6, bend, fb)
 	k.blob(k.st("gilt"), F(bend + fd * 0.06), Vector3.ONE * 0.007, GOLD, 3, 4)
 	for sg: float in [-1.0, 1.0]:
 		var r := base + dir * len * rng.randf_range(0.2, 0.45)
@@ -835,7 +844,12 @@ static func _pavilion_heaven(k, rng: RandomNumberGenerator) -> void:
 		pts.append(Vector3(px + inward * 0.15, PAV_BEAM - 0.04, 0.33))
 		pts.append(Vector3(px + inward * 0.5, PAV_BEAM - 0.03, 0.325))
 		pts.append(Vector3(px + inward * 0.95, PAV_BEAM - 0.06, 0.33))
-		_tube(k, st, pts, 0.011, vine, 5)
+		# (Dec 20: a bend point between the spiral's top and the beam: the sharp turn there turned a stretch of the tube
+		# inside out. The leaves keep their places on the old points.)
+		var bent := pts.duplicate()
+		var hd := ((pts[n] as Vector3) - (pts[n - 1] as Vector3)).normalized() + ((pts[n + 1] as Vector3) - (pts[n] as Vector3)).normalized()
+		bent.insert(n + 1, (pts[n] as Vector3) + hd.normalized() * 0.05)
+		_tube(k, st, bent, 0.011, vine, 5)
 		for i in range(2, pts.size(), 3):
 			var p: Vector3 = pts[i]
 			var out := Vector3(p.x - px, 0, p.z - PAV_Z).normalized()

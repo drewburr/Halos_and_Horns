@@ -141,6 +141,14 @@ static func build(k, hv: bool, look: int) -> void:
 		_heaven(k, C, rng)
 	else:
 		_hell(k, C, rng)
+	# (Dec 20: the base's dormer stops at z 0.44 with nothing at its back: above the main roof a triangle under its
+	# last pair of rafters was open, and from up behind the roof you looked through the dormer and out of its window.
+	# A plain back wall under the rafters; its foot runs down into the attic, out of sight)
+	var dp: SurfaceTool = k.st("paint")
+	for e: float in [1.0, -1.0]:   # (both faces on the same corners: a closed card)
+		k.grp(dp)
+		k.tri(dp, F(Vector3(-1.069, 6.081, 0.44)), F(Vector3(0.569, 6.081, 0.44)), F(Vector3(-0.25, 6.827, 0.44)),
+				Color(0.86, 0.83, 0.76) if hv else Color(0.2, 0.18, 0.17), Vector3.FORWARD * e)
 
 
 # ================================================================ frames and small parts
@@ -200,11 +208,14 @@ static func _leaf(k, st: SurfaceTool, root: Vector3, dir: Vector3, nrm: Vector3,
 	var tip := root + dir * len
 	var a := root + dir * len * 0.38 + w * wid * 0.5 - nrm * wid * 0.12
 	var b := root + dir * len * 0.38 - w * wid * 0.5 - nrm * wid * 0.12
-	var o := nrm * 0.0012
+	# (Dec 20: the back sheet on the front's own corners, each in its own smoothing group: a closed card,
+	# no open rim to see past; an offset back let rays slip past its edge onto the front's back)
+	k.grp(st)
 	k.tri(st, F(root), F(a), F(tip), col, nrm)
 	k.tri(st, F(root), F(tip), F(b), col, nrm)
-	k.tri(st, F(root - o), F(a - o), F(tip - o), col.darkened(0.15), -nrm)
-	k.tri(st, F(root - o), F(tip - o), F(b - o), col.darkened(0.15), -nrm)
+	k.grp(st)
+	k.tri(st, F(root), F(a), F(tip), col.darkened(0.15), -nrm)
+	k.tri(st, F(root), F(tip), F(b), col.darkened(0.15), -nrm)
 
 
 # A flat slab: the polygon pts (local x, y) of frame T, from z 0 to z th (fanned from its middle: star-shaped only).
@@ -368,7 +379,12 @@ static func _basket(k, key: String, C: Dictionary, hv: bool, ang := 0.0, piv := 
 				var a0 := PI * i / 8.0
 				var a1 := PI * (i + 1) / 8.0
 				k.tri(lst, F(cc), F(T * Vector3(e * (L * 0.5 - 0.01), ay - r2 * sin(a0), zc + r2 * cos(a0))), F(T * Vector3(e * (L * 0.5 - 0.01), ay - r2 * sin(a1), zc + r2 * cos(a1))), C["moss"], T.basis.x * e)
-		k.quad(lst, F(T * Vector3(-L * 0.5, ay - 0.02, zc - R + 0.01)), F(T * Vector3(L * 0.5, ay - 0.02, zc - R + 0.01)), F(T * Vector3(L * 0.5, ay - 0.02, zc + R - 0.01)), F(T * Vector3(-L * 0.5, ay - 0.02, zc + R - 0.01)), C["soil"], T.basis.y)
+		# (Dec 20: the soil lies on the lining's rim, in two halves meeting the end fans' middles: a closed trough. It
+		# lay 2 cm down, a loose quad, and the lining's open rim let rays in onto its back)
+		var hx2 := L * 0.5 - 0.01
+		k.grp(lst)
+		for h: Array in [[zc - r2, zc], [zc, zc + r2]]:
+			k.quad(lst, F(T * Vector3(-hx2, ay, h[0])), F(T * Vector3(hx2, ay, h[0])), F(T * Vector3(hx2, ay, h[1])), F(T * Vector3(-hx2, ay, h[1])), C["soil"], T.basis.y)
 	return T
 
 
@@ -763,6 +779,11 @@ static func _gnomon(k, st: SurfaceTool, T: Transform3D, root: Vector2, bend: flo
 	k.tri(st, F(r + s), F(tip + s), F(low + s), col, s)
 	k.tri(st, F(r - s), F(tip - s), F(low - s), col, -s)
 	k.quad(st, F(tip + s), F(tip - s), F(low - s), F(low + s), col, (dir + dn).normalized())
+	# (Dec 20: its top edge and its back on the dial too: a closed plate, not two loose faces)
+	k.grp(st)
+	k.quad(st, F(r + s), F(r - s), F(tip - s), F(tip + s), col, (r + tip) * 0.5 - low)
+	k.grp(st)
+	k.quad(st, F(r + s), F(r - s), F(low - s), F(low + s), col, (r + low) * 0.5 - tip)
 
 
 # A tidy log store against the back wall left of the stack: two posts, a ledger on the wall, a pent roof of boards,
@@ -794,7 +815,8 @@ static func _log_store(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 		while x < -0.44:
 			var r := rng.randf_range(0.052, 0.062)
 			var z0 := -2.955 + rng.randf_range(-0.012, 0.012)
-			k.lathe(st, [[r, 0.0, C["log"].darkened(rng.randf_range(0.0, 0.15))], [r, 0.29, C["end"]], [0.0, 0.29]], 6,
+			# (Dec 20: capped at the front, the end you see: the cap was on the back against the wall, the front open)
+			k.lathe(st, [[0.0, 0.0, C["end"]], [r, 0.0, C["log"].darkened(rng.randf_range(0.0, 0.15))], [r, 0.29]], 6,
 					F(Vector3(x, y, z0)), Callable(), _axis(Vector3.BACK))
 			x += 0.128
 
@@ -972,6 +994,9 @@ static func _rag(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	var path := [Vector3(0, 4.125, -0.15), Vector3(0, 4.09, -0.05), Vector3(0, 4.078, 0.008), Vector3(0, 4.03, 0.026), Vector3(0, 3.9, 0.03), Vector3(0, 3.72, 0.036), Vector3(0, 3.56, 0.045)]
 	var N := 6
 	var hw := 0.17
+	k.grp(st)   # (one smoothing group for the whole front, the next for the back)
+	var g0: int = k.group
+	k.group += 1
 	for i in path.size() - 1:
 		var a: Vector3 = path[i]
 		var b: Vector3 = path[i + 1]
@@ -990,8 +1015,10 @@ static func _rag(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 			if nrm.dot(T.basis.z) < 0.0:
 				nrm = -nrm
 			var col: Color = C["rag"].darkened(0.08 * ((i + j) % 3))
+			st.set_smooth_group(g0)
 			k.quad(st, F(A), F(B), F(Bb), F(Ab), col, nrm)
-			k.quad(st, F(A - nrm * 0.0015), F(B - nrm * 0.0015), F(Bb - nrm * 0.0015), F(Ab - nrm * 0.0015), col.darkened(0.2), -nrm)
+			st.set_smooth_group(g0 + 1)   # (Dec 20: the back on the front's own corners, its own smoothing group: closed)
+			k.quad(st, F(A), F(B), F(Bb), F(Ab), col.darkened(0.2), -nrm)
 
 
 # Dead stalks hanging out of the rusted basket.

@@ -221,6 +221,7 @@ static func bubbles(k, st: SurfaceTool) -> void:
 
 # Pour a bag of bones into the Kit's bucket, its creases kept (corners share a smoothing group by their normal).
 static func _pour(k, b: Flora.Bag) -> void:
+	_close(b)
 	var st: SurfaceTool = k.st("own_bone")
 	for i in b.ix:
 		var n := b.n[i]
@@ -228,6 +229,76 @@ static func _pour(k, b: Flora.Bag) -> void:
 		st.set_color(b.c[i])
 		st.add_vertex(b.v[i] * FIT)
 	k.grp(st)
+
+
+# Cap every small open loop in the bag (flora_bones' shafts end open, meant to hide in their knobs; a femur's knee
+# and a grass bone's end showed their insides between the knobs): a flat fan from the loop's middle, wound to match.
+# (Dec 20)
+static func _close(b: Flora.Bag) -> void:
+	var wid := {}      # position key -> weld id
+	var wpos := []
+	var wv := PackedInt32Array()   # bag vertex -> weld id
+	for i in b.v.size():
+		var key := Vector3i((b.v[i] * 100000.0).round())
+		if not wid.has(key):
+			wid[key] = wpos.size()
+			wpos.append(b.v[i])
+		wv.append(wid[key])
+	var edges := {}    # Vector2i(a, b) of weld ids, as wound
+	var col := {}      # weld id -> a colour there
+	for t in range(0, b.ix.size(), 3):
+		for q in 3:
+			var a: int = wv[b.ix[t + q]]
+			var c: int = wv[b.ix[t + (q + 1) % 3]]
+			edges[Vector2i(a, c)] = true
+			col[a] = b.c[b.ix[t + q]]
+	var nxt := {}      # an open edge a -> c (the cap runs c -> a)
+	var bad := {}
+	for e: Vector2i in edges:
+		if edges.has(Vector2i(e.y, e.x)):
+			continue
+		if nxt.has(e.x):
+			bad[e.x] = true
+		nxt[e.x] = e.y
+	var done := {}
+	for s: int in nxt:
+		if done.has(s):
+			continue
+		var loop := []
+		var cur := s
+		var ok := true
+		while true:
+			if done.has(cur) or bad.has(cur) or not nxt.has(cur) or loop.size() > 16:
+				ok = false
+				break
+			done[cur] = true
+			loop.append(cur)
+			cur = nxt[cur]
+			if cur == s:
+				break
+		if not ok or loop.size() < 3:
+			continue
+		var mid := Vector3.ZERO
+		for w: int in loop:
+			mid += wpos[w]
+		mid /= loop.size()
+		var nrm := Vector3.ZERO
+		var big := 0.0
+		for i in loop.size():
+			var p0: Vector3 = wpos[loop[i]]
+			var p1: Vector3 = wpos[loop[(i + 1) % loop.size()]]
+			nrm += (p0 - mid).cross(p1 - mid)   # (cap triangle p1, p0, mid faces this way, as Bag.tri winds)
+			big = maxf(big, p0.distance_to(mid))
+		if big > 0.08 or nrm.length() < 1e-9:
+			continue
+		nrm = nrm.normalized()
+		var cc: Color = col[loop[0]]
+		var m := b.put(mid, nrm, cc, Vector2.ZERO)
+		var ids := []
+		for w: int in loop:
+			ids.append(b.put(wpos[w], nrm, cc, Vector2.ZERO))
+		for i in loop.size():
+			b.ix.append_array([ids[(i + 1) % loop.size()], ids[i], m])
 
 
 # x along d, y as near up as it goes.

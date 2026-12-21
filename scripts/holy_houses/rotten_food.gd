@@ -297,10 +297,14 @@ static func _loft(k, st: SurfaceTool, p0: Vector3, rings: Array, p1: Vector3, co
 	for i in last:
 		var d := (mid[i + 1] as Vector3) - (mid[i] as Vector3)
 		ax.append(d.normalized() if d.length() > 0.0015 else whole)
+	# (Dec 20: every face wound the same way round the rings, the way most faces' outward guess says, instead of each
+	# face by its own guess: a bite or a bent stalk tipped single faces past the guess and turned them inside out)
+	var tris := []
+	var vote := 0
 	for j in n:
 		var j1 := (j + 1) % n
-		_tri(st, p0, rings[0][j], rings[0][j1], cols[0], cols[0], cols[0], -(ax[0] as Vector3))
-		_tri(st, p1, rings[last][j], rings[last][j1], cols[last], cols[last], cols[last], ax[last - 1])
+		tris.append([p0, rings[0][j1], rings[0][j], cols[0], cols[0], cols[0], -(ax[0] as Vector3)])
+		tris.append([p1, rings[last][j], rings[last][j1], cols[last], cols[last], cols[last], ax[last - 1]])
 		for i in last:
 			var a: Vector3 = rings[i][j]
 			var b: Vector3 = rings[i][j1]
@@ -309,13 +313,25 @@ static func _loft(k, st: SurfaceTool, p0: Vector3, rings: Array, p1: Vector3, co
 			var m0: Vector3 = mid[i]
 			var m1: Vector3 = mid[i + 1]
 			var o := ((a + b + c + d) * 0.25 - (m0 + m1) * 0.5).normalized() * (m1 - m0).length() - (ax[i] as Vector3) * (d.distance_to(m1) - a.distance_to(m0))
-			_tri(st, a, b, c, cols[i], cols[i], cols[i + 1], o)
-			_tri(st, a, c, d, cols[i], cols[i + 1], cols[i + 1], o)
+			tris.append([a, b, c, cols[i], cols[i], cols[i + 1], o])
+			tris.append([a, c, d, cols[i], cols[i + 1], cols[i + 1], o])
+	for t: Array in tris:
+		var s := ((t[1] as Vector3) - (t[0] as Vector3)).cross((t[2] as Vector3) - (t[0] as Vector3)).dot(t[6])
+		vote += -1 if s > 0.0 else (1 if s < 0.0 else 0)
+	for t: Array in tris:
+		_vert(st, t[0], t[3])
+		if vote >= 0:
+			_vert(st, t[1], t[4])
+			_vert(st, t[2], t[5])
+		else:
+			_vert(st, t[2], t[5])
+			_vert(st, t[1], t[4])
 
 
 # A turned body: prof [[radius, height] ...] without its closing points (bot, top heights), through xf (its y the axis);
 # bend(p, a): moves a point (local, in metres).
-static func _turn(k, st: SurfaceTool, xf: Transform3D, prof: Array, bot: float, top: float, r: float, h: float, n: int, cols: Array, bend := Callable()) -> void:
+# ends(p): moves the two closing points (local), so a bite over the top takes the point with it.
+static func _turn(k, st: SurfaceTool, xf: Transform3D, prof: Array, bot: float, top: float, r: float, h: float, n: int, cols: Array, bend := Callable(), ends := Callable()) -> void:
 	var rings := []
 	for e: Array in prof:
 		var ring := []
@@ -324,7 +340,12 @@ static func _turn(k, st: SurfaceTool, xf: Transform3D, prof: Array, bot: float, 
 			var p := Vector3(cos(a) * float(e[0]) * r, float(e[1]) * h, sin(a) * float(e[0]) * r)
 			ring.append(xf * ((bend.call(p, a) as Vector3) if bend.is_valid() else p))
 		rings.append(ring)
-	_loft(k, st, xf * Vector3(0, bot * h, 0), rings, xf * Vector3(0, top * h, 0), cols)
+	var p0 := Vector3(0, bot * h, 0)
+	var p1 := Vector3(0, top * h, 0)
+	if ends.is_valid():
+		p0 = ends.call(p0)
+		p1 = ends.call(p1)
+	_loft(k, st, xf * p0, rings, xf * p1, cols)
 
 
 # A bent rod of n sides, its radius at each point.
@@ -332,9 +353,17 @@ static func _rod(k, st: SurfaceTool, pts: Array, rad: Array, col: Color, n := 4)
 	var rings := []
 	var cols := []
 	var last := pts.size() - 1
+	var u := Vector3.ZERO
 	for i in pts.size():
 		var tg := ((pts[mini(i + 1, last)] as Vector3) - (pts[maxi(i - 1, 0)] as Vector3)).normalized()
-		var u := tg.cross(Vector3.UP if absf(tg.y) < 0.9 else Vector3.RIGHT).normalized()
+		var cand := tg.cross(Vector3.UP if absf(tg.y) < 0.9 else Vector3.RIGHT).normalized()
+		# (Dec 20: where the reference flips from UP to RIGHT (a stalk rising steeply, then hooking over) the ring turned a
+		# quarter turn between two points and the rod's sides twisted inside out: carry the last ring's side on instead)
+		if i > 0:
+			var carried := (u - tg * u.dot(tg)).normalized()
+			if cand.dot(carried) < 0.9:
+				cand = carried
+		u = cand
 		var w := tg.cross(u)
 		var ring := []
 		for j in n:
@@ -385,18 +414,29 @@ static func apple(k, at: Vector3, r: float, rng: RandomNumberGenerator, face := 
 	var dent := rng.randf() * TAU
 	var lc := xf.affine_inverse() * c
 	var lo := b.inverse() * out
-	var bend := func(p: Vector3, a: float) -> Vector3:
-		var v := (p - Vector3(0, h * 0.5, 0))
-		v *= 1.0 - 0.16 * maxf(0.0, cos(a - dent)) - 0.05 * cos(a * 3.0 + dent)
-		p = v + Vector3(0, h * 0.5, 0)
+	var bite := func(p: Vector3) -> Vector3:
 		if what == 1:
 			var d := (p - lc).length()
 			if d < R:
 				p -= lo * sqrt(R * R - d * d) * 0.75
 		return p
-	_turn(k, st, xf, [[0.62, 0.0], [0.97, 0.3], [0.98, 0.62], [0.68, 0.93], [0.26, 0.94]], 0.08, 0.8, r, h, 8, [col, col, col, col, col.darkened(0.45)], bend)
+	var dented := func(p: Vector3, a: float) -> Vector3:
+		var v := (p - Vector3(0, h * 0.5, 0))
+		v *= 1.0 - 0.16 * maxf(0.0, cos(a - dent)) - 0.05 * cos(a * 3.0 + dent)
+		return v + Vector3(0, h * 0.5, 0)
+	var bend := func(p: Vector3, a: float) -> Vector3:
+		return bite.call(dented.call(p, a))
+	# (Dec 20: the stalk's well moves with the top ring (ends: the ring's mean shift by the bite): a bite over the top
+	# used to push the top ring past the well's point and turn the well inside out)
+	var shift := Vector3.ZERO
+	for j in 8:
+		var a := TAU * j / 8
+		var q := dented.call(Vector3(cos(a) * 0.26 * r, 0.94 * h, sin(a) * 0.26 * r), a) as Vector3
+		shift += ((bite.call(q) as Vector3) - q) / 8.0
+	var ends := func(p: Vector3) -> Vector3: return p + shift if p.y > h * 0.5 else bite.call(p)
+	_turn(k, st, xf, [[0.62, 0.0], [0.97, 0.3], [0.98, 0.62], [0.68, 0.93], [0.26, 0.94]], 0.08, 0.8, r, h, 8, [col, col, col, col, col.darkened(0.45)], bend, ends)
 	_plain()
-	var tp := xf * Vector3(0, h * 0.8, 0)
+	var tp := xf * (Vector3(0, h * 0.8, 0) + shift)
 	_rod(k, st, [tp, tp + b.y * r * 0.5 + b.x * r * 0.12], [r * 0.06, r * 0.09], Color(0.16, 0.1, 0.05, 0.1), 3)
 	perches.append([at + Vector3(0, h * 0.5, 0), Vector3.UP])
 
@@ -526,12 +566,13 @@ static func fish(k, at: Vector3, d: Vector3, belly: Vector3, L: float, rng: Rand
 	var fc := col.darkened(0.35)
 	fc.a = 0.5
 	var bone := Color(0.78, 0.71, 0.54, 0.25)
+	# (Dec 20: both sides on the same corners, each its own smoothing group: a closed card; two sheets 2 mm apart left
+	# open rims to look between them into their backs)
 	var sheet := func(a: Vector3, b: Vector3, c: Vector3, cc: Color) -> void:
-		var o := up * L * 0.004
 		k.grp(st)
-		_tri(st, a + o, b + o, c + o, cc, cc.darkened(0.25), cc.darkened(0.25), up)
+		_tri(st, a, b, c, cc, cc.darkened(0.25), cc.darkened(0.25), up)
 		k.grp(st)
-		_tri(st, a - o, b - o, c - o, cc, cc.darkened(0.25), cc.darkened(0.25), -up)
+		_tri(st, a, b, c, cc, cc.darkened(0.25), cc.darkened(0.25), -up)
 	var tb: Vector3 = P.call(0.87)
 	for sg: float in [-1.0, 1.0]:
 		sheet.call(tb, tb + d * L * 0.2 + y * sg * H * 1.05, tb + d * L * 0.1 + y * sg * H * 0.1, bone if bare else fc)
@@ -613,8 +654,10 @@ static func fly(k, p: Vector3, up: Vector3, rng: RandomNumberGenerator) -> void:
 	var w := Color(0.2, 0.2, 0.19)
 	for sg: float in [-1.0, 1.0]:
 		var r0 := c + up * s * 0.66 + f * s * 0.3
-		k.grp(st)
-		_tri(st, r0, r0 - f * s * 2.4 + x * sg * s * 0.3, r0 - f * s * 1.9 + x * sg * s * 1.5 - up * s * 0.2, w, w, w, up)
+		# (Dec 20: an underside on the same corners, its own smoothing group: a closed card, no open rim)
+		for o: Vector3 in [up, -up]:
+			k.grp(st)
+			_tri(st, r0, r0 - f * s * 2.4 + x * sg * s * 0.3, r0 - f * s * 1.9 + x * sg * s * 1.5 - up * s * 0.2, w, w, w, o)
 
 
 static func maggot(k, p: Vector3, rng: RandomNumberGenerator, s := 1.0) -> void:
@@ -663,6 +706,22 @@ static func fill(k, kind: String, fm: Vector3, yaw: float, inner: Vector2, hgt: 
 			var v0 := j * 0.5 - 1.0
 			_tri(st, bed.call(u0, v0), bed.call(u0 + 0.5, v0), bed.call(u0 + 0.5, v0 + 0.5), bc, bc, bc, Vector3.UP)
 			_tri(st, bed.call(u0, v0), bed.call(u0 + 0.5, v0 + 0.5), bed.call(u0, v0 + 0.5), bc, bc, bc, Vector3.UP)
+	# (Dec 20: its underside, flat on its rim, as a raised bin's slats show it from below: 16 triangles)
+	k.grp(st)
+	var rim := []
+	for i in 4:
+		rim.append(Vector2(i * 0.5 - 1.0, -1.0))
+	for i in 4:
+		rim.append(Vector2(1.0, i * 0.5 - 1.0))
+	for i in 4:
+		rim.append(Vector2(1.0 - i * 0.5, 1.0))
+	for i in 4:
+		rim.append(Vector2(-1.0, 1.0 - i * 0.5))
+	var mid := fm + Vector3.UP * base
+	for i in 16:
+		var e0: Vector2 = rim[i]
+		var e1: Vector2 = rim[(i + 1) % 16]
+		_tri(st, mid, bed.call(e0.x, e0.y), bed.call(e1.x, e1.y), bc, bc, bc, Vector3.DOWN)
 	perches = []
 	var front := b.z
 	if kind == "fish":

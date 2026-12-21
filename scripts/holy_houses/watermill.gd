@@ -57,10 +57,33 @@ static func build(k, hv: bool, look: int) -> void:
 	var C := LM.pal(hv, look)
 	_flume(k, hv, C, rng)
 	_pool(k, hv, C, rng)
+	_backing(k, hv)
 	if hv:
 		_heaven(k, C, rng)
 	else:
 		_hell(k, C, rng, look)
+
+
+# (Dec 20, Ted saw a see-through slit on the Hellish mill.) The base's framed storeys (refined_village_b.gd `_framed`)
+# leave ~1 cm gaps beside the window and door posts (the casement and the door are narrower than their openings, and
+# a side panel under 2 cm isn't drawn), in both looks: where one lined up with an opening across the mill, sky showed
+# through. A dark sheet 1 cm inside the posts behind each framed wall (2.9..7.05): a gap shows shade now. Closed cards
+# (backs on the same corners), meeting at the corners.
+static func _backing(k, hv: bool) -> void:
+	var p: SurfaceTool = k.st("paint")
+	var col := Color(0.09, 0.075, 0.06) if hv else Color(0.035, 0.03, 0.028)
+	var i := 0.15
+	var xa := -2.62 + i
+	var xb := 2.62 - i
+	var za := -0.5 + i
+	var zb := 2.68 - i
+	for w: Array in [[Vector3(xa, 0, zb), Vector3(xb, 0, zb), Vector3.BACK], [Vector3(xb, 0, za), Vector3(xa, 0, za), Vector3.FORWARD],
+			[Vector3(xb, 0, zb), Vector3(xb, 0, za), Vector3.RIGHT], [Vector3(xa, 0, za), Vector3(xa, 0, zb), Vector3.LEFT]]:
+		var a: Vector3 = w[0]
+		var b: Vector3 = w[1]
+		for n: Vector3 in [w[2], -w[2]]:
+			k.grp(p)
+			k.quad(p, a + Vector3.UP * 2.9, b + Vector3.UP * 2.9, b + Vector3.UP * 7.05, a + Vector3.UP * 7.05, col, n)
 
 
 # Hell: buckets knocked out of the wheel.
@@ -281,10 +304,13 @@ static func _pad(k, c: Vector3, r: float, notch: float, C: Dictionary) -> void:
 	var st: SurfaceTool = k.st("paint")
 	var n := 12
 	var g: Color = C["leaf"].darkened(0.05)
-	for i in n:
-		var a0 := notch + 0.35 + (TAU - 0.35) * i / n
-		var a1 := notch + 0.35 + (TAU - 0.35) * (i + 1) / n
-		k.tri(st, c + Vector3.UP * 0.002, c + Vector3(cos(a0) * r, 0, sin(a0) * r), c + Vector3(cos(a1) * r, 0, sin(a1) * r), g.lightened(0.05 * (i % 2)), Vector3.UP)
+	# (Dec 20: a closed card: the underside on the same corners, each side its own smoothing group)
+	for sd: float in [1.0, -1.0]:
+		k.grp(st)
+		for i in n:
+			var a0 := notch + 0.35 + (TAU - 0.35) * i / n
+			var a1 := notch + 0.35 + (TAU - 0.35) * (i + 1) / n
+			k.tri(st, c + Vector3.UP * 0.002, c + Vector3(cos(a0) * r, 0, sin(a0) * r), c + Vector3(cos(a1) * r, 0, sin(a1) * r), g.lightened(0.05 * (i % 2)), Vector3.UP * sd)
 
 
 # A white water lily: two rings of pointed petals, a golden heart.
@@ -317,7 +343,7 @@ static func _sheaf(k, c: Vector3, C: Dictionary, rng: RandomNumberGenerator) -> 
 # A small pot of white flowers on a step.
 static func _pot(k, c: Vector3, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	k.lathe(k.st("own_stone_holy"), [[0.0, 0.0, Color(0.92, 0.9, 0.86, 0.2)], [0.08, 0.0], [0.1, 0.17, null, true], [0.12, 0.2, null, true], [0.12, 0.22], [0.1, 0.22, null, true], [0.0, 0.2]], 14, c)
-	k.lathe(k.st("paint"), [[0.101, 0.0, C["soil"]], [0.0, 0.03]], 12, c + Vector3.UP * 0.2)
+	k.lathe(k.st("paint"), [[0.0, 0.0, C["soil"]], [0.101, 0.0], [0.0, 0.03]], 12, c + Vector3.UP * 0.2)   # (Dec 20: closed underneath)
 	for i in 5:
 		var a := TAU * i / 5.0 + rng.randf()
 		var d := Vector3(cos(a), 0, sin(a))
@@ -458,11 +484,16 @@ static func _roof_hole(k, C: Dictionary, rng: RandomNumberGenerator) -> void:
 	var nrm := Vector3(0, 2.24, 2.0).normalized()
 	var P := func(v: Vector2, h: float) -> Vector3: return _roof_pt(x0 + v.x, d0 + v.y, h)
 	var c: Vector3 = P.call(Vector2.ZERO, 0.004)
+	k.grp(st)
 	for i in n:
 		var p: Vector2 = rim[i]
 		var q: Vector2 = rim[(i + 1) % n]
 		k.tri(st, c, P.call(p * 0.55, 0.004), P.call(q * 0.55, 0.004), Color(0.03, 0.02, 0.02), nrm)
 		k.quad(st, P.call(p * 0.55, 0.004), P.call(p, 0.004), P.call(q, 0.004), P.call(q * 0.55, 0.004), Color(0.08, 0.055, 0.045), nrm)
+	# (Dec 20: its back, a shallow cone on the same rim (its point 4 mm under) facing the slates, its own smoothing group: closed)
+	k.grp(st)
+	for i in n:
+		k.tri(st, P.call(Vector2.ZERO, 0.0), P.call(rim[i], 0.004), P.call(rim[(i + 1) % n], 0.004), Color(0.03, 0.02, 0.02), -nrm)
 	for dd: float in [-0.12, 0.11]:
 		k.board(k.st("own_oak_hell"), P.call(Vector2(rng.randf_range(-0.03, 0.03), dd), 0.018), Vector3(0.75, 0.045, 0.022), Color(0.28, 0.2, 0.15), _roof_basis(rng.randf_range(-0.05, 0.05)) * Basis(Vector3.RIGHT, -PI * 0.5), 0.004)
 	for i in 8:

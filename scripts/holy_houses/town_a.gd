@@ -29,6 +29,8 @@ extends RefCounted
 const BK = preload("res://scripts/holy_houses/bird_kit.gd")
 const LK = preload("res://scripts/holy_houses/lantern_kit.gd")
 const HH = preload("res://scripts/holy_houses.gd")
+# hell: the town walls are long quads cut round the windows; cut them where they sag too (holy_houses.gd _sliced)
+const SLUMP_SLICED := true
 const TBP := "res://scripts/town_buildings.gd"
 
 const ZF := 2.362
@@ -559,7 +561,7 @@ static func flower(k, base: Vector3, tip: Vector3, kind: String, rng: RandomNumb
 	match kind:
 		"lily":
 			k.tube(p, [base, base.lerp(tip, 0.5) + Vector3.UP * 0.02, tip], 0.004, stem, 4)
-			k.lathe(p, [[0.0, 0.0, Color(0.92, 0.86, 0.55)], [0.006, 0.0], [0.011, 0.045, WHITE], [0.034, 0.09], [0.03, 0.096]], 6, tip, Callable(), yb(dir + Vector3.UP * 0.4))
+			k.lathe(p, [[0.0, 0.0, Color(0.92, 0.86, 0.55)], [0.006, 0.0], [0.011, 0.045, WHITE], [0.034, 0.09], [0.03, 0.096, null, true], [0.0, 0.058]], 6, tip, Callable(), yb(dir + Vector3.UP * 0.4))
 			k.blob(p, base.lerp(tip, 0.35) + (tip - base).cross(Vector3.UP).normalized() * 0.02, Vector3(0.015, 0.06, 0.015), LEAF, 2, 4)
 		"rose", "peony":
 			var col := WHITE if kind == "rose" else Color(0.98, 0.84, 0.86)
@@ -580,9 +582,19 @@ static func flower(k, base: Vector3, tip: Vector3, kind: String, rng: RandomNumb
 				k.blob(p, base.lerp(top, t), Vector3(rr, rr * 0.8, rr), jit(col, rng, 0.06), 2, 5)
 		_:
 			# dead: bent over near the top, a shrivelled black head, a dry leaf
-			var bend := tip + Vector3(dir.x, -0.6, dir.z).normalized() * 0.08 if rng.randf() < 0.5 else tip
+			# (Dec 20: the stalk used to fold straight back on itself at the tip, or end in a zero-length piece when
+			# unbent: its tube turned inside out there. Now it hooks over in a round arc toward its lean, then hangs.)
+			var bent := rng.randf() < 0.5
 			var c := jit(DEAD, rng, 0.25)
-			k.tube(p, [base, base.lerp(tip, 0.6), tip, bend], 0.004, c, 4)
+			var pts := [base, tip]
+			var bend := tip
+			if bent:
+				var h := Vector3(dir.x, 0.0, dir.z)
+				h = h.normalized() if h.length() > 0.05 else Vector3.RIGHT
+				pts.append_array([tip + h * 0.011 + Vector3.UP * 0.019, tip + h * 0.033 + Vector3.UP * 0.019, tip + h * 0.044])
+				bend = tip + h * 0.044 + Vector3.DOWN * 0.055
+				pts.append(bend)
+			k.tube(p, pts, 0.004, c, 4)
 			k.blob(p, bend, Vector3(0.018, 0.024, 0.018), Color(0.08, 0.05, 0.05).lerp(Color(0.22, 0.05, 0.06), rng.randf() * 0.5), 3, 6)
 			if rng.randf() < 0.4:
 				k.blob(p, base.lerp(tip, 0.4) + Vector3(0.018, -0.01, 0), Vector3(0.022, 0.006, 0.012), Color(0.14, 0.1, 0.07), 2, 6)
@@ -874,8 +886,20 @@ static func retheme(root: Node3D, hv: bool, look: int, L: String, pal: Array, op
 			mi.material_override = TB.glass_theme(1 if hv else 2)
 			continue
 		if src.has(b):
-			mi.mesh = _repaint(src[b], key + ":" + b, hv, look, pal, not hv and b == "body")
+			var xf := Transform3D.IDENTITY
+			var at: Node = mi
+			while at != null and at != root:
+				if at is Node3D:
+					xf = (at as Node3D).transform * xf
+				at = at.get_parent()
+			mi.mesh = _repaint(src[b], key + ":" + b, hv, look, pal, not hv and b == "body", L + ":" + b, xf)
 		mi.material_override = mat
+	# the plain town buildings' solid block inside (models.gd _building_core: no slipping through a wall into the
+	# hollow inside, no wedging in the recesses), which the bare model's own collision lacks (Dec 20)
+	var body := root.get_node_or_null("Body")
+	if body != null:
+		for cs: CollisionShape3D in load("res://scripts/models.gd")._building_core("city/building_%s_withoutBase" % L, Vector3.ONE):
+			body.add_child(cs)
 
 
 static func _originals(L: String) -> Dictionary:
@@ -933,7 +957,7 @@ static func repaint_color(c: Color, pal: Array, idx: int) -> Color:
 
 
 static var _repainted := {}
-static func _repaint(src: ArrayMesh, key: String, hv: bool, look: int, pal: Array, drop_canvas: bool) -> ArrayMesh:
+static func _repaint(src: ArrayMesh, key: String, hv: bool, look: int, pal: Array, drop_canvas: bool, part := "", xf := Transform3D.IDENTITY) -> ArrayMesh:
 	var ck := "%s:%s:%d" % [key, hv, look]
 	if _repainted.has(ck):
 		return _repainted[ck]
@@ -950,18 +974,46 @@ static func _repaint(src: ArrayMesh, key: String, hv: bool, look: int, pal: Arra
 	var oc := PackedColorArray()
 	var o1 := PackedVector2Array()
 	var o2 := PackedVector2Array()
+	var inv := xf.affine_inverse()
+	var lob: Array = LOBBY.get(part, [])
+	var awn: Array = AWNING.get(part, [])
+	var unders := []
 	for t in range(0, vs.size(), 3):
-		if drop_canvas and absf(cs[t].a - 0.3) < 0.04 and absf(cs[t + 1].a - 0.3) < 0.04 and absf(cs[t + 2].a - 0.3) < 0.04:
+		var canvas := absf(cs[t].a - 0.3) < 0.04 and absf(cs[t + 1].a - 0.3) < 0.04 and absf(cs[t + 2].a - 0.3) < 0.04
+		if drop_canvas and canvas:
 			continue
+		if canvas and not awn.is_empty():
+			var n := (xf.basis * ns[t]).normalized()
+			if n.y < -0.8 and n.z < -0.2:
+				unders.append(ov.size())
 		for i in range(t, t + 3):
 			var c: Color = cs[i]
 			if not memo.has(c):
 				memo[c] = repaint_color(c, pal, idx)
-			ov.append(vs[i])
+			var v := vs[i]
+			if not lob.is_empty():
+				var w := xf * v
+				if absf(w.z - LOBBY_Z) < 0.001 and w.y > 0.14 and w.x > float(lob[0]) - 0.001 and w.x < float(lob[1]) + 0.001:
+					v = inv * Vector3(w.x, w.y, LOBBY_BACK)
+			ov.append(v)
 			on.append(ns[i])
 			oc.append(memo[c])
 			o1.append(u1[i])
 			o2.append(u2[i])
+	var fill := []
+	for p: Vector3 in SHUT.get(part, []):
+		fill.append(inv * p)
+	var caps := _caps(ov, on, fill, 0.06 / xf.basis.get_scale().x)
+	if not unders.is_empty():
+		caps.append_array(_awning_rim(ov, on, unders, xf, awn))
+	for cap: Array in caps:
+		for j in 3:
+			var i: int = cap[0][j]
+			ov.append(ov[i] if cap.size() < 3 else (cap[2] as PackedVector3Array)[j])
+			on.append(cap[1])
+			oc.append(oc[i])
+			o1.append(o1[i])
+			o2.append(o2[i])
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = ov
@@ -972,6 +1024,163 @@ static func _repaint(src: ArrayMesh, key: String, hv: bool, look: int, pal: Arra
 	var out := ArrayMesh.new()
 	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	_repainted[ck] = out
+	return out
+
+
+# Open rims of the base models that these bare buildings let a camera see from outside (Dec 20 see-through check):
+# the keystone over C's front door, whose open back hangs below the door head. Each open edge loop of that part whose
+# middle (edges weighted by length, as tests/test_faces.gd finds it) lies within 6 cm of a point here (building
+# space, before hell's slump) is closed flat, facing away from the part. "letter:part" -> points.
+const SHUT := {
+	"C:body": [Vector3(-1.80, 2.44, 2.70)],
+}
+
+# A's awning is two sheets of canvas 4 mm apart, open at the wall and at its ends (you looked up through the slit):
+# a 4 mm strip closes them there ("letter:part" -> [the gap, the wall edge's z, the ends' |x|]; the front is the
+# valance's).
+const AWNING := {"A:body": [0.004, 2.422, 2.64]}
+
+
+# The strip from the awning's underside (triangles `unders`) up to its top sheet along the wall edge and the ends:
+# caps as _caps gives them, with their own corners as a third entry.
+static func _awning_rim(vs: PackedVector3Array, ns: PackedVector3Array, unders: Array, xf: Transform3D, awn: Array) -> Array:
+	var inv := xf.affine_inverse()
+	var key := func(v: Vector3) -> Vector3i:
+		return Vector3i(((xf * v) * 10000.0).round())
+	var cnt := {}
+	for t: int in unders:
+		for e in 3:
+			var a: Vector3i = key.call(vs[t + e])
+			var b: Vector3i = key.call(vs[t + (e + 1) % 3])
+			var k := [a, b] if a < b else [b, a]
+			cnt[k] = int(cnt.get(k, 0)) + 1
+	var out := []
+	for t: int in unders:
+		var g := (vs[t + 1] - vs[t]).cross(vs[t + 2] - vs[t])
+		var sgn := 1.0 if g.dot(ns[t]) > 0.0 else -1.0
+		for e in 3:
+			var ia := t + e
+			var ib := t + (e + 1) % 3
+			var a: Vector3i = key.call(vs[ia])
+			var b: Vector3i = key.call(vs[ib])
+			if cnt[[a, b] if a < b else [b, a]] != 1:
+				continue
+			var wa := xf * vs[ia]
+			var wb := xf * vs[ib]
+			var wall := absf(wa.z - float(awn[1])) < 0.002 and absf(wb.z - float(awn[1])) < 0.002
+			var ends := absf(absf(wa.x) - float(awn[2])) < 0.002 and absf(absf(wb.x) - float(awn[2])) < 0.002
+			if not (wall or ends):
+				continue
+			var a2 := inv * (wa + Vector3.UP * float(awn[0]))
+			var b2 := inv * (wb + Vector3.UP * float(awn[0]))
+			# (the strip runs the rim edge backwards, b -> a, then up)
+			for tri: Array in [[ib, ia, ia, vs[ib], vs[ia], a2], [ib, ia, ib, vs[ib], a2, b2]]:
+				var p := PackedVector3Array([tri[3], tri[4], tri[5]])
+				var fn := (p[1] - p[0]).cross(p[2] - p[0]) * sgn
+				out.append([PackedInt32Array([tri[0], tri[1], tri[2]]), fn.normalized(), p])
+	return out
+
+# The shop door's lobby lining stops at 2.10, its dark door panel at 2.055: through the slot between them (and past
+# the pane and leaf the pair files hang there) you looked into the hollow inside. The lining's back corners are moved
+# onto the panel, so it closes on it ("letter:part" -> the lobby's x range).
+const LOBBY := {"A:body": [-2.32, -1.28], "E:body": [-0.52, 0.52]}
+const LOBBY_Z := 2.1
+const LOBBY_BACK := 2.055
+
+
+# The caps for `fill` (mesh space, within `tol`): [[3 vertex indices whose corners, colours and UVs it takes], normal].
+static func _caps(vs: PackedVector3Array, ns: PackedVector3Array, fill: Array, tol: float) -> Array:
+	var out := []
+	if fill.is_empty():
+		return out
+	var w := tol / 120.0   # (0.5 mm)
+	var vid := PackedInt32Array()
+	vid.resize(vs.size())
+	var ids := {}
+	for i in vs.size():
+		var q := Vector3i((vs[i] / w).round())
+		if not ids.has(q):
+			ids[q] = ids.size()
+		vid[i] = ids[q]
+	var und := {}
+	var dir := {}
+	for t in range(0, vs.size(), 3):
+		for e in 3:
+			var i0 := t + e
+			var a := vid[i0]
+			var b := vid[t + (e + 1) % 3]
+			if a == b:
+				continue
+			var k := Vector2i(mini(a, b), maxi(a, b))
+			und[k] = int(und.get(k, 0)) + 1
+			dir[Vector2i(a, b)] = [i0, t]
+	var nxt := {}   # the rim: welded corner -> [the next, its vertex index, its triangle]
+	for d: Vector2i in dir:
+		if und[Vector2i(mini(d.x, d.y), maxi(d.x, d.y))] == 1:
+			nxt[d.x] = [d.y] + (dir[d] as Array)
+	var seen := {}
+	for s: int in nxt:
+		if seen.has(s):
+			continue
+		var loop := []
+		var t0 := -1
+		var a := s
+		while not seen.has(a) and nxt.has(a):
+			seen[a] = true
+			var e: Array = nxt[a]
+			loop.append(e[1])
+			t0 = e[2]
+			a = e[0]
+		if a != s or loop.size() < 3:
+			continue
+		var mid := Vector3.ZERO
+		var wsum := 0.0
+		for j in loop.size():
+			var p0: Vector3 = vs[loop[j]]
+			var p1: Vector3 = vs[loop[(j + 1) % loop.size()]]
+			mid += (p0 + p1) * 0.5 * p0.distance_to(p1)
+			wsum += p0.distance_to(p1)
+		mid /= maxf(wsum, 0.000001)
+		var near := false
+		for p: Vector3 in fill:
+			near = near or p.distance_to(mid) < tol
+		if not near:
+			continue
+		# the cap runs round the rim backwards: laid flat on the rim's plane and cut into triangles
+		var nrm := Vector3.ZERO
+		for j in loop.size():
+			var p0: Vector3 = vs[loop[j]]
+			var p1: Vector3 = vs[loop[(j + 1) % loop.size()]]
+			nrm += Vector3((p0.y - p1.y) * (p0.z + p1.z), (p0.z - p1.z) * (p0.x + p1.x), (p0.x - p1.x) * (p0.y + p1.y))
+		nrm = nrm.normalized()
+		var ax := nrm.cross(Vector3.UP if absf(nrm.y) < 0.9 else Vector3.RIGHT).normalized()
+		var ay := nrm.cross(ax)
+		var rev := loop.duplicate()
+		rev.reverse()
+		var poly := PackedVector2Array()
+		var area := 0.0
+		for i: int in rev:
+			poly.append(Vector2(vs[i].dot(ax), vs[i].dot(ay)))
+		for j in poly.size():
+			area += poly[j].cross(poly[(j + 1) % poly.size()])
+		var tris := Geometry2D.triangulate_polygon(poly)
+		# (which way this mesh's winding faces: from the rim's own triangle and its normals)
+		var g := (vs[t0 + 1] - vs[t0]).cross(vs[t0 + 2] - vs[t0])
+		var sgn := 1.0 if g.dot(ns[t0] + ns[t0 + 1] + ns[t0 + 2]) > 0.0 else -1.0
+		for j in range(0, tris.size(), 3):
+			var A := tris[j]
+			var B := tris[j + 1]
+			var C := tris[j + 2]
+			if ((poly[B] - poly[A]).cross(poly[C] - poly[A]) > 0.0) != (area > 0.0):
+				var sw := B
+				B = C
+				C = sw
+			var ia: int = rev[A]
+			var ib: int = rev[B]
+			var ic: int = rev[C]
+			var fn := (vs[ib] - vs[ia]).cross(vs[ic] - vs[ia]) * sgn
+			if fn.length() > 0.0:
+				out.append([PackedInt32Array([ia, ib, ic]), fn.normalized()])
 	return out
 
 

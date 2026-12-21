@@ -87,6 +87,9 @@ static func material(bucket: String) -> Material:
 			s.vertex_color_use_as_albedo = true
 			s.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			s.roughness = 1.0
+			# (Dec 20: both sides: the plume is a lone sheet 6 mm off the hood, its back only seen from inside the
+			# hood, where the test's camera stands and looked past its rim onto the stone's back)
+			s.cull_mode = BaseMaterial3D.CULL_DISABLED
 			m = s
 		"own_slag":
 			m = RM._paint(Color.WHITE, 0.15, 0.1)
@@ -137,6 +140,11 @@ static func build(k, hv: bool, look: int) -> void:
 		_heaven(k, C, rng)
 	else:
 		_hell(k, C, rng)
+	# (Dec 20: the base's quench trough is open underneath (the plain model's sole closes it, this build has none):
+	# a hidden bottom on its footprint makes it a closed stone, so no camera stands inside it under the water)
+	k.quad(k.st("paint"), F(Vector3(0.445, 0.0, 2.67)), F(Vector3(1.655, 0.0, 2.67)), F(Vector3(1.655, 0.0, 3.23)), F(Vector3(0.445, 0.0, 3.23)), Color(0.3, 0.29, 0.27), Vector3.DOWN)
+	# and a hidden block filling it to 6 cm under the (opaque) water, so no camera stands under the water's back
+	_fill(k, k.st("paint"), Transform3D.IDENTITY, Vector3(0.57, 0.0, 2.795), Vector3(1.53, 0.4, 3.105), Color(0.1, 0.14, 0.15))
 
 
 # The forge's fire (FlameFX cards on the coal bed), the swords off the rack in heaven, the quench water in hell.
@@ -250,11 +258,14 @@ static func _leaf(k, st: SurfaceTool, root: Vector3, dir: Vector3, nrm: Vector3,
 	var Tp := F(root + dir * len)
 	var A := F(root + dir * len * 0.38 + w * wid * 0.5 - nrm * wid * 0.12)
 	var B := F(root + dir * len * 0.38 - w * wid * 0.5 - nrm * wid * 0.12)
-	var o := nrm * 0.0012
+	# (Dec 20: the back sheet on the front's own corners, each in its own smoothing group: a closed card,
+	# no open rim to see past; an offset back let rays slip past its edge onto the front's back)
+	k.grp(st)
 	k.tri(st, R, A, Tp, col, nrm)
 	k.tri(st, R, Tp, B, col, nrm)
-	k.tri(st, R - o, A - o, Tp - o, col.darkened(0.15), -nrm)
-	k.tri(st, R - o, Tp - o, B - o, col.darkened(0.15), -nrm)
+	k.grp(st)
+	k.tri(st, R, A, Tp, col.darkened(0.15), -nrm)
+	k.tri(st, R, Tp, B, col.darkened(0.15), -nrm)
 
 
 # A white lily: a stem, three blades, a six-lobed trumpet facing `face`, stamens.
@@ -272,16 +283,11 @@ static func _lily(k, base: Vector3, h: float, face: Vector3, C: Dictionary, rng:
 	var b := _axis(dir)
 	var lobes := func(a: float) -> float: return absf(cos(a * 3.0))
 	var p: Color = C["petal"]
-	var prof := [[0.006, 0.0, p.darkened(0.08)], [0.011, 0.022], [0.02, 0.045, p], [0.036, 0.064, null, false, 0.35], [0.05, 0.072, null, false, 0.6]]
-	k.lathe(st, prof, 12, F(top), lobes, b)
-	var inner := []
-	for i in range(prof.size() - 1, -1, -1):
-		var q: Array = prof[i].duplicate()
-		q[0] = float(q[0]) * 0.93
-		q[1] = float(q[1]) + 0.002
-		inner.append(q)
-	inner[0] = [inner[0][0], inner[0][1], p.darkened(0.04), false, 0.6]
-	k.lathe(st, inner, 12, F(top), lobes, b)
+	# (Dec 20: one closed lathe, up the outside from a point under the foot, over the rim and down the inside to a
+	# point in the throat: the two open sheets it was let rays past their rims onto the backs)
+	k.lathe(st, [[0.0, 0.0, p.darkened(0.08)], [0.006, 0.0], [0.011, 0.022], [0.02, 0.045, p], [0.036, 0.064, null, false, 0.35],
+			[0.05, 0.072, null, true, 0.6], [0.0465, 0.074, p.darkened(0.04), true, 0.6], [0.03348, 0.066, null, false, 0.35],
+			[0.0186, 0.047], [0.01023, 0.024], [0.0, 0.012]], 12, F(top), lobes, b)
 	for i in 3:
 		var a := TAU * i / 3.0
 		var tip := top + b * Vector3(cos(a) * 0.014, 0.068, sin(a) * 0.014)
@@ -419,7 +425,7 @@ static func _window_box(k, T: Transform3D, C: Dictionary, rng: RandomNumberGener
 		_lb(k, st, T, Vector3(e * 0.39, 0.91, 0.1125), Vector3(0.02, 0.18, 0.155), col)
 	_lb(k, st, T, Vector3(0, 0.83, 0.1125), Vector3(0.76, 0.02, 0.155), col.darkened(0.1))
 	_lb(k, st, T, Vector3(0, 1.007, 0.211), Vector3(0.82, 0.014, 0.012), C["white"])
-	k.quad(st, F(T * Vector3(-0.38, 0.965, 0.035)), F(T * Vector3(0.38, 0.965, 0.035)), F(T * Vector3(0.38, 0.965, 0.19)), F(T * Vector3(-0.38, 0.965, 0.19)), C["soil"], Vector3.UP)
+	_fill(k, st, T, Vector3(-0.38, 0.955, 0.035), Vector3(0.38, 0.965, 0.19), C["soil"])
 	var g: SurfaceTool = k.st("gilt")
 	for x: float in [-0.28, 0.28]:
 		k.bar(g, F(T * Vector3(x, 0.64, -0.055)), F(T * Vector3(x, 0.815, 0.18)), 0.008, GOLD, 6)
@@ -436,6 +442,26 @@ static func _window_box(k, T: Transform3D, C: Dictionary, rng: RandomNumberGener
 		for j in 2:
 			var d := (out * 0.6 + Vector3.DOWN * 0.8 + T.basis.x * rng.randf_range(-0.6, 0.6)).normalized()
 			_leaf(k, st, T * Vector3(x + rng.randf_range(-0.05, 0.05), 0.98, 0.2), d, (out + Vector3.UP).normalized(), 0.1, 0.045, C["leaf2"])
+
+
+# A closed block from lo to hi in frame T's local space (soil filling a box: only its top is seen).
+# (Dec 20: the soil was a lone open quad: rays past its rim met the backs of the plants' cards)
+static func _fill(k, st: SurfaceTool, T: Transform3D, lo: Vector3, hi: Vector3, col: Color) -> void:
+	for i in 3:
+		var j := (i + 1) % 3
+		var l := (i + 2) % 3
+		for e: float in [0.0, 1.0]:
+			k.grp(st)
+			var pts := []
+			for ab: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]:
+				var v := lo
+				v[i] = hi[i] if e > 0.5 else lo[i]
+				v[j] = hi[j] if ab.x > 0.5 else lo[j]
+				v[l] = hi[l] if ab.y > 0.5 else lo[l]
+				pts.append(F(T * v))
+			var o := Vector3.ZERO
+			o[i] = 1.0 if e > 0.5 else -1.0
+			k.quad(st, pts[0], pts[1], pts[2], pts[3], col, T.basis * o)
 
 
 # The back of the forge mouth: a panel 1.5 cm in front of its dark fill, the opening less 1 cm, lit by the fire from
@@ -886,8 +912,10 @@ static func _blades(k, C: Dictionary) -> void:
 	var c := Vector3(-3.05, 0.0, 1.66)
 	var wood: Color = (C["board"] as Color).darkened(0.1)
 	k.lathe(st, [[0.0, 0.0, wood], [0.23, 0.0], [0.26, 0.18], [0.27, 0.35], [0.26, 0.52], [0.23, 0.7], [0.205, 0.7], [0.2, 0.62, Color(0.05, 0.04, 0.03)], [0.0, 0.62]], 18, F(c))
+	# (Dec 20: the hoops' inner edges run into the staves (r 0.24): at r 0.256 they stood ~1 cm off them, rays
+	# slipped through the gap onto the hoops' backs)
 	for y: float in [0.1, 0.6]:
-		k.lathe(ir, [[0.256, y - 0.025, C["rust"]], [0.264, y - 0.02], [0.264, y + 0.02], [0.256, y + 0.025]], 18, F(c))
+		k.lathe(ir, [[0.24, y - 0.025, C["rust"]], [0.264, y - 0.02], [0.264, y + 0.02], [0.24, y + 0.025]], 18, F(c))
 	var dark := Color(0.08, 0.07, 0.07)
 	for i in 4:
 		var a := TAU * i / 4.0 + 0.5
