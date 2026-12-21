@@ -62,6 +62,7 @@ const SlimeTrail = preload("res://scripts/slime_trail.gd")
 const FrostingSplat = preload("res://scripts/frosting_splat.gd")
 const Music = preload("res://scripts/music.gd")
 const Knock = preload("res://scripts/knock.gd")
+const Settle = preload("res://scripts/prop_settle.gd")   # (where props come to rest: Dec 21)
 # The current map's layout (filled in by load_map from the map file).
 var map_data := {}
 var map_path := ""
@@ -6003,6 +6004,8 @@ func fx(kind: String, args: Array) -> void:
 			_portal_fx(int(args[0]))
 		"prop_rest":
 			_prop_rest_here(int(args[0]), args[1], float(args[2]))
+		"prop_fall":
+			_prop_fall_here(int(args[0]), args[1], float(args[2]))
 		"sense_cherub":
 			# An angel picked up Cherub Sense: hang a cherub over their head.
 			if net and net.remotes.has(args[0]):
@@ -6217,79 +6220,94 @@ func bump(thing: Node, push: Vector3, by: Node) -> void:
 	_affect_demon(thing, to, 0.0, 0.0, "")
 
 
-# The floor under a point, for a prop: the map and other props count, people don't (knock.gd's own rule).
-# `falling`: props on their way down themselves, which hold nothing up.
-func _floor_under(prop: StaticBody3D, from: Vector3, falling: Array[RID] = []) -> float:
-	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 30.0, 1)
-	var skip: Array[RID] = [prop.get_rid()]
-	skip.append_array(falling)
-	for attempt in 6:
-		q.exclude = skip
-		var hit := prop.get_world_3d().direct_space_state.intersect_ray(q)
-		if hit.is_empty():
-			return -50.0
-		if Knock._solid(hit["collider"]):
-			return hit["position"].y
-		skip.append(hit["rid"])
-	return -50.0
-
-
 # Host / practice (Ted, Nov 29: "if someone designs a map, and they place a prop in mid-air, unless they check
 # the Fixed in place box, as soon as the map loads, that shit should fall down/over/roll-away or whatever"):
-# every prop the map placed is looked over as the round starts. One with nothing under its middle falls (pushed
-# off whatever edge it overhangs), one left leaning flops onto the face it would rest on, and round ones
-# trundle off. knock.gd does the moving, from the same "knock" everyone gets, so every screen agrees.
-# Not touched: fixed props, things made to hang (PropLib.hangs), a palm's coconuts, and the random scatter.
-# `near`: only props within 3 m of there (something they may have been standing on has just gone).
-# A stack hung in the air comes down all at once (lowest looked at first; what's already falling holds nothing up).
+# every prop the map placed is looked over as the round starts, by prop_settle.gd (Dec 21: as Creative's Drop does, but
+# leaving alone what stands as it was built, or is sunk a few cm into what it stands on). One that hangs, leans on
+# nothing, overhangs an edge or is well stuck into something falls, tips, slides out and leans the way it really would;
+# the host works out the whole fall and sends it ("prop_fall"), and every screen plays it (knock.gd follow).
+# Not touched: fixed props, things made to hang (PropLib.hangs), a palm's coconuts, what hangs on a hook, and the random
+# scatter (all of which are still there to land on). `near`: only props within 3 m of there (something they may have been
+# standing on has just gone).
 # Creative's K ("Lock in place") only guards against moving a piece by accident while building: a locked prop falls like
 # any other (Ted, Dec 20: "physics applies to it as soon as the round starts. This is perfect"). "Fixed in place" is
 # what keeps one where it is, whatever happens to it.
 const SETTLE_GAP := 0.06
+const SETTLE_FRAME_MS := 4.0   # (worked out a little each frame: a map with a hundred loose props doesn't stall)
 var HOOK_SPOTS: Array = []     # where the map's hooks hold things (world space; filled as the map loads)
+var _settling: RefCounted = null
+var _settle_next := []         # (asked for again while one was at work)
 
 
 func _settle_props(near := Vector3.INF) -> void:
 	if not is_authority() or state not in [State.HIDING, State.HUNTING]:
 		return
-	var falling: Array[RID] = []
-	var order := range(mini(PLACED_PROPS.size(), props.size())).filter(func(i): return is_instance_valid(props[i]) and props[i].is_inside_tree())
-	order.sort_custom(func(a, b): return props[a].global_position.y < props[b].global_position.y)
-	for i: int in order:
+	if _settling != null:
+		if not near in _settle_next:
+			_settle_next.append(near)
+		return
+	var s: RefCounted = Settle.new(round_root.get_world_3d(), get_tree())
+	var was := {}
+	for i in props.size():
 		var prop = props[i]
-		if not prop.is_in_group("prop"):
-			continue
-		if PLACED_PROPS[i].size() > 4 and PLACED_PROPS[i][4]:
+		if not is_instance_valid(prop) or not prop.is_inside_tree() or not prop.is_in_group("prop"):
 			continue
 		var type_name: String = prop.get_meta("prop_type", "")
-		if not PropLib.TYPES.has(type_name) or PropLib.is_fixed(type_name) or PropLib.hangs(type_name):
-			continue
-		if not HOOK_SPOTS.is_empty() and not prop.has_node("Knock") \
-				and HollowBuildings.Hooks.holds(HOOK_SPOTS, prop.global_transform, PropLib.half_width(type_name), PropLib.height(type_name)):
-			continue   # (hung on a hook: it stays until something knocks it down)
-		if near != Vector3.INF and prop.global_position.distance_to(near) > 3.0:
+		if not PropLib.TYPES.has(type_name):
 			continue
 		var k: Node = prop.get_node_or_null("Knock")
-		if k and k.is_physics_processing():
-			continue
-		var b: Basis = prop.global_transform.basis.orthonormalized()
-		var bottom: float = prop.global_position.y - float(prop.get_meta("ground_offset", PropLib.origin_height(type_name, b)))
-		var mid: Vector3 = prop.global_position + b.y * PropLib.height(type_name) * 0.5
-		var from := Vector3(mid.x, bottom + 0.4, mid.z)
-		var hung := bottom - _floor_under(prop, from, falling) > SETTLE_GAP
-		if hung:
-			# nothing under its middle: is part of it on something? Then it goes off that edge.
-			var away := Vector3.ZERO
-			var reach := PropLib.half_width(type_name) * 0.75
-			for j in 8:
-				var dir := Vector3(cos(TAU * j / 8.0), 0.0, sin(TAU * j / 8.0))
-				if bottom - _floor_under(prop, from + dir * reach, falling) <= SETTLE_GAP:
-					away -= dir
-			if away.length() <= 0.3:
-				falling.append(prop.get_rid())
-			knock_prop(i, away.normalized() * 2.0 * PropLib.shove_mass(type_name) if away.length() > 0.3 else Vector3.ZERO)
-		elif not PropLib.at_rest(type_name, b):
-			knock_prop(i, Vector3.ZERO)
+		var busy: bool = k != null and k.is_physics_processing()
+		var xf: Transform3D = prop.global_transform
+		if busy and k.has_method("heading") and k.heading() != null:
+			xf = k.heading()   # (on its way somewhere already: there)
+		var may: bool = i < PLACED_PROPS.size() and not busy and not (PLACED_PROPS[i].size() > 4 and PLACED_PROPS[i][4]) \
+				and not PropLib.is_fixed(type_name) and not PropLib.hangs(type_name) \
+				and (near == Vector3.INF or prop.global_position.distance_to(near) <= 3.0)
+		if may and not HOOK_SPOTS.is_empty() and not prop.has_node("Knock") \
+				and HollowBuildings.Hooks.holds(HOOK_SPOTS, prop.global_transform, PropLib.half_width(type_name), PropLib.height(type_name)):
+			may = false   # (hung on a hook: it stays until something knocks it down)
+		if busy and k.heading() == null:
+			continue   # (sliding about: nothing to land on, nor to move)
+		s.add(i, type_name, xf, prop.get_rid(), may)
+		if may:
+			was[i] = xf
+	if was.is_empty():
+		return
+	s.budget_ms = SETTLE_FRAME_MS
+	var sent := was.duplicate()   # (where each was last sent to: a prop that falls on again is told again, from there)
+	s.on_moved = func(i, m: Dictionary) -> void:
+		if not is_authority() or state not in [State.HIDING, State.HUNTING]:
+			return
+		var prop = props[i] if i < props.size() else null
+		if not is_instance_valid(prop) or not prop.is_in_group("prop"):
+			return
+		var k: Node = prop.get_node_or_null("Knock")
+		var now: Transform3D = prop.global_transform
+		if k != null and k.is_physics_processing():
+			if not k.has_method("heading") or k.heading() == null:
+				return   # (knocked about meanwhile)
+			now = k.heading()
+		var last: Transform3D = sent[i]
+		if now.origin.distance_to(last.origin) > 0.01 or now.basis.get_rotation_quaternion().angle_to(last.basis.get_rotation_quaternion()) > 0.03:
+			return   # (taken, knocked or moved while it was worked out)
+		broadcast_fx("prop_fall", [i, Settle.pack(Settle.fewer(m["keys"], 16)), m["offset"]])
+		sent[i] = m["to"]
+	_settling = s
+	await s.run(false)
+	_settling = null
+	if not _settle_next.is_empty():
+		var again: Vector3 = _settle_next.pop_front()
+		_settle_props(again)
+
+
+# Every screen: a prop falls the way the host worked out (prop_settle.gd), and lies there.
+func _prop_fall_here(index: int, path: PackedFloat32Array, offset: float) -> void:
+	if index < 0 or index >= props.size() or not is_instance_valid(props[index]) or not props[index].is_in_group("prop"):
+		return
+	var keys := Settle.unpack(path)
+	if keys.size() < 2 or keys.size() > 64 or not is_finite(offset):
+		return
+	Knock.on(self, props[index], index).follow(keys, clampf(offset, 0.0, 10.0))
 
 
 # Host / practice: shove a prop, and tell everyone.
@@ -6342,6 +6360,7 @@ func _stop_knock(prop: Node) -> void:
 		visual.transform = Transform3D.IDENTITY   # (a rolled apple straightens up)
 	prop.remove_meta("moved_basis")
 	prop.remove_meta("ground_offset")
+	prop.remove_meta("leans")
 
 
 # Host / practice: a blessing hit a loose prop.
