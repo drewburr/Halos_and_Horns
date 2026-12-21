@@ -158,6 +158,13 @@ func _physics_process(delta: float) -> void:
 	if options.has("drop-probe") and main.role == "demon":
 		_drop_probe(delta, p)
 		return
+	if options.has("walk-into") and _role_time > 4.0 and _role_time < 9.0:
+		# (tests/test_stack_net.sh: run at the map's prop number N, from here on our own legs, for five seconds)
+		var into: Node3D = main.props[int(options["walk-into"])]
+		var way: Vector3 = into.global_position - p.global_position
+		p.rotation.y = atan2(-way.x, -way.z)
+		p.test_input = {"dir": Vector2(0, -1), "run": true}
+		return
 	if options.has("still"):   # --still: do nothing at all (no moving, no taunting)
 		p.test_input = {}
 		return
