@@ -397,7 +397,7 @@ static func paper_towel(k: Dictionary, r := 0.15, h := 0.69, stand := true) -> v
 			var a := PI * 0.5 - 0.28 - t * 0.55
 			var rr := r + 0.0025 + 0.055 * t * t + 0.004 * sin(fy * 6.0 + t * 4.0) * t
 			var p := Vector3(cos(a) * rr, lerpf(y0 + 0.004, y1 - 0.004, fy) - 0.006 * t * t, sin(a) * rr)
-			return [p + (Vector3.ZERO if side else -Vector3(cos(a), 0, sin(a)) * 0.0016), pap if side else pap.darkened(0.08), Vector2(r * 6.0 + t * 0.1, p.y)], side)
+			return [p + (Vector3.ZERO if side else -Vector3(cos(a), 0, sin(a)) * 0.0016), pap if side else pap.darkened(0.08), Vector2(r * 6.0 + t * 0.1, p.y)], not side)
 
 
 # ---------------------------------------------------------------- cutlery
@@ -436,7 +436,7 @@ static func bar(k: Dictionary, sts: Array, side := Vector3.RIGHT, polish := 1.0,
 			var y: float = signf(sin(a)) * pow(absf(sin(a)), 0.85) * hw[i].y
 			row.append([(pts[i] as Vector3) + sd * x + up * y, c, Vector2(run, x)])
 		rows.append(row)
-	FK.sheet(st, rows.size() - 1, n, func(i: int, j: int) -> Array: return rows[i][j], false, 0.2)
+	FK.sheet(st, rows.size() - 1, n, func(i: int, j: int) -> Array: return rows[i][j], true, 0.2)
 	for e: int in [0, rows.size() - 1]:
 		FK.grp(st, 0.2)
 		var tip := [pts[e], c, Vector2(0, 0)]
@@ -479,7 +479,7 @@ static func _shell(k: Dictionary, at: Vector3, hx: float, hy: float, deep: float
 			var x := cos(a) * hx * f
 			var y := sin(a) * hy * f * (1.0 + egg * sin(a) * f)
 			var z := -deep * (1.0 - pow(f, 2.2)) + (0.0 if inner else -0.0045 * (1.0 - pow(f, 8.0)))
-			return [at + Vector3(x, y, z), Color(SILVER.r, SILVER.g, SILVER.b, polish), Vector2(y, x)], not inner, 0.3)
+			return [at + Vector3(x, y, z), Color(SILVER.r, SILVER.g, SILVER.b, polish), Vector2(y, x)], inner, 0.3)
 
 
 static func spoon(k: Dictionary, L := 1.0) -> void:

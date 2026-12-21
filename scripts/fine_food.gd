@@ -382,8 +382,8 @@ static func cheese_slice(k: Dictionary, s := 0.62, th := 0.022, seed := 0.4, dra
 		var sag := drape * (1.0 - exp(-over / (s * 0.16)))
 		var inn := 1.0 - 0.32 * sag / maxf(p.length(), 0.001) * smoothstep(0.0, 0.06, over)
 		return [Vector3(p.x * inn, y - sag, p.y * inn), CHEESE, p]
-	FK.sheet(st, n, n, func(i: int, j: int) -> Array: return at.call(i, j, th), true, seed)
-	FK.sheet(st, n, n, func(i: int, j: int) -> Array: return at.call(i, j, 0.0), false, seed)
+	FK.sheet(st, n, n, func(i: int, j: int) -> Array: return at.call(i, j, th), false, seed)
+	FK.sheet(st, n, n, func(i: int, j: int) -> Array: return at.call(i, j, 0.0), true, seed)
 	FK.grp(st, seed)
 	for i in n:
 		for e: Array in [[i, 0, i + 1, 0, Vector3(0, 0, -1)], [i, n, i + 1, n, Vector3(0, 0, 1)], [0, i, 0, i + 1, Vector3(-1, 0, 0)], [n, i, n, i + 1, Vector3(1, 0, 0)]]:

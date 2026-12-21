@@ -14,6 +14,7 @@ const Sfx = preload("res://scripts/sfx.gd")
 const BandPlayer = preload("res://scripts/band_player.gd")
 const KP = preload("res://scripts/kitchen_parts.gd")
 const CPP = preload("res://scripts/classic_props.gd")
+const ToolProps = preload("res://scripts/tool_props.gd")
 
 var id := ""
 var e := {}
@@ -100,6 +101,9 @@ func press(n: int) -> void:
 		"pelt": _pelt()   # (Dec 13: the snow demon)
 		"foam": _foam()   # (Dec 16: the fire extinguisher)
 		"flutter", "chomp", "secret", "topple", "rattle": _shelf_act()   # (Dec 20: the bookshelves)
+		_:
+			if ToolProps.TIME.has(e["kind"]):
+				_tool_act()   # (Dec 20: tool_props.gd)
 
 
 func _process(delta: float) -> void:
@@ -341,6 +345,8 @@ func _named_parts() -> bool:
 func _hand_built() -> Array:
 	if id.begins_with("bookshelf_") or id.begins_with("bookcase_"):
 		return [id]   # (bookshelves.gd: the moving books are nodes of their own)
+	if id.begins_with("tool_"):
+		return [id]   # (tool_props.gd: the same)
 	if id == "sarge_penguin" or id == "printer_hp":
 		return [id]   # (penguin_prop.gd: named parts, nothing to cut into islands)
 	if id.begins_with("rocket_") or id.begins_with("band_") or id.begins_with("potion_"):
@@ -2369,6 +2375,32 @@ func _build_shelf_act() -> void:
 			c.set_meta("rest", (c as Node3D).transform)
 			acts[String(c.name).trim_prefix("Act_")] = c
 	_p["acts"] = acts
+
+
+# The tools (tool_props.gd): each kind says what plays when and where every part is t seconds in.
+func _tool_act() -> void:
+	var acts := {}
+	if not _p.has("acts"):
+		for c: Node3D in holder.find_children("Act_*", "Node3D", true, false):
+			if not is_ancestor_of(c):
+				c.set_meta("rest", c.transform)
+				c.set_meta("shown", c.visible)
+				acts[String(c.name).trim_prefix("Act_")] = c
+		_p["acts"] = acts
+	if not (_p["acts"] as Dictionary).has("Body"):
+		return
+	_p["act_last"] = -1.0
+	var T: float = ToolProps.TIME[e["kind"]]
+	_tween("tool").tween_method(_tool_act_at, 0.0, T, T)
+
+
+func _tool_act_at(t: float) -> void:
+	var last: float = _p.get("act_last", -1.0)
+	_p["act_last"] = t
+	for s: Array in ToolProps.sounds(e["kind"]):
+		if last < float(s[0]) and t >= float(s[0]):
+			_sound(s[1], s[2], Vector3(0, 0.3, 0))
+	ToolProps.pose(id.get_slice("!", 0).get_slice("^", 0).get_slice("#", 0).get_slice("@", 0), _p["acts"], t)
 
 
 func _shelf_act() -> void:

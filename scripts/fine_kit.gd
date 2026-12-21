@@ -37,6 +37,7 @@ const MODES := {
 	"x_cut_onion": 8, "x_cheese": 9, "x_bun": 10, "x_patty": 11, "x_steak": 12, "x_ham": 13, "x_bone": 14, "x_wax": 15,
 	"x_pewter": 16, "x_iron": 17, "x_coin": 18, "x_steel": 19, "x_stoneware": 20, "x_plastic": 21, "x_print": 22, "x_apple": 23,
 	"x_snow": 24, "x_pitch": 25, "x_cork": 26, "x_stone": 27, "x_towel": 28, "x_macaron": 29, "x_meat": 30, "x_wood": 31, "x_enamel": 32, "x_corns": 33,
+	"x_plank": 34, "x_paint": 35, "x_bristle": 36, "x_hot": 37, "x_leather": 38, "x_bark": 39, "x_rings": 40,   # (Dec 20: the tools)
 }
 
 static var _mats := {}
