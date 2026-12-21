@@ -11,7 +11,7 @@ const GOLD := Color(0.96, 0.76, 0.2)
 const BRASS := Color(0.86, 0.66, 0.3)
 const PEWTER := Color(0.79, 0.79, 0.77)
 const IRON := Color(0.3, 0.31, 0.33)
-const SILVER := Color(0.88, 0.89, 0.92)
+const SILVER := Color(0.73, 0.745, 0.78)
 const WAX := Color(0.95, 0.9, 0.76)
 const CORK := Color(0.8, 0.62, 0.38)
 const GLASS := {"brown": Color(0.56, 0.29, 0.08), "green": Color(0.13, 0.46, 0.27)}
@@ -283,7 +283,7 @@ static func jar(k: Dictionary, kind: String, r: float, h: float, seed := 0.15) -
 	match kind:
 		"A", "C":
 			if kind == "A":
-				prof[0].append(Color(0.95, 0.96, 0.97, 0.8))
+				prof[0].append(Color(0.95, 0.96, 0.97, 0.92))
 				FK.turn(FK.s(k, "x_plastic"), prof + [[0.0, top + 0.02]], 40, seed)
 				_lid(k, nk + 0.018, top - 0.028, h, Color(0.3, 0.58, 0.86))
 			else:
@@ -493,15 +493,16 @@ static func table_knife(k: Dictionary, L := 1.08) -> void:
 		FK.turn(t, FK.curve([[0.0, L * 0.428, Color(SILVER.r, SILVER.g, SILVER.b, 1.0)], [0.017, L * 0.43], [0.0235, L * 0.443], [0.017, L * 0.457], [0.0, L * 0.459]], 3), 18, 0.1))
 	# the blade: a flat back, ground to an edge with fine teeth near its end, the end rounded
 	var st := FK.s(k, "x_steel")
-	var rows := 34
+	var rows := 46
 	var c := Color(SILVER.r, SILVER.g, SILVER.b, 0.25)
 	for sg: float in [1.0, -1.0]:
 		FK.sheet(st, rows, 5, func(i: int, j: int) -> Array:
-			var f := float(i) / rows
+			var f := 0.88 * i / 36.0 if i <= 36 else 0.88 + 0.12 * sin(PI * 0.05 * (i - 36))   # (its end in finer steps)
 			var y := lerpf(L * 0.452, L, f)
-			var tip := smoothstep(0.86, 1.0, f)
-			var back := lerpf(-0.021, -0.031, smoothstep(0.0, 0.2, f)) + 0.05 * pow(tip, 3.0) * 0.55
-			var edge := lerpf(0.02, 0.0455, smoothstep(0.0, 0.22, f)) - 0.05 * pow(tip, 2.2) * 0.9
+			var tip := clampf((f - 0.88) / 0.12, 0.0, 1.0)
+			tip = 1.0 - sqrt(1.0 - tip * tip)   # (a rounded end)
+			var back := lerpf(-0.021, -0.031, smoothstep(0.0, 0.2, f)) + 0.034 * tip
+			var edge := lerpf(0.02, 0.0455, smoothstep(0.0, 0.22, f)) - 0.042 * tip
 			edge += (0.0016 if i % 2 == 0 else 0.0) * smoothstep(0.5, 0.55, f) * (1.0 - tip)
 			var x := lerpf(back, edge, [0.0, 0.08, 0.5, 0.86, 1.0, 1.0][j])
 			var z: float = 0.0056 * [0.0, 1.0, 0.8, 0.28, 0.0, 0.0][j] * (1.0 - 0.5 * f)
