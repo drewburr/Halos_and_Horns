@@ -5692,12 +5692,15 @@ func _small_button(parent: Control, text: String, action: Callable) -> Button:
 
 # ---- Mid-air props and gravity (RL 27 note 4: "place a prop, even if it is mid-air. Then with that (or a group
 # of) prop(s) selected, turn gravity/physics on, just to allow them to settle properly").
-# PageUp / PageDown while placing lifts the see-through piece off what's under the mouse; "Drop (gravity)" lets
-# the selected props fall straight down onto whatever is below them. Each prop falls as its own collision shape
-# (the one a round uses), lowest first, so a stack lands one on another; one Ctrl+Z puts them all back.
+# PageUp / PageDown while placing lifts the see-through piece off what's under the mouse; "Drop (gravity)" lets the selected
+# props fall, tip, lean and roll as they really would (prop_settle.gd, Dec 21: Ted's tools by the house "should tip over and
+# rest against the building next to them"; one stuck into something comes out of it first), each by its true shape, lowest
+# first. The others, and locked or fixed ones, stay put and are what they land on. One Ctrl+Z puts them all back.
 
-const SETTLE_GRAVITY := 16.0   # (knock.gd's, so it falls the way a knocked prop does)
-const SETTLE_DEPTH := 60.0     # (how far down it looks for something to land on)
+const Settle = preload("res://scripts/prop_settle.gd")
+const SETTLE_NOW_MS := 250.0   # (worked out at once up to this long; a bigger selection goes on over the next frames)
+const SETTLE_FRAME_MS := 8.0
+var _settling: RefCounted = null
 
 
 func lift_placing(dir: int, fine := false) -> void:
@@ -5724,74 +5727,6 @@ func _prop_body(i: int) -> StaticBody3D:
 	return null
 
 
-# Where prop i comes to rest if it falls straight down (its node's position), or null when nothing is under it.
-# `skip` are bodies it falls through (the other props still waiting to fall).
-func _rest_point(i: int, skip: Array):
-	var body := _prop_body(i)
-	if body == null:
-		return null
-	var cs: CollisionShape3D = null
-	for c in body.get_children():
-		if c is CollisionShape3D:
-			cs = c
-	if cs == null or cs.shape == null:
-		return null
-	var q := PhysicsShapeQueryParameters3D.new()
-	# (a hair slimmer than it is, or a crate flush against its neighbour or a wall counts as stuck and hangs there)
-	q.shape = _slimmer(cs.shape)
-	q.collision_mask = 1
-	q.collide_with_areas = false
-	q.exclude = [body.get_rid()] + skip
-	q.margin = 0.002
-	var space := root.get_world_3d().direct_space_state
-	var start: Vector3 = nodes[i].position
-	q.transform = body.global_transform * cs.transform
-	if not space.intersect_shape(q, 1).is_empty():
-		# stuck into something: start from above it (its own height up) and land on top of it
-		var up := PropLib.height(PropLib.scaled(piece(i)["prop"], piece(i).get("scale", 1.0), int(piece(i).get("hp", 0)))) + 0.05
-		start += Vector3.UP * up
-		q.transform.origin += Vector3.UP * up
-		if not space.intersect_shape(q, 1).is_empty():
-			return null   # (buried deep: leave it be)
-	q.motion = Vector3.DOWN * SETTLE_DEPTH
-	var f := space.cast_motion(q)
-	if f.is_empty() or f[0] >= 1.0:
-		return null
-	# (a cast finds the spot only to within its length / 256: once more over the last half metre, to the millimetre)
-	var drop := SETTLE_DEPTH * f[0]
-	q.transform.origin += Vector3.DOWN * drop
-	q.motion = Vector3.DOWN * 0.5
-	var f2 := space.cast_motion(q)
-	if not f2.is_empty() and f2[0] < 1.0:
-		drop += 0.5 * f2[0]
-	return start + Vector3.DOWN * (drop - _slim_gap(cs.shape, q.transform.basis))
-
-
-const SLIM := 0.01   # (taken off a prop's every side while Drop looks where it lands)
-
-
-static func _slimmer(shape: Shape3D) -> Shape3D:
-	var s: Shape3D = shape.duplicate()
-	if s is BoxShape3D:
-		s.size = (s.size - Vector3.ONE * SLIM * 2.0).max(Vector3.ONE * SLIM)
-	elif s is CylinderShape3D:
-		s.radius = maxf(s.radius - SLIM, SLIM * 0.5)
-		s.height = maxf(s.height - SLIM * 2.0, SLIM)
-	return s
-
-
-# How much lower the real shape reaches than the slimmer one, turned like `b`.
-static func _slim_gap(shape: Shape3D, b: Basis) -> float:
-	var up := b.orthonormalized().transposed() * Vector3.UP   # (straight up, as the prop sees it)
-	if shape is BoxShape3D:
-		var cut: Vector3 = (shape.size - (_slimmer(shape) as BoxShape3D).size) * 0.5
-		return cut.dot(up.abs())
-	if shape is CylinderShape3D:
-		var s := _slimmer(shape) as CylinderShape3D
-		return (shape.height - s.height) * 0.5 * absf(up.y) + (shape.radius - s.radius) * Vector2(up.x, up.z).length()
-	return 0.0
-
-
 func settle_selected() -> void:
 	if not _may_edit():
 		return
@@ -5799,44 +5734,51 @@ func settle_selected() -> void:
 	if ids.is_empty():
 		_say("Select one or more props to drop (locked ones and ones fixed in place stay put)", 3.0)
 		return
-	ids.sort_custom(func(a, b): return _world_box(a).position.y < _world_box(b).position.y)   # (lowest underside first, lying ones too)
-	var waiting := _soft_bodies()   # (a prop falls through foam and clouds)
-	for i in ids:
+	if _settling != null:
+		_settling.stop = true
+	var s: RefCounted = Settle.new(root.get_world_3d(), get_tree())
+	s.ignore(_soft_bodies())   # (a prop falls through foam and clouds)
+	var was := {}
+	for i in mini(nodes.size(), map["pieces"].size()):
+		var p := piece(i)
 		var b := _prop_body(i)
-		if b != null:
-			waiting.append(b.get_rid())
-	var from := {}
-	var to := {}
-	for i in ids:
-		var b := _prop_body(i)
-		if b != null:
-			waiting.erase(b.get_rid())
-		var at = _rest_point(i, waiting)
-		if at == null or (at - nodes[i].position).length() < 0.002:
+		if p.get("type") != "prop" or b == null or not PropLib.TYPES.has(PropLib.base_type(str(p.get("prop", "")))):
 			continue
-		from[i] = nodes[i].position
-		to[i] = at
-		nodes[i].position = at   # (where it is now, so the ones above it land on it: told to the physics straight away)
-		var bi := _prop_body(i)
-		if bi != null:
-			PhysicsServer3D.body_set_state(bi.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, bi.global_transform)
+		was[i] = (nodes[i] as Node3D).global_transform
+		s.add(i, PropLib.scaled(p["prop"], p.get("scale", 1.0), int(p.get("hp", 0))), was[i], b.get_rid(), i in ids)
+	s.budget_ms = SETTLE_FRAME_MS
+	s.first_ms = SETTLE_NOW_MS
+	_settling = s
+	await s.run(true)
+	if _settling == s:
+		_settling = null
+	if s.stop:
+		return
+	var to := {}
+	for i in s.moved:
+		# (gone, or moved by someone while it was worked out: left as it is)
+		if i < nodes.size() and is_instance_valid(nodes[i]) and (nodes[i] as Node3D).global_transform.is_equal_approx(was[i]) and piece(i).get("type") == "prop":
+			to[i] = s.moved[i]
 	if to.is_empty():
 		_say("Already resting: nothing to drop", 3.0)
 		return
 	_begin_change("settle")
 	for i in to:
-		var p := piece(i)
-		var v: Vector3 = to[i]
-		p["pos"] = [snappedf(v.x, 0.001), snappedf(v.y, 0.001), snappedf(v.z, 0.001)]
-		map["pieces"][i] = _cleaned_piece(p)
-	# (seen falling: from where it hung to where it rests, faster the further it drops)
-	for i in to:
 		var n: Node3D = nodes[i]
-		if DisplayServer.get_name() == "headless":
-			continue   # (tests: straight there)
-		var h: float = maxf(0.0, from[i].y - to[i].y)
-		n.position = from[i]
-		n.create_tween().tween_property(n, "position", to[i], clampf(sqrt(2.0 * h / SETTLE_GRAVITY), 0.05, 1.2)).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+		n.global_transform = to[i]["to"]
+		var p := piece(i)
+		var e := n.rotation
+		p["pos"] = [snappedf(n.position.x, 0.001), snappedf(n.position.y, 0.001), snappedf(n.position.z, 0.001)]
+		p["rot"] = [snappedf(rad_to_deg(e.x), 0.01), snappedf(rad_to_deg(e.y), 0.01), snappedf(rad_to_deg(e.z), 0.01)]
+		map["pieces"][i] = _cleaned_piece(p)
+		n.position = MapData.vec(p["pos"])   # (as the map has it, to the millimetre)
+		n.rotation = MapData.rot_rad(p)
+		if DisplayServer.get_name() != "headless":   # (seen falling and tipping, the way it went; tests: straight there)
+			var keys: Array = to[i]["keys"]
+			var end: Transform3D = n.global_transform
+			var tw := n.create_tween()
+			tw.tween_method(func(t: float): n.global_transform = Settle.pose_at(keys, t), 0.0, keys[-1][0], keys[-1][0])
+			tw.tween_callback(func(): n.global_transform = end)
 	_sync_inspector()
 	_after_change()
 	_say("Dropped %d prop%s (Ctrl+Z puts %s back)" % [to.size(), "" if to.size() == 1 else "s", "it" if to.size() == 1 else "them"], 3.0)

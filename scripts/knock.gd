@@ -29,6 +29,7 @@ const CHAIN_SPEED := 2.5        # sliding into another prop this fast shoves it 
 const MAX_TIME := 8.0           # give up and settle after this long, whatever happens
 
 const Brush = preload("res://scripts/brush.gd")
+const Settle = preload("res://scripts/prop_settle.gd")
 var _ball: SphereShape3D
 static var _thud: AudioStreamWAV
 
@@ -62,6 +63,9 @@ var _flop := 0.0                # 0: not flopping; else how far through (up to 1
 var _flop_speed := 0.0
 var _flop_from := Basis.IDENTITY
 var _flop_to := Basis.IDENTITY
+# A fall the host worked out (prop_settle.gd: the round's props settling), played as it comes: [[seconds, Transform3D], ...].
+var _path := []
+var _path_t := 0.0
 
 
 # Get the knock state for a prop, starting it if needed.
@@ -147,6 +151,40 @@ func _height() -> float:
 	return PropLib.height(type_name) if PropLib.TYPES.has(type_name) else 1.0
 
 
+# Falls as the host worked out (main._prop_fall_here), and lies there (leaning on a wall, say: meta "leans").
+func follow(keys: Array, offset: float) -> void:
+	if PropLib.is_fixed(type_name):
+		set_physics_process(false)
+		return
+	_path = keys
+	_path_t = 0.0
+	vel = Vector3.ZERO
+	_tilt = 0.0
+	_tilt_vel = 0.0
+	_wobble = 0.0
+	_wobble_vel = 0.0
+	_flop = 0.0
+	_rolling = Basis.IDENTITY
+	var end: Transform3D = keys[-1][1]
+	pos = end.origin
+	basis = end.basis
+	ground_offset = offset
+	tipped = PropLib.TYPES.get(type_name, {}).get("lying", false) or basis.y.dot(Vector3.UP) < 0.7
+	prop.set_meta("moved_to", pos)   # (where it ends up, for anyone joining while it falls)
+	prop.set_meta("moved_basis", basis)
+	prop.set_meta("ground_offset", ground_offset)
+	if PropLib.at_rest(type_name, basis):
+		prop.remove_meta("leans")
+	else:
+		prop.set_meta("leans", true)
+	set_physics_process(true)
+
+
+# Where a fall it is following ends (null: it isn't following one).
+func heading():
+	return null if _path.is_empty() else Transform3D(basis, pos)
+
+
 # A shove: `impulse` is a velocity change for a prop of mass 1 (heavier props move less).
 func hit(impulse: Vector3) -> void:
 	if PropLib.is_fixed(type_name):
@@ -156,11 +194,19 @@ func hit(impulse: Vector3) -> void:
 		set_physics_process(false)
 		return
 	set_physics_process(true)
+	if not _path.is_empty():   # (knocked while falling: on from where it is now)
+		_path = []
+		var now := prop.global_transform.orthonormalized()
+		pos = now.origin
+		basis = now.basis
+		ground_offset = Settle.offset_of(type_name, basis)
 	var dv := impulse * GameRules.f("knock") / PropLib.shove_mass(type_name)
 	vel += dv
 	_still = 0.0
 	_life = 0.0
-	if _flop <= 0.0 and _tilt <= 0.0 and PropLib.TYPES.has(type_name) and not PropLib.at_rest(type_name, basis):
+	# (one leaning as prop_settle.gd left it, against a wall say, doesn't stand itself up: once it has slid off, the host
+	# settles it again)
+	if _flop <= 0.0 and _tilt <= 0.0 and PropLib.TYPES.has(type_name) and not PropLib.at_rest(type_name, basis) and not prop.has_meta("leans"):
 		_flop_from = basis
 		_flop_to = PropLib.rest_basis(type_name, basis)
 		_flop = 0.0001
@@ -193,6 +239,16 @@ func _physics_process(delta: float) -> void:
 		queue_free()   # possessed or gone: a demon has it now
 		return
 	_life += delta
+	if not _path.is_empty():
+		_path_t += delta
+		if _path_t < _path[-1][0]:
+			prop.global_transform = Settle.pose_at(_path, _path_t)
+			return
+		_path = []
+		prop.global_transform = Transform3D(basis, pos)
+		_thump(0.5)
+		_settle(false)
+		return
 	var flat := Vector3(vel.x, 0.0, vel.z)
 	var speed := flat.length()
 
@@ -349,7 +405,7 @@ func _apply() -> void:
 		_visual.transform = Transform3D(_rolling, c - _rolling * c)
 
 
-func _settle() -> void:
+func _settle(tell := true) -> void:
 	set_physics_process(false)
 	_wobble = 0.0
 	_tilt = 0.0
@@ -357,8 +413,10 @@ func _settle() -> void:
 	prop.set_meta("moved_to", prop.global_position)
 	prop.set_meta("moved_basis", prop.global_transform.basis)
 	prop.set_meta("ground_offset", ground_offset)
-	if main and main.is_authority():
+	if main and main.is_authority() and tell:
 		main.prop_rested(index, prop.global_transform, ground_offset)
+		if prop.has_meta("leans") and main.has_method("_settle_props"):
+			main._settle_props(prop.global_position)   # (knocked off what it leant on: down it goes)
 	# Leave the node (and its sound) for a moment, then tidy up, unless it got
 	# shoved again in the meantime.
 	get_tree().create_timer(1.0).timeout.connect(func():

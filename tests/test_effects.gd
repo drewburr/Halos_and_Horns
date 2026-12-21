@@ -275,10 +275,12 @@ func _run() -> void:
 	check(PropLib.at_rest("barrel", p[2].global_transform.basis) and absf(p[2].global_position.y - float(p[2].get_meta("ground_offset", 0.0))) < 0.05,
 			"a barrel placed leaning ends up standing or lying, on the ground (up %.2f)" % p[2].global_transform.basis.y.y)
 	check(PropLib.hangs("dungeon/keyring_hanging") and not PropLib.hangs("crate"), "anything made to hang would stay hanging (no such prop yet: they are all scenery)")
-	check(p[4].global_position.y < 0.05 and p[4].global_position.x > 18.4, "a crate half off an edge goes over it (%s)" % p[4].global_position)
+	# (Dec 21: it tips over the edge as a real one would, so it may land on its side)
+	check(p[4].global_position.y - float(p[4].get_meta("ground_offset", 0.0)) < 0.05 and p[4].global_position.x > 18.0, "a crate half off an edge goes over it, down to the floor (%s)" % p[4].global_position)
 	check(p[5].global_position.distance_to(Vector3(20, 0, 20)) < 0.01 and p[5].get_node_or_null("Knock") == null, "a prop standing on the ground is left alone")
 	check(absf(p[7].global_position.y - 0.9) < 0.02, "a prop standing on another prop stays there (%.2f)" % p[7].global_position.y)
-	check(PropLib.at_rest("lamp", p[9].global_transform.basis) and p[9].global_transform.basis.y.y < 0.3, "a lamp placed nearly flat ends up lying (up %.2f)" % p[9].global_transform.basis.y.y)
+	# (Dec 21: lying on its shade and the foot of its pole, as a real one does, not on its box)
+	check(p[9].global_transform.basis.y.y < 0.3 and p[9].global_position.y - float(p[9].get_meta("ground_offset", 0.0)) < 0.03, "a lamp placed nearly flat ends up lying on the ground (up %.2f)" % p[9].global_transform.basis.y.y)
 	# ---- hooks hold things up ----
 	check(main.HOOK_SPOTS.size() == 1 and is_equal_approx(p[10].global_position.y, 2.0) and p[10].get_node_or_null("Knock") == null,
 			"a prop placed with a hook at its top hangs there (%.2f)" % p[10].global_position.y)
