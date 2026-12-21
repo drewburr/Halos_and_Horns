@@ -24,7 +24,8 @@ const FORMAT := 1
 const SLOW_MS := 8.0          # a piece made quicker than this isn't worth a file
 
 # The dictionaries: script (without folder and .gd) -> its static vars. Only ones whose key says all
-# that decides the value, and whose making leaves nothing else behind (models._cores does: town_buildings.gd `mark`).
+# that decides the value, and whose making leaves nothing else behind (models._cores does:
+# town_buildings.gd `mark`; so does flora.gd: where the sunflowers' heads turn).
 const STORES := {
 	"refined_models": ["_cache"],
 	"hollow_buildings": ["_cache"],
@@ -33,7 +34,6 @@ const STORES := {
 	"ground_block": ["_edge_cache", "_extras", "_meshes"],
 	"holy_houses": ["_meshes", "_slumped", "_thatch", "_orn"],
 	"perf": ["_split_cache"],
-	"flora": ["_cache"],
 	"trees": ["_cache"],
 	"bakery": ["_cache"],
 	"music_store": ["_cache"],
