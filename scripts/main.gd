@@ -6263,6 +6263,7 @@ func _settle_props(near := Vector3.INF) -> void:
 			_settle_next.append(near)
 		return
 	var s: RefCounted = Settle.new(round_root.get_world_3d(), get_tree())
+	s.edge = MAP_HALF + 0.5   # (the inner faces of the map's walls: _build_map)
 	var was := {}
 	for i in props.size():
 		var prop = props[i]

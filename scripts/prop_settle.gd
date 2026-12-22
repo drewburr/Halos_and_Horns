@@ -42,6 +42,7 @@ var on_moved: Callable    # (key, {"to", "offset", "keys"}): each prop as soon a
 						  # later (what it lay on went) is told again, from where it lay
 var budget_ms := 0.0                     # 0: all at once; else work this long each frame...
 var first_ms := 0.0                      # ...after this long at once to start with
+var edge := 0.0                          # m: the inner faces of the map's walls are this far from the middle (0: no walls)
 var stop := false                        # (set by the caller: give up)
 var steps := 0                           # (how many steps it took in all: for the tests)
 
@@ -284,6 +285,27 @@ func _breathe() -> void:
 		_since = Time.get_ticks_usec()
 
 
+# Where it would be moved straight in to be clear of the map's walls (as it is, if it is clear of them, or there are none).
+func _inward(k: Dictionary, xf: Transform3D) -> Transform3D:
+	if edge <= 0.0:
+		return xf
+	var lo := Vector2(INF, INF)
+	var hi := -lo
+	for p: Vector3 in k["points"]:
+		var at := xf * p
+		lo = lo.min(Vector2(at.x, at.z))
+		hi = hi.max(Vector2(at.x, at.z))
+	var d := Vector2.ZERO
+	for j in 2:
+		if hi[j] - lo[j] > edge * 2.0 - 0.01:
+			continue   # (wider than the map)
+		if hi[j] > edge + 0.005:
+			d[j] = edge - 0.002 - hi[j]
+		elif lo[j] < -edge - 0.005:
+			d[j] = -edge + 0.002 - lo[j]
+	return xf if d == Vector2.ZERO else xf.translated(Vector3(d.x, 0.0, d.y))
+
+
 func _lowest(b: Dictionary) -> float:
 	var low := INF
 	for p: Vector3 in b["kind"]["points"]:
@@ -303,6 +325,11 @@ func fine(key, drop: bool, going := []) -> int:
 	var no := _without(b, going)
 	_look_round(xf * (b["kind"]["com"] as Vector3), b["kind"]["reach"])
 	no = _and_riders(b, xf, no)
+	var inn := _inward(b["kind"], xf)
+	if inn != xf:   # (in the map's wall, which nobody sees: what holds it up is what would off it. Else in it comes, and down)
+		if not drop and PropLib.at_rest(b["type"], inn.basis) and (_down(b["kind"], inn, no, HANG_ROUND + SLIM) < HANG_ROUND + SLIM or not _free(b["kind"]["slim"], inn, no)):
+			return 0
+		return 2
 	if _stuck(b["kind"], xf, no, STUCK_DROP if drop else STUCK_ROUND, b["rid"]):
 		if drop:
 			return 2
@@ -342,12 +369,18 @@ func settle(key, waiting: Array, drop := true):
 	var xf := start
 	var keys := [[0.0, start]]
 	_look_round(xf * (k["com"] as Vector3), k["reach"] + 1.0)
+	# (in the map's wall, or past it: first in off it. The wall stands on the floor's very edge, so whatever is pushed out of
+	# it any other way leaves the map: a lamp laid in it went out under it and down 27 m, Dec 21)
+	var inn := _inward(k, xf)
+	if inn != xf:
+		xf = inn
+		keys.append([0.12 + 0.3 * minf(start.origin.distance_to(xf.origin), 1.0), xf])
 	if drop and _hits(k["slim"], xf, no).size() > 0 and _stuck(k, xf, no, STUCK_DROP * 0.5, b["rid"]):
 		var out = await escape(b, xf, no)
 		if out == null:
 			return null   # (buried: leave it be)
+		keys.append([keys[-1][0] + 0.12 + 0.3 * minf(xf.origin.distance_to(out.origin), 1.0), out])
 		xf = out
-		keys.append([0.12 + 0.3 * minf(start.origin.distance_to(xf.origin), 1.0), xf])
 	var got = await fall(b, xf, no, TIME)
 	if got == null:
 		if keys.size() < 2:
@@ -375,6 +408,10 @@ func settle(key, waiting: Array, drop := true):
 				return null
 			from = at
 		keys.append([t0 + e[0], e[1]])
+	# never under the floor, nor off the map: it ends with something under it
+	var end: Vector3 = to * (k["com"] as Vector3)
+	if not _ray(end, end + Vector3.DOWN * DEEP, no, false) or (edge > 0.0 and _inward(k, to) != to):
+		return null
 	keys[-1] = [maxf(keys[-1][0], 0.05), to]
 	return {"to": to, "offset": to.origin.y - _lowest({"kind": k, "xf": to}), "keys": keys}
 
@@ -592,31 +629,37 @@ const REASK := 0.005   # m: moved this far (a corner of it), what touches it is 
 func _touching(k: Dictionary, xf: Transform3D, no: Array, near: float) -> Array:
 	var all := []
 	var mid: Vector3 = xf * (k["com"] as Vector3)
+	# (the engine gives what it finds in the order its tree of bodies has them, and that changes as things elsewhere move
+	# from frame to frame: put in an order of their own first, or a prop deep in a wall lands a little differently each time)
+	var raw := []
 	for i in 2:
 		var q := _query(no, i)
 		q.transform = xf
 		q.margin = near
 		for sh in k["parts"]:
 			q.shape = sh
-			var r := (space if i == 0 else own).collide_shape(q, 24)
+			var r := (space if i == 0 else own).collide_shape(q, 64)
 			for j in range(0, r.size() - 1, 2):
-				var n := r[j + 1] - r[j]
-				var l := n.length()
-				if l < 0.00001:
-					continue
-				n /= l
-				var twin := false
-				for e in all:
-					if e[1].distance_squared_to(r[j + 1]) < 0.0001 and n.dot(e[2]) > 0.97:
-						twin = true
-						if near - l < e[3]:
-							e[0] = r[j] + n * near
-							e[1] = r[j + 1]
-							e[2] = n
-							e[3] = near - l
-						break
-				if not twin:
-					all.append([r[j] + n * near, r[j + 1], n, near - l])
+				raw.append([r[j], r[j + 1]])
+	raw.sort_custom(_before)
+	for pair in raw:
+		var n: Vector3 = pair[1] - pair[0]
+		var l := n.length()
+		if l < 0.00001:
+			continue
+		n /= l
+		var twin := false
+		for e in all:
+			if e[1].distance_squared_to(pair[1]) < 0.0001 and n.dot(e[2]) > 0.97:
+				twin = true
+				if near - l < e[3]:
+					e[0] = pair[0] + n * near
+					e[1] = pair[1]
+					e[2] = n
+					e[3] = near - l
+				break
+		if not twin:
+			all.append([pair[0] + n * near, pair[1], n, near - l])
 	# (the engine gives the one corner nearest; a box lying flat touches with four: every corner of it near something it
 	# touches is asked about on its own)
 	if not all.is_empty():
@@ -629,7 +672,7 @@ func _touching(k: Dictionary, xf: Transform3D, no: Array, near: float) -> Array:
 					near_ones.append([d, at, e[2]])
 					break
 		if near_ones.size() > CORNERS:
-			near_ones.sort_custom(func(a, b): return a[0] < b[0])
+			near_ones.sort_custom(func(a, b): return a[0] < b[0] if a[0] != b[0] else _before([a[1]], [b[1]]))
 			near_ones.resize(CORNERS)
 		var corners := PackedVector3Array()
 		var ways := PackedVector3Array()
@@ -643,26 +686,30 @@ func _touching(k: Dictionary, xf: Transform3D, no: Array, near: float) -> Array:
 			for ci in corners.size():
 				var at := corners[ci]
 				q.transform = Transform3D(Basis(), at)
-				var r := (space if i == 0 else own).collide_shape(q, 4)
+				var r := (space if i == 0 else own).collide_shape(q, 8)
+				var found := []
 				for j in range(0, r.size() - 1, 2):
-					var n := r[j + 1] - r[j]
+					found.append([r[j], r[j + 1]])
+				found.sort_custom(_before)
+				for pair in found:
+					var n: Vector3 = pair[1] - pair[0]
 					var l := n.length()
 					if l < 0.00001:
 						continue
 					n /= l
 					if n.dot(ways[ci]) < 0.9:
 						n = ways[ci]   # (a corner right on a face: the engine's way out of it is anyone's guess)
-					var gap := (at - r[j + 1]).dot(n)
+					var gap: float = (at - pair[1]).dot(n)
 					var twin := false
 					for e in all:
 						if e[0].distance_squared_to(at) < 0.0001 and n.dot(e[2]) > 0.97:
 							twin = true
 							break
 					if not twin:
-						all.append([at, r[j + 1], n, gap])
+						all.append([at, pair[1], n, gap])
 	if all.size() > MOST_TOUCH:   # (the deepest, then whatever is furthest from those)
 		var few := []
-		all.sort_custom(func(a, b): return a[3] < b[3])
+		all.sort_custom(func(a, b): return a[3] < b[3] if a[3] != b[3] else _before([a[0], a[1]], [b[0], b[1]]))
 		few.append(all.pop_front())
 		while few.size() < MOST_TOUCH:
 			var best := -INF
@@ -680,6 +727,17 @@ func _touching(k: Dictionary, xf: Transform3D, no: Array, near: float) -> Array:
 		all = few
 	var back := xf.basis.transposed()
 	return all.map(func(e): return [back * (e[0] - mid), e[1], e[2]])
+
+
+# An order for what the engine found, whatever order it came in: by each point's x, then y, then z.
+static func _before(a: Array, b: Array) -> bool:
+	for i in a.size():
+		var p: Vector3 = a[i]
+		var q: Vector3 = b[i]
+		for j in 3:
+			if p[j] != q[j]:
+				return p[j] < q[j]
+	return false
 
 
 # Lets it go at `xf` for up to `time` s: {"to", "keys": [[seconds, Transform3D], ...]}; null: nothing under it.
