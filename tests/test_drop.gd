@@ -10,6 +10,7 @@ const PropLib = preload("res://scripts/prop_library.gd")
 const Faces = preload("res://tools/make_roof_solids.gd")
 const WALL_X := 4.5      # (the wall's face; the wall is on the +x side of it)
 const SHELF_Y := 1.325   # (the shelf's top, against the wall at z -10)
+const FLOOR_HALF := 20.0  # (the floor is 40 m across; the map's wall stands on its +x edge, as a round builds one)
 
 var failures := 0
 
@@ -36,8 +37,9 @@ func block(size: Vector3, at: Vector3) -> void:
 
 
 # Lets these go ([type, position, rotation in degrees, may it move]) and gives back where each is: {i: Transform3D}.
-func drop(items: Array, round_start := false) -> Dictionary:
+func drop(items: Array, round_start := false, edge := 0.0) -> Dictionary:
 	var s: RefCounted = Settle.new(root.get_world_3d(), self)
+	s.edge = edge
 	for i in items.size():
 		var it: Array = items[i]
 		s.add(i, it[0], Transform3D(Basis.from_euler(it[2] * PI / 180.0), it[1]), RID(), it.size() < 4 or it[3])
@@ -46,7 +48,18 @@ func drop(items: Array, round_start := false) -> Dictionary:
 	for i in items.size():
 		var it: Array = items[i]
 		out[i] = s.moved[i]["to"] if s.moved.has(i) else Transform3D(Basis.from_euler(it[2] * PI / 180.0), it[1])
+		if s.moved.has(i):
+			_watch_floor(it[0], out[i])
 	return out
+
+
+# Nothing ever ends under the floor (or off it): every prop that moved, in every test here.
+var under := []
+func _watch_floor(type_name: String, xf: Transform3D) -> void:
+	var box := span(corners(type_name, xf))
+	var mid := xf * (Settle.kind(type_name)["com"] as Vector3)
+	if box.position.y < -0.05 or mid.y < 0.0 or absf(mid.x) > FLOOR_HALF or absf(mid.z) > FLOOR_HALF:
+		under.append("%s at %s (lowest %.2f)" % [type_name, xf.origin, box.position.y])
 
 
 static func corners(type_name: String, xf: Transform3D) -> PackedVector3Array:
@@ -88,6 +101,7 @@ func _run() -> void:
 	block(Vector3(1, 4, 6), Vector3(WALL_X + 0.5, 2, 0))                  # a wall, its face at x 4.5, z -3..3
 	block(Vector3(1, 4, 6), Vector3(WALL_X + 0.5, 2, -10))                # another, with a shelf on it
 	block(Vector3(0.6, 0.05, 1.2), Vector3(WALL_X - 0.3, SHELF_Y - 0.025, -10))
+	block(Vector3(1, 4, 2 * FLOOR_HALF), Vector3(FLOOR_HALF, 2, 0))       # the map's wall, its inner face at x 19.5
 	await physics_frame
 	await physics_frame
 
@@ -151,6 +165,19 @@ func _run() -> void:
 	var hung: Dictionary = await drop([["crate", Vector3(14, 1.0, 4), Vector3.ZERO], ["tool_pickaxe", Vector3(WALL_X - 0.75, 0.4, 2), Vector3(0, 0, 72)]], true)
 	check(hung[0].origin.y < 0.01 and span(corners("tool_pickaxe", hung[1])).end.x > WALL_X - 0.015, "...one in mid-air comes down, and a leaning one tips onto the wall")
 
+	# ---- in the map's wall (it stands on the floor's very edge): in off it first, never out under it and down ----
+	# (Dec 21: a lamp laid nearly flat in it went out under the wall and fell 27 m, a little differently each time)
+	var in_wall: Dictionary = await drop([["lamp", Vector3(FLOOR_HALF, 0, 5), Vector3(80, 0, 0)], ["crate", Vector3(FLOOR_HALF - 0.6, 1.0, 8), Vector3.ZERO], ["crate", Vector3(FLOOR_HALF - 0.6, 0, 14), Vector3.ZERO]], true, FLOOR_HALF - 0.5)
+	var lb := span(corners("lamp", in_wall[0]))
+	var cb := span(corners("crate", in_wall[1]))
+	check(in_wall[0].basis.y.y < 0.3 and absf(lb.position.y) < 0.01 and lb.end.x <= FLOOR_HALF - 0.5 + 0.004 and cb.end.x <= FLOOR_HALF - 0.5 + 0.004 and absf(cb.position.y) < 0.01,
+			"a lamp laid in the map's wall as a round starts, and a crate in mid-air half in it, come in off it and lie on the floor (lamp %s, crate %s)" % [lb, cb])
+	check(in_wall[2].origin == Vector3(FLOOR_HALF - 0.6, 0, 14), "...but one standing on the floor half in it stays as it was built (%s)" % in_wall[2].origin)
+	var no_walls: Dictionary = await drop([["lamp", Vector3(FLOOR_HALF, 0, 5), Vector3(80, 0, 0)]], true)
+	check(no_walls[0].origin.y > -0.01, "...and not told where the map's walls are, it stays as it was built rather than go out under it (%s)" % no_walls[0].origin)
+	var dropped_in: Dictionary = await drop([["crate", Vector3(FLOOR_HALF - 0.3, 0, 11), Vector3(0, 30, 0)]], false, FLOOR_HALF - 0.5)
+	check(span(corners("crate", dropped_in[0])).end.x <= FLOOR_HALF - 0.5 + 0.004 and absf(dropped_in[0].origin.y) < 0.01, "a crate dropped half in the map's wall comes in off it (%s)" % dropped_in[0].origin)
+
 	# ---- the same every time ----
 	var heap := []
 	for i in 24:
@@ -164,7 +191,7 @@ func _run() -> void:
 	# (props each let fall on their own, tumbling, then dropped again where they came to rest: they stay)
 	var apart := []
 	for i in 24:
-		apart.append([["crate", "barrel", "tool_pickaxe", "books", "furniture/chair_A", "dungeon/plate", "tool_brush", "lamp"][i % 8], Vector3(-14 + (i % 6) * 2.5, 0.8, 22 + (i / 6) * 2.5), Vector3(i * 23 % 90, i * 41 % 360, i * 37 % 90)])
+		apart.append([["crate", "barrel", "tool_pickaxe", "books", "furniture/chair_A", "dungeon/plate", "tool_brush", "lamp"][i % 8], Vector3(-14 + (i % 6) * 2.5, 0.8, 4 + (i / 6) * 2.5), Vector3(i * 23 % 90, i * 41 % 360, i * 37 % 90)])
 	var landed: Dictionary = await drop(apart)
 	var twice: Dictionary = await drop(apart.map(func(e): return [e[0], landed[apart.find(e)].origin, landed[apart.find(e)].basis.get_euler() * 180.0 / PI]))
 	var moved_again := range(apart.size()).filter(func(i): return twice[i].origin.distance_to(landed[i].origin) > 0.01)
@@ -187,6 +214,8 @@ func _run() -> void:
 		last[0] = now
 	process_frame.connect(watch)
 	await crowd.run(true)
+	for i in crowd.moved:
+		_watch_floor(kinds[i % kinds.size()], crowd.moved[i]["to"])
 	process_frame.disconnect(watch)
 	var secs := (Time.get_ticks_usec() - t0) / 1000000.0
 	print("  120 props: %.1f s in all, the longest frame %.0f ms, %d steps" % [secs, longest[0], crowd.steps])
@@ -201,6 +230,8 @@ func _run() -> void:
 		if sd.is_empty() or not (sd["size"] as Vector3).is_equal_approx(PropLib.dims(t)):
 			stale.append(t)
 	check(stale.is_empty(), "every prop has its true shape baked (tools/bake_prop_solids.gd -- --missing; out of date: %s)" % [stale.slice(0, 8)])
+
+	check(under.is_empty(), "no prop let go anywhere in all of this ends under the floor, or off it %s" % [under.slice(0, 6)])
 
 	print("ALL PASSED" if failures == 0 else "FAILED: %d failure(s)" % failures)
 	quit(1 if failures > 0 else 0)

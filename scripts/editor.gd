@@ -5831,6 +5831,7 @@ func settle_selected() -> void:
 		_settling.stop = true
 	var s: RefCounted = Settle.new(root.get_world_3d(), get_tree())
 	s.ignore(_soft_bodies())   # (a prop falls through foam and clouds)
+	s.edge = float(map["size"]) + 0.5   # (the inner faces of the map's walls, as a round builds them)
 	var was := {}
 	for i in mini(nodes.size(), map["pieces"].size()):
 		var p := piece(i)
