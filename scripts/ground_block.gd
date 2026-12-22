@@ -426,19 +426,19 @@ vec3 marble_col(vec2 q, int st, float px) {
 	float base = fbm(q * 1.3 + w * 1.2);
 	float turb = base * 1.6 + fbm(q * 3.7 + 11.0) * 0.45 + n2(q * 9.0) * 0.08;
 	float along = q.x * 0.55 + q.y * 0.83;                                   // (veins run mostly one way, slanting)
-	float slope = 1.2;
+	float vein_rate = 1.2;
 #ifndef LOW
 	turb += (fbm(q * 7.5 + 2.0) - 0.5) * 0.3 * (1.0 - smoothstep(0.004, 0.015, px));   // (crinkled close to)
 	// how fast the vein's wave climbs here, so a line keeps its width in metres where the swirl flattens it
 	// (it would swell into puddles there), from its main swirl a couple of centimetres either way
 	vec2 d = vec2(0.55 + (fbm((q + vec2(0.02, 0.0)) * 1.3 + w * 1.2) - base) * 88.0, 0.83 + (fbm((q + vec2(0.0, 0.02)) * 1.3 + w * 1.2) - base) * 88.0);
-	slope = max(length(d), 0.35);
+	vein_rate = max(length(d), 0.35);
 #endif
 	float cloud = fbm(q * 1.6 + w * 1.4 + 4.0);
 	float show = smoothstep(0.32, 0.62, fbm(q * 0.8 + 17.0));              // where they come up to the face
 	float soft = 0.015 + px * 5.0;
 	float ph = along + turb * 1.1;
-	float dist = abs(sin(ph * 2.3)) / (2.3 * slope);                        // metres to the vein's middle (near it)
+	float dist = abs(sin(ph * 2.3)) / (2.3 * vein_rate);                        // metres to the vein's middle (near it)
 	float hw = 0.0015 + 0.0065 * show;
 	float sm = 0.0012 + px * 1.2;
 	// (blurred as a pixel grows, and fainter by as much, so a far floor keeps the same share of vein and doesn't blot)
